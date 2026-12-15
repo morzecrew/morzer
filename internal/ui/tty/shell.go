@@ -132,8 +132,8 @@ func (m *consoleModel) splitList(r rect) (rect, rect, rect) {
 	}
 	nh := min(r.h-th, max(least, min(len(m.listRows(needsList))+3, r.h-th-6)))
 	// On a short console the activity, focused, takes from Needs you the
-	// room for its box, its header and a row Enter can open.
-	if lack := 4 - (r.h - th - nh); m.focused() == paneOps && lack > 0 && len(m.listRows(opsList)) > 0 {
+	// room for its box, its head lines, its header and a row Enter can open.
+	if lack := 4 + len(m.listHead(paneOps)) - (r.h - th - nh); m.focused() == paneOps && lack > 0 && len(m.listRows(opsList)) > 0 {
 		nh -= min(lack, nh-2)
 	}
 	return rect{r.x, r.y, r.w, th}, rect{r.x, r.y + th, r.w, nh}, rect{r.x, r.y + th + nh, r.w, r.h - th - nh}
