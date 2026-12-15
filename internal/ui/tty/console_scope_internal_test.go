@@ -686,13 +686,17 @@ func TestTheRailsBottomBorderChoosesNothing(t *testing.T) {
 }
 
 // An installation chosen and then gone from the inventory leaves its scope
-// for every installation's, which the rail marks.
+// for every installation's, which the rail marks, and a tab only it had for
+// Overview.
 func TestAnInstallationGoneLeavesItsScope(t *testing.T) {
 	m := newTestConsole(t, 180, 44, nil)
 	listed(m, entries("alpha", "beta", "gamma"), nil)
 	m.railChoose(railItem{product: "alpha"})
+	press(m, "2")
+	require.Equal(t, viewServices, m.nav.view)
 	listed(m, entries("beta", "gamma"), nil)
 	assert.Empty(t, m.selected)
+	assert.Equal(t, viewOverview, m.nav.view)
 }
 
 // The rail focused beside the setup says the rail's keys: enter lets it go

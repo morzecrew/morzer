@@ -671,8 +671,9 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.selected != "" && !slices.ContainsFunc(m.entries, func(e ops.InstallationEntry) bool { return e.Product == m.selected }) {
 			// The installation chosen is gone: every installation is the
-			// scope, as the rail then marks (p1#31).
-			cmds = append(cmds, m.selectProduct(""))
+			// scope, as the rail then marks, a tab only it had the
+			// Overview and what it had open closed (p1#31).
+			cmds = append(cmds, m.choose(""))
 		}
 		if !m.chosen && len(m.entries) == 1 {
 			// The only one is the scope; of several, every one is (p1#4).
