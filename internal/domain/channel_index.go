@@ -29,6 +29,20 @@ const (
 // ChannelIndexTagSuffix is what a channel's tag takes to name its index.
 const ChannelIndexTagSuffix = ".index"
 
+// ChannelName is what a channel is called: its reference's tag,
+// `oci://registry.example/demo/bundle:dev` is dev, or the reference's last
+// element where it has no tag.
+func ChannelName(ref string) string {
+	last := ref[strings.LastIndex(ref, "/")+1:]
+	if i := strings.LastIndex(last, ":"); i >= 0 && i < len(last)-1 {
+		return last[i+1:]
+	}
+	if last == "" {
+		return ref
+	}
+	return last
+}
+
 // ChannelIndexTag is the tag a channel's index is published under.
 func ChannelIndexTag(channel string) string { return channel + ChannelIndexTagSuffix }
 

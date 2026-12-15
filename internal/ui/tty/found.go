@@ -66,6 +66,9 @@ func (m *consoleModel) found(r *running, data json.RawMessage) {
 		if r.ok {
 			r.found = c.said()
 		}
+	case unjournaled(r.action.Args) == "verify" && r.ok:
+		// Row 41: one step, then its result.
+		r.found = "verified " + r.action.Backup
 	case isStage(r.action) && r.ok:
 		var res ops.FollowChannelResult
 		if json.Unmarshal(data, &res) != nil {

@@ -59,7 +59,7 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 	scope := c.scopeArgs()
 	return tty.ConsoleAct{
 		Offer: func(ctx context.Context, product string) ([]tty.ConsoleAction, error) {
-			_, actions, err := c.offer(ctx, product, scope(product))
+			_, actions, err := c.offer(ctx, product, scope(product), true)
 			return actions, err
 		},
 		Review: func(ctx context.Context, product string, action tty.ConsoleAction) (tty.ConsoleReview, error) {
@@ -207,7 +207,7 @@ func (c *consoleScopes) scopeArgs() func(product string) []string {
 }
 
 // offer reads the installation and lists what may be asked of it.
-func (c *consoleScopes) offer(ctx context.Context, product string, scope []string) (ops.Status, []tty.ConsoleAction, error) {
+func (c *consoleScopes) offer(ctx context.Context, product string, scope []string, backups bool) (ops.Status, []tty.ConsoleAction, error) {
 	s, err := c.scope(ctx, product, false)
 	if err != nil {
 		return ops.Status{}, nil, err
@@ -222,13 +222,16 @@ func (c *consoleScopes) offer(ctx context.Context, product string, scope []strin
 	}
 	// A runtime that cannot list its services offers no restart, and a
 	// backup engine that cannot list its backups no restore or verify; the
-	// rest need neither.
+	// rest need neither. The list, which may be remote, is asked only by
+	// the offer and by a restore's or a verify's own re-read.
 	services, _ := ops.ListServices(ctx, s.deps)
-	var backups []ports.BackupRef
-	if engine, err := c.backupEngine(ctx, s); err == nil {
-		backups, _ = engine.List(ctx)
+	var refs []ports.BackupRef
+	if backups {
+		if engine, err := c.backupEngine(ctx, s); err == nil {
+			refs, _ = engine.List(ctx)
+		}
 	}
-	actions := append(actionsFor(status, services, releases, backups, scope), copyOnly(status, services, scope)...)
+	actions := append(actionsFor(status, services, releases, refs, scope), copyOnly(status, services, scope)...)
 	// What init left to set, to copy: a value is typed into the command,
 	// never into the console (decision 3). One that cannot be read offers
 	// none; the preview says what it could read.
@@ -264,7 +267,7 @@ func needsSudo(paths domain.Paths) bool {
 // offered is offer for one action: it is run only if the allowlist, read
 // again, still names it, and it runs as that reading has it.
 func (c *consoleScopes) offered(ctx context.Context, product string, scope []string, action tty.ConsoleAction) (ops.Status, tty.ConsoleAction, error) {
-	status, actions, err := c.offer(ctx, product, scope)
+	status, actions, err := c.offer(ctx, product, scope, action.Backup != "")
 	if err != nil {
 		return ops.Status{}, tty.ConsoleAction{}, err
 	}
@@ -344,7 +347,7 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 	if f := status.Following; f != nil && f.Channel != "" {
 		// Row 38: by the channel's name, since a stage fetches what the
 		// channel points at, which may not be what a check found.
-		add("download "+f.Channel, "update", "--stage")
+		add("download "+domain.ChannelName(f.Channel), "update", "--stage")
 		out[len(out)-1].Does = "fetches and verifies what " + f.Channel + " points at, without installing it"
 	}
 	listed := slices.Clone(backups)

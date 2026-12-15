@@ -463,6 +463,14 @@ func (m *consoleModel) quit() tea.Cmd {
 func (m *consoleModel) notStarted(err error) tea.Cmd {
 	a := m.acting
 	a.stage, a.err, a.review.Passed = actReview, err, false
+	if a.queued {
+		// A check of every installation's that did not start ends the
+		// round, as sudo refused would refuse the rest: its row says why.
+		if m.checks == nil {
+			m.checks = map[string]checked{}
+		}
+		m.checks[a.product], m.toCheck = checked{at: m.now(), err: oneLine(err.Error())}, nil
+	}
 	if m.quitting {
 		m.quitting = false
 		return tea.Quit
@@ -611,10 +619,13 @@ var runWords = map[domain.OperationType][3]string{
 	domain.OpTypeRollback: {"Rolling back", "Rolled back", "Rollback failed"},
 	domain.OpTypeBackup:   {"Backing up", "Backed up", "Backup failed"},
 	domain.OpTypeRestart:  {"Restarting", "Restarted", "Restart failed"},
+	"check":               {"Checking for updates", "Checked for updates", "Check failed"},
+	"download":            {"Downloading", "Downloaded", "Download failed"},
+	"verify":              {"Verifying", "Verified", "Verify failed"},
 }
 
 func (r *running) words() [3]string {
-	if w, ok := runWords[opTypeOf(r.action.Args)]; ok {
+	if w, ok := runWords[domain.OperationType(runKind(r.action.Args))]; ok {
 		return w
 	}
 	return [3]string{"Running " + r.action.Label, capital(r.action.Label) + " finished", capital(r.action.Label) + " failed"}
@@ -654,7 +665,7 @@ func (m *consoleModel) runChip() string {
 	if !r.ended {
 		took = m.now().Sub(r.started)
 	}
-	what := string(opTypeOf(r.action.Args))
+	what := runKind(r.action.Args)
 	if n := r.counted(); n != "" && !r.ended {
 		what += " " + n
 	}
@@ -679,14 +690,14 @@ func (m *consoleModel) runRow() (row, bool) {
 		return row{}, false
 	}
 	p := m.palette
-	what := string(opTypeOf(r.action.Args)) + " " + clean(r.product)
+	what := runKind(r.action.Args) + " " + clean(r.product)
 	state := clock(m.now().Sub(r.started), false)
 	if n := r.counted(); n != "" {
 		state = "step " + n + " " + m.g().dot + " " + state
 	}
 	cells := []string{p.Text(what)}
 	if m.selected == "" {
-		cells = []string{p.Text(string(opTypeOf(r.action.Args))), p.Text(clean(r.product))}
+		cells = []string{p.Text(runKind(r.action.Args)), p.Text(clean(r.product))}
 	}
 	return row{key: runRowKey, product: r.product, label: what, level: levelRunning, when: r.started,
 		cells: append(cells, p.Accent(state), p.Secondary("now"))}, true

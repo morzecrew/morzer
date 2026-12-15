@@ -65,9 +65,13 @@ func (m *consoleModel) paletteRows() []paletteRow {
 	}
 	if m.selected == "" && m.act.Offer != nil && len(m.entries) > 0 {
 		// Row 8: every installation's own group, which the checks add.
-		rows = append(rows, paletteRow{group: "Every installation", kind: paletteRead, label: "check every installation for updates",
-			key: "c", does: "runs update --check for each installation, one after another; installs nothing",
-			run: m.checkEvery})
+		r := paletteRow{group: "Every installation", kind: paletteRead, label: "check every installation for updates",
+			does: "runs update --check for each installation, one after another; installs nothing", run: m.checkEvery}
+		if m.nav.view == viewReleases {
+			// The key of the button that does it, drawn on Releases alone.
+			r.key = "c"
+		}
+		rows = append(rows, r)
 	}
 	const goTo = "Go to"
 	if m.selected != "" {

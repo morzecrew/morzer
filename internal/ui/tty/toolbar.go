@@ -127,6 +127,11 @@ func (m *consoleModel) buttons() []button {
 			review("Check for updates", "c", "check", "check for updates", argsAre("update", "--check"))
 		} else if m.act.Offer != nil && len(m.entries) > 0 {
 			other("Check every installation", "c", "check", m.checkEvery)
+			if _, going := m.going(); going {
+				// One at a time (row 17), drawn as every button that
+				// would start a run is.
+				out[len(out)-1].faint = true
+			}
 		}
 	case viewBackups:
 		review("Back up now", "b", "back up", "backup", argsAre("backup"))

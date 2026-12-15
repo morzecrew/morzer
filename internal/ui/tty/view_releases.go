@@ -118,8 +118,8 @@ func foundKey(product string) string { return product + "/found" }
 // channelOf is the channel product follows, which a download fetches from
 // (row 38): "" where none is, or its status is not read.
 func (m *consoleModel) channelOf(product string) string {
-	if st, ok := m.statusOf(product); ok && st.Following != nil {
-		return st.Following.Channel
+	if st, ok := m.statusOf(product); ok && st.Following != nil && st.Following.Channel != "" {
+		return domain.ChannelName(st.Following.Channel)
 	}
 	return ""
 }

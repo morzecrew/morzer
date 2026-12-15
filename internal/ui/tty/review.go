@@ -100,10 +100,32 @@ func phases(steps []ReviewStep) ([]int, bool) {
 
 // opTypeOf is the operation an action's command journals.
 func opTypeOf(args []string) domain.OperationType {
-	if len(args) == 0 {
+	if len(args) == 0 || unjournaled(args) != "" {
 		return ""
 	}
 	return domain.OperationType(args[0])
+}
+
+// unjournaled is what a command that is no operation of its first word's
+// type does: a check and a download are no update, a verify no backup.
+func unjournaled(args []string) string {
+	switch {
+	case len(args) == 2 && args[0] == "update" && args[1] == "--check":
+		return "check"
+	case len(args) == 2 && args[0] == "update" && args[1] == "--stage":
+		return "download"
+	case len(args) >= 2 && args[0] == "backup" && args[1] == "verify":
+		return "verify"
+	}
+	return ""
+}
+
+// runKind is a run named in a word: its operation's type, or what it does.
+func runKind(args []string) string {
+	if k := unjournaled(args); k != "" {
+		return k
+	}
+	return string(opTypeOf(args))
 }
 
 // reviewButtons are the review's (spec 0085 row 9): the command, where its
