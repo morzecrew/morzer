@@ -527,6 +527,7 @@ func TestTheButtonsFitTheirLine(t *testing.T) {
 func TestAScopeSaysOnlyItsOwnReads(t *testing.T) {
 	m := newTestConsole(t, 180, 44, nil)
 	listed(m, entries("alpha", "beta"), nil)
+	machine(m, panelAllHistory, map[string]ops.History{}, map[string]error{"alpha": errors.New("alpha's journal timed out")})
 	press(m, "2")
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{
 		"alpha": {{Version: domain.MustParseVersion("1.0.0"), Current: true}},
@@ -540,11 +541,16 @@ func TestAScopeSaysOnlyItsOwnReads(t *testing.T) {
 	require.Equal(t, viewActivity, m.nav.view)
 	assert.True(t, m.observation(panelKey{"alpha", panelHistory}).pending, "alpha's journal is read on its own")
 	answer(m, panelHistory, ops.History{}, nil)
-	assert.Contains(t, shown(m), "nothing in this installation's journal")
+	v := shown(m)
+	assert.Contains(t, v, "nothing in this installation's journal")
+	assert.NotContains(t, v, "alpha's journal timed out", "the machine's read is not the one shown")
+	assert.NotContains(t, v, "not current", "nor is its footer")
+	m.readVisible(true)
+	assert.False(t, m.observation(panelKey{"", panelAllHistory}).pending, "the machine's journal is not read for one installation")
 }
 
 // Under the setup the wheel scrolls nothing it hides; below its least size
-// the console takes no click.
+// the console takes no click and no wheel.
 func TestTheMouseReachesOnlyWhatIsDrawn(t *testing.T) {
 	var names []string
 	for _, e := range manyEntries(40) {
@@ -559,23 +565,36 @@ func TestTheMouseReachesOnlyWhatIsDrawn(t *testing.T) {
 
 	m.Update(tea.WindowSizeMsg{Width: 3, Height: 1})
 	press(m, "ctrl+p")
-	assert.NotPanics(t, func() { click(m, 0, 0); click(m, 1, 0) })
+	require.NotNil(t, m.acting)
+	cursor := m.acting.cursor
+	assert.NotPanics(t, func() { click(m, 0, 0); click(m, 1, 0); wheel(m, 0, 0, tea.MouseWheelDown) })
+	assert.Equal(t, cursor, m.acting.cursor, "the wheel moves no palette row it does not draw")
 }
 
 // A read from the palette leaves the setup, its answers kept, to show what
 // it reads.
 func TestAPaletteReadLeavesTheSetup(t *testing.T) {
-	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
-	m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
-	m.railChoose(railItem{product: "alpha"})
-	m.railChoose(railItem{setup: true})
-	require.NotNil(t, m.settingUp)
-	press(m, "ctrl+p")
-	typed(m, "run doctor")
-	press(m, "enter")
-	assert.Nil(t, m.settingUp)
-	assert.NotNil(t, m.setupKept)
-	assert.Equal(t, tabDoctor, m.nav.tab)
+	for _, read := range []struct {
+		name  string
+		shows func(m *consoleModel) bool
+	}{
+		{"run doctor", func(m *consoleModel) bool { return m.nav.tab == tabDoctor }},
+		{"read the logs", func(m *consoleModel) bool { return m.nav.logs }},
+	} {
+		t.Run(read.name, func(t *testing.T) {
+			m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
+			m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
+			m.railChoose(railItem{product: "alpha"})
+			m.railChoose(railItem{setup: true})
+			require.NotNil(t, m.settingUp)
+			press(m, "ctrl+p")
+			typed(m, read.name)
+			press(m, "enter")
+			assert.Nil(t, m.settingUp)
+			assert.NotNil(t, m.setupKept)
+			assert.True(t, read.shows(m), "what it reads is shown")
+		})
+	}
 }
 
 // All chosen again is still the operator's choice: an inventory of one does
