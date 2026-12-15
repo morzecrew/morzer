@@ -470,5 +470,10 @@ typed `--confirm`). They also amend spec 0073 row 43, the allowlist's
   child and its panel, `h`/`o`, quitting. Starts with the SIGHUP and
   `sudo` spike that row 18 relies on.
 - **P3 — Every installation at once.** §5.6.
-- **P4 — Downloads, checks and morzer's own update.** §5.7, §5.8, the
-  allowlist additions, the step events `self-update` emits, re-exec.
+- **P4 — Downloads and checks.** §5.7, and the allowlist additions but
+  `self-update`: `update --check`, `update --stage`, `backup verify`, and
+  restore with its typed id.
+- **P5 — morzer's own update.** §5.8: `version --check`, `self-update` on
+  the allowlist and the step events it emits, re-exec; and the golden
+  screens. Split from P4 by the author, 2026-12-15, to keep each phase one
+  review.

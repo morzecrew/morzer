@@ -535,8 +535,15 @@ decisions:
 - id: 57
   grade: ASSUMED
   text: |-
-    golden screens are taken in P4, of the boards as they ship; P1 to P3 test the screens by their parts.
+    golden screens are taken in P5, of the boards as they ship; P1 to P4 test the screens by their parts.
   from: p1#20
+  history:
+  - at: "2026-12-15T20:13:22Z"
+    field: text
+    was: |-
+      golden screens are taken in P4, of the boards as they ship; P1 to P3 test the screens by their parts.
+    why: |-
+      the author split P4 into P4 (downloads and checks) and P5 (morzer's own update, golden screens) to keep each phase one review
 - id: 58
   grade: ASSUMED
   text: |-
@@ -674,8 +681,14 @@ decisions:
 - id: 84
   grade: ASSUMED
   text: |-
-    Activity's chip updates holds update and rollback, backups holds backup and restore, failed every operation drawn as failed, a held one (requires manual intervention) among them; morzer's own update joins updates in P4
+    Activity's chip updates holds update and rollback, backups holds backup and restore, failed every operation drawn as failed, a held one (requires manual intervention) among them; morzer's own update joins updates in P5
   from: p3#17
+  history:
+  - at: "2026-12-15T20:13:23Z"
+    field: text
+    was: |-
+      Activity's chip updates holds update and rollback, backups holds backup and restore, failed every operation drawn as failed, a held one (requires manual intervention) among them; morzer's own update joins updates in P4
+    why: "the author split P4: morzer's own update is P5"
 - id: 85
   grade: ASSUMED
   text: |-
