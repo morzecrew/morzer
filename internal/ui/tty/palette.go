@@ -355,7 +355,7 @@ var themeDoes = map[theme.ConsoleTheme]string{
 func (m *consoleModel) actionCost(a ConsoleAction) string {
 	switch {
 	case a.Service != "":
-		if d, ok := m.lastRestart(a.Service); ok {
+		if d, ok := m.lastRestart(m.selected, a.Service); ok {
 			return about(d) + " down"
 		}
 	case len(a.Args) > 0 && a.Args[0] == "restore":
@@ -378,12 +378,11 @@ func (m *consoleModel) cursorServiceName() string {
 	return ""
 }
 
-// selectedHistory is the selected installation's journal, as the machine's
-// read last had it.
-func (m *consoleModel) selectedHistory() []domain.OperationRecord {
+// historyOf is product's journal, as the console's read last had it.
+func (m *consoleModel) historyOf(product string) []domain.OperationRecord {
 	var out []domain.OperationRecord
 	for _, e := range m.journal() {
-		if e.product == m.selected {
+		if e.product == product {
 			out = append(out, e.rec)
 		}
 	}

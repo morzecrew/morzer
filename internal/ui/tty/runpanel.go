@@ -883,7 +883,7 @@ func (m *consoleModel) runStatus() string {
 // last run of each (p2#6), where it holds every one.
 func (m *consoleModel) runLeft() (time.Duration, bool) {
 	r := m.run
-	if m.selected != r.product || len(r.plan) == 0 {
+	if len(r.plan) == 0 {
 		return 0, false
 	}
 	var left time.Duration
@@ -891,7 +891,7 @@ func (m *consoleModel) runLeft() (time.Duration, bool) {
 		if v := r.steps.step(s.ID); !s.WillRun || v != nil && v.state != stateActive && v.state != statePending {
 			continue
 		}
-		took, ok := m.stepTook(opTypeOf(r.action.Args), r.action.Service, s.ID)
+		took, ok := m.stepTook(r.product, opTypeOf(r.action.Args), r.action.Service, s.ID)
 		if !ok {
 			return 0, false
 		}

@@ -260,7 +260,11 @@ func (m *consoleModel) keys() keyMap {
 	what := "restart the service under the cursor in Services"
 	if svc := m.cursorServiceName(); svc != "" {
 		what = "restart " + svc
-		if d, ok := m.lastRestart(svc); ok {
+		product := m.selected
+		if row, ok := m.currentRow(int(viewServices)); ok && product == "" {
+			product = row.product
+		}
+		if d, ok := m.lastRestart(product, svc); ok {
 			what += " " + m.g().dot + " " + about(d) + " down"
 		}
 	}

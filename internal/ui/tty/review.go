@@ -19,8 +19,8 @@ import (
 // lastRestart is how long service was down in its last restart, from the
 // journal: the step that re-created it, or the whole restart where the
 // record has no such step.
-func (m *consoleModel) lastRestart(service string) (time.Duration, bool) {
-	for _, rec := range m.selectedHistory() {
+func (m *consoleModel) lastRestart(product, service string) (time.Duration, bool) {
+	for _, rec := range m.historyOf(product) {
 		if rec.Type != domain.OpTypeRestart || rec.Status != domain.StatusSucceeded || rec.DryRun ||
 			rec.Flags["services"] != service || rec.FinishedAt.IsZero() {
 			continue
@@ -39,8 +39,8 @@ func (m *consoleModel) lastRestart(service string) (time.Duration, bool) {
 // operation type, from the journal (row 64); of a restart, the last of the
 // same service's, as lastRestart reads it. A run that failed or still goes
 // says nothing of a whole run's steps.
-func (m *consoleModel) stepTook(opType domain.OperationType, service, id string) (time.Duration, bool) {
-	for _, rec := range m.selectedHistory() {
+func (m *consoleModel) stepTook(product string, opType domain.OperationType, service, id string) (time.Duration, bool) {
+	for _, rec := range m.historyOf(product) {
 		if rec.Type != opType || rec.Status != domain.StatusSucceeded || rec.DryRun ||
 			opType == domain.OpTypeRestart && rec.Flags["services"] != service {
 			continue
@@ -214,7 +214,7 @@ func (m *consoleModel) reviewLines(width int) []string {
 	took := make([]time.Duration, len(r.Steps))
 	known := make([]bool, len(r.Steps))
 	for i, s := range r.Steps {
-		took[i], known[i] = m.stepTook(opType, r.Action.Service, s.ID)
+		took[i], known[i] = m.stepTook(a.product, opType, r.Action.Service, s.ID)
 	}
 	if cost := m.reviewCost(r, took, known); cost != "" && !r.Action.Setup {
 		lines = append([]string{p.Secondary(cost), ""}, lines...)
