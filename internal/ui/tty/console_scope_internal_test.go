@@ -428,6 +428,9 @@ func TestTheMouseChoosesPressesAndRunsInTheProgram(t *testing.T) {
 	heard(reviews, "backup", main.x+spans[0][0]+1, main.y+2)
 
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEscape})
+	for len(offers) > 0 {
+		<-offers // the button's own, before ctrl+p asks again
+	}
 	tm.Send(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	select {
 	case <-offers:
@@ -445,15 +448,19 @@ func TestTheMouseChoosesPressesAndRunsInTheProgram(t *testing.T) {
 // The rail's first lines share their rows with the tabs and the buttons: a
 // click there is the rail's, so All installations is chosen by it.
 func TestAClickOnAllInstallationsChoosesThem(t *testing.T) {
-	m := newTestConsole(t, 180, 44, nil)
-	listed(m, entries("alpha", "beta"), nil)
-	rail := m.layout().rect(paneRail)
-	pressAt(m, rail.x+3, rail.y+4)
-	require.Equal(t, "alpha", m.selected)
-	for _, y := range []int{rail.y + 1, rail.y + 2} {
-		m.railChoose(railItem{product: "alpha"})
-		pressAt(m, rail.x+3, y)
-		assert.Empty(t, m.selected, "line %d of the rail chooses every installation", y-rail.y)
+	for _, line := range []struct {
+		name string
+		y    int
+	}{{"its name", 1}, {"what needs you", 2}} {
+		t.Run(line.name, func(t *testing.T) {
+			m := newTestConsole(t, 180, 44, nil)
+			listed(m, entries("alpha", "beta"), nil)
+			rail := m.layout().rect(paneRail)
+			pressAt(m, rail.x+3, rail.y+4)
+			require.Equal(t, "alpha", m.selected)
+			pressAt(m, rail.x+3, rail.y+line.y)
+			assert.Empty(t, m.selected, "the line chooses every installation")
+		})
 	}
 }
 

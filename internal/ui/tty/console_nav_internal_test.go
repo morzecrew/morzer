@@ -281,24 +281,26 @@ func TestHelpFindsAKeyByWhatItDoes(t *testing.T) {
 // brand. Every tab of both scopes, and the help, whose shade is blank with
 // colour off.
 func TestTheLookHoldsWithoutUnicodeOrColour(t *testing.T) {
-	m := newTestConsole(t, 140, 30, theme.New(false, false))
-	m.host = []string{"prod-01", "ubuntu 24.04", "0.26.0"}
-	listed(m, []ops.InstallationEntry{{Product: "demo"}, {Product: "wiki", Problem: "unreadable"}}, nil)
-	machine(m, panelSummaries, map[string]ops.Summary{"demo": {Product: "demo", Staged: &domain.UpdateCandidate{}}}, nil)
-	for _, scope := range []string{"", "demo"} {
-		m.railChoose(railItem{product: scope})
-		for _, k := range []string{"", "?", "esc", "2", "3", "4", "5", "6", "1", "tab"} {
-			if k != "" {
-				m.key(k)
+	for _, scope := range []struct{ name, product string }{{"all installations", ""}, {"demo", "demo"}} {
+		t.Run(scope.name, func(t *testing.T) {
+			m := newTestConsole(t, 140, 30, theme.New(false, false))
+			m.host = []string{"prod-01", "ubuntu 24.04", "0.26.0"}
+			listed(m, []ops.InstallationEntry{{Product: "demo"}, {Product: "wiki", Problem: "unreadable"}}, nil)
+			machine(m, panelSummaries, map[string]ops.Summary{"demo": {Product: "demo", Staged: &domain.UpdateCandidate{}}}, nil)
+			m.railChoose(railItem{product: scope.product})
+			for _, k := range []string{"", "?", "esc", "2", "3", "4", "5", "6", "1", "tab"} {
+				if k != "" {
+					m.key(k)
+				}
+				v := m.View().Content
+				for _, r := range v {
+					require.LessOrEqual(t, r, rune(0x7f), "%q in %q after %q", r, v, k)
+				}
+				if k != "?" {
+					assert.True(t, strings.HasPrefix(v, "morzer  |  prod-01"), "the header: %q", strings.Split(v, "\n")[0])
+				}
 			}
-			v := m.View().Content
-			for _, r := range v {
-				require.LessOrEqual(t, r, rune(0x7f), "%q in %q after %q in %q", r, v, k, scope)
-			}
-			if k != "?" {
-				assert.True(t, strings.HasPrefix(v, "morzer  |  prod-01"), "the header: %q", strings.Split(v, "\n")[0])
-			}
-		}
+		})
 	}
 
 	plain := newTestConsole(t, 140, 30, theme.New(false, true))

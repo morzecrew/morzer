@@ -322,19 +322,21 @@ func TestTheMatchCountFollowsThePreview(t *testing.T) {
 
 // At the narrowest width every view stays named, a badge given up first.
 func TestEveryViewStaysNamedAtTheNarrowestWidthWithBadges(t *testing.T) {
-	m := newTestConsole(t, 60, 20, nil)
-	listed(m, entries("alpha", "beta"), nil)
-	machine(m, panelSummaries, map[string]ops.Summary{
-		"alpha": {Product: "alpha", LastOperation: &domain.OperationRecord{Type: domain.OpTypeUpdate, Status: domain.StatusFailed}},
-		"beta":  {Product: "beta", LastOperation: &domain.OperationRecord{Type: domain.OpTypeUpdate, Status: domain.StatusFailed}},
-	}, nil)
-	for _, scope := range []string{"", "alpha"} {
-		m.railChoose(railItem{product: scope})
-		tabs := strings.Split(shown(m), "\n")[m.layout().main.y+1]
-		for _, v := range m.scopeTabs() {
-			assert.Contains(t, tabs, viewNames[v], "in %q", scope)
-		}
-		assertFits(t, m)
+	for _, scope := range []struct{ name, product string }{{"all installations", ""}, {"alpha", "alpha"}} {
+		t.Run(scope.name, func(t *testing.T) {
+			m := newTestConsole(t, 60, 20, nil)
+			listed(m, entries("alpha", "beta"), nil)
+			machine(m, panelSummaries, map[string]ops.Summary{
+				"alpha": {Product: "alpha", LastOperation: &domain.OperationRecord{Type: domain.OpTypeUpdate, Status: domain.StatusFailed}},
+				"beta":  {Product: "beta", LastOperation: &domain.OperationRecord{Type: domain.OpTypeUpdate, Status: domain.StatusFailed}},
+			}, nil)
+			m.railChoose(railItem{product: scope.product})
+			tabs := strings.Split(shown(m), "\n")[m.layout().main.y+1]
+			for _, v := range m.scopeTabs() {
+				assert.Contains(t, tabs, viewNames[v])
+			}
+			assertFits(t, m)
+		})
 	}
 }
 
