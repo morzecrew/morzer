@@ -233,3 +233,16 @@ func TestAConsoleGoneStartsNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, left, "no child ran and no run file was made")
 }
+
+// A console gone while sudo -n true ran hands no terminal to sudo -v.
+func TestAConsoleGoneAsksSudoForNothing(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sudo"), []byte(fakeSudo), 0o700)) //nolint:gosec // a stand-in
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FAKE_SUDO", dir)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	v, err := elevated(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, v)
+}

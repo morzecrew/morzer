@@ -150,6 +150,11 @@ func elevated(ctx context.Context) (tty.HandOverCommand, error) {
 	if exec.CommandContext(ctx, "sudo", "-n", "true").Run() == nil {
 		return nil, nil
 	}
+	if err := ctx.Err(); err != nil {
+		// The check failed because the console went: no terminal is
+		// handed to sudo for a password nobody would type.
+		return nil, err
+	}
 	return &validate{cmd: exec.Command("sudo", "-v"), said: capped{limit: consolePlanLimit}}, nil
 }
 
