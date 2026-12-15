@@ -145,8 +145,10 @@ func TestADownloadSaysWhatItStaged(t *testing.T) {
 			require.Equal(t, actReview, m.acting.stage)
 			landRun(m, m.key("y"))
 			require.NotNil(t, m.run)
+			assert.Contains(t, shown(m), "Downloading", "no update: it installs nothing")
 			ended(t, m, `{"ok":true,"data":`+tc.data+`}`, nil)
 			assert.Contains(t, shown(m), tc.says)
+			assert.Contains(t, shown(m), "Downloaded")
 		})
 	}
 }
