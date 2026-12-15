@@ -446,7 +446,7 @@ entries:
   evidence: internal/ui/tty/console.go:672-676
   action: decided
   proposal: |-
-    ASSUMED: an installation chosen and then gone from the inventory leaves its scope for All installations, which the rail marks. A --product or --config installation is always in the inventory, its row kept by the listing, so it is never left this way.
+    ASSUMED: an installation chosen and then gone from the inventory leaves its scope for All installations, which the rail marks. One --config named is always in the inventory, the listing keeping its row, so it never leaves its scope; one --product named is only where the console opens, and leaves its scope when gone, as any other does.
   options:
   - "All installations: the rail and the tabs agree, and no button offers an action on what is gone"
   - "keep the scope, no rail row marked: its reads say it is gone"
