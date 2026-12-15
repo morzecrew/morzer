@@ -62,7 +62,10 @@ func TestEveryInstallationsStatusIsReadOneAfterAnother(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		read = append(read, p)
-		d, _ := ctx.Deadline()
+		d, ok := ctx.Deadline()
+		if !ok {
+			d = time.Now().Add(time.Hour)
+		}
 		deadlines = append(deadlines, time.Until(d))
 		return ops.Status{Product: p}, nil
 	}
@@ -437,4 +440,55 @@ func TestEveryInstallationsRowsUpdateToAKeptReleaseAndCopyTheNewestBackup(t *tes
 	assert.Contains(t, shown(m), "Copy id  y")
 	press(m, "y")
 	assert.Contains(t, m.outcome, "copied: bkp_old")
+}
+
+// A chip that would hide the operation opened from the Overview's activity is
+// set aside until Esc, and given back.
+func TestAnOperationOpenedFromTheOverviewIsShownWhateverTheChip(t *testing.T) {
+	m := everyConsole(t, nil)
+	machine(m, panelAllHistory, map[string]ops.History{"alpha": {Operations: []domain.OperationRecord{
+		{ID: "op_u", Type: domain.OpTypeUpdate, Status: domain.StatusSucceeded, StartedAt: at(time.Hour)},
+		{ID: "op_b", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(2 * time.Hour)},
+	}}}, nil)
+	press(m, "5")
+	press(m, "]")
+	press(m, "]")
+	press(m, "]")
+	require.Equal(t, "backups", activityChips[m.nav.chip])
+	press(m, "1")
+	press(m, "tab")
+	press(m, "tab")
+	require.Equal(t, paneOps, m.focused())
+	press(m, "enter")
+	require.Equal(t, viewActivity, m.nav.view)
+	row, ok := m.currentRow(int(viewActivity))
+	require.True(t, ok)
+	assert.Equal(t, "alpha/op_u", row.key, "the update chosen, not hidden by the backups chip")
+	press(m, "esc")
+	assert.Equal(t, viewOverview, m.nav.view)
+	assert.Equal(t, "backups", activityChips[m.nav.chip], "the chip is given back")
+}
+
+// On the smallest console, Needs you with a line to act on draws that line.
+func TestNeedsYouDrawsALineOnTheSmallestConsole(t *testing.T) {
+	m := everyConsole(t, nil)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 16})
+	beta := summary("beta", "2.0.0", "")
+	beta.NeedsAttention = []domain.OperationRecord{{ID: "op_held", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention}}
+	machine(m, panelSummaries, map[string]ops.Summary{"beta": beta}, nil)
+	assert.Contains(t, stripped(strings.Join(m.needsPane(m.layout().rect(paneNeeds)), "\n")), "update held")
+	assertFits(t, m)
+}
+
+// A summary whose last read failed is not current: Needs you lists nothing
+// from it, while the matrix says it is not current.
+func TestNeedsYouListsNothingFromASummaryNotCurrent(t *testing.T) {
+	m := everyConsole(t, nil)
+	beta := summary("beta", "2.0.0", "2.1.0")
+	beta.NeedsAttention = []domain.OperationRecord{{ID: "op_held", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention}}
+	machine(m, panelSummaries, map[string]ops.Summary{"beta": beta}, nil)
+	require.Len(t, m.listRows(needsList), 2)
+	machine(m, panelSummaries, map[string]ops.Summary{"beta": beta}, map[string]error{"beta": errors.New("state locked")})
+	assert.Empty(t, m.listRows(needsList))
+	assert.Contains(t, rowText(m, "beta"), "not current: state locked")
 }

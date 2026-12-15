@@ -87,8 +87,9 @@ type crumb struct {
 	logs    bool
 	item    string
 	// opsFilter is the Operations filter a drill-in from the journal set
-	// aside, given back on Esc.
+	// aside, given back on Esc; chip, the Activity chip set aside with it.
 	opsFilter *string
+	chip      int
 }
 
 type inputKind int
@@ -709,14 +710,15 @@ func (m *consoleModel) oneOffShown() bool {
 }
 
 // drillToOperation opens the Operations view on the operation key. A filter
-// there that would hide it is set aside until Esc, so the operation shown is
-// the one chosen.
+// or a chip there that would hide it is set aside until Esc, so the operation
+// shown is the one chosen.
 func (m *consoleModel) drillToOperation(key string) {
 	n := &m.nav
 	if f, ok := n.filter[int(viewActivity)]; ok && len(n.crumbs) > 0 {
 		n.crumbs[len(n.crumbs)-1].opsFilter = &f
 		delete(n.filter, int(viewActivity))
 	}
+	n.chip = 0
 	m.setView(viewActivity)
 	l := n.list(int(viewActivity))
 	l.key, l.follow = key, true
@@ -725,7 +727,7 @@ func (m *consoleModel) drillToOperation(key string) {
 // push remembers where the operator is before drilling into item.
 func (m *consoleModel) push(item string) {
 	n := &m.nav
-	n.crumbs = append(n.crumbs, crumb{view: n.view, focus: m.focused(), opened: n.opened, service: n.service, logs: n.logs, item: item})
+	n.crumbs = append(n.crumbs, crumb{view: n.view, focus: m.focused(), opened: n.opened, service: n.service, logs: n.logs, item: item, chip: n.chip})
 }
 
 // back pops one level: the breadcrumb, then the detail opened in the list's
@@ -742,6 +744,7 @@ func (m *consoleModel) back() tea.Cmd {
 		if c.opsFilter != nil {
 			n.filter[int(viewActivity)] = *c.opsFilter
 		}
+		n.chip = c.chip
 		if tail, _ := m.peek(panelKey{m.selected, panelLogs}).value.(logTail); n.logs && tail.service != n.service {
 			// Another log was read since: the one returned to is read
 			// again, not left reading.
