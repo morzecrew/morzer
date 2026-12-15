@@ -1,0 +1,162 @@
+# telltale: the log of phase 4 of spec 0085: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 85
+phase: 4
+entries:
+- n: 1
+  at: "2026-12-15T20:15:13Z"
+  plan: |-
+    P4 — downloads and checks (§5.7; allowlist additions but self-update, which is P5).
+
+    Files:
+    - internal/cli/tui_act.go: actionsFor offers update --check and backup verify <id> as Direct (no review, rows 32 and 41), update --stage when a channel is followed (row 38), and restore --backup=<id> --force --confirm=<typed> per listed backup (row 37); restore leaves copyOnly. Run skips the identity comparison for a Direct action, still re-reading the allowlist (rows 1, 2 close-outs).
+    - internal/ui/tty/console_act.go: ConsoleAction.Direct and .Confirm; a Direct action starts at confirm (sudo first where needed), a Confirm action opens the field before its review.
+    - internal/ui/tty/confirmfield.go (new): the field 'type <installation id> to restore over it'; Enter reviews with --confirm=<typed>; esc cancels.
+    - internal/ui/tty/runpanel.go: a run with no step events drawn as one step (row 41); a check's or a stage's end says what it found (row 33), read from the envelope's data; c under All queues one check per installation, one after another (row 29).
+    - internal/ui/tty/view_releases.go: one installation's Releases gains 'newest found: <v>' with '↓ Download <channel> u' (row 38) and a footer naming when c last ran; All's NEWEST FOUND column fills from the checks (row 29).
+    - internal/ui/tty/view_backups.go: e restore and v verify on a backup row; under All on the row's installation's newest backup.
+    - internal/ui/tty/palette.go: ctrl+p under All gains the group Every installation: check every installation for updates (row 8).
+    - internal/ui/tty/focus.go, help.go: keys c, e, v (row 7).
+    - docs: pages/docs/operating/the-console.md, CHANGELOG.md.
+
+    Rows that govern: 1, 2 (LOCKED; close-outs owed on tui_act.go and console_act.go), 7, 8, 12, 13, 29, 32, 33, 37, 38, 41, 87.
+
+    Not settled by the spec, owner's leans 2026-12-15 (logged as decided when built):
+    - c checks the chosen installation, or every one under All; NEWEST FOUND says 'up to date' after a check that found nothing newer, '—' before one, kept in memory only.
+    - Under All, a Backups row offers e and v on its installation's newest backup; a Releases row with nothing newer here offers '↓ Download <channel> u' when a channel is followed.
+    - ctrl+p under All gains one group: check every installation for updates.
+    - The restore field is an overlay before the review; esc cancels it.
+    Mine, to log: a Direct action re-reads the allowlist before it runs but compares no identity, having no review to compare with; under All, one check failing does not stop the rest.
+- n: 2
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T20:37:38Z"
+  attempt: 1
+  claim: |-
+    every command that changes something (update --stage, restore) still runs only from the allowlist after a passed review of its own --dry-run, as the child, with no write path of the console's own; update --check and backup verify, which change nothing, run without a review as row 32 says, still re-reading the allowlist and refused if the line that would run is not the one offered. Row 1's 'after a passed review' reads literally on all commands; row 32 carves these two out
+  evidence: |-
+    `go test -count=1 -run "TestACommandWithNoReviewIsVoidedOnlyByItsLine|TestTheChecksDownloadsAndRestoresTheConsoleOffers|TestARestoreAsksForTheInstallationIdFirst|TestACheckRunsWithNoReviewAndItsFindIsListed" ./internal/cli/ ./internal/ui/tty/` ok internal/cli; ok internal/ui/tty
+  action: decided
+- n: 3
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T20:37:38Z"
+  attempt: 1
+  claim: |-
+    the restore field takes the installation id, an identifier status prints and the question shows, never a password, secret or trust decision; the console passes it as --confirm and compares nothing; sudo still asks only on the terminal given to sudo -v
+  evidence: |-
+    `go test -count=1 -run "TestACommandWithNoReviewIsVoidedOnlyByItsLine|TestTheChecksDownloadsAndRestoresTheConsoleOffers|TestARestoreAsksForTheInstallationIdFirst|TestACheckRunsWithNoReviewAndItsFindIsListed" ./internal/cli/ ./internal/ui/tty/` ok internal/cli; ok internal/ui/tty
+  action: decided
+- n: 4
+  decision: 29
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T20:37:53Z"
+  attempt: 1
+  claim: |-
+    row 29 says c checks every installation one after another but not what a failure, or an installation with nothing to check, does to the rest
+  evidence: internal/ui/tty/found.go
+  action: departed
+  proposal: |-
+    ASSUMED: c with All installations chosen runs update --check for each installation with a current release, in the inventory's order, one run after another; one that fails is recorded as 'cannot check' and the next is checked; one the console is not offered a check for ends the round, and the rest wait for the next c
+  options:
+  - |-
+    stop at the first failure: one source down hides every other installation's finding
+  - "check in parallel: one run at a time (row 17)"
+  lean: go on past a failure
+- n: 5
+  decision: 29
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T20:37:53Z"
+  attempt: 1
+  claim: |-
+    row 29 gives NEWEST FOUND as '—' before a check but not what it says after one that found nothing newer, or failed
+  evidence: internal/ui/tty/view_releases.go
+  action: departed
+  proposal: |-
+    ASSUMED: NEWEST FOUND is '—' before this console checked the installation, '→ <v>' when the check found a newer compatible release, 'up to date' when it found none, and 'cannot check' when the check failed; what a check found is kept in memory only, for this console
+  options:
+  - "'—' after a check that found nothing: reads as never checked"
+  lean: up to date
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T20:37:53Z"
+  attempt: 1
+  claim: |-
+    no row says which backup e and v act on, or whether All installations' Releases offers a download, with every installation chosen
+  evidence: internal/ui/tty/toolbar.go
+  action: decided
+  proposal: |-
+    ASSUMED: with All installations chosen, a Backups row's Restore e and Verify v act on its installation's newest backup, and a Releases row with no newer release held offers '↓ Download <channel> u' where the installation follows a channel; one installation's Releases offers the download on the newest found row only (row 38)
+  options:
+  - |-
+    no restore, verify or download under All installations: each is one installation's
+  lean: "act on the row's installation (the owner's lean, 2026-12-15)"
+- n: 7
+  decision: 37
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T20:37:53Z"
+  attempt: 1
+  claim: |-
+    row 37 names the field's question but not where it is drawn, how it is cancelled, or what Enter with nothing typed does
+  evidence: internal/ui/tty/console_act.go
+  action: departed
+  proposal: |-
+    ASSUMED: the restore field is drawn in the review's box before any review, with the command line as it will run and 'type <installation id> to restore over it'; every key but ctrl+c, esc, backspace, tab and enter is typed into it, q included; Enter with nothing typed does nothing, and esc closes it
+  options:
+  - |-
+    Enter with nothing typed presses Cancel: an Enter typed too early throws the field away
+  lean: "does nothing (the owner's lean on the overlay, 2026-12-15)"
+- n: 8
+  decision: 32
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T20:37:53Z"
+  attempt: 1
+  claim: |-
+    row 32 runs update --check and backup verify without a review, so the check that the installation is still the one reviewed has no review to compare with
+  evidence: internal/cli/tui_act.go
+  action: departed
+  proposal: |-
+    ASSUMED: a command that runs without a review (update --check, backup verify) is re-read from the allowlist just before it starts and refused if the line that would run is not the one offered, but no installation identity is compared, as none was read for a review
+  options:
+  - |-
+    read an identity at the key press and compare it: a second read for a command that changes nothing
+  lean: compare the line only
+- n: 9
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T20:37:53Z"
+  attempt: 1
+  claim: "the console has no ASCII mark for row 38's '↓ Download'"
+  evidence: internal/ui/theme/console.go
+  action: decided
+  proposal: |-
+    ASSUMED: the download mark is '↓', 'v' on an ASCII terminal, as '↑' is '^'
+  options:
+  - "no mark on ASCII: the button reads as any other"
+  lean: v
+- n: 10
+  decision: 32
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T20:37:53Z"
+  attempt: 1
+  claim: |-
+    row 32 adds restore of 'the chosen backup' but not which backups the allowlist names, nor what an installation without an id offers
+  evidence: internal/cli/tui_act.go
+  action: departed
+  proposal: |-
+    ASSUMED: the allowlist offers a verify and a restore for each backup the installation's engine lists, newest first, read again before each review and run; an engine that cannot list offers neither, and a status with no installation id offers no restore
+  options:
+  - |-
+    the newest backup only: an older backup is restored by typing the command
+  lean: every listed backup
