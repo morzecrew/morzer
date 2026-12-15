@@ -88,12 +88,7 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 			if err := voided(review, status, offered); err != nil {
 				return tty.ConsoleRun{}, err
 			}
-			if err := ctx.Err(); err != nil {
-				// The console went while it checked: nothing starts
-				// that no console would show.
-				return tty.ConsoleRun{}, err
-			}
-			return started(exe, scope(product), offered.Args, offered.Sudo)
+			return started(ctx, exe, scope(product), offered.Args, offered.Sudo)
 		},
 		Elevate: elevated,
 	}
@@ -107,7 +102,13 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 // would end the child once the console had. A process group of its own keeps
 // the console's signals from it, and the console's terminal, which sudo
 // caches credentials for, is still its own (row 18).
-func started(exe string, scope, args []string, sudo bool) (tty.ConsoleRun, error) {
+func started(ctx context.Context, exe string, scope, args []string, sudo bool) (tty.ConsoleRun, error) {
+	if err := ctx.Err(); err != nil {
+		// The console went while it checked: nothing starts that no
+		// console would show. The child itself gets no context: once
+		// started it is its own (row 18).
+		return tty.ConsoleRun{}, err
+	}
 	argv := append(append(slices.Clip(scope), "--json", "--verbose"), args...)
 	name := exe
 	if sudo {

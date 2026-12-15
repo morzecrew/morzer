@@ -47,7 +47,7 @@ func TestRunStandIn(t *testing.T) {
 		return
 	}
 	dir := os.Getenv(runDir)
-	run, err := started(filepath.Join(dir, "child.sh"), nil, nil, false)
+	run, err := started(context.Background(), filepath.Join(dir, "child.sh"), nil, nil, false)
 	require.NoError(t, err)
 	say := strings.Join([]string{run.Stream, run.Result, strconv.Itoa(os.Getpid())}, "\n")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "started"), []byte(say), 0o600))
@@ -203,7 +203,7 @@ func TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking(t *testing.T) {
 	assert.Nil(t, v, "sudo -n true finds the credentials sudo -v cached")
 	assert.Equal(t, "-n true\n-v\n-n true\n-v\n-n true\n", calls())
 
-	run, err := started(filepath.Join(dir, "morzer"), []string{"--product=demo"}, []string{"backup"}, true)
+	run, err := started(context.Background(), filepath.Join(dir, "morzer"), []string{"--product=demo"}, []string{"backup"}, true)
 	require.NoError(t, err)
 	require.NoError(t, run.Wait())
 	assert.Contains(t, calls(), "-n "+filepath.Join(dir, "morzer")+" --product=demo --json --verbose backup\n", "the child is sudo -n")
@@ -215,4 +215,21 @@ func TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking(t *testing.T) {
 	assert.Equal(t, "--product=demo --json --verbose backup\n", string(said))
 	_ = os.Remove(run.Result)
 	_ = os.Remove(run.Stream)
+}
+
+// A console gone while it checked starts nothing, and leaves no file.
+func TestAConsoleGoneStartsNothing(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	mark := filepath.Join(dir, "ran")
+	script := filepath.Join(t.TempDir(), "morzer")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+mark+"'\n"), 0o700)) //nolint:gosec // a stand-in
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := started(ctx, script, nil, []string{"backup"}, false)
+	require.ErrorIs(t, err, context.Canceled)
+	time.Sleep(100 * time.Millisecond)
+	left, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Empty(t, left, "no child ran and no run file was made")
 }
