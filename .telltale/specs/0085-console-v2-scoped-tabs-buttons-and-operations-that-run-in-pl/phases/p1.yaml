@@ -431,3 +431,7 @@ entries:
   at: "2026-12-14T21:42:04Z"
   review: |-
     28 findings: 4 fixed (rail's All click, ctrl+p in the setup form, tui --help, docs health line), 2 fixed in part and logged (§6 teatest added, golden screens p1#20; status bar order, p1#27), 8 logged (p1#21-26, p1#28), 14 already logged
+- n: 30
+  at: "2026-12-15T00:08:43Z"
+  review: |-
+    #792, 16 findings: 15 fixed (the button row fits its line, More staying, and its keys act only while drawn, row 6; bracketed with no ground to draw; the help's tab keys are the scope's; one installation's journal is its own read on Overview and Activity, its tabs naming only its own read failures and its own empty journal; setup reached from a narrow rail only once the rail lets go; no wheel under the setup, no click or wheel below the least size; doctor and logs from the palette leave the setup, answers kept; All chosen again is kept; named subtests; the program test's palette waits for its own offer; the changelog's palette keys), 1 declined (the tests stay in the package's console_*_internal_test.go files, which group by console area)

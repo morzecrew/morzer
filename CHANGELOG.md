@@ -28,8 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again. A click presses one.
 
 - `Ctrl+P` lists the console's commands grouped under the installation chosen,
-  "Go to" and "Everything", each with its key; a click on a row runs it and a
-  click outside closes it.
+  "Go to" and "Everything", a row's key beside it where it has one; a click
+  on a row runs it and a click outside closes it.
 
 - Behind the palette, the keys or a review, the console's screen is drawn in
   one shade; without colour it is blank.
