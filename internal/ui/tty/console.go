@@ -829,6 +829,8 @@ func (m *consoleModel) sameInstallation(product, id string) {
 				delete(m.panels, k)
 			}
 		}
+		// What a check found was the other installation's (§5.7).
+		delete(m.checks, product)
 		m.gen++
 		m.nav.preview = 0
 	}
