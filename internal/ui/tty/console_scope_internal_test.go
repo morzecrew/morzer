@@ -713,3 +713,23 @@ func TestTheRailBesideTheSetupSaysItsOwnKeys(t *testing.T) {
 	assert.NotContains(t, m.statusBar(), "enter start")
 	assert.Contains(t, m.statusBar(), "enter open")
 }
+
+// Back to a service's log after another log was read reads that service's
+// again, so it is not left reading.
+func TestBackToALogReadsItAgain(t *testing.T) {
+	m := servicesConsole(t, &fakeAct{})
+	press(m, "l")
+	require.True(t, m.nav.logs)
+	web := m.nav.service
+	require.NotEmpty(t, web)
+	answer(m, panelLogs, logTail{service: web, text: "web | ready"}, nil)
+	press(m, "d")
+	answer(m, panelDoctor, ops.DoctorReport{}, nil)
+	press(m, "l")
+	require.Empty(t, m.nav.service, "every service's log")
+	answer(m, panelLogs, logTail{text: "web | ready\napi | ready"}, nil)
+	press(m, "esc")
+	press(m, "esc")
+	require.Equal(t, web, m.nav.service)
+	assert.True(t, m.observation(panelKey{"demo", panelLogs}).pending, "the log restored is read")
+}

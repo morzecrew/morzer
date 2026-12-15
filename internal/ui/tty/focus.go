@@ -707,6 +707,11 @@ func (m *consoleModel) back() tea.Cmd {
 		if c.opsFilter != nil {
 			n.filter[int(viewActivity)] = *c.opsFilter
 		}
+		if tail, _ := m.peek(panelKey{m.selected, panelLogs}).value.(logTail); n.logs && tail.service != n.service {
+			// Another log was read since: the one returned to is read
+			// again, not left reading.
+			return m.request(panelLogs)
+		}
 	case n.opened:
 		n.opened = false
 	case m.selected != "":
