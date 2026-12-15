@@ -198,6 +198,11 @@ func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Conso
 	c.button, c.buttonFaint = c.text, c.faint
 	if bg := pick(RoleButton); bg != nil {
 		c.button, c.buttonFaint, c.grounded = c.text.Background(bg), c.faint.Background(bg), true
+		if profile == colorprofile.ANSI {
+			// The faint slot is the button's ground there: the label
+			// keeps the button's width, on no ground.
+			c.buttonFaint = c.faint
+		}
 	}
 	// Reversed: the accent is the ground, the terminal's ground the text.
 	c.buttonMain = c.accent.Bold(true).Reverse(true)
