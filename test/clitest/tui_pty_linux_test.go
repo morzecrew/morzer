@@ -50,25 +50,32 @@ func TestTheConsoleShowsEveryPanelAndChangesNothing(t *testing.T) {
 	before := treeOf(t, r.Root)
 
 	console := openConsole(t, r.Root)
+	// Of two installations, the console opens on every one; the : bar
+	// chooses demo, once the rail lists it.
+	console.waitFor(t, "All installations", "sandbox")
+	console.press(t, ":demo")
+	console.press(t, "\r")
 	console.waitFor(t, demoID)
-	// The preview's tabs on sight: services, releases, backups, history,
-	// configuration and sync, then the logs and doctor, each asked for
-	// (T11).
-	for _, want := range []string{"nothing installed, or nothing running", "current", "", "", "log_level", "15m0s"} {
-		console.press(t, "]")
-		if want != "" {
-			console.waitFor(t, want)
-		}
-	}
-	console.waitFor(t, "Settings")
+	// The overview's tabs on sight: configuration, then sync past doctor,
+	// which runs only when asked; then the services and releases tabs, the
+	// logs and doctor, each asked for (T11).
+	console.press(t, "]")
+	console.waitFor(t, "log_level", "Settings")
+	console.press(t, "]")
+	console.press(t, "]")
+	console.waitFor(t, "15m0s")
+	console.press(t, "2")
+	console.waitFor(t, "nothing installed, or nothing running")
+	console.press(t, "3")
+	console.waitFor(t, "current")
 	console.press(t, "l")
 	console.waitFor(t, "no lines in the log")
 	console.press(t, "d")
 	console.await(t, time.Minute, "release.update-available")
-	console.press(t, "1")
-	console.press(t, "j")
-	// The tab stays as the cursor moves: doctor, then sync, then the
+	// The tab stays as the scope changes: doctor, then sync, then the
 	// overview, which names the installation.
+	console.press(t, ":sandbox")
+	console.press(t, "\r")
 	console.press(t, "]")
 	console.press(t, "]")
 	console.waitFor(t, sandboxID)

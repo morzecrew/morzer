@@ -29,7 +29,7 @@ var (
 func TestACopyOnlyRowIsCopiedNeverRun(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{backup, stopAll}}
 	m := actingConsole(t, f)
-	press(m, "a")
+	press(m, "ctrl+p")
 	for _, r := range "stop" {
 		press(m, string(r))
 	}
@@ -58,7 +58,9 @@ func TestThePaletteHoldsTheViewsWhenTheConsoleOnlyObserves(t *testing.T) {
 	for _, r := range "backups" {
 		m.key(string(r))
 	}
-	assert.Contains(t, shown(m), "go to backups")
+	view := shown(m)
+	assert.Contains(t, view, "│  Go to ", "under its group, which the filter matches too")
+	assert.Regexp(t, `▌ backups +4 *│`, view, "with its number key")
 	m.key("enter")
 	assert.Nil(t, m.acting)
 	assert.Equal(t, viewBackups, m.nav.view)
@@ -90,7 +92,7 @@ func TestTheColonBarJumpsByName(t *testing.T) {
 	m.key("f")
 	m.key("g")
 	m.key("enter")
-	assert.Equal(t, viewInstallations, m.nav.view)
+	assert.Equal(t, viewOverview, m.nav.view)
 	assert.Equal(t, tabConfig, m.nav.tab)
 
 	m.key(":")
@@ -109,11 +111,10 @@ func TestTheColonBarJumpsByName(t *testing.T) {
 		m.key(string(r))
 	}
 	m.key("enter")
-	assert.Equal(t, viewInstallations, m.nav.view)
+	assert.Equal(t, viewFleet, m.nav.view, "the tab stays where the installation has it")
 	assert.Equal(t, "docs", m.selected)
-	row, ok := m.currentRow(int(viewInstallations))
-	require.True(t, ok)
-	assert.Equal(t, "docs", row.product, "the cursor is on it")
+	items := m.railItems()
+	assert.Equal(t, railItem{product: "docs"}, items[m.railAt(items)], "the rail is on it")
 
 	m.key(":")
 	m.key("d")
@@ -129,12 +130,14 @@ func TestTheColonBarJumpsByName(t *testing.T) {
 func servicesConsole(t *testing.T, f *fakeAct) *consoleModel {
 	t.Helper()
 	m := actingConsole(t, f)
+	// Wide enough for the service's preview beside the list.
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo",
 		Services: []ports.ServiceState{{Name: "web", State: "running"}, {Name: "api", State: "running"}}}, nil)
-	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
 		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, Flags: map[string]string{"services": "web"},
 			StartedAt: at(time.Hour), FinishedAt: domain.Time{Time: at(time.Hour).Add(12 * time.Second)}},
-	}}}, nil)
+	}}, nil)
 	m.jumpTo(viewServices)
 	return m
 }
@@ -180,14 +183,14 @@ func TestTheReviewDrawsThePlanAndWhenItHurts(t *testing.T) {
 			{ID: "recreate-services", Description: "re-create web", WillRun: true},
 		}}}
 	m := servicesConsole(t, f)
-	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
 		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, Flags: map[string]string{"services": "web"},
 			StartedAt: at(time.Hour), FinishedAt: domain.Time{Time: at(time.Hour).Add(14 * time.Second)}, Steps: []domain.StepRecord{
 				{ID: "preflight", Status: domain.StepSucceeded, DurationMS: 2000},
 				{ID: "recreate-services", Status: domain.StepSucceeded, DurationMS: 9000},
 			}},
-	}}}, nil)
-	press(m, "a")
+	}}, nil)
+	press(m, "ctrl+p")
 	press(m, "enter")
 	view := shown(m)
 	assert.Regexp(t, `\+ \[1/3\] check the installation +~2 s`, view, "the plan as printed, timed from the journal")
@@ -282,7 +285,7 @@ func TestAnUpdatesReviewDoesNotPromiseTheRollback(t *testing.T) {
 	v, err := domain.ParseVersion("1.2.0")
 	require.NoError(t, err)
 	answer(m, panelStatus, ops.Status{Product: "demo", CurrentRelease: &domain.ReleaseRecord{Version: v}}, nil)
-	press(m, "a")
+	press(m, "ctrl+p")
 	press(m, "enter")
 	view := shown(m)
 	assert.Contains(t, view, "it keeps 1.2.0 to roll back to, if the migrations can be undone")
@@ -319,6 +322,13 @@ func TestTheColonBarMendsItsMissAndReachesEveryName(t *testing.T) {
 	m.key(":")
 	typeIn("svc")
 	m.key("enter")
+	assert.Equal(t, inputJump, m.nav.input)
+	assert.Equal(t, "Services is one installation's: choose one first", m.nav.jumpMiss, "every installation has no Services")
+	m.key("esc")
+	m.railChoose(railItem{product: "demo"})
+	m.key(":")
+	typeIn("svc")
+	m.key("enter")
 	assert.Equal(t, viewServices, m.nav.view, "the alias keeps its view")
 	m.key(":")
 	typeIn("installation sv")
@@ -336,7 +346,7 @@ func TestTheColonBarMendsItsMissAndReachesEveryName(t *testing.T) {
 	}
 	narrow.key("enter")
 	assert.Equal(t, tabConfig, narrow.nav.tab)
-	assert.True(t, narrow.nav.opened, "one pane at a time: the preview is the one shown")
+	assert.Equal(t, []paneKind{panePreview}, narrow.shown(), "one pane at a time: the preview is the one shown")
 }
 
 // The strip keeps an operation it last read as running beside a read that
@@ -368,11 +378,11 @@ func TestATimedPlanLineWrapsWhole(t *testing.T) {
 		Steps: []ReviewStep{{ID: "render-secrets", Description: long, WillRun: true}}}}
 	m := servicesConsole(t, f)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
-	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
 		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, StartedAt: at(time.Hour),
 			Steps: []domain.StepRecord{{ID: "render-secrets", Status: domain.StepSucceeded, DurationMS: 3000}}},
-	}}}, nil)
-	press(m, "a")
+	}}, nil)
+	press(m, "ctrl+p")
 	press(m, "enter")
 	view := shown(m)
 	assert.Contains(t, view, "end-of-line-word", "the end of a timed line is not cut")
@@ -391,7 +401,7 @@ func TestALongPaletteKeepsTheSelectedCommandInView(t *testing.T) {
 	f := &fakeAct{actions: actions}
 	m := actingConsole(t, f)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	press(m, "a")
+	press(m, "ctrl+p")
 	view := shown(m)
 	assert.Contains(t, view, "$ morzer --product=demo backup", "the selected command, whole")
 	assert.Contains(t, view, "> ", "the filter line")
@@ -433,7 +443,7 @@ func TestALongDescriptionIsCutAndTheCommandKept(t *testing.T) {
 		Line: "morzer --product=demo restart", Does: "re-creates " + strings.Join(names, ", ") + ": every one is down while it is re-created"}
 	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup, every}})
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 16})
-	press(m, "a")
+	press(m, "ctrl+p")
 	press(m, "down")
 	view := shown(m)
 	assert.Contains(t, view, "restart every service", "the selected row")

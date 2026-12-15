@@ -174,7 +174,7 @@ func TestAMachineWithNoInstallationOpensSetup(t *testing.T) {
 	assert.Nil(t, m.settingUp)
 	assert.Equal(t, "demo", m.selected, "the console opens on the installation made")
 	require.NotNil(t, m.acting, "with its commands, among them what is left to do")
-	assert.Contains(t, shown(m), "set up demo finished")
+	assert.Contains(t, previewText(m), "set up demo finished", "said under the palette")
 }
 
 // An installation that was there before is not the one a setup made: with
@@ -190,7 +190,7 @@ func TestSetupOpensOnTheInstallationItMade(t *testing.T) {
 	assert.Contains(t, shown(m), "set up another installation")
 	send(m, enter)
 	require.NotNil(t, m.settingUp)
-	assert.Contains(t, shown(m), "set up another installation")
+	assert.Contains(t, scopeBPane(m, paneRail), "▌+ set up another", "the rail is on the setup")
 
 	send(m, tea.KeyPressMsg{Code: '2', Text: "2"})
 	assert.Contains(t, shown(m), "Export › Identity › Review")
@@ -202,12 +202,12 @@ func TestSetupOpensOnTheInstallationItMade(t *testing.T) {
 	require.Len(t, f.reviewed, 1)
 	assert.Equal(t, []string{"installation", "import", "--identity=/root/recovery.key", "--", "/srv/wiki.export"}, f.reviewed[0].Args)
 	// Filtered to what was there: what the setup made is shown anyway.
-	m.nav.filter[int(viewInstallations)] = "wiki"
+	m.nav.filter[int(viewOverview)] = "wiki"
 	press(m, "y")
 	m.Update(handedBackMsg{label: "rebuild"})
 	send(m, inventoryMsg{slot: m.inventory.slot, entries: entries("wiki", "blog"), at: consoleClock})
 	assert.Equal(t, "blog", m.selected)
-	assert.Empty(t, m.nav.filter[int(viewInstallations)])
+	assert.Empty(t, m.nav.filter[int(viewOverview)])
 	require.NotNil(t, m.acting, "with its commands")
 }
 

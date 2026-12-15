@@ -5,11 +5,13 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ui"
 	"github.com/morzecrew/morzer/internal/ui/views"
 )
 
@@ -23,10 +25,15 @@ func fleetRow(product, id string, sig ops.FleetSignature, running int) ops.Fleet
 	}
 }
 
-// tableLine is the table's part of the one screen line naming what.
+// tableLine is the table's part of the one screen line naming what: right of
+// the rail, where the rail is drawn, and left of the preview.
 func tableLine(t *testing.T, view, what string) string {
 	t.Helper()
+	rail := strings.Contains(view, " Installations "+unicodeGlyphs.h)
 	for _, l := range strings.Split(view, "\n") {
+		if rail {
+			l = ansi.Cut(l, railW, ui.Width(l))
+		}
 		if left, _, _ := strings.Cut(l, "││"); strings.Contains(left, what) {
 			return left
 		}

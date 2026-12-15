@@ -9,7 +9,6 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
-	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
 )
 
@@ -33,7 +32,6 @@ func (m *consoleModel) previewPane(r rect) []string {
 
 // previewTitle is the pane's title, and the read its footer speaks for.
 func (m *consoleModel) previewTitle() (string, *observation) {
-	g := m.g()
 	switch m.nav.view {
 	case viewServices:
 		if m.nav.logs {
@@ -44,41 +42,21 @@ func (m *consoleModel) previewTitle() (string, *observation) {
 		return "Release", m.peek(panelKey{"", panelAllReleases})
 	case viewBackups:
 		return "Backup", m.peek(panelKey{m.selected, panelBackups})
-	case viewOperations:
-		return "Operation", m.peek(panelKey{"", panelAllHistory})
+	case viewActivity:
+		return "Operation", m.peek(m.journalKey())
 	case viewFleet:
 		return "Fleet row", m.peek(panelKey{m.selected, panelFleet})
 	}
 	if m.selected == "" {
 		return "Installation", &m.inventory
 	}
-	title := clean(m.selected)
-	var facts []string
-	if sums := m.summaries(); sums.values != nil {
-		if s, ok := sums.values[m.selected]; ok && s.Profile != "" {
-			facts = append(facts, clean(s.Profile))
-		}
-	}
-	for _, e := range m.entries {
-		if e.Product == m.selected {
-			if e.Path != "" {
-				facts = append(facts, clean(e.Path))
-			}
-			if e.Layout != "" {
-				facts = append(facts, clean(e.Layout))
-			}
-		}
-	}
-	if len(facts) > 0 {
-		title += "  " + strings.Join(facts, " "+g.dot+" ")
-	}
-	return title, m.peek(panelKey{m.selected, tabRead[m.nav.tab]})
+	return "Overview", m.peek(panelKey{m.selected, tabRead[m.nav.tab]})
 }
 
 // previewHead is the part of the preview that does not scroll: the
 // installation's tabs, each with a badge for what needs a look in it.
 func (m *consoleModel) previewHead(w int) []string {
-	if m.nav.view != viewInstallations || m.selected == "" {
+	if m.nav.view != viewOverview || m.selected == "" {
 		return nil
 	}
 	labels := m.previewTabLabels()
@@ -120,23 +98,10 @@ func (m *consoleModel) tabWindow(labels []string, w int) (int, int) {
 
 func (m *consoleModel) previewTabLabels() []string {
 	p, sym := m.palette, m.palette.Symbols
-	s, haveStatus := m.status()
 	out := make([]string, tabCount)
 	for t := range tabCount {
 		label := tabNames[t]
-		switch {
-		case t == tabServices && haveStatus:
-			for _, svc := range s.Services {
-				if ui.ServiceCondition(svc, s.Stopped != nil) == ui.ConditionFailed {
-					label += " " + p.Fail(sym.Fail)
-					break
-				}
-			}
-		case t == tabReleases:
-			if sum, ok := m.summaries().values[m.selected]; ok && sum.Staged != nil {
-				label += " " + p.Accent(sym.Update)
-			}
-		case t == tabDoctor:
+		if t == tabDoctor {
 			if d, ok := m.peek(panelKey{m.selected, panelDoctor}).value.(ops.DoctorReport); ok && d.Summary.Fail > 0 {
 				label += " " + p.Fail(sym.Fail)
 			}
@@ -197,7 +162,7 @@ func (m *consoleModel) previewContent(width int) []string {
 			lines = append(lines, p.Fail(clean(m.outcome)), "")
 		}
 	}
-	if m.selected == "" && m.nav.view != viewReleases && m.nav.view != viewOperations {
+	if m.selected == "" && m.nav.view != viewReleases && m.nav.view != viewActivity {
 		if m.inventory.value == nil && m.inventory.err != nil {
 			return append(lines, p.Fail(p.Symbols.Fail+" cannot list the installations: "+clean(oneLine(m.inventory.err.Error()))))
 		}
@@ -213,8 +178,8 @@ func (m *consoleModel) previewContent(width int) []string {
 			return append(lines, m.backupLines(m.backups(), row.key)...)
 		}
 		return lines
-	case viewOperations:
-		if row, ok := m.currentRow(int(viewOperations)); ok {
+	case viewActivity:
+		if row, ok := m.currentRow(int(viewActivity)); ok {
 			for _, e := range m.journal() {
 				if e.product+"/"+e.rec.ID == row.key {
 					return append(lines, m.operationLines(e)...)
@@ -234,7 +199,7 @@ func (m *consoleModel) tabLines() []string {
 	o := m.peek(panelKey{m.selected, tabRead[tab]})
 	never := "not read"
 	if tab == tabDoctor {
-		never = "not run: d or r runs doctor here"
+		never = "not run: d runs it"
 	}
 	lines := m.state(o, never)
 	if o.value == nil {
@@ -242,16 +207,7 @@ func (m *consoleModel) tabLines() []string {
 	}
 	switch v := o.value.(type) {
 	case ops.Status:
-		if tab == tabServices {
-			return append(lines, m.servicesTabLines(v)...)
-		}
 		return append(lines, m.overviewLines(v)...)
-	case []ops.ReleaseEntry:
-		return append(lines, m.releasesTabLines(v)...)
-	case []ports.BackupRef:
-		return append(lines, m.backupsTabLines(v)...)
-	case ops.History:
-		return append(lines, m.historyLines(v)...)
 	case ConsoleConfig:
 		return append(lines, m.configLines(v)...)
 	case ops.DoctorReport:
@@ -402,64 +358,6 @@ func (m *consoleModel) overviewLines(s ops.Status) []string {
 	}
 	if len(facts) > 0 {
 		lines = append(append(lines, ""), facts...)
-	}
-	return lines
-}
-
-func (m *consoleModel) servicesTabLines(s ops.Status) []string {
-	p := m.palette
-	if len(s.Services) == 0 {
-		return []string{p.Secondary("no services: nothing installed, or nothing running")}
-	}
-	var lines []string
-	for _, svc := range s.Services {
-		c := ui.ServiceCondition(svc, s.Stopped != nil)
-		lines = append(lines, m.pip(c)+" "+p.Text(clean(svc.Name))+"  "+m.tone(conditionLevel(c))(clean(ui.ServiceStateText(svc))))
-	}
-	return append(lines, "", p.Secondary("2 opens them, enter a service's log"))
-}
-
-func (m *consoleModel) releasesTabLines(entries []ops.ReleaseEntry) []string {
-	p := m.palette
-	if len(entries) == 0 {
-		return []string{p.Secondary("no release installed")}
-	}
-	var lines []string
-	for _, e := range entries {
-		lvl, state := releaseState(e)
-		lines = append(lines, m.symbol(lvl)+" "+p.Text(clean(e.Version.String()))+"  "+m.tone(lvl)(state)+p.Secondary("  "+clean(e.Root)))
-	}
-	return lines
-}
-
-func (m *consoleModel) backupsTabLines(refs []ports.BackupRef) []string {
-	p, g := m.palette, m.g()
-	if len(refs) == 0 {
-		return []string{p.Secondary("no backup taken yet")}
-	}
-	var lines []string
-	for _, b := range refs {
-		line := m.symbol(levelOK) + " " + p.Text(clean(b.ID)) + p.Secondary("  "+ago(m.now().Sub(b.At.Time)))
-		if b.Size > 0 {
-			line += p.Secondary(" " + g.dot + " " + domain.ByteSize(b.Size).String())
-		}
-		lines = append(lines, line)
-	}
-	return lines
-}
-
-func (m *consoleModel) historyLines(h ops.History) []string {
-	p := m.palette
-	if len(h.Operations) == 0 {
-		return []string{p.Secondary("nothing in the journal")}
-	}
-	var lines []string
-	for _, rec := range h.Operations {
-		lvl := opLevel(rec)
-		lines = append(lines, m.symbol(lvl)+" "+p.Text(string(rec.Type))+"  "+m.tone(lvl)(clean(oneLine(m.opResult(rec))))+p.Secondary("  "+m.when(rec.StartedAt.Time)))
-	}
-	if h.Total > len(h.Operations) {
-		lines = append(lines, "", p.Secondary(fmt.Sprintf("the last %d of %d; `morzer history` lists them all", len(h.Operations), h.Total)))
 	}
 	return lines
 }

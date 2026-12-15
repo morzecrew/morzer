@@ -2,6 +2,7 @@ package tty
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,8 +13,9 @@ import (
 	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
-// The ctrl+p palette (§5.5, decision 8): every view, the reads the console runs
-// on request, and the commands for the selection. An allowlisted command is
+// The ctrl+p palette (§5.5, decision 8): every command, in three groups (spec
+// 0085 row 8): the installation in scope, its commands and reads; Go to, the
+// scopes and the tabs; and Everything else. An allowlisted command is
 // reviewed and run; any other is offered only as its line, to copy.
 
 type paletteKind int
@@ -29,6 +31,7 @@ const (
 
 // paletteRow is one thing the palette offers.
 type paletteRow struct {
+	group string
 	kind  paletteKind
 	label string
 	line  string // the command it runs or copies, "" for a view or a read
@@ -40,37 +43,50 @@ type paletteRow struct {
 	action int // the action's index, for a command
 }
 
-// paletteRows are the rows the palette offers, before its filter.
+// paletteRows are the rows the palette offers, before its filter, in their
+// groups.
 func (m *consoleModel) paletteRows() []paletteRow {
 	var rows []paletteRow
-	for v := range viewCount {
-		rows = append(rows, paletteRow{
-			kind: paletteView, label: "go to " + strings.ToLower(viewNames[v]), key: fmt.Sprint(int(v) + 1),
-			does: "shows the " + strings.ToLower(viewNames[v]) + " view, as :" + jumpAliases[v] + " does",
-			run:  func() tea.Cmd { m.jumpTo(v); return m.readVisible(false) },
-		})
-	}
-	if m.selected != "" && m.selectionShown() {
+	if scope := clean(m.selected); m.selected != "" {
+		if a := m.acting; a != nil {
+			rows = append(rows, m.actionRows(a, scope)...)
+		}
 		rows = append(rows,
-			paletteRow{kind: paletteRead, label: "run doctor", key: "d", does: "runs doctor's checks on " + clean(m.selected) + ", read only",
-				run: m.openDoctor},
-			paletteRow{kind: paletteRead, label: "read the logs", key: "l", does: "reads the end of every service's log, scrubbed",
-				run: func() tea.Cmd { return m.showLogs("", "logs") }},
-			paletteRow{kind: paletteRead, label: "read the fleet's rows", does: "reads the rows on this installation's own targets",
+			// A read leaves the setup, answers kept, to show what it reads.
+			paletteRow{group: scope, kind: paletteRead, label: "run doctor", key: "d", does: "runs doctor's checks, read only",
+				run: func() tea.Cmd { m.leaveSetup(); return m.openDoctor() }},
+			paletteRow{group: scope, kind: paletteRead, label: "read the logs", key: "l", does: "reads the end of every service's log, scrubbed",
+				run: func() tea.Cmd { m.leaveSetup(); return m.showLogs("", "logs") }},
+			paletteRow{group: scope, kind: paletteRead, label: "read the fleet's rows", does: "reads the rows on this installation's own targets",
 				run: func() tea.Cmd { m.jumpTo(viewFleet); return m.request(panelFleet) }},
 		)
 	}
+	const goTo = "Go to"
+	if m.selected != "" {
+		rows = append(rows, paletteRow{group: goTo, kind: paletteView, label: "all installations", key: "esc",
+			does: "shows every installation, as :all does",
+			run:  func() tea.Cmd { return m.railChoose(railItem{}) }})
+	}
+	for _, e := range m.entries {
+		if e.Product != m.selected {
+			rows = append(rows, paletteRow{group: goTo, kind: paletteView, label: clean(e.Product),
+				does: "shows " + clean(e.Product), run: func() tea.Cmd { return m.railChoose(railItem{product: e.Product}) }})
+		}
+	}
+	for i, v := range m.scopeTabs() {
+		name := strings.ToLower(viewNames[v])
+		rows = append(rows, paletteRow{group: goTo, kind: paletteView, label: name, key: fmt.Sprint(i + 1),
+			does: "shows the " + name + " tab, as :" + jumpAliases[v] + " does",
+			run:  func() tea.Cmd { m.jumpTo(v); return m.readVisible(false) }})
+	}
+	const everything = "Everything"
 	if m.canSetUp() {
-		rows = append(rows, paletteRow{kind: paletteRead, label: "set up another installation",
-			does: "opens the setup screen: init, or rebuilding one from an export or a backup",
-			run:  m.openSetup})
+		rows = append(rows, paletteRow{group: everything, kind: paletteRead, label: "set up another installation",
+			does: "opens the setup: init, or rebuilding one from an export or a backup",
+			run:  func() tea.Cmd { return m.railChoose(railItem{setup: true}) }})
 	}
-	if a := m.acting; a != nil {
-		rows = append(rows, m.actionRows(a)...)
-	}
-	// The settings last: they are not about the selection.
 	for _, t := range theme.ConsoleThemes {
-		r := paletteRow{kind: paletteSet, label: "theme: " + string(t), does: themeDoes[t] + ", and kept for the next run",
+		r := paletteRow{group: everything, kind: paletteSet, label: "theme: " + string(t), does: themeDoes[t] + ", and kept for the next run",
 			run: func() tea.Cmd { return m.useTheme(t) }}
 		if t == m.choice {
 			r.cost = "in use"
@@ -80,17 +96,22 @@ func (m *consoleModel) paletteRows() []paletteRow {
 	return rows
 }
 
-// actionRows are the commands the palette offers for the selection.
-func (m *consoleModel) actionRows(a *acting) []paletteRow {
+// actionRows are the commands the palette offers for the scope, each with
+// the key of the button that reviews it, where one is drawn.
+func (m *consoleModel) actionRows(a *acting, group string) []paletteRow {
 	var rows []paletteRow
+	buttons := m.buttons()
 	for i, action := range a.actions {
-		r := paletteRow{kind: paletteRun, label: clean(action.Label), line: clean(action.Line), does: clean(action.Does), action: i}
+		r := paletteRow{group: group, kind: paletteRun, label: clean(action.Label), line: clean(action.Line), does: clean(action.Does), action: i}
 		if action.CopyOnly {
 			r.kind = paletteCopy
 		}
 		r.cost = m.actionCost(action)
-		if action.Service != "" && action.Service == m.cursorServiceName() {
-			r.key = "R"
+		for _, b := range buttons {
+			if b.want != nil && b.want(action) {
+				r.key = b.key
+				break
+			}
 		}
 		rows = append(rows, r)
 	}
@@ -102,7 +123,7 @@ func (m *consoleModel) paletteShown() []paletteRow {
 	find := strings.ToLower(m.acting.typed)
 	var out []paletteRow
 	for _, r := range m.paletteRows() {
-		if find == "" || strings.Contains(strings.ToLower(r.label+" "+r.line), find) {
+		if find == "" || strings.Contains(strings.ToLower(r.group+" "+r.label+" "+r.line), find) {
 			out = append(out, r)
 		}
 	}
@@ -162,11 +183,13 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 	return nil
 }
 
-// copyLine puts a command on the clipboard, by OSC 52 where the terminal
-// takes it, and says so.
+// copyLine puts a line on the clipboard, by OSC 52 where the terminal
+// takes it, and says so: in the palette, or atop the detail.
 func (m *consoleModel) copyLine(line string) tea.Cmd {
 	if m.acting != nil {
 		m.acting.note, m.acting.noteWarn, m.acting.themeNote = "copied: "+line, false, false
+	} else {
+		m.outcome, m.outcomeOK = "copied: "+line, true
 	}
 	return tea.SetClipboard(line)
 }
@@ -174,11 +197,21 @@ func (m *consoleModel) copyLine(line string) tea.Cmd {
 // paletteLines are the palette's lines, for a box high rows tall: the
 // filter, the rows, and the row under the cursor spelled out.
 //
-// It is the filter line, one line a row, and what follows them, apart: the
-// rows scroll, and the filter and the selected command's details stay.
-func (m *consoleModel) paletteLines(width, high int) (head, lines, tail []string) {
+// It is the filter line, one line a row under its group's name, and what
+// follows them, apart: the rows scroll, and the filter and the selected
+// command's details stay. rowOf is the row each of lines draws, -1 for a
+// group's name.
+func (m *consoleModel) paletteLines(width, high int) (head, lines, tail []string, rowOf []int) {
 	p, g, a := m.palette, m.g(), m.acting
 	head = []string{p.Accent("> ") + p.Text(clean(a.typed)) + p.Accent(g.input)}
+	if m.outcome != "" {
+		// The detail that says it is behind the shade, as after a setup.
+		said := p.OK(clean(m.outcome))
+		if !m.outcomeOK {
+			said = p.Fail(clean(m.outcome))
+		}
+		head = append([]string{said, ""}, head...)
+	}
 	rows := m.paletteShown()
 	a.cursor = max(0, min(a.cursor, len(rows)-1))
 	labelW := 0
@@ -186,7 +219,12 @@ func (m *consoleModel) paletteLines(width, high int) (head, lines, tail []string
 		labelW = max(labelW, ui.Width(r.label))
 	}
 	labelW = min(labelW, 28)
+	group := ""
 	for i, r := range rows {
+		if r.group != group {
+			group = r.group
+			lines, rowOf = append(lines, "  "+p.Bold(clean(group))), append(rowOf, -1)
+		}
 		bar := " "
 		if i == a.cursor {
 			bar = p.Accent(p.Symbols.Bar)
@@ -204,7 +242,7 @@ func (m *consoleModel) paletteLines(width, high int) (head, lines, tail []string
 		room := max(0, width-labelW-4-ui.Width(right))
 		text := bar + " " + p.Text(label) + "  " + p.Secondary(ui.Truncate(line, room, g.more))
 		pad := max(1, width-ui.Width(text)-ui.Width(right))
-		lines = append(lines, text+strings.Repeat(" ", pad)+right)
+		lines, rowOf = append(lines, text+strings.Repeat(" ", pad)+right), append(rowOf, i)
 	}
 	switch {
 	case !a.read:
@@ -242,9 +280,40 @@ func (m *consoleModel) paletteLines(width, high int) (head, lines, tail []string
 		for _, l := range does {
 			tail = append(tail, p.Secondary(l))
 		}
-		return head, lines, append(tail, after...)
+		return head, lines, append(tail, after...), rowOf
 	}
-	return head, lines, append(tail, m.paletteNote(width)...)
+	return head, lines, append(tail, m.paletteNote(width)...), rowOf
+}
+
+// paletteDrawn is the palette where it is drawn: its box, its lines inside
+// the borders, the rows scrolled to keep the cursor's in view, and the row
+// each line of the box draws, from its top border, -1 for one that is not a
+// row. One function, so a click lands on the row drawn (row 21).
+func (m *consoleModel) paletteDrawn() (rect, []string, []int) {
+	w := min(m.width-4, 100)
+	head, lines, tail, rowOf := m.paletteLines(w-2, m.height-4)
+	h := min(m.height-2, len(head)+len(lines)+len(tail)+2)
+	if room := max(1, h-2-len(head)-len(tail)); len(lines) > room {
+		at := max(0, slices.Index(rowOf, m.acting.cursor))
+		first := max(0, min(at+1-room, len(lines)-room))
+		lines, rowOf = lines[first:first+room], rowOf[first:first+room]
+	}
+	rowAt := make([]int, h)
+	for i := range rowAt {
+		rowAt[i] = -1
+	}
+	for i, row := range rowOf {
+		if y := 1 + len(head) + i; y < h-1 {
+			rowAt[y] = row
+		}
+	}
+	return rect{(m.width - w) / 2, (m.height - h) / 2, w, h}, append(append(head, lines...), tail...), rowAt
+}
+
+// paletteBox is the palette's box and the row each of its lines draws.
+func (m *consoleModel) paletteBox() (rect, []int) {
+	r, _, rowAt := m.paletteDrawn()
+	return r, rowAt
 }
 
 // paletteNote is what the palette last did, wrapped to its width: a warning

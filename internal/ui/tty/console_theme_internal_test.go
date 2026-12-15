@@ -78,11 +78,11 @@ func TestASavedThemeTheTerminalCannotPaintIsSaidOnce(t *testing.T) {
 	assert.Equal(t, theme.ThemeDark, m.choice)
 	assert.Nil(t, m.View().BackgroundColor)
 	assert.Contains(t, shown(m), "the dark theme needs 256 colours; this terminal has 16")
-	assert.Equal(t, 3, m.layout().top, "said under the header")
+	assert.Equal(t, 2, m.layout().top, "said under the header")
 
 	m.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
 	assert.NotContains(t, shown(m), "needs 256 colours")
-	assert.Equal(t, 2, m.layout().top)
+	assert.Equal(t, 1, m.layout().top)
 
 	m = themedConsole(t, colorprofile.NoTTY, saved(theme.ThemeLight), nil)
 	assert.Contains(t, shown(m), "the light theme needs 256 colours; colour is off")
@@ -296,16 +296,16 @@ func TestTheConsoleAsksTheTerminalForTruecolorBelowIt(t *testing.T) {
 	assert.Nil(t, asked(colorprofile.NoTTY), "colour off asks nothing")
 }
 
-// a opens the palette on the first command; with none offered, that is not a
-// theme, which would be one Enter from changing the console's colours.
+// ctrl+p opens the palette on the first command; with none offered, that is
+// not a theme, which would be one Enter from changing the console's colours.
 func TestOpeningOnTheCommandsNeverLandsOnATheme(t *testing.T) {
 	m := actingConsole(t, &fakeAct{})
-	press(m, "a")
+	press(m, "ctrl+p")
 	require.NotNil(t, m.acting)
 	assert.Zero(t, m.acting.cursor)
 
 	m = actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
-	press(m, "a")
+	press(m, "ctrl+p")
 	rows := m.paletteShown()
 	require.Less(t, m.acting.cursor, len(rows))
 	assert.Equal(t, "backup", rows[m.acting.cursor].label)

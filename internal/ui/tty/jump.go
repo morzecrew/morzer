@@ -11,11 +11,11 @@ import (
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 )
 
-// The : bar (§5.4, §5.5): a view, the Doctor or Config tab, or an
-// installation, by name or alias, with tab completion.
+// The : bar (§5.4, §5.5): a tab, the Overview's Doctor or Config, every
+// installation, or one, by name or alias, with tab completion.
 
-// jumpAliases are each view's alias, in view order.
-var jumpAliases = [viewCount]string{"inst", "svc", "rel", "bak", "ops", "fleet"}
+// jumpAliases are each tab's alias, in view order.
+var jumpAliases = [viewCount]string{"over", "svc", "rel", "bak", "act", "fleet"}
 
 // jumpName is a name the bar takes and where it goes.
 type jumpName struct{ name, to string }
@@ -27,7 +27,7 @@ func (m *consoleModel) jumpNames() []jumpName {
 	for v := range viewCount {
 		out = append(out, jumpName{jumpAliases[v], viewNames[v]})
 	}
-	out = append(out, jumpName{"doc", "doctor"}, jumpName{"cfg", "config"})
+	out = append(out, jumpName{"all", "all installations"}, jumpName{"doc", "doctor"}, jumpName{"cfg", "config"})
 	for v := range viewCount {
 		out = append(out, jumpName{strings.ToLower(viewNames[v]), viewNames[v]})
 	}
@@ -43,8 +43,12 @@ func (m *consoleModel) jumpNames() []jumpName {
 	return out
 }
 
-// jumpTo shows view v with its list focused, as its number key does.
+// jumpTo shows tab v with its list focused, as its number key does, in
+// the setup's place where it is open.
 func (m *consoleModel) jumpTo(v viewKind) {
+	if !m.leaveSetup() {
+		return
+	}
 	m.nav.crumbs, m.nav.opened, m.nav.logs, m.nav.service = nil, false, false, ""
 	m.setView(v)
 }
@@ -82,30 +86,32 @@ func (m *consoleModel) jump(typed string) (tea.Cmd, string) {
 	case len(to) > 1:
 		return nil, "that begins " + strings.Join(to, ", ")
 	}
+	if product, ok := strings.CutPrefix(to[0], "installation "); ok {
+		return m.railChoose(railItem{product: product}), ""
+	}
+	if to[0] == "all installations" {
+		return m.railChoose(railItem{}), ""
+	}
+	if m.selected == "" && (to[0] == "doctor" || to[0] == "config") {
+		return nil, "choose an installation first"
+	}
 	switch to[0] {
 	case "doctor":
-		m.jumpTo(viewInstallations)
+		m.jumpTo(viewOverview)
 		return m.openDoctor(), ""
 	case "config":
-		m.jumpTo(viewInstallations)
+		m.jumpTo(viewOverview)
 		m.nav.tab, m.nav.preview = tabConfig, 0
-		if !m.wide() {
-			// One pane at a time: the tab is the preview's.
-			m.nav.opened = true
-		}
 		return m.readVisible(false), ""
 	}
-	if product, ok := strings.CutPrefix(to[0], "installation "); ok {
-		m.jumpTo(viewInstallations)
-		delete(m.nav.filter, int(viewInstallations))
-		l := m.nav.list(int(viewInstallations))
-		l.key, l.follow = product, true
-		return m.selectProduct(product), ""
-	}
 	for v := range viewCount {
-		if to[0] == viewNames[v] {
-			m.jumpTo(v)
+		if to[0] != viewNames[v] {
+			continue
 		}
+		if !slices.Contains(m.scopeTabs(), v) {
+			return nil, viewNames[v] + " is one installation's: choose one first"
+		}
+		m.jumpTo(v)
 	}
 	return m.readVisible(false), ""
 }

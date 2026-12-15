@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -558,8 +559,11 @@ func (m *consoleModel) readVisible(force bool) tea.Cmd {
 	}
 	machine(panelSummaries)
 	switch m.nav.view {
-	case viewInstallations, viewOperations:
-		machine(panelAllHistory)
+	case viewOverview, viewActivity:
+		if m.selected == "" {
+			// One installation's journal is its own read (shownReads).
+			machine(panelAllHistory)
+		}
 	case viewReleases:
 		machine(panelAllReleases)
 	}
@@ -609,15 +613,10 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseClickMsg:
 		defer m.heard()
-		if m.settingUp != nil {
-			return m, nil
-		}
 		return m, m.click(msg.Mouse())
 
 	case tea.MouseWheelMsg:
-		if m.settingUp == nil {
-			m.wheel(msg.Mouse())
-		}
+		m.wheel(msg.Mouse())
 		return m, nil
 
 	case setupRuntimesMsg, setupReleaseMsg, setupChecksMsg:
@@ -670,14 +669,20 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// No installation: the setup screen is the console.
 			cmds = append(cmds, m.openSetup())
 		}
-		if !m.chosen && len(m.entries) > 0 {
-			rows := m.allRows(int(viewInstallations))
-			cmds = append(cmds, m.selectProduct(rows[0].product))
+		if m.selected != "" && !slices.ContainsFunc(m.entries, func(e ops.InstallationEntry) bool { return e.Product == m.selected }) {
+			// The installation chosen is gone: every installation is the
+			// scope, as the rail then marks, a tab only it had the
+			// Overview and what it had open closed (p1#31).
+			cmds = append(cmds, m.choose(""))
 		}
-		if l := m.nav.list(int(viewInstallations)); l.key == "" {
+		if !m.chosen && len(m.entries) == 1 {
+			// The only one is the scope; of several, every one is (p1#4).
+			cmds = append(cmds, m.selectProduct(m.entries[0].Product))
+		}
+		if l := m.nav.list(int(viewOverview)); l.key == "" {
 			// A list not yet moved starts on the installation previewed,
 			// opened with --product or --config as it may be on any row.
-			for _, r := range m.allRows(int(viewInstallations)) {
+			for _, r := range m.allRows(int(viewOverview)) {
 				if r.product == m.selected {
 					l.key, l.follow = r.key, true
 				}

@@ -40,19 +40,33 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    esc on any tab, with no overlay open, chooses All installations in the rail.
+    esc on any tab, with no overlay open, first closes what Enter opened (a drill, a detail opened in the list's place), then chooses All installations in the rail.
   paths:
   - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-14T21:48:01Z"
+    field: text
+    was: |-
+      esc on any tab, with no overlay open, chooses All installations in the rail.
+    why: an opened log or detail needs a way back before the scope changes
+    from: p1#8
 - id: 6
   grade: ASSUMED
   text: |-
-    Under the tabs, one line of buttons acts on the tab and its chosen row. A button is its label and its key on the button ground; the tab's main action is on the accent ground; a click or the key presses it; '⋯ More ctrl+p' is always last. A button with no subject (no staged release, no service) is not drawn.
+    Under the tabs, one line of buttons acts on the tab and its chosen row. A button is its label and its key on the button ground; the tab's main action is on the accent ground; a click or the key presses it; '⋯ More ctrl+p' is always last. A button with no subject (no staged release, no service) is not drawn. The main button is the first drawn that is not a copy: on Overview, Update when a release is staged, else Back up now; on Fleet, Read the rows again.
   paths:
   - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-14T21:48:02Z"
+    field: text
+    was: |-
+      Under the tabs, one line of buttons acts on the tab and its chosen row. A button is its label and its key on the button ground; the tab's main action is on the accent ground; a click or the key presses it; '⋯ More ctrl+p' is always last. A button with no subject (no staged release, no service) is not drawn.
+    why: the main action per tab was unnamed
+    from: p1#23
 - id: 7
   grade: ASSUMED
   text: |-
-    u presses the chosen row's next step: update to a staged release, stage what the channel points at (update --stage), or roll back to an older kept release. The other keys: b back up, z roll back to the previous release, R restart the chosen service, e restore the chosen backup, v verify it, c check for updates, y copy, l log, d doctor, f read the fleet rows.
+    u presses the chosen row's next step: update to a newer release the installation holds (staged, or kept after a rollback), stage what the channel points at (update --stage), or roll back to an older kept release. The other keys: b back up, z roll back to the previous release, R restart the chosen service, e restore the chosen backup, v verify it, c check for updates, y copy, l log, d doctor, f read the fleet rows. A button's key acts only while its button is drawn; l, d, r and R keep their own meanings where no button names them.
   paths:
   - "internal/ui/tty/**"
   history:
@@ -62,13 +76,34 @@ decisions:
       u presses the chosen row's next step: update to a staged release, download the channel's newest (update --stage), or roll back to an older kept release. The other keys: b back up, z roll back to the previous release, R restart the chosen service, e restore the chosen backup, v verify it, c check for updates, y copy, l log, d doctor, f read the fleet rows.
     why: |-
       review of #791 found it against the code: update --stage fetches the channel's target, not the version update --check reports
+  - at: "2026-12-14T21:48:01Z"
+    field: text
+    was: |-
+      u presses the chosen row's next step: update to a staged release, stage what the channel points at (update --stage), or roll back to an older kept release. The other keys: b back up, z roll back to the previous release, R restart the chosen service, e restore the chosen backup, v verify it, c check for updates, y copy, l log, d doctor, f read the fleet rows.
+    why: |-
+      after a rollback the newer release is kept, not staged, and update --to reaches it
+    from: p1#22
+  - at: "2026-12-14T21:48:01Z"
+    field: text
+    was: |-
+      u presses the chosen row's next step: update to a newer release the installation holds (staged, or kept after a rollback), stage what the channel points at (update --stage), or roll back to an older kept release. The other keys: b back up, z roll back to the previous release, R restart the chosen service, e restore the chosen backup, v verify it, c check for updates, y copy, l log, d doctor, f read the fleet rows.
+    why: a key acts on what the screen shows
+    from: p1#21
 - id: 8
   grade: ASSUMED
   text: |-
-    The a key is removed. ctrl+p lists every command, in three groups: the installation in scope, Go to, Everything. Supersedes the a binding spec 0083 row 8 added (internal/ui/tty/focus.go:236).
+    The a key is removed. ctrl+p lists every command, in three groups: the installation in scope, Go to, Everything. With All installations chosen it lists Go to and Everything only (set up another, the themes) until P3's every-installation actions add theirs. Supersedes the a binding spec 0083 row 8 added (internal/ui/tty/focus.go:236).
   paths:
   - internal/ui/tty/focus.go
   - internal/ui/tty/palette.go
+  history:
+  - at: "2026-12-14T21:48:02Z"
+    field: text
+    was: |-
+      The a key is removed. ctrl+p lists every command, in three groups: the installation in scope, Go to, Everything. Supersedes the a binding spec 0083 row 8 added (internal/ui/tty/focus.go:236).
+    why: |-
+      with All installations chosen there is no installation in scope to group commands under
+    from: p1#24
 - id: 9
   grade: ASSUMED
   text: |-
@@ -218,15 +253,29 @@ decisions:
 - id: 24
   grade: ASSUMED
   text: |-
-    A line in the console says what the reader acts on; no line explains how morzer works. The status bar lists keys and their verbs only.
+    A line in the console says what the reader acts on; no line explains how morzer works. The status bar lists keys and their verbs only: the focused pane's (for a list: row, the main button, enter open, tab next pane, / filter), then 1–N tabs, esc all, ctrl+p commands, ? all keys.
   paths:
   - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-14T21:48:02Z"
+    field: text
+    was: |-
+      A line in the console says what the reader acts on; no line explains how morzer works. The status bar lists keys and their verbs only.
+    why: enter and / are how a list is opened and narrowed
+    from: p1#27
 - id: 25
   grade: ASSUMED
   text: |-
-    ? lists the keys in six groups: Move, Act on the row, Read, Find, While it runs, Anywhere.
+    ? lists the keys in groups: Move, Act on the row, Read, Find, While it runs, Anywhere. While it runs, with h and o, comes with runs in place (P2), between Find and Anywhere; until then ? lists the other five.
   paths:
   - internal/ui/tty/help.go
+  history:
+  - at: "2026-12-14T21:48:01Z"
+    field: text
+    was: |-
+      ? lists the keys in six groups: Move, Act on the row, Read, Find, While it runs, Anywhere.
+    why: While it runs has no key until runs are in place
+    from: p1#9
 - id: 26
   grade: ASSUMED
   text: |-
@@ -378,3 +427,105 @@ decisions:
     was: |-
       Narrows row 1's 'handed over only to sudo -v', pending the owner's amendment of that LOCKED row: init and installation import keep spec 0083's hand-over of the terminal and do not run in place. init asks the trust question for a shipped key on the terminal (spec 0083 row 17), and under --json it asks nothing and trusts on first use (internal/cli/init_wizard.go:307-310).
     why: row 1 now names the setup commands itself
+- id: 43
+  grade: ASSUMED
+  text: |-
+    one installation's Overview keeps its own row of sub-tabs, Status, Config, Doctor and Sync, moved by [ and ] and a click; History is the Activity tab; Services, Releases and Backups are their tabs only.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#2
+- id: 44
+  grade: ASSUMED
+  text: |-
+    the rail is drawn from 110 columns; below that it is a pane of the focus ring drawn alone at full width while it has focus. The list and its detail sit side by side when the main area is 110 columns or more; otherwise Enter opens the detail at the main area's width, as today.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#3
+- id: 45
+  grade: ASSUMED
+  text: |-
+    the console opens on the installation --product or --config named, or on the only one there is; otherwise on All installations.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#4
+- id: 46
+  grade: ASSUMED
+  text: |-
+    until P3, All installations has Overview, Releases and Activity on keys 1 to 3; P3 adds Services and Backups in row 4's order.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#5
+- id: 47
+  grade: ASSUMED
+  text: |-
+    a Button role, dark #2C2D4A and light #E4E4F0, slot 8 or 7 on a 16-colour terminal; with colour off a button is drawn [label key].
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#6
+- id: 48
+  grade: ASSUMED
+  text: |-
+    until P3, All installations' Overview is today's installations table over the journal pane, at the main area's width with no detail; Enter on a row chooses that installation in the rail.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#7
+- id: 49
+  grade: ASSUMED
+  text: |-
+    Activity's buttons are 'Copy id y', and 'Open the run o' on a running entry from P2; no button reads an operation's log until one is kept.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#10
+- id: 50
+  grade: ASSUMED
+  text: |-
+    the Overview draws 'Restart <service> R' only for an installation with exactly one service; with several, R is the Services tab's, on the service under its cursor.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#11
+- id: 51
+  grade: ASSUMED
+  text: |-
+    the rail lists the installations in the inventory's order, which does not change as their states do.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#12
+- id: 52
+  grade: ASSUMED
+  text: |-
+    moving onto '+ set up another' opens the setup in the main area, as any choice shows its own; moving off it closes the setup with its answers kept.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#13
+- id: 53
+  grade: ASSUMED
+  text: |-
+    until P3 reads every installation's runtime, the All installations table has no HEALTH column; one installation's health is on its Overview.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#16
+- id: 54
+  grade: ASSUMED
+  text: |-
+    while the palette is open, the last hand-over's or copy's outcome is said at the top of the palette, above its filter, as it is atop the detail when the palette is closed.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#17
+- id: 55
+  grade: ASSUMED
+  text: "one installation's title is '▸ <name>  <profile> · <path> · <layout>'."
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#25
+- id: 56
+  grade: ASSUMED
+  text: |-
+    the Backups tab carries its count of local backups until a backup's age is judged; P3's every-installation reads add the warning mark.
+  paths:
+  - "internal/ui/tty/**"
+  from: p1#26
+- id: 57
+  grade: ASSUMED
+  text: |-
+    golden screens are taken in P4, of the boards as they ship; P1 to P3 test the screens by their parts.
+  from: p1#20

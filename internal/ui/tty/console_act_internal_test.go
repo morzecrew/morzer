@@ -73,9 +73,9 @@ func TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver(t *testing.T) {
 		review:  ConsoleReview{Plan: "would run 3 steps\n  create-backup", Passed: true, Identity: "id"},
 	}
 	m := actingConsole(t, f)
-	assert.Contains(t, shown(m), "ctrl+p actions")
+	assert.Contains(t, shown(m), "ctrl+p commands")
 
-	press(m, "a")
+	press(m, "ctrl+p")
 	view := shown(m)
 	assert.Contains(t, view, "Commands for demo")
 	assert.Contains(t, view, "backup")
@@ -109,7 +109,7 @@ func TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver(t *testing.T) {
 func TestARefusedOrVoidedReviewRunsNothing(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{backup}, review: ConsoleReview{Plan: "error: the lock is held", Passed: false}}
 	m := actingConsole(t, f)
-	press(m, "a")
+	press(m, "ctrl+p")
 	press(m, "enter")
 	assert.Contains(t, shown(m), "the dry run did not pass, so there is nothing to run")
 	assert.Nil(t, press(m, "y"))
@@ -118,15 +118,15 @@ func TestARefusedOrVoidedReviewRunsNothing(t *testing.T) {
 	f.review.Passed, f.voided = true, errors.New("not run: its lock changed since the review")
 	press(m, "esc")
 	assert.Nil(t, m.acting)
-	press(m, "a")
+	press(m, "ctrl+p")
 	press(m, "enter")
 	assert.Nil(t, press(m, "y"))
 	assert.Contains(t, shown(m), "not run: its lock changed since the review")
 	assert.Nil(t, press(m, "y"), "a voided review is not confirmed twice")
 	assert.Len(t, f.handed, 1)
 
-	press(m, "a")
-	assert.Contains(t, shown(m), "Commands for demo", "a reviews again from the palette")
+	press(m, "ctrl+p")
+	assert.Contains(t, shown(m), "Commands for demo", "ctrl+p reviews again from the palette")
 }
 
 // A review that could not be made is not one that passed.
@@ -137,34 +137,35 @@ func TestAReviewThatFailedOffersNothingToRun(t *testing.T) {
 	m.act.Review = func(context.Context, string, ConsoleAction) (ConsoleReview, error) {
 		return f.review, errors.New("the dry run did not start: no such file")
 	}
-	press(m, "a")
+	press(m, "ctrl+p")
 	press(m, "enter")
 	assert.Contains(t, shown(m), "the dry run did not start")
 	assert.Nil(t, press(m, "y"))
 	assert.Empty(t, f.handed)
 
-	press(m, "a")
-	assert.Contains(t, shown(m), "Commands for demo", "a reviews again from the palette")
+	press(m, "ctrl+p")
+	assert.Contains(t, shown(m), "Commands for demo", "ctrl+p reviews again from the palette")
 }
 
-// While an action is open the footer names only the keys that act there: the
-// panel keys, refresh and help do nothing until Esc closes it.
+// While an action is open only the keys that act there are named: the panel
+// keys, refresh and help do nothing until Esc closes it. The console behind
+// the palette is shaded, blank with colour off, so the palette's own footer
+// names its keys.
 func TestTheFooterNamesOnlyTheKeysAnOpenActionTakes(t *testing.T) {
 	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
-	press(m, "a")
+	press(m, "ctrl+p")
 	footer := func() string { s := strings.Split(shown(m), "\n"); return s[len(s)-1] }
 	for _, inert := range []string{"enter open", "r refresh", "tab next pane", "? all keys"} {
-		assert.NotContains(t, footer(), inert)
+		assert.NotContains(t, shown(m), inert)
 	}
-	assert.Contains(t, footer(), "esc close")
+	assert.Contains(t, shown(m), "esc closes")
 	press(m, "esc")
 	assert.Contains(t, footer(), "? all keys")
 }
 
-// While an action is open, a acts only where its lines name it: after a review
-// that failed, it reviews again. In the palette it is typed into the filter;
-// anywhere else it does nothing, so a stray key cannot throw away a review or
-// a dry run still out.
+// While an action is open, a stray a is typed into the palette's filter, and
+// anywhere else does nothing, so it cannot throw away a review or a dry run
+// still out.
 func TestAStrayAKeepsAnOpenActionWhereItIs(t *testing.T) {
 	passed := ConsoleReview{Plan: "would run 3 steps", Passed: true, Identity: "id"}
 	for _, tc := range []struct {
@@ -184,7 +185,7 @@ func TestAStrayAKeepsAnOpenActionWhereItIs(t *testing.T) {
 		t.Run(tc.stage, func(t *testing.T) {
 			f := &fakeAct{actions: []ConsoleAction{backup}, offerErr: tc.offerErr, review: tc.review}
 			m := actingConsole(t, f)
-			for _, k := range append([]string{"a"}, tc.landed...) {
+			for _, k := range append([]string{"ctrl+p"}, tc.landed...) {
 				press(m, k)
 			}
 			var out tea.Cmd
@@ -215,10 +216,10 @@ func TestAStrayAKeepsAnOpenActionWhereItIs(t *testing.T) {
 func TestALateAnswerForAClosedActionIsDropped(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{backup}}
 	m := actingConsole(t, f)
-	stale, ok := m.key("a")().(offerMsg)
+	stale, ok := m.key("ctrl+p")().(offerMsg)
 	require.True(t, ok)
 	press(m, "esc")
-	press(m, "a")
+	press(m, "ctrl+p")
 	stale.actions = []ConsoleAction{{Label: "rollback to 0.9.0"}}
 	m.Update(stale)
 	assert.NotContains(t, shown(m), "rollback to 0.9.0")
@@ -231,27 +232,26 @@ func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
 	m := actingConsole(t, f)
 	settle(m)
 	answer(m, panelStatus, nil, nil)
-	m.nav.tab = tabHistory
-	answer(m, panelHistory, nil, nil)
+	m.nav.tab = tabConfig
+	answer(m, panelConfig, nil, nil)
 
 	exit := exec.Command("sh", "-c", "exit 9").Run()
 	_, cmd := m.Update(handedBackMsg{label: backup.Label, err: exit})
 	assert.Contains(t, shown(m), "backup exited with status 9")
 	assert.NotNil(t, cmd)
-	assert.True(t, m.observation(panelKey{"demo", panelHistory}).pending, "the tab shown is read again")
+	assert.True(t, m.observation(panelKey{"demo", panelConfig}).pending, "the tab shown is read again")
 	assert.True(t, m.observation(panelKey{"demo", panelStatus}).pending, "and the status")
 
 	// A tab not on screen, read a moment before, is read again when shown.
-	m.nav.tab = tabBackups
-	answer(m, panelBackups, nil, nil)
-	m.observation(panelKey{"demo", panelBackups}).tried = consoleClock
-	m.nav.tab = tabHistory
+	m.nav.tab = tabSync
+	answer(m, panelSync, nil, nil)
+	m.observation(panelKey{"demo", panelSync}).tried = consoleClock
+	m.nav.tab = tabStatus
 	m.Update(handedBackMsg{label: backup.Label})
 	settle(m)
 	answer(m, panelStatus, nil, nil)
-	answer(m, panelHistory, nil, nil)
 	press(m, "[")
-	assert.True(t, m.observation(panelKey{"demo", panelBackups}).pending)
+	assert.True(t, m.observation(panelKey{"demo", panelSync}).pending)
 }
 
 // A read still out when the command was handed the terminal answers for before
@@ -259,10 +259,10 @@ func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
 func TestAReadOutAcrossTheHandOverIsReadAgain(t *testing.T) {
 	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
 	settle(m)
-	m.nav.tab = tabHistory
-	m.readPanel(panelHistory)
+	m.nav.tab = tabConfig
+	m.readPanel(panelConfig)
 	m.readInventory()
-	k := panelKey{"demo", panelHistory}
+	k := panelKey{"demo", panelConfig}
 	require.True(t, m.observation(k).pending)
 	require.True(t, m.inventory.pending)
 	before := panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: "before the command", at: consoleClock}
@@ -277,7 +277,7 @@ func TestAReadOutAcrossTheHandOverIsReadAgain(t *testing.T) {
 	m.Update(consoleTickMsg(consoleClock))
 	assert.True(t, m.observation(k).pending, "the tab is read again")
 	assert.True(t, m.inventory.pending, "and the list")
-	answer(m, panelHistory, "after the command", nil)
+	answer(m, panelConfig, "after the command", nil)
 	listed(m, entries("demo", "after"), nil)
 	assert.Equal(t, "after the command", m.observation(k).value, "and what is read after it is shown")
 	assert.Len(t, m.entries, 2)
@@ -304,13 +304,25 @@ func TestHowAHandedOverCommandEndedIsSaid(t *testing.T) {
 	}
 }
 
-// Without a controller the console only observes: no key acts.
+// Without a controller the console only observes: no key acts, and the
+// palette offers no command.
 func TestAConsoleWithNoControllerOffersNoAction(t *testing.T) {
+	acting := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
+	acting.nav.help = true
+	require.Contains(t, shown(acting), "back up now", "with a controller the help names the command keys")
+
 	m := newTestConsole(t, 120, 40, nil)
 	listed(m, entries("demo"), nil)
 	m.nav.help = true
-	assert.NotContains(t, shown(m), "the commands for the selection", "the help offers no command")
+	assert.NotContains(t, shown(m), "back up now", "the help offers no command")
 	m.nav.help = false
-	assert.Nil(t, m.key("a"))
+	for _, k := range []string{"u", "b", "z", "R"} {
+		assert.Nil(t, m.key(k), k)
+	}
 	assert.Nil(t, m.acting)
+	press(m, "ctrl+p")
+	require.NotNil(t, m.acting)
+	for _, r := range m.paletteShown() {
+		assert.NotEqual(t, paletteRun, r.kind, r.label)
+	}
 }

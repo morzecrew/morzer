@@ -32,7 +32,7 @@ func TestTheKeyHintsAreDimmed(t *testing.T) {
 	assert.NotContains(t, bar, opening(p.Accent("x")), "a key in the accent")
 	assert.Contains(t, bar, opening(p.Secondary("x"))+"?", "the key in the secondary role")
 	assert.Contains(t, bar, opening(p.Faint("x"))+"all keys", "what it does in faint")
-	assert.Contains(t, bar, opening(p.Faint("x"))+"refresh")
+	assert.Contains(t, m.readState(), opening(p.Faint("x"))+"refresh", "and the header's, at its right")
 
 	foot := m.box(rect{0, 0, 60, 4}, "x", false, nil, m.freshness(m.peek(panelKey{"demo", panelStatus}), m.keyHint("J/K", "scroll")))
 	assert.Contains(t, foot[len(foot)-1], opening(p.Faint("x"))+"scroll", "a pane's keys are dimmed too")
@@ -40,9 +40,9 @@ func TestTheKeyHintsAreDimmed(t *testing.T) {
 
 // A polled read on schedule says nothing of when it was read, so nothing
 // ticks; one late past twice its interval says as of when, in its pane and
-// in the status bar; a read made only on request says when it was read.
+// in the header; a read made only on request says when it was read.
 func TestAReadSaysWhenOnlyWhenItIsLate(t *testing.T) {
-	m := newTestConsole(t, 140, 30, nil)
+	m := newTestConsole(t, 160, 30, nil)
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo"}, nil)
 	s := shown(m)
@@ -58,7 +58,7 @@ func TestAReadSaysWhenOnlyWhenItIsLate(t *testing.T) {
 	m.now = func() time.Time { return consoleClock.Add(5 * time.Second) }
 	s = shown(m)
 	assert.Contains(t, lineOf(t, s, "r refresh"), "as of 12:31:08  r refresh")
-	assert.Contains(t, s, "as of 12:31:08 · J/K scroll", "the preview's footer")
+	assert.Contains(t, s, "as of 12:31:08 · j/k scroll", "the overview's footer")
 
 	m.observation(panelKey{"demo", panelStatus}).pending = true
 	assert.NotContains(t, shown(m), "as of", "a read out for it is not late yet")
@@ -81,10 +81,13 @@ func TestAPaneFooterKeepsOnlyItsOwnKeys(t *testing.T) {
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
 		{Name: "app", Container: "demo-app-1", State: "running"}}}, nil)
+	// The journal pane is every installation's.
+	m.railChoose(railItem{})
 	s := shown(m)
 	assert.NotContains(t, s, "enter opens")
 	assert.NotContains(t, s, "5 for all")
-	assert.Contains(t, s, "5 every installation")
+	assert.Contains(t, s, "3 all of it")
+	m.railChoose(railItem{product: "demo"})
 	m.key("2")
 	assert.NotContains(t, shown(m), "enter its log")
 }
@@ -137,7 +140,7 @@ func TestOneServicesLogDropsItsOwnPrefix(t *testing.T) {
 	assert.Equal(t, one, unprefixed("app", []string{"demo-app-1"}, one), "a replica status no longer lists")
 	assert.Equal(t, []string{"event"}, unprefixed("app", []string{"demo-app-1"}, []string{"app-1  | event"}), "the one container's own")
 
-	m := newTestConsole(t, 140, 30, nil)
+	m := newTestConsole(t, 160, 30, nil)
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
 		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"}}}, nil)

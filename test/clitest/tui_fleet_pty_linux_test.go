@@ -40,10 +40,11 @@ func TestTheFleetPanelVerifiesWhatItReadsOnlyWhenAsked(t *testing.T) {
 
 	// Wide enough for every column of the table, the verdict's included.
 	console := openConsoleSized(t, nil, 220, r.Root, "--product", "sandbox", "--expect="+roster)
-	// The list drawn first: a key before it has no row to move.
-	console.waitFor(t, "Fleet", "2 of 2")
-	console.press(t, "k")
-	// The preview's head, not its id: the two ids were made a second apart,
+	// The scope drawn first: a key before it has nothing to move.
+	console.waitFor(t, "Fleet", "demo")
+	console.press(t, ":demo")
+	console.press(t, "\r")
+	// The scope's title, not its id: the two ids were made a second apart,
 	// so they begin alike, and the renderer writes only the cells that
 	// change.
 	console.waitForNew(t, "demo  embedded")
