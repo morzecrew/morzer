@@ -141,11 +141,14 @@ func TestTheMatrixSaysEachInstallationsServicesHealthAndBackup(t *testing.T) {
 	assert.Contains(t, head, "could not read gamma: runtime unreachable")
 	assertFits(t, m)
 
+	// The rail's state line: the release, the one ready, and the verdict.
+	rail := stripped(strings.Join(m.railPane(m.layout().rect(paneRail)), "\n"))
+	assert.Contains(t, rail, "1.0.0 → 1.1.0 · worker down")
 	press(m, "3")
-	assert.NotContains(t, rowText(m, "alpha"), "worker down",
-		"where no tab reads every status, the rail draws none read before as current")
-	press(m, "1")
-	assert.Contains(t, rowText(m, "alpha"), "worker down")
+	assert.Contains(t, stripped(strings.Join(m.railPane(m.layout().rect(paneRail)), "\n")), "1.0.0 → 1.1.0 · worker down",
+		"a tab that reads no status keeps the rail as read last")
+	m.railChoose(railItem{product: "beta"})
+	assert.NotContains(t, rowText(m, "alpha"), "worker down", "one installation chosen reads only its own")
 }
 
 // Row 74: Needs you lists one line per thing to act on, in the matrix's
@@ -389,4 +392,49 @@ func TestARunEndedUnderEveryInstallationRollsBackItsOwn(t *testing.T) {
 	require.NotNil(t, m.acting, "z reviews the rollback")
 	assert.Equal(t, "demo", m.acting.product, "of the run's own installation")
 	assert.Equal(t, []string{"rollback", "--to=1.1.0"}, f.reviewed[len(f.reviewed)-1].Args)
+}
+
+// A review or a run under every installation is costed from its own
+// installation's journal: its step times and the time left.
+func TestEveryInstallationsReviewIsCostedFromItsOwnJournal(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{backup}, review: ConsoleReview{Plan: "would run", Passed: true, Steps: backupPlan}}
+	m := everyConsole(t, f)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
+	machine(m, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", LastBackup: stored, BackupOverdue: true}}, nil)
+	machine(m, panelAllHistory, map[string]ops.History{"alpha": {Operations: []domain.OperationRecord{{ID: "op_0",
+		Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, Steps: []domain.StepRecord{
+			{ID: "take", Status: domain.StepSucceeded, DurationMS: 3000}, {ID: "verify", Status: domain.StepSucceeded, DurationMS: 5000}}}}}}, nil)
+	press(m, "tab")
+	require.Equal(t, paneNeeds, m.focused())
+	drain(m, m.key("enter"))
+	require.NotNil(t, m.acting)
+	assert.Contains(t, stripped(strings.Join(m.reviewLines(80), "\n")), "~8 s", "the steps' times from alpha's journal")
+	press(m, "y")
+	require.NotNil(t, m.run)
+	left, ok := m.runLeft()
+	require.True(t, ok, "the time left under every installation")
+	assert.Equal(t, 8*time.Second, left)
+}
+
+// Row 7: every installation's Releases offers u on the newer release a
+// rollback kept; Backups copies the row's newest backup's id.
+func TestEveryInstallationsRowsUpdateToAKeptReleaseAndCopyTheNewestBackup(t *testing.T) {
+	update := ConsoleAction{Label: "update", Args: []string{"update", "--to=1.1.0"}}
+	f := &fakeAct{actions: []ConsoleAction{update, backup}}
+	m := everyConsole(t, f)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
+	press(m, "3")
+	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"alpha": {
+		{Version: domain.MustParseVersion("1.0.0"), Current: true}, {Version: domain.MustParseVersion("1.1.0")}}}, nil)
+	assert.Contains(t, shown(m), "↑ Update to 1.1.0  u", "the release kept after a rollback")
+	drain(m, m.key("u"))
+	require.Len(t, f.reviewed, 1)
+	assert.Equal(t, update.Args, f.reviewed[0].Args)
+	press(m, "esc")
+
+	press(m, "4")
+	machine(m, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", LastBackup: stored}}, nil)
+	assert.Contains(t, shown(m), "Copy id  y")
+	press(m, "y")
+	assert.Contains(t, m.outcome, "copied: bkp_old")
 }

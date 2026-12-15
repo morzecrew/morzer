@@ -794,7 +794,7 @@ func TestAnEstimateIsFromTheLastRunThatSucceeded(t *testing.T) {
 		{ID: "op_2", Type: domain.OpTypeBackup, Status: domain.StatusFailed, Steps: step(99000)},
 		{ID: "op_1", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, Steps: step(5000)},
 	}}, nil)
-	took, ok := m.stepTook(domain.OpTypeBackup, "", "take")
+	took, ok := m.stepTook("demo", domain.OpTypeBackup, "", "take")
 	require.True(t, ok)
 	assert.Equal(t, 5*time.Second, took)
 }

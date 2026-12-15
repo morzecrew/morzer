@@ -136,6 +136,13 @@ func serviceVerb(state string) string {
 
 // installationColumns are the matrix of every installation (row 26), then
 // its state in one phrase, as the rail's second line says it (p3).
+// The matrix's columns the rail draws its state line from (row 3).
+const (
+	colRelease = 1
+	colStaged  = 2
+	colState   = 7
+)
+
 func (m *consoleModel) installationColumns() []column {
 	return []column{{title: "NAME"}, {title: "RELEASE"}, {title: "READY TO INSTALL"}, {title: "SERVICES"},
 		{title: "HEALTH", flex: true}, {title: "LAST BACKUP", flex: true}, {title: "INSTALLED"}, {title: "STATE", flex: true}}

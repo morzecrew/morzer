@@ -835,9 +835,12 @@ func (m *consoleModel) statusOf(product string) (ops.Status, bool) {
 	if product == m.selected {
 		return m.status()
 	}
-	if !m.allStatusShown() {
+	if m.selected != "" {
 		return ops.Status{}, false
 	}
+	// ponytail: kept as read last while a tab that reads none is shown, so
+	// the rail does not change with the tab; it ages until Overview,
+	// Services or Backups reads it again (row 72).
 	all, _ := m.peek(panelKey{"", panelAllStatus}).value.(perInstallation[ops.Status])
 	if all.errs[product] != nil {
 		// Its last read failed, which the list says: what it read before

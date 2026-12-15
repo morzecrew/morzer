@@ -140,9 +140,12 @@ func (m *consoleModel) railLines(width, height int) ([]string, []int) {
 			continue
 		}
 		r := rows[i]
-		state := r.cells[2]
-		if needs := stripped(r.cells[4]); needs != "" {
-			state += p.Secondary(" "+g.dot+" ") + r.cells[4]
+		state := r.cells[colRelease]
+		if staged := stripped(r.cells[colStaged]); staged != g.none {
+			state += " " + r.cells[colStaged]
+		}
+		if needs := stripped(r.cells[colState]); needs != "" {
+			state += p.Secondary(" "+g.dot+" ") + r.cells[colState]
 		}
 		if run := m.run; run != nil && !run.ended && run.product == it.product {
 			state = m.runRail()
