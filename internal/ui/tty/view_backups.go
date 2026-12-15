@@ -87,7 +87,7 @@ func (m *consoleModel) newestBackupRows() []row {
 			continue
 		}
 		r := row{key: e.Product, product: e.Product, label: e.Product, level: levelIdle,
-			cells: []string{p.Text(clean(e.Product)), p.Secondary("none taken"), m.none(), m.none()}}
+			cells: []string{p.Text(clean(e.Product)), p.Secondary("none listed"), m.none(), m.none()}}
 		if b := s.LastBackup; b != nil {
 			age := ui.Age(m.now().Sub(b.At.Time))
 			r.level, r.when = levelOK, b.At.Time
@@ -119,7 +119,7 @@ func (m *consoleModel) newestBackupLines(product string) []string {
 			lines = append(lines, p.Warn(p.Symbols.Warn+" older than its policy allows"))
 		}
 	} else {
-		lines = append(lines, p.Secondary("none taken"))
+		lines = append(lines, p.Secondary("none listed"))
 	}
 	return append(lines, "", m.keyHint("enter", "list its backups"))
 }

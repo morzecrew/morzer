@@ -35,7 +35,7 @@ func (m *consoleModel) installationReleases(product string) ([]ops.ReleaseEntry,
 // newerRelease is the release u updates product to (row 7): the one staged,
 // or else the newest kept that is newer than the one that runs.
 func (m *consoleModel) newerRelease(product string) (string, bool) {
-	if s, ok := m.summaries().values[product]; ok && s.Staged != nil {
+	if s, ok := m.summaries().values[product]; ok && s.Staged != nil && m.summaries().errs[product] == nil {
 		return s.Staged.Version.String(), true
 	}
 	entries, _ := m.installationReleases(product)
