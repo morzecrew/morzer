@@ -446,7 +446,7 @@ func commandLine(scope, args []string) string {
 // identityOf is what a review was planned against: the installation, its
 // current and staged releases, who holds its lock, and whether it is stopped.
 func identityOf(s ops.Status) string {
-	var current, staged, lock string
+	var current, staged, lock, channel string
 	if s.CurrentRelease != nil {
 		current = s.CurrentRelease.Version.String() + "@" + s.CurrentRelease.Digest
 	}
@@ -456,10 +456,15 @@ func identityOf(s ops.Status) string {
 	if s.LockHeldBy != nil {
 		lock = fmt.Sprintf("%s %s by pid %d", s.LockHeldBy.Type, s.LockHeldBy.OperationID, s.LockHeldBy.PID)
 	}
-	return strings.Join([]string{s.InstallationID, current, staged, lock, strconv.FormatBool(s.Stopped != nil)}, "\x00")
+	if s.Following != nil {
+		// A download fetches what this points at.
+		channel = s.Following.Channel
+	}
+	return strings.Join([]string{s.InstallationID, current, staged, lock, strconv.FormatBool(s.Stopped != nil), channel}, "\x00")
 }
 
-var identityFields = []string{"the installation", "its current release", "its staged release", "its lock", "whether it is stopped"}
+var identityFields = []string{"the installation", "its current release", "its staged release", "its lock", "whether it is stopped",
+	"the channel it follows"}
 
 // voided says why a review no longer stands at the hand-over: the
 // installation changed (RFC 0073 decision 44), or the line that would run is

@@ -274,7 +274,8 @@ does. The console's own exit is about the console, never the command's.
 
 Just before the command starts the console reads the installation again. If it is
 not the one reviewed (another installation under the name, another current or
-staged release, the lock taken or released, or stopped or started) nothing
+staged release, the lock taken or released, stopped or started, or another
+channel followed) nothing
 runs, the console says what changed, and `Ctrl+P` opens the palette to review
 it again. `Ctrl+P` does the same after a review that could not be made: the
 installation could not be read again, the command is no longer offered, or the
