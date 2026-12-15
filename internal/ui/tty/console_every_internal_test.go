@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -110,12 +111,17 @@ func TestTheMatrixSaysEachInstallationsServicesHealthAndBackup(t *testing.T) {
 	machine(m, panelSummaries, map[string]ops.Summary{
 		"alpha": summary("alpha", "1.0.0", "1.1.0"), "beta": summary("beta", "2.0.0", ""), "gamma": summary("gamma", "3.0.0", ""),
 	}, nil)
-	machine(m, panelAllStatus, map[string]ops.Status{
+	statuses := map[string]ops.Status{
 		"alpha": {Product: "alpha", Services: []ports.ServiceState{svcUp, svcDown},
 			Health:     []ports.HealthResult{{Name: "home", OK: true}, {Name: "api", OK: false}},
 			LastBackup: stored, BackupOverdue: true, Problems: []string{"the most recent backup is 72h0m0s old"}},
-		"beta": {Product: "beta", Services: []ports.ServiceState{svcUp}, Health: []ports.HealthResult{{Name: "home", OK: true}}},
-	}, map[string]error{"gamma": errors.New("runtime unreachable")})
+		"beta":  {Product: "beta", Services: []ports.ServiceState{svcUp}, Health: []ports.HealthResult{{Name: "home", OK: true}}},
+		"gamma": {Product: "gamma", Services: []ports.ServiceState{svcUp}},
+	}
+	machine(m, panelAllStatus, statuses, nil)
+	require.Contains(t, rowText(m, "gamma"), "●")
+	delete(statuses, "gamma")
+	machine(m, panelAllStatus, statuses, map[string]error{"gamma": errors.New("runtime unreachable")})
 
 	head := shown(m)
 	for _, c := range []string{"NAME", "RELEASE", "READY TO INSTALL", "SERVICES", "HEALTH", "LAST BACKUP", "INSTALLED", "STATE"} {
@@ -132,6 +138,12 @@ func TestTheMatrixSaysEachInstallationsServicesHealthAndBackup(t *testing.T) {
 	assert.NotContains(t, gamma, "●", "a failed status draws no service as current")
 	assert.Contains(t, head, "could not read gamma: runtime unreachable")
 	assertFits(t, m)
+
+	press(m, "3")
+	assert.NotContains(t, rowText(m, "alpha"), "worker down",
+		"where no tab reads every status, the rail draws none read before as current")
+	press(m, "1")
+	assert.Contains(t, rowText(m, "alpha"), "worker down")
 }
 
 // Row 74: Needs you lists one line per thing to act on, in the matrix's
@@ -354,4 +366,25 @@ func TestAnOldBackupIsCountedOnItsOwn(t *testing.T) {
 	listed(one, entries("solo"), nil)
 	answer(one, panelStatus, ops.Status{Product: "solo", InstallationID: "inst_solo", LastBackup: stored, BackupOverdue: true}, nil)
 	assert.Contains(t, shown(one), "Backups !1", "one installation's tab marks its own")
+}
+
+// p3: a run started in one installation and ended with every installation
+// chosen still rolls back, its own installation.
+func TestARunEndedUnderEveryInstallationRollsBackItsOwn(t *testing.T) {
+	m, f := runningConsole(t, []ReviewStep{{ID: "recreate-services", Description: "Re-create web", WillRun: true}})
+	m.railChoose(railItem{})
+	require.Empty(t, m.selected)
+	emit(t, m, event(events.Event{Kind: events.KindOperationStarted, OpID: "op_1", StepCount: 1, Steps: []string{"Re-create web"}}),
+		startedAs("recreate-services", 0, 1, "Re-create web"), finished("recreate-services", 8*time.Second, nil),
+		event(events.Event{Kind: events.KindOperationFinished, OpID: "op_1", Status: "succeeded", Duration: 9 * time.Second}))
+	m.now = func() time.Time { return consoleClock.Add(time.Second) }
+	ended(t, m, `{"ok":true}`, nil)
+	k := panelKey{"demo", panelStatus}
+	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: demoStatus(), at: m.now()})
+	assert.Contains(t, shown(m), "z roll back to 1.1.0")
+	f.actions = append(f.actions, ConsoleAction{Label: "rollback to 1.1.0", Args: []string{"rollback", "--to=1.1.0"}})
+	drain(m, m.key("z"))
+	require.NotNil(t, m.acting, "z reviews the rollback")
+	assert.Equal(t, "demo", m.acting.product, "of the run's own installation")
+	assert.Equal(t, []string{"rollback", "--to=1.1.0"}, f.reviewed[len(f.reviewed)-1].Args)
 }
