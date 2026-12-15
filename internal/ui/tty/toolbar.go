@@ -100,8 +100,7 @@ func (m *consoleModel) buttons() []button {
 			copyOf("Copy image", svc.Image)
 		}
 	case viewReleases:
-		if s, ok := m.summaries().values[product]; ok && m.selected == "" && s.Staged != nil {
-			v := s.Staged.Version.String()
+		if v, ok := m.newerRelease(product); ok && m.selected == "" {
 			review(sym.Update+" Update to "+v, "u", "update", "update to "+v, argsAre("update", "--to="+v))
 		}
 		if e, ok := m.chosenRelease(); ok && installed {
@@ -114,8 +113,11 @@ func (m *consoleModel) buttons() []button {
 		}
 	case viewBackups:
 		review("Back up now", "b", "back up", "backup", argsAre("backup"))
-		if chosen && m.selected != "" {
+		switch s, ok := m.statusOf(row.product); {
+		case chosen && m.selected != "":
 			copyOf("Copy id", row.key)
+		case chosen && ok && s.LastBackup != nil:
+			copyOf("Copy id", s.LastBackup.ID)
 		}
 	case viewActivity:
 		row, ok := m.currentRow(int(viewActivity))
