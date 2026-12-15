@@ -72,7 +72,7 @@ func TestRowsKeptAfterAFailedSummaryReadSaySo(t *testing.T) {
 // puts no hidden installation under Enter or the palette's commands.
 func TestAFilterMovesTheSelectionWithTheCursor(t *testing.T) {
 	act := &fakeAct{actions: []ConsoleAction{{Label: "backup"}}}
-	m := newConsoleModel(context.Background(), ConsoleOptions{Theme: theme.New(false, true), Reads: fakeReads(), Act: act.act()})
+	m := newConsoleModel(context.Background(), ConsoleOptions{Theme: theme.New(false, true), Reads: fakeReads(), Act: act.act(t)})
 	t.Cleanup(m.cancel)
 	m.now = func() time.Time { return consoleClock }
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 30})

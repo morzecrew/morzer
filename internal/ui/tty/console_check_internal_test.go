@@ -2,6 +2,7 @@ package tty
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -47,7 +48,7 @@ func landRun(m *consoleModel, cmd tea.Cmd) {
 func demoReleases(t *testing.T, f *fakeAct) *consoleModel {
 	t.Helper()
 	st := demoStatus()
-	st.Following = &ops.Following{Channel: "stable"}
+	st.Following = &ops.Following{Channel: "oci://registry.example/demo/bundle:stable"}
 	m := overviewWith(t, f, st)
 	press(m, "3")
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"demo": {
@@ -274,4 +275,81 @@ func TestThePaletteChecksEveryInstallation(t *testing.T) {
 	one := overviewWith(t, &fakeAct{actions: []ConsoleAction{checkAct}}, demoStatus())
 	drain(one, one.key("ctrl+p"))
 	assert.NotContains(t, shown(one), "check every installation")
+}
+
+// Rows 14 and 16: a check, a download and a verify are named for what they
+// do, never as the update or backup their first word is; Activity's chips
+// file none of them, as none is an operation of that type.
+func TestARunIsNamedForWhatItDoes(t *testing.T) {
+	m := demoReleases(t, &fakeAct{actions: []ConsoleAction{checkAct}})
+	landRun(m, m.key("c"))
+	require.NotNil(t, m.run)
+	assert.Contains(t, shown(m), "Checking for updates")
+	assert.Contains(t, m.runChip(), "check")
+	assert.NotContains(t, m.runChip(), "update")
+	assert.NotContains(t, m.runRail(), "updating")
+
+	m = demoBackups(t, &fakeAct{actions: []ConsoleAction{verifyAct}})
+	landRun(m, m.key("v"))
+	require.NotNil(t, m.run)
+	assert.Contains(t, shown(m), "Verifying")
+	for i, c := range activityChips {
+		if c == "backups" {
+			m.nav.chip = i
+		}
+	}
+	assert.False(t, m.inChip(opTypeOf(verifyAct.Args), levelRunning), "a verify is no backup")
+	ended(t, m, `{"ok":true,"data":{}}`, nil)
+	out := shown(m)
+	assert.Contains(t, out, "Verified bkp_1", "row 41: one step, then its result")
+	assert.NotContains(t, out, "Backed up")
+}
+
+// Row 29: a check of every installation's that does not start says why on
+// its row, and the round ends there.
+func TestACheckThatDoesNotStartEndsTheRound(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{checkAct}, voided: errors.New("the installation changed")}
+	m := everyConsole(t, f)
+	machine(m, panelSummaries, map[string]ops.Summary{
+		"alpha": summary("alpha", "1.0.0", ""), "beta": summary("beta", "2.0.0", "")}, nil)
+	press(m, "3")
+	landRun(m, m.key("c"))
+	assert.Nil(t, m.run)
+	assert.Equal(t, "cannot check: the installation changed", m.checks["alpha"].said())
+	assert.Empty(t, m.toCheck, "beta waits for the next c")
+	_, checked := m.checks["beta"]
+	assert.False(t, checked)
+}
+
+// Row 17: while a run goes, checking every installation is drawn faint as
+// every button that would start one is.
+func TestCheckingEveryInstallationIsFaintWhileARunGoes(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{checkAct}}
+	m := everyConsole(t, f)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
+	press(m, "3")
+	faint := func() bool {
+		i := slices.IndexFunc(m.buttons(), func(b button) bool { return b.key == "c" })
+		require.GreaterOrEqual(t, i, 0)
+		return m.buttons()[i].faint
+	}
+	assert.False(t, faint())
+	landRun(m, m.key("c"))
+	require.NotNil(t, m.run)
+	assert.True(t, faint())
+}
+
+// Row 7: the palette shows c beside checking every installation only where
+// c does it, on Releases.
+func TestThePalettesCheckKeyIsShownWhereItWorks(t *testing.T) {
+	m := everyConsole(t, &fakeAct{actions: []ConsoleAction{checkAct}})
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
+	key := func() string {
+		i := slices.IndexFunc(m.paletteRows(), func(r paletteRow) bool { return r.label == "check every installation for updates" })
+		require.GreaterOrEqual(t, i, 0)
+		return m.paletteRows()[i].key
+	}
+	assert.Empty(t, key(), "c does nothing on the Overview")
+	press(m, "3")
+	assert.Equal(t, "c", key())
 }

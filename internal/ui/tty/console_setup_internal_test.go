@@ -103,7 +103,7 @@ func typed(m *consoleModel, text string) {
 func setupConsole(t *testing.T, f *fakeAct, s *fakeSetup, th *theme.Theme, products ...string) *consoleModel {
 	t.Helper()
 	m := newTestConsole(t, 140, 40, th)
-	m.act, m.setup = f.act(), s.setup()
+	m.act, m.setup = f.act(t), s.setup()
 	m.readInventory()
 	send(m, inventoryMsg{slot: m.inventory.slot, entries: entries(products...), at: consoleClock})
 	return m

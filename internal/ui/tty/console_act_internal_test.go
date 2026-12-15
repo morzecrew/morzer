@@ -27,7 +27,12 @@ type fakeAct struct {
 	exit error
 }
 
-func (f *fakeAct) act() ConsoleAct {
+// act is the fake as the console calls it, its runs' files in t's own
+// directory, never the package's.
+func (f *fakeAct) act(t *testing.T) ConsoleAct {
+	if f.dir == "" {
+		f.dir = t.TempDir()
+	}
 	return ConsoleAct{
 		Offer: func(context.Context, string) ([]ConsoleAction, error) { return f.actions, f.offerErr },
 		Review: func(_ context.Context, _ string, a ConsoleAction) (ConsoleReview, error) {
@@ -85,7 +90,7 @@ func actingConsole(t *testing.T, f *fakeAct) *consoleModel {
 	t.Helper()
 	m := newTestConsole(t, 120, 40, nil)
 	f.dir = t.TempDir()
-	m.act = f.act()
+	m.act = f.act(t)
 	listed(m, entries("demo"), nil)
 	return m
 }

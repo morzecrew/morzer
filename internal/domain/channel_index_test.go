@@ -81,3 +81,16 @@ func TestAnEmptyIndexRecordIsZero(t *testing.T) {
 	assert.False(t, domain.ChannelIndexRecord{Unchecked: true}.IsZero())
 	assert.False(t, domain.ChannelIndexRecord{Accepted: &domain.AcceptedIndex{}}.IsZero())
 }
+
+func TestChannelNameIsTheReferencesTag(t *testing.T) {
+	for ref, want := range map[string]string{
+		"oci://registry.example/demo/bundle:stable": "stable",
+		"oci://registry.example:5000/demo/bundle":   "bundle",
+		"stable":                              "stable",
+		"oci://registry.example/demo/bundle:": "bundle:",
+	} {
+		if got := domain.ChannelName(ref); got != want {
+			t.Errorf("ChannelName(%q) = %q, want %q", ref, got, want)
+		}
+	}
+}

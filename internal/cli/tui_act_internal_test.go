@@ -69,7 +69,7 @@ func TestTheChecksDownloadsAndRestoresTheConsoleOffers(t *testing.T) {
 	status := ops.Status{
 		InstallationID: "inst_1",
 		CurrentRelease: &domain.ReleaseRecord{Version: version(t, "1.2.0"), Digest: "sha256:aa"},
-		Following:      &ops.Following{Channel: "stable"},
+		Following:      &ops.Following{Channel: "oci://registry.example/demo/bundle:stable"},
 	}
 	at := func(s string) domain.Time {
 		v, err := time.Parse(time.RFC3339, s)

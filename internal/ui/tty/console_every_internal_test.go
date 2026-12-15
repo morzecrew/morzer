@@ -27,7 +27,7 @@ func everyConsole(t *testing.T, f *fakeAct) *consoleModel {
 	m := newTestConsole(t, 180, 44, nil)
 	if f != nil {
 		f.dir = t.TempDir()
-		m.act = f.act()
+		m.act = f.act(t)
 	}
 	listed(m, entries("alpha", "beta", "gamma"), nil)
 	require.Empty(t, m.selected)
