@@ -672,6 +672,13 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.CapabilityMsg:
 		return m, m.capability(msg.Content)
 
+	case tea.PasteMsg:
+		// Row 37: the installation id, pasted into the restore field.
+		if a := m.acting; a != nil && a.stage == actTyping {
+			a.field += typeable(msg.Content)
+		}
+		return m, nil
+
 	case tea.KeyPressMsg:
 		defer m.heard()
 		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && !m.runShown() {

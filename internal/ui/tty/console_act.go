@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -400,6 +403,17 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 // fieldKey is a restore's field (row 37): every letter is typed, enter
 // reviews the command with it, esc closes it. The console compares nothing:
 // restore does.
+// typeable is pasted text as the field takes it: on one line, with no
+// escape sequence or other control character.
+func typeable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r >= 0x80 && r <= 0x9f {
+			return -1
+		}
+		return r
+	}, ansi.Strip(s))
+}
+
 func (m *consoleModel) fieldKey(k string) tea.Cmd {
 	a := m.acting
 	switch k {
