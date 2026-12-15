@@ -361,7 +361,7 @@ func (m *consoleModel) actionCost(product string, a ConsoleAction) string {
 			return about(d) + " down"
 		}
 	case len(a.Args) > 0 && a.Args[0] == "restore":
-		if st, ok := m.status(); ok && st.LastBackup != nil {
+		if st, ok := m.statusOf(product); ok && st.LastBackup != nil {
 			return "data back " + ui.Age(m.now().Sub(st.LastBackup.At.Time))
 		}
 	}
