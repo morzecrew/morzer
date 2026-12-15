@@ -397,6 +397,9 @@ func (m *consoleModel) unread(p paneKind) []string {
 // tableKeys is the end of a list's footer: what needs the operator. The
 // keys the status bar shows are not said again here.
 func (m *consoleModel) tableKeys() string {
+	if m.nav.view == viewReleases {
+		return m.checkedWhen()
+	}
 	if m.nav.view != viewOverview {
 		return ""
 	}

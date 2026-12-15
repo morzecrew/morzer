@@ -3,7 +3,9 @@ package tty
 import (
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 )
 
@@ -14,8 +16,8 @@ func (m *consoleModel) releaseColumns() []column {
 	if m.selected != "" {
 		return []column{{title: "VERSION"}, {title: "STATE"}, {title: "ROOT", flex: true}}
 	}
-	// One row per installation (row 29). NEWEST FOUND is what update
-	// --check found, which joins in P4: until then, none.
+	// One row per installation (row 29). NEWEST FOUND is what this
+	// console's update --check found.
 	return []column{{title: "INSTALLATION"}, {title: "RUNS"}, {title: "STAGED"}, {title: "NEWEST FOUND"}, {title: "KEPT", flex: true}}
 }
 
@@ -74,9 +76,67 @@ func (m *consoleModel) installationReleaseRows() []row {
 			keptCell = p.Secondary(strings.Join(kept, ", "))
 		}
 		rows = append(rows, row{key: e.Product, product: e.Product, label: e.Product, level: lvl,
-			cells: []string{p.Text(clean(e.Product)), runs, staged, m.none(), keptCell}})
+			cells: []string{p.Text(clean(e.Product)), runs, staged, m.foundCell(e.Product), keptCell}})
 	}
 	return rows
+}
+
+// foundCell is NEWEST FOUND (row 29): what this console's last check of
+// product found, "—" before one.
+func (m *consoleModel) foundCell(product string) string {
+	c, ok := m.checks[product]
+	p := m.palette
+	switch {
+	case !ok:
+		return m.none()
+	case c.err != "":
+		return p.Fail("cannot check")
+	case c.available:
+		return p.Accent(m.g().arrow + " " + clean(c.latest.String()))
+	}
+	return p.Secondary("up to date")
+}
+
+// newestFound is the release product's last check found, where it is not
+// on this machine (§5.7).
+func (m *consoleModel) newestFound(product string) (domain.Version, bool) {
+	c, ok := m.checks[product]
+	if !ok || !c.available {
+		return domain.Version{}, false
+	}
+	entries, _ := m.installationReleases(product)
+	if slices.ContainsFunc(entries, func(e ops.ReleaseEntry) bool { return e.Version.Equal(c.latest) }) {
+		return domain.Version{}, false
+	}
+	return c.latest, true
+}
+
+// foundKey is the key of the newest found row: no release's, which are
+// product/version.
+func foundKey(product string) string { return product + "/found" }
+
+// channelOf is the channel product follows, which a download fetches from
+// (row 38): "" where none is, or its status is not read.
+func (m *consoleModel) channelOf(product string) string {
+	if st, ok := m.statusOf(product); ok && st.Following != nil {
+		return st.Following.Channel
+	}
+	return ""
+}
+
+// checkedWhen is Releases' footer (§5.7): when this console last checked
+// the installations in scope for updates.
+func (m *consoleModel) checkedWhen() string {
+	var at time.Time
+	for product, c := range m.checks {
+		if (m.selected == "" || product == m.selected) && c.at.After(at) {
+			at = c.at
+		}
+	}
+	if at.IsZero() {
+		return m.palette.Secondary("not checked for updates")
+	}
+	return m.palette.Secondary("checked " + ago(m.now().Sub(at)))
 }
 
 type installedRelease struct {
@@ -119,6 +179,11 @@ func (m *consoleModel) releaseRows() []row {
 	}
 	p := m.palette
 	var rows []row
+	if v, ok := m.newestFound(m.selected); ok {
+		// Newest first (§5.7): what the check found, not here.
+		rows = append(rows, row{key: foundKey(m.selected), product: m.selected, label: "newest found " + v.String(), level: levelUpdate,
+			cells: []string{p.Text(clean(v.String())), p.Accent("newest found"), p.Secondary("not on this machine")}})
+	}
 	for _, r := range m.machineReleases() {
 		if m.selected != "" && r.product != m.selected {
 			// The scope's own (row 4).
@@ -157,6 +222,16 @@ func (m *consoleModel) releaseLines() []string {
 			lines = append(lines, m.symbol(lvl)+" "+p.Text(clean(e.Version.String()))+"  "+m.tone(lvl)(state))
 		}
 		return append(lines, "", m.keyHint("enter", "open its releases"))
+	}
+	if v, ok := m.newestFound(row.product); ok && row.key == foundKey(row.product) {
+		lines := []string{m.symbol(levelUpdate) + " " + p.Bold(clean(row.product)+" "+clean(v.String())),
+			p.Secondary("state  ") + p.Accent("newest found, not on this machine")}
+		if ch := m.channelOf(row.product); ch != "" {
+			// Row 38: a download fetches what the channel points at,
+			// which may be older than what the check found.
+			lines = append(lines, "", m.keyHint("u", "download what "+clean(ch)+" points at"))
+		}
+		return lines
 	}
 	for _, r := range m.machineReleases() {
 		if r.product+"/"+r.entry.Version.String() != row.key {

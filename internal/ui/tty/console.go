@@ -314,6 +314,10 @@ type consoleModel struct {
 	runFocus int
 	// quitting is q pressed while a run was starting: asked once it runs.
 	quitting bool
+	// checks are what this console's update checks found, by installation
+	// (row 29); toCheck the installations c has still to check.
+	checks  map[string]checked
+	toCheck []string
 
 	// settingUp is the setup screen while it is shown (§5.6).
 	setup     ConsoleSetup

@@ -111,6 +111,13 @@ func opTypeOf(args []string) domain.OperationType {
 func (m *consoleModel) reviewButtons() []button {
 	a := m.acting
 	var out []button
+	if a.stage == actTyping {
+		// Row 37: what was typed is reviewed, not run.
+		if a.field != "" {
+			out = append(out, button{label: "Review", key: "enter", main: true, press: m.typedReview})
+		}
+		return append(out, button{label: "Cancel", key: "esc", press: func() tea.Cmd { return m.actKey("esc") }})
+	}
 	if a.stage == actReview && a.review.Passed && a.err == nil {
 		mark := m.palette.Symbols.Active + " "
 		if !m.palette.Unicode {
@@ -207,8 +214,21 @@ func (m *consoleModel) reviewLines(width int) []string {
 			lines = append(lines, p.Secondary(l))
 		}
 	}
-	if a.stage == actReviewing {
+	switch {
+	case a.stage == actTyping:
+		action := a.actions[a.fieldAt]
+		cursor := "▏"
+		if !p.Unicode {
+			cursor = "_"
+		}
+		return append(lines, "", p.Text("type "+clean(action.Confirm)+" to restore over it"),
+			p.Accent("> ")+p.Bold(clean(a.field))+p.Accent(cursor),
+			p.Secondary("restore compares it; its review shows what it would do"))
+	case a.stage == actReviewing:
 		return append(lines, "", p.Secondary("running its dry run"+g.more))
+	case a.stage == actChecking && r.Action.Direct:
+		// Row 32: no review was read, so nothing was checked against one.
+		return append(lines, "", p.Secondary("starting"+g.more))
 	}
 	opType := opTypeOf(r.Action.Args)
 	took := make([]time.Duration, len(r.Steps))

@@ -40,8 +40,9 @@ type Console struct {
 // three it adds (§5.7).
 type ConsoleSymbols struct {
 	Symbols
-	// Update marks a release that can be updated to (decision 20).
-	Update string
+	// Update marks a release that can be updated to (decision 20), and
+	// Download one fetched from a channel (spec 0085 row 38).
+	Update, Download string
 	// Up and Down are a service's pip: up, or not running.
 	Up, Down string
 	// Bar marks the selected row's left edge.
@@ -49,10 +50,10 @@ type ConsoleSymbols struct {
 }
 
 // UnicodeConsoleSymbols is the preferred set.
-var UnicodeConsoleSymbols = ConsoleSymbols{Symbols: UnicodeSymbols, Update: "↑", Up: "●", Down: "○", Bar: "▌"}
+var UnicodeConsoleSymbols = ConsoleSymbols{Symbols: UnicodeSymbols, Update: "↑", Download: "↓", Up: "●", Down: "○", Bar: "▌"}
 
 // ASCIIConsoleSymbols is the set for a terminal without Unicode.
-var ASCIIConsoleSymbols = ConsoleSymbols{Symbols: ASCIISymbols, Update: "^", Up: "o", Down: ".", Bar: ">"}
+var ASCIIConsoleSymbols = ConsoleSymbols{Symbols: ASCIISymbols, Update: "^", Download: "v", Up: "o", Down: ".", Bar: ">"}
 
 // ConsoleRole names one of the palette's roles.
 type ConsoleRole string

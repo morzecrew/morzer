@@ -77,6 +77,11 @@ type running struct {
 	ok      bool
 	failure *domain.Error
 	took    time.Duration
+	// found is what a check or a download found, as its panel ends
+	// (row 33); queued is a check of every installation's, after which
+	// the next is checked (row 29).
+	found  string
+	queued bool
 
 	// hidden is the panel put away with h; reading is the log in the
 	// panel's place, scrolled to scroll; asking is the question q asks
@@ -121,6 +126,7 @@ type elevatedMsg struct {
 
 type startedMsg struct {
 	gen     int
+	queued  bool
 	product string
 	review  ConsoleReview
 	run     ConsoleRun
@@ -144,10 +150,10 @@ type runExitedMsg struct {
 // startRun reads the installation again and starts the reviewed command.
 func (m *consoleModel) startRun(ctx context.Context) tea.Cmd {
 	a := m.acting
-	run, product, review, gen := m.act.Run, a.product, a.review, a.gen
+	run, product, review, gen, queued := m.act.Run, a.product, a.review, a.gen, a.queued
 	return func() tea.Msg {
 		started, err := run(ctx, product, review)
-		return startedMsg{gen: gen, product: product, review: review, run: started, err: err}
+		return startedMsg{gen: gen, queued: queued, product: product, review: review, run: started, err: err}
 	}
 }
 
@@ -194,7 +200,7 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		}
 		// Taken whatever was closed since: the child is running.
 		r := &running{product: msg.product, action: msg.review.Action, plan: msg.review.Steps,
-			steps: New(m.theme, nil), started: m.now(), files: msg.run}
+			steps: New(m.theme, nil), started: m.now(), files: msg.run, queued: msg.queued}
 		r.print = plain.New(&r.log, true)
 		m.run = r
 		if m.quitting {
@@ -319,39 +325,46 @@ func (m *consoleModel) finish() tea.Cmd {
 	if d := r.steps.duration; d > 0 {
 		r.took = d
 	}
-	r.ok, r.failure = resultOf(r.files.Result, r.exitErr, r.said, r.action.Label)
+	var data json.RawMessage
+	r.ok, r.failure, data = resultOf(r.files.Result, r.exitErr, r.said, r.action.Label)
+	m.found(r, data)
 	_ = os.Remove(r.files.Stream)
 	_ = os.Remove(r.files.Result)
+	if r.queued {
+		// One that failed does not stop the rest: its row says so.
+		return tea.Batch(m.readAgain(r.product), m.checkNext())
+	}
 	return m.readAgain(r.product)
 }
 
 // resultOf is how a run ended: its exit, and its envelope's ok and error.
 // Without an envelope, the error is what the command said last, or how it
 // exited.
-func resultOf(path string, exit error, said []string, label string) (bool, *domain.Error) {
+func resultOf(path string, exit error, said []string, label string) (bool, *domain.Error, json.RawMessage) {
 	var env struct {
-		OK    *bool         `json:"ok"`
-		Error *domain.Error `json:"error"`
+		OK    *bool           `json:"ok"`
+		Error *domain.Error   `json:"error"`
+		Data  json.RawMessage `json:"data"`
 	}
 	if f, err := os.Open(path); err == nil { //nolint:gosec // the file the console made for this run
 		_ = json.NewDecoder(&limited{f: f, n: runResult}).Decode(&env)
 		_ = f.Close()
 	}
 	if exit == nil && (env.OK == nil || *env.OK) {
-		return true, nil
+		return true, nil, env.Data
 	}
 	if env.Error != nil {
-		return false, env.Error
+		return false, env.Error, nil
 	}
 	if len(said) > 0 {
-		return false, &domain.Error{Message: said[len(said)-1]}
+		return false, &domain.Error{Message: said[len(said)-1]}, nil
 	}
 	if exit == nil {
 		// Exited 0, its envelope not ok, and nothing said why.
-		return false, &domain.Error{Message: label + " failed"}
+		return false, &domain.Error{Message: label + " failed"}, nil
 	}
 	text, _ := HandOverOutcome(label, exit)
-	return false, &domain.Error{Message: text}
+	return false, &domain.Error{Message: text}, nil
 }
 
 // limited reads at most n bytes of f.
@@ -1090,6 +1103,10 @@ func (m *consoleModel) runBeside() []string {
 			}
 		}
 		return out
+	}
+	if r.found != "" {
+		// Row 33: what it found first, whatever is read after.
+		warned = append(warned, p.Bold(capital(r.found)), "")
 	}
 	st, ok := m.heldNow()
 	if !ok {

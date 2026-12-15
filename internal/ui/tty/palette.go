@@ -63,6 +63,12 @@ func (m *consoleModel) paletteRows() []paletteRow {
 				run: func() tea.Cmd { m.jumpTo(viewFleet); return m.request(panelFleet) }},
 		)
 	}
+	if m.selected == "" && m.act.Offer != nil && len(m.entries) > 0 {
+		// Row 8: every installation's own group, which the checks add.
+		rows = append(rows, paletteRow{group: "Every installation", kind: paletteRead, label: "check every installation for updates",
+			key: "c", does: "runs update --check for each installation, one after another; installs nothing",
+			run: m.checkEvery})
+	}
 	const goTo = "Go to"
 	if m.selected != "" {
 		rows = append(rows, paletteRow{group: goTo, kind: paletteView, label: "all installations", key: "esc",

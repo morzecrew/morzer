@@ -667,6 +667,9 @@ func (m *consoleModel) hints() string {
 			}
 			return p.Secondary(" " + arrows + " move" + dot + "esc close")
 		}
+		if a.stage == actTyping {
+			return p.Secondary(" type the installation id" + dot + "enter review" + dot + "esc cancel")
+		}
 		if m.launching() {
 			return p.Secondary(" starting" + m.g().more)
 		}
