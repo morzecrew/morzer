@@ -78,7 +78,7 @@ func (m *consoleModel) operationRows() []row {
 		rows = append(rows, r)
 	}
 	for _, e := range entries {
-		if m.selected != "" && e.product != m.selected || e.rec.ID != "" && e.rec.ID == m.runOp() {
+		if m.selected != "" && e.product != m.selected || m.runsOwn(e) {
 			continue
 		}
 		lvl := opLevel(e.rec)

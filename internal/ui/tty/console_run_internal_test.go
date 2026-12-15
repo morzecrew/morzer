@@ -741,6 +741,17 @@ func TestANarrowPanelKeepsWhatMatters(t *testing.T) {
 	require.GreaterOrEqual(t, out, 0)
 	assert.Less(t, out, pending, "the output under the step running, before the next")
 
+	// One line of output wrapping into more rows than the panel has
+	// leaves the step running in sight, under it the output's newest rows.
+	m.Update(tea.WindowSizeMsg{Width: 70, Height: 16})
+	emit(t, m, event(events.Event{Kind: events.KindStepOutput, OpID: "op_1", StepID: "take",
+		Message: "begin " + strings.Repeat("chunk ", 120) + "newest"}))
+	screen = shown(m)
+	assert.Contains(t, screen, "Take the backup", "the step running")
+	assert.Contains(t, screen, "newest")
+	assert.NotContains(t, screen, "begin")
+	m.Update(tea.WindowSizeMsg{Width: 70, Height: 40})
+
 	emit(t, m, finished("take", time.Second, nil), started("verify", 1), finished("verify", time.Second, nil))
 	m.now = func() time.Time { return consoleClock.Add(time.Second) }
 	ended(t, m, `{"ok":true}`, nil)
@@ -769,4 +780,36 @@ func TestARestartsTimeLeftIsItsServicesOwn(t *testing.T) {
 	left, ok := m.runLeft()
 	require.True(t, ok)
 	assert.Equal(t, 9*time.Second, left)
+}
+
+// An estimate is from the last run that succeeded: a newer one that failed,
+// or that still goes, says nothing of a whole run's steps.
+func TestAnEstimateIsFromTheLastRunThatSucceeded(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	step := func(ms int64) []domain.StepRecord {
+		return []domain.StepRecord{{ID: "take", Status: domain.StepSucceeded, DurationMS: ms}}
+	}
+	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
+		{ID: "op_3", Type: domain.OpTypeBackup, Status: domain.StatusRunning, Steps: step(1000)},
+		{ID: "op_2", Type: domain.OpTypeBackup, Status: domain.StatusFailed, Steps: step(99000)},
+		{ID: "op_1", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, Steps: step(5000)},
+	}}, nil)
+	took, ok := m.stepTook(domain.OpTypeBackup, "", "take")
+	require.True(t, ok)
+	assert.Equal(t, 5*time.Second, took)
+}
+
+// Until the run's stream names its operation, the operation running in its
+// installation is the run's own, and Activity lists the run once.
+func TestActivityListsARunNotYetNamedOnce(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
+		{ID: "op_9", Type: domain.OpTypeBackup, Status: domain.StatusRunning},
+		{ID: "op_1", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded},
+	}}, nil)
+	var keys []string
+	for _, r := range m.operationRows() {
+		keys = append(keys, r.key)
+	}
+	assert.Equal(t, []string{runRowKey, "demo/op_1"}, keys)
 }

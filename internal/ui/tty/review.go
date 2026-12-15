@@ -35,12 +35,14 @@ func (m *consoleModel) lastRestart(service string) (time.Duration, bool) {
 	return 0, false
 }
 
-// stepTook is how long step id took in the last run of the same operation type
-// that ran it to success, from the journal; of a restart, the last of the same
-// service's, as lastRestart reads it.
+// stepTook is how long step id took in the last successful run of the same
+// operation type, from the journal (row 64); of a restart, the last of the
+// same service's, as lastRestart reads it. A run that failed or still goes
+// says nothing of a whole run's steps.
 func (m *consoleModel) stepTook(opType domain.OperationType, service, id string) (time.Duration, bool) {
 	for _, rec := range m.selectedHistory() {
-		if rec.Type != opType || rec.DryRun || opType == domain.OpTypeRestart && rec.Flags["services"] != service {
+		if rec.Type != opType || rec.Status != domain.StatusSucceeded || rec.DryRun ||
+			opType == domain.OpTypeRestart && rec.Flags["services"] != service {
 			continue
 		}
 		for _, s := range rec.Steps {

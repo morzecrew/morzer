@@ -678,13 +678,18 @@ func (m *consoleModel) runRow() (row, bool) {
 // runRowKey is Activity's row of the run in place: no operation id is one.
 const runRowKey = "(run)"
 
-// runOp is the run's operation id, once its stream has named it: the
-// journal's row of it is the run's own.
-func (m *consoleModel) runOp() string {
-	if r := m.run; r != nil && !r.ended {
-		return r.steps.opID
+// runsOwn says e is the journal's row of the run going (row 66): the one its
+// stream names, or, until the stream has named one, the operation running in
+// its installation, whose lock the run holds.
+func (m *consoleModel) runsOwn(e journalEntry) bool {
+	r := m.run
+	if r == nil || r.ended || e.product != r.product {
+		return false
 	}
-	return ""
+	if id := r.steps.opID; id != "" {
+		return e.rec.ID == id
+	}
+	return e.rec.Status == domain.StatusRunning
 }
 
 // heldNow is the run's installation as read since it ended (p2#4).
@@ -789,7 +794,8 @@ func (m *consoleModel) runBox() drawnBox {
 			body = append(body, ui.Wrap(clean(l), inner)...)
 		}
 	default:
-		body = m.runBody(inner)
+		// room: the most rows of body a panel the screen's height shows.
+		body = m.runBody(inner, max(1, m.height-6-len(head)))
 	}
 	bs := m.runButtons()
 	if r.asking {
@@ -946,30 +952,38 @@ func (m *consoleModel) runBar(width int) string {
 // Where they do not fit side by side, the output is under the step running
 // and the result above the steps. It sets runFocus, the line a panel too
 // short for all of it shows down to.
-func (m *consoleModel) runBody(width int) []string {
+func (m *consoleModel) runBody(width, room int) []string {
 	r := m.run
 	steps := m.runSteps()
 	beside := m.runBeside()
 	active := max(0, min(len(steps)-1, r.steps.active))
 	if width < 80 || len(beside) == 0 {
-		var lines []string
-		switch {
-		case len(beside) == 0:
-			lines = steps
-		case r.ended:
-			lines = append(append(beside, ""), steps...)
-		default:
-			lines = append(append(slices.Clip(steps[:active+1]), beside...), steps[active+1:]...)
-		}
 		var out []string
-		for i, l := range lines {
-			out = append(out, ui.Wrap(l, width)...)
-			if !r.ended && i == active+len(beside) {
-				m.runFocus = len(out) + 2
-			}
-		}
 		if r.ended {
+			lines := steps
+			if len(beside) > 0 {
+				lines = append(append(beside, ""), steps...)
+			}
+			for _, l := range lines {
+				out = append(out, ui.Wrap(l, width)...)
+			}
 			m.runFocus = 0
+			return out
+		}
+		// The output under the step running: its newest rows, as many as
+		// leave that step in sight of a panel room rows high.
+		var said []string
+		for _, l := range steps[:active+1] {
+			out = append(out, ui.Wrap(l, width)...)
+		}
+		for _, l := range beside {
+			said = append(said, ui.Wrap(l, width)...)
+		}
+		keep := max(1, room-len(ui.Wrap(steps[active], width))-2)
+		out = append(out, said[max(0, len(said)-keep):]...)
+		m.runFocus = len(out) + 2
+		for _, l := range steps[active+1:] {
+			out = append(out, ui.Wrap(l, width)...)
 		}
 		return out
 	}
