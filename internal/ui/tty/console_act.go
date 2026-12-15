@@ -414,6 +414,10 @@ func (m *consoleModel) fieldKey(k string) tea.Cmd {
 	case "tab", "shift+tab":
 		a.button = (m.reviewButton() + 1) % len(m.reviewButtons())
 	case "enter":
+		if a.field == "" {
+			// Nothing typed: an Enter is not a Cancel.
+			return nil
+		}
 		return m.reviewButtons()[m.reviewButton()].press()
 	default:
 		if r := []rune(k); len(r) == 1 && r[0] >= 0x20 || k == "space" {

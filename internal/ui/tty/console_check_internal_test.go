@@ -1,0 +1,268 @@
+package tty
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// Spec 0085 P4: what the console checks, downloads, verifies and restores.
+
+var (
+	checkAct = ConsoleAction{Label: "check for updates", Args: []string{"update", "--check"},
+		Line: "morzer --product=demo update --check", Direct: true}
+	stageAct = ConsoleAction{Label: "download stable", Args: []string{"update", "--stage"},
+		Line: "morzer --product=demo update --stage"}
+	verifyAct = ConsoleAction{Label: "verify bkp_1", Args: []string{"backup", "verify", "--", "bkp_1"},
+		Line: "morzer --product=demo backup verify -- bkp_1", Direct: true, Backup: "bkp_1"}
+	restoreAct = ConsoleAction{Label: "restore bkp_1", Args: []string{"restore", "--backup=bkp_1", "--force"},
+		Line: "morzer --product=demo restore --backup=bkp_1 --force --confirm=<installation id>", Backup: "bkp_1", Confirm: "inst_demo"}
+)
+
+// landRun lands what cmd started, as the program would, until the command
+// runs or asks for nothing more of the console.
+func landRun(m *consoleModel, cmd tea.Cmd) {
+	for cmd != nil {
+		switch msg := cmd().(type) {
+		case offerMsg, reviewMsg, startedMsg, elevateMsg:
+			_, cmd = m.Update(msg)
+			if _, ok := msg.(startedMsg); ok {
+				return
+			}
+		default:
+			return
+		}
+	}
+}
+
+// demoReleases is demo's Releases tab, 1.2.0 running and 1.1.0 kept.
+func demoReleases(t *testing.T, f *fakeAct) *consoleModel {
+	t.Helper()
+	st := demoStatus()
+	st.Following = &ops.Following{Channel: "stable"}
+	m := overviewWith(t, f, st)
+	press(m, "3")
+	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"demo": {
+		{Version: domain.MustParseVersion("1.2.0"), Current: true}, {Version: domain.MustParseVersion("1.1.0"), Previous: true}}}, nil)
+	return m
+}
+
+// Rows 32, 33 and 38, and §5.7: c runs update --check with no review; its
+// panel ends with what it found, which Releases then lists newest first, not
+// here, with the channel's download on it.
+func TestACheckRunsWithNoReviewAndItsFindIsListed(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{checkAct, stageAct}}
+	m := demoReleases(t, f)
+	assert.Contains(t, shown(m), "Check for updates  c")
+	assert.Contains(t, shown(m), "not checked for updates", "the footer, before a check")
+
+	landRun(m, m.key("c"))
+	assert.Empty(t, f.reviewed, "a check changes nothing: no review (row 32)")
+	require.Len(t, f.handed, 1)
+	assert.Equal(t, checkAct.Args, f.handed[0].Action.Args)
+	assert.Empty(t, f.handed[0].Identity, "no review read the installation")
+	require.NotNil(t, m.run)
+
+	ended(t, m, `{"ok":true,"data":{"installed":"1.2.0","latest":"1.4.0","available":true,"considered":3}}`, nil)
+	assert.Contains(t, shown(m), "Newest found: 1.4.0", "row 33: what it found ends its panel")
+	press(m, "enter")
+	require.Nil(t, m.run)
+
+	out := shown(m)
+	assert.Contains(t, out, "newest found")
+	assert.Contains(t, out, "not on this machine")
+	assert.Contains(t, out, "checked just now")
+	row, ok := m.currentRow(int(viewReleases))
+	require.True(t, ok)
+	assert.Equal(t, foundKey("demo"), row.key, "newest first (§5.7)")
+	assert.Contains(t, out, "↓ Download stable  u", "row 38: by the channel's name")
+
+	drain(m, m.key("u"))
+	require.Len(t, f.reviewed, 1, "a download is reviewed")
+	assert.Equal(t, stageAct.Args, f.reviewed[0].Args)
+}
+
+// A check that found nothing newer says so, and one that failed lists no
+// newest found row.
+func TestACheckThatFoundNothingOrFailedListsNoNewestFound(t *testing.T) {
+	for _, tc := range []struct {
+		name, envelope, says, cell string
+		exit                       error
+	}{
+		{"up to date", `{"ok":true,"data":{"installed":"1.2.0","available":false}}`, "Up to date", "up to date", nil},
+		{"failed", `{"ok":false,"error":{"message":"no release source recorded"}}`, "no release source recorded",
+			"cannot check: no release source recorded", errors.New("exit status 1")},
+		{"unreadable", `{"ok":true,"data":"not an object"}`, "", "cannot check: its result could not be read", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeAct{actions: []ConsoleAction{checkAct}}
+			m := demoReleases(t, f)
+			landRun(m, m.key("c"))
+			require.NotNil(t, m.run)
+			ended(t, m, tc.envelope, tc.exit)
+			if tc.says != "" {
+				assert.Contains(t, shown(m), tc.says)
+			}
+			assert.Equal(t, tc.cell, m.checks["demo"].said())
+			_, found := m.newestFound("demo")
+			assert.False(t, found)
+		})
+	}
+}
+
+// Row 33: a download's panel ends with what it staged, or that the channel
+// had nothing new.
+func TestADownloadSaysWhatItStaged(t *testing.T) {
+	for _, tc := range []struct{ name, data, says string }{
+		{"staged", `{"ref":"stable","moved":true,"candidate":{"version":"1.4.0","root":"/var/lib/morzer/releases/1.4.0"}}`, "Staged 1.4.0"},
+		{"unchanged", `{"ref":"stable","moved":false}`, "Up to date"},
+		{"refused", `{"ref":"stable","moved":true,"candidate":{"refused":"1.4.0 is not newer"}}`, "Refused: 1.4.0 is not newer"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakeAct{actions: []ConsoleAction{stageAct}, review: ConsoleReview{Plan: "would stage", Passed: true}}
+			m := demoReleases(t, f)
+			drain(m, m.openAct())
+			i := 0
+			drain(m, m.startReview(i))
+			require.Equal(t, actReview, m.acting.stage)
+			landRun(m, m.key("y"))
+			require.NotNil(t, m.run)
+			ended(t, m, `{"ok":true,"data":`+tc.data+`}`, nil)
+			assert.Contains(t, shown(m), tc.says)
+		})
+	}
+}
+
+// demoBackups is demo's Backups tab, bkp_1 listed.
+func demoBackups(t *testing.T, f *fakeAct) *consoleModel {
+	t.Helper()
+	m := overviewWith(t, f, demoStatus())
+	press(m, "4")
+	answer(m, panelBackups, []ports.BackupRef{{ID: "bkp_1", At: at(3 * time.Hour)}}, nil)
+	return m
+}
+
+// Row 37: e opens a field for the installation id before any review; what
+// was typed is reviewed, every letter of it, and esc closes the field. v
+// verifies with no review (row 32).
+func TestARestoreAsksForTheInstallationIdFirst(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{backup, verifyAct, restoreAct}, review: ConsoleReview{Plan: "would restore", Passed: true}}
+	m := demoBackups(t, f)
+	out := shown(m)
+	assert.Contains(t, out, "Restore  e")
+	assert.Contains(t, out, "Verify  v")
+
+	drain(m, m.key("e"))
+	require.NotNil(t, m.acting)
+	require.Equal(t, actTyping, m.acting.stage)
+	assert.Empty(t, f.reviewed, "nothing is reviewed before the id is typed")
+	out = shown(m)
+	assert.Contains(t, out, "type inst_demo to restore over it")
+	assert.Contains(t, out, "--confirm=<installation id>")
+	assert.NotContains(t, out, "Review  enter", "nothing typed, nothing to review")
+	press(m, "enter")
+	assert.Empty(t, f.reviewed)
+
+	for _, k := range []string{"q", "x", "backspace", "space", "c"} {
+		press(m, k)
+	}
+	require.NotNil(t, m.acting, "q is a letter here, not quit")
+	assert.Equal(t, "q c", m.acting.field)
+	assert.Contains(t, shown(m), "Review  enter")
+	press(m, "esc")
+	assert.Nil(t, m.acting, "esc cancels")
+
+	drain(m, m.key("e"))
+	for _, k := range []string{"i", "n", "s", "t"} {
+		press(m, k)
+	}
+	drain(m, m.key("enter"))
+	require.Len(t, f.reviewed, 1)
+	assert.Equal(t, "inst", f.reviewed[0].Typed, "given to restore as typed: the console compares nothing")
+	assert.Equal(t, restoreAct.Args, f.reviewed[0].Args, "the offered argv, so the allowlist still names it")
+	assert.Equal(t, actReview, m.acting.stage)
+	press(m, "esc")
+
+	landRun(m, m.key("v"))
+	require.Len(t, f.reviewed, 1, "a verify changes nothing: no review")
+	require.NotEmpty(t, f.handed)
+	assert.Equal(t, verifyAct.Args, f.handed[len(f.handed)-1].Action.Args)
+}
+
+// Row 29: c under All installations checks every installation with a
+// release, one after another; one that fails does not stop the rest, and
+// NEWEST FOUND shows what each found.
+func TestCheckingEveryInstallationChecksEachInTurn(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{checkAct}}
+	m := everyConsole(t, f)
+	gamma := summary("gamma", "1.0.0", "")
+	gamma.Current = nil
+	machine(m, panelSummaries, map[string]ops.Summary{
+		"alpha": summary("alpha", "1.0.0", ""), "beta": summary("beta", "2.0.0", ""), "gamma": gamma}, nil)
+	press(m, "3")
+	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{
+		"alpha": {{Version: domain.MustParseVersion("1.0.0"), Current: true}},
+		"beta":  {{Version: domain.MustParseVersion("2.0.0"), Current: true}},
+		"gamma": {}}, nil)
+	assert.Contains(t, shown(m), "Check every installation  c")
+
+	landRun(m, m.key("c"))
+	require.NotNil(t, m.run)
+	assert.Equal(t, "alpha", m.run.product)
+	ended(t, m, `{"ok":false,"error":{"message":"no release source recorded"}}`, errors.New("exit status 1"))
+
+	require.NotNil(t, m.acting, "beta is checked next, alpha's failure notwithstanding")
+	assert.Equal(t, "beta", m.acting.product)
+	landRun(m, func() tea.Msg { return offerMsg{gen: m.acting.gen, actions: f.actions} })
+	require.NotNil(t, m.run)
+	assert.Equal(t, "beta", m.run.product)
+	ended(t, m, `{"ok":true,"data":{"installed":"2.0.0","latest":"2.1.0","available":true}}`, nil)
+	assert.Nil(t, m.acting, "gamma has no release to check")
+	assert.Empty(t, m.toCheck)
+	press(m, "enter")
+
+	assert.Equal(t, "cannot check: no release source recorded", m.checks["alpha"].said())
+	assert.Equal(t, "newest found: 2.1.0", m.checks["beta"].said())
+	_, checked := m.checks["gamma"]
+	assert.False(t, checked)
+	out := shown(m)
+	assert.Contains(t, out, "cannot check")
+	assert.Contains(t, out, "→ 2.1.0", "drawn as STAGED draws a release")
+	assert.Contains(t, out, "checked just now")
+}
+
+// A check the next installation is not offered drops the rest: no palette
+// opens on its own mid-way, and no later run picks the queue up.
+func TestAnInstallationNotOfferedACheckEndsTheQueue(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{checkAct}}
+	m := everyConsole(t, f)
+	machine(m, panelSummaries, map[string]ops.Summary{
+		"alpha": summary("alpha", "1.0.0", ""), "beta": summary("beta", "1.0.0", ""), "gamma": summary("gamma", "1.0.0", "")}, nil)
+	landRun(m, m.checkEvery())
+	require.NotNil(t, m.run)
+	ended(t, m, `{"ok":true,"data":{"installed":"1.0.0"}}`, nil)
+	require.NotNil(t, m.acting)
+	m.Update(offerMsg{gen: m.acting.gen, err: errors.New("cannot read beta")})
+	assert.Empty(t, m.toCheck, "gamma waits for the next c")
+}
+
+// Row 8: ctrl+p under All installations has every installation's group.
+func TestThePaletteChecksEveryInstallation(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{checkAct}}
+	m := everyConsole(t, f)
+	drain(m, m.key("ctrl+p"))
+	assert.Contains(t, shown(m), "Every installation")
+	assert.Contains(t, shown(m), "check every installation f")
+
+	one := overviewWith(t, &fakeAct{actions: []ConsoleAction{checkAct}}, demoStatus())
+	drain(one, one.key("ctrl+p"))
+	assert.NotContains(t, shown(one), "check every installation")
+}
