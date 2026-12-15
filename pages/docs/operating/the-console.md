@@ -229,8 +229,9 @@ roll back where a release was kept. `l` reads its log, as the command prints it
 plain, and `y` copies the log, or the error. The console then reads everything
 it shows again.
 
-`q` while a command runs asks first: `Enter` waits for it and quits when it
-ends, `q` quits now. Either way the command goes on. It runs in a process group
+`q` while a command runs asks first: `Enter` keeps the console open on the
+command, so you can read how it ended and then quit; `q` quits now. Either way
+the command goes on. It runs in a process group
 of its own and writes to files, not to the console, so neither closing the
 terminal nor a signal to the console stops it, and nothing in the console
 does. The console's own exit is about the console, never the command's.

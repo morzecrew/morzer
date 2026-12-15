@@ -344,3 +344,72 @@ entries:
   at: "2026-12-15T03:46:17Z"
   review: |-
     22 findings: 11 fixed (2, 3, 6, 7, 8, 9, 11, 17, 19, 20, and the pre-existing row-2 setup hand-over), 8 logged (p2#15-20, p2#22-24), 9 already logged (10, 12, 13, 14, 15, 16 in p2#2-8, p2#13-14), 1 not the change's (22: .claude/settings.json is the owner's untracked file, not committed)
+- n: 26
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T04:30:11Z"
+  attempt: 1
+  claim: |-
+    between y and the child starting, Escape closed the review while the command could already be starting, so a cancelled review could still run its command, and q then quit without asking
+  evidence: internal/ui/tty/console_act.go:311-318
+  action: decided
+  proposal: |-
+    ASSUMED: once y has started a reviewed command, its review is locked until the console has the child or the start was refused: Escape does nothing, Cancel is not drawn, the status bar says 'starting…', one at a time already holds, and q waits: asked as row 19 asks once the child runs, or the console quits if nothing started.
+  options:
+  - |-
+    Escape cancels the context and the late child is adopted: the operator is told it is cancelled and it runs
+  - the review locked until the start settles
+  lean: the review locked until the start settles
+- n: 27
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T04:30:11Z"
+  attempt: 1
+  claim: |-
+    row 14 puts output and the result beside the steps, but below 80 columns they cannot be beside, and a short panel cropped the output and the result under the steps
+  evidence: internal/ui/tty/runpanel.go:930-975
+  action: departed
+  proposal: |-
+    ASSUMED: where the steps and what is beside them do not fit side by side (under 80 columns inside the panel), the output is drawn under the step running and, once the run ended, the result above the steps; a panel too short for everything keeps those lines in sight. In the result the services come last, after the release, the newest backup and 'z roll back to <v>', which the status bar also shows.
+  options:
+  - "stack the result after the steps: a short panel cuts it"
+  - the result first, the output under its step
+  lean: the result first, the output under its step
+- n: 28
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T04:30:11Z"
+  attempt: 1
+  claim: |-
+    the stream's warnings (KindMessage at warn or error, which plain mode prints) were kept only in the log, so an update could show success without saying its backup was not copied off the machine
+  evidence: internal/ui/tty/model.go:279-286
+  action: departed
+  proposal: |-
+    ASSUMED: the stream's warnings and errors not tied to a step, the last 5, are drawn first beside the steps, while the run goes and with its result; a read of what now holds that failed says 'cannot read what now holds: <error>' until one works.
+  options:
+  - "leave them to the log: a success that hides its warning"
+  - draw them with the run
+  lean: draw them with the run
+- n: 29
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T04:30:12Z"
+  attempt: 1
+  claim: |-
+    at 60 columns the review's three buttons did not fit one row, so Cancel was cut and tab could move to a button not drawn
+  evidence: internal/ui/tty/shell.go:225-246
+  action: departed
+  proposal: |-
+    ASSUMED: an overlay's buttons wrap onto as many rows as they need, every one drawn whole and pressed where it is drawn; on an ASCII terminal the primary has no mark before its label, '>' being the mark of the button tab is on (row 61).
+  options:
+  - "cut the last buttons, as the toolbar does: Cancel lost, though esc works"
+  - wrap them
+  lean: wrap them
+- n: 30
+  at: "2026-12-15T04:30:12Z"
+  note: |-
+    Review round 1 of #793, also: z opens the rollback's review over the ended run, which stays until another run starts (a review cancelled or refused leaves it); Wait closes a palette the question was asked over; the run's own installation is read after it ended wherever the rail moved, first in the batch; an on-request read a run's end made stale is asked again when it lands; a restart's estimate counts only the same service's restarts; Activity's run row is keyed '(run)', which no installation can be named, and Enter opens it only from Activity's table; the header chip is clicked only where drawn; o reaches a run hidden under the setup's tabs. test/clitest's console tests follow the runs in place: a lost terminal, Ctrl+C and a SIGINT to the console's group each leave the command running (row 18 end to end).
