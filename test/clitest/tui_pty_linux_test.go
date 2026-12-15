@@ -139,7 +139,9 @@ func TestAConsoleOpenedOnAConfigShowsThatInstallationAlone(t *testing.T) {
 func TestABackupsPanelWithNoReleaseSaysSo(t *testing.T) {
 	r := withoutARelease(t)
 	console := openConsole(t, r.Root)
-	console.waitFor(t, "Overview")
+	// The installation's own tabs: until the listing names it, the console
+	// shows every installation, which has no fourth tab.
+	console.waitFor(t, "Backups")
 	console.press(t, "4")
 	console.waitFor(t, "could not read: no release is installed")
 

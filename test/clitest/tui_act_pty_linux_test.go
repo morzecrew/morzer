@@ -23,11 +23,11 @@ import (
 	"github.com/morzecrew/morzer/test/clitest"
 )
 
-// The whole of §5.8's flow, at a terminal: an action chosen, reviewed with
-// the command's own dry run, confirmed, handed the terminal, and the console
-// back and read again. The command it ran is journalled as the same command
-// typed (T13, T14).
-func TestTheConsoleHandsAnActionToItsCommandAndComesBack(t *testing.T) {
+// The whole flow at a terminal (spec 0085 §5.4): an action chosen, reviewed
+// with the command's own dry run, confirmed, and run in place, its steps drawn
+// in the console, which keeps the terminal. The command it ran is journalled
+// as the same command typed.
+func TestTheConsoleRunsAnActionInPlaceAsTyped(t *testing.T) {
 	r := clitest.NewInstalled(t)
 	t.Setenv(asMorzer, "1")
 	c := openConsole(t, r.Root, "--product", "demo")
@@ -39,30 +39,26 @@ func TestTheConsoleHandsAnActionToItsCommandAndComesBack(t *testing.T) {
 	// the row itself is never written whole.
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "y runs it, with the terminal")
+	c.waitForNew(t, "▸ Back up  enter")
 
 	c.press(t, "y")
-	c.waitForNew(t, "--product=demo backup\r\n", "Press Enter to return to the console.")
-	time.Sleep(300 * time.Millisecond)
+	c.waitForNew(t, "Backed up · demo", "Close  enter")
 	c.mu.Lock()
-	handed := c.out.String()[c.pressed:]
+	ran := c.out.String()[c.pressed:]
 	c.mu.Unlock()
-	assert.Equal(t, 1, strings.Count(handed, "\x1b[?1049l"), "the console waits for Enter before it comes back")
-	assert.NotContains(t, handed, "\x1b[?1049h", "the console waits for Enter before it comes back")
+	assert.NotContains(t, ran, "\x1b[?1049l", "the console keeps the terminal")
 	c.press(t, "\r")
-	c.waitForNew(t, "backup finished")
-	c.press(t, "5")
 	out := c.quit(t)
 	assert.NotContains(t, out, "--force")
 
 	r.Run("backup").ExitCode(0)
 	delegated, typed := backupRecords(t, r)
-	assert.Equal(t, typed, delegated, "the delegated backup is journalled as the one typed")
+	assert.Equal(t, typed, delegated, "the backup run in place is journalled as the one typed")
 }
 
 // The command, not the console, holds the gate. A lock taken after the review
 // voids it; one already held when it was reviewed passes the dry run, which
-// takes no lock, and the command itself refuses it (T13).
+// takes no lock, and the command itself refuses it, which the panel says.
 func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	r := clitest.NewInstalled(t)
 	t.Setenv(asMorzer, "1")
@@ -72,7 +68,7 @@ func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "y runs it, with the terminal")
+	c.waitForNew(t, "▸ Back up  enter")
 	release, err := lock.New(domain.PathsUnder(r.Root, "demo").LockDir()).Acquire(context.Background(), "deployment",
 		ports.LockOptions{Owner: ports.LockOwner{PID: os.Getpid(), OperationID: "op-held", Type: "update"}})
 	require.NoError(t, err)
@@ -83,11 +79,10 @@ func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "y runs it, with the terminal")
+	c.waitForNew(t, "▸ Back up  enter")
 	c.press(t, "y")
-	c.waitForNew(t, "the deployment lock is held by update operation op-held", "Press Enter to return to the console.")
-	c.press(t, "\r")
-	c.waitForNew(t, "backup exited with status 4")
+	c.waitForNew(t, "Backup failed · demo", "the deployment lock is held by update operation op-held")
+	c.press(t, "\x1b")
 	c.quit(t)
 	delegated, _ := backupRecords(t, r)
 	assert.Empty(t, delegated, "a refused backup journals nothing")
@@ -127,81 +122,73 @@ func backupRecords(t *testing.T, r *clitest.Runner) (first, rest []map[string]an
 }
 
 // Under a terminal that is the console's controlling terminal, as an
-// operator's is: Ctrl+C during a hand-over reaches the command, which ends as
-// interrupted, and not the console, which comes back, says the command failed,
-// and quits on q with its own exit (T14).
-func TestCtrlCDuringAHandOverEndsTheCommandAndNotTheConsole(t *testing.T) {
+// operator's is: Ctrl+C while a command runs asks first, and the command goes
+// on (spec 0085 rows 19 and 60); left running, it outlives the console, which
+// quits with its own exit.
+func TestCtrlCDuringARunAsksAndTheCommandGoesOn(t *testing.T) {
 	r, hook := installedWithAWaitingBackup(t)
 	c := startConsoleProcess(t, r.Root, "--product", "demo")
-	c.waitFor(t, "ctrl+p commands")
-	c.press(t, "\x10") // ctrl+p
-	c.waitForNew(t, "takes a backup of the installation")
-	c.press(t, "\r")
-	c.waitForNew(t, "y runs it, with the terminal")
-	c.press(t, "y")
-	c.waitForNew(t, "backup hook waiting")
+	child := running(t, c)
 
 	c.press(t, "\x03")
-	c.waitForNew(t, "Press Enter to return to the console.")
-	assert.NoFileExists(t, hook+".done", "the hook ran to its end")
-	c.press(t, "\r")
-	c.waitForNew(t, "backup exited with status 130")
-	// Still running: the help is drawn by the update loop, which a console
-	// ended by the interrupt no longer has.
-	c.press(t, "?")
-	c.waitForNew(t, "the tabs")
+	c.waitForNew(t, "Quit while it runs?", "Leave it running  q")
+	c.press(t, "\x1b")
+	assert.True(t, alive(child), "the question signals nothing")
+	c.press(t, "\x03")
+	c.waitForNew(t, "Quit while it runs?")
 	c.press(t, "q")
 	assert.Equal(t, 0, c.exit(t), "the console's exit is its session's, not the command's")
-	_, typed := backupRecords(t, r)
-	assert.Empty(t, typed)
+	assert.True(t, alive(child), "the command outlives the console")
+	assert.NoFileExists(t, hook+".done", "the hook is still waiting")
 }
 
-// The command above draws its progress in raw mode, so the terminal's Ctrl+C
-// reaches it as a key and never signals the console. A command that has not
-// taken raw mode, or one still starting, leaves the terminal to send SIGINT to
-// the whole process group, the console's included: the command ends as
-// interrupted, and the console, whose context is cut from the root's, comes
-// back (§5.8).
-func TestAnInterruptToTheGroupEndsTheCommandAndNotTheConsole(t *testing.T) {
+// A SIGINT to the console's process group, the terminal's Ctrl+C where the
+// console is not reading keys, ends the console and not the command: the
+// command runs in a process group of its own (spec 0085 row 18).
+func TestAnInterruptToTheConsolesGroupLeavesTheCommand(t *testing.T) {
 	r, _ := installedWithAWaitingBackup(t)
 	c := startConsoleProcess(t, r.Root, "--product", "demo")
-	c.waitFor(t, "ctrl+p commands")
-	c.press(t, "\x10") // ctrl+p
-	c.waitForNew(t, "takes a backup of the installation")
-	c.press(t, "\r")
-	c.waitForNew(t, "y runs it, with the terminal")
-	c.press(t, "y")
-	c.waitForNew(t, "backup hook waiting")
+	child := running(t, c)
 
 	require.NoError(t, syscall.Kill(-c.pid, syscall.SIGINT))
-	c.waitForNew(t, "Press Enter to return to the console.")
-	c.press(t, "\r")
-	c.waitForNew(t, "backup exited with status 130")
-	c.press(t, "?")
-	c.waitForNew(t, "the tabs")
-	c.press(t, "q")
-	assert.Equal(t, 0, c.exit(t))
+	c.exit(t)
+	assert.True(t, alive(child), "the interrupt did not reach the command")
 }
 
-// A terminal lost during a hand-over takes the console and the command with
-// it, as it would the command typed (T14).
-func TestALostTerminalDuringAHandOverLeavesNoConsoleOrCommand(t *testing.T) {
+// A terminal lost while a command runs ends the console and not the command,
+// which goes on in its own process group (spec 0085 row 18).
+func TestALostTerminalEndsTheConsoleAndNotTheCommand(t *testing.T) {
 	r, _ := installedWithAWaitingBackup(t)
 	c := startConsoleProcess(t, r.Root, "--product", "demo")
+	child := running(t, c)
+
+	require.NoError(t, c.master.Close())
+	assert.NotEqual(t, 0, c.exit(t), "the console ended with its terminal")
+	time.Sleep(300 * time.Millisecond)
+	assert.True(t, alive(child), "the command outlived the terminal")
+}
+
+// running starts the backup from the console and waits until it runs: the
+// console's one child, the command, waiting in its hook. The command is ended
+// with the test, by the interrupt its hook waits for.
+func running(t *testing.T, c *consoleRun) int {
+	t.Helper()
 	c.waitFor(t, "ctrl+p commands")
 	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "y runs it, with the terminal")
+	c.waitForNew(t, "▸ Back up  enter")
 	c.press(t, "y")
-	c.waitForNew(t, "backup hook waiting")
-
-	children := childrenOf(t, c.pid)
-	require.Len(t, children, 1, "the command runs as the console's child")
-	require.NoError(t, c.master.Close())
-	assert.NotEqual(t, 0, c.exit(t), "the console ended with its terminal")
-	assert.Eventually(t, func() bool { return !alive(children[0]) }, 10*time.Second, 50*time.Millisecond,
-		"the command outlived the terminal it was given")
+	c.waitForNew(t, "Backing up · demo")
+	var children []int
+	require.Eventually(t, func() bool { children = childrenOf(t, c.pid); return len(children) == 1 },
+		10*time.Second, 50*time.Millisecond, "the command runs as the console's child")
+	child := children[0]
+	t.Cleanup(func() {
+		_ = syscall.Kill(-child, syscall.SIGINT)
+		assert.Eventually(t, func() bool { return !alive(child) }, 10*time.Second, 50*time.Millisecond, "the command ended")
+	})
+	return child
 }
 
 // installedWithAWaitingBackup is an installation whose backup hook waits until
