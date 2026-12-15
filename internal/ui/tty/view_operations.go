@@ -72,9 +72,13 @@ func (m *consoleModel) operationColumns() []column {
 // operationRows are the journal's, the scope's own (row 4).
 func (m *consoleModel) operationRows() []row {
 	entries := m.journal()
-	rows := make([]row, 0, len(entries))
+	rows := make([]row, 0, len(entries)+1)
+	if r, ok := m.runRow(); ok {
+		// The run in place first (row 16), its journal row its own.
+		rows = append(rows, r)
+	}
 	for _, e := range entries {
-		if m.selected != "" && e.product != m.selected {
+		if m.selected != "" && e.product != m.selected || e.rec.ID != "" && e.rec.ID == m.runOp() {
 			continue
 		}
 		lvl := opLevel(e.rec)

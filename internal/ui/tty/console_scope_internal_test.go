@@ -287,7 +287,7 @@ func TestTheKeysAreInTheirGroups(t *testing.T) {
 	for _, g := range m.helpGroups() {
 		names = append(names, g.name)
 	}
-	assert.Equal(t, []string{"Move", "Act on the row", "Read", "Find", "Anywhere"}, names)
+	assert.Equal(t, []string{"Move", "Act on the row", "Read", "Find", "While it runs", "Anywhere"}, names)
 	press(m, "?")
 	assert.NotContains(t, shown(m), "a hands a command the terminal")
 }

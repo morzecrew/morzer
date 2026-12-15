@@ -179,6 +179,9 @@ func (m *consoleModel) previewContent(width int) []string {
 		}
 		return lines
 	case viewActivity:
+		if row, ok := m.currentRow(int(viewActivity)); ok && row.key == runRowKey {
+			return append(append(lines, m.runSteps()...), "", m.keyHint("o", "open the run"))
+		}
 		if row, ok := m.currentRow(int(viewActivity)); ok {
 			for _, e := range m.journal() {
 				if e.product+"/"+e.rec.ID == row.key {

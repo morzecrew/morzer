@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ui"
 )
@@ -101,6 +103,86 @@ func opTypeOf(args []string) domain.OperationType {
 	return domain.OperationType(args[0])
 }
 
+// reviewButtons are the review's (spec 0085 row 9): the command, where its
+// review passed, then Copy command and Cancel.
+func (m *consoleModel) reviewButtons() []button {
+	a := m.acting
+	var out []button
+	if a.stage == actReview && a.review.Passed && a.err == nil {
+		out = append(out, button{label: "▸ " + actionTitle(a.review.Action.Label), key: "enter", main: true, press: m.confirm})
+	}
+	return append(out,
+		button{label: "Copy command", key: "c", press: func() tea.Cmd { return m.copyLine(a.review.Action.Line) }},
+		button{label: "Cancel", key: "esc", press: func() tea.Cmd { return m.actKey("esc") }})
+}
+
+// reviewButton is the button tab is on: the first, until it moves.
+func (m *consoleModel) reviewButton() int {
+	return min(m.acting.button, len(m.reviewButtons())-1)
+}
+
+// spelled are the commands whose names are not their verbs.
+var spelled = map[string]string{"backup": "back up", "rollback": "roll back"}
+
+// actionTitle is an action's label as a button says it: "Roll back to 1.2.0".
+func actionTitle(label string) string {
+	verb, rest, _ := strings.Cut(label, " ")
+	if v, ok := spelled[verb]; ok {
+		verb = v
+	}
+	return capital(strings.TrimSpace(verb + " " + rest))
+}
+
+// reviewTitle is the action and the installation (§5.3): "Update
+// dotdash-manager to 0.36.0". A setup's names what it sets up.
+func (m *consoleModel) reviewTitle() string {
+	a := m.acting
+	if a.setup {
+		return "Review: " + clean(a.review.Action.Label)
+	}
+	verb, rest, _ := strings.Cut(clean(a.review.Action.Label), " ")
+	if verb == "restart" {
+		return "Restart " + rest + " in " + clean(a.product)
+	}
+	if v, ok := spelled[verb]; ok {
+		verb = v
+	}
+	return strings.TrimSpace(capital(verb) + " " + clean(a.product) + " " + rest)
+}
+
+// reviewCost is the review's one line of cost (§5.3, 0083 row 47), where the
+// journal times every step that will run: "~25 s · manager down ~9 s".
+func (m *consoleModel) reviewCost(r ConsoleReview, took []time.Duration, known []bool) string {
+	var total, down time.Duration
+	hurts := false
+	for i, s := range r.Steps {
+		if !s.WillRun {
+			continue
+		}
+		if !known[i] {
+			return ""
+		}
+		total += took[i]
+		if downSteps[s.ID] {
+			down, hurts = down+took[i], true
+		}
+	}
+	if total == 0 {
+		return ""
+	}
+	if !hurts {
+		return about(total)
+	}
+	who := r.Action.Service
+	if st, ok := m.status(); ok && who == "" {
+		who = onlyService(st)
+	}
+	if who == "" {
+		who = "services"
+	}
+	return about(total) + " " + m.g().dot + " " + clean(who) + " down " + about(down)
+}
+
 // reviewLines are the review's lines, for a box width wide.
 func (m *consoleModel) reviewLines(width int) []string {
 	p, g, a := m.palette, m.g(), m.acting
@@ -122,6 +204,9 @@ func (m *consoleModel) reviewLines(width int) []string {
 	known := make([]bool, len(r.Steps))
 	for i, s := range r.Steps {
 		took[i], known[i] = m.stepTook(opType, s.ID)
+	}
+	if cost := m.reviewCost(r, took, known); cost != "" && !r.Action.Setup {
+		lines = append([]string{p.Secondary(cost), ""}, lines...)
 	}
 	// What the dry run printed, as it printed it (RFC 0073 decision 41),
 	// with the time the journal gives a step beside the line that numbers it.

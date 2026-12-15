@@ -3,7 +3,9 @@ package tty
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -20,6 +22,9 @@ type fakeAct struct {
 	voided   error
 	reviewed []ConsoleAction
 	handed   []ConsoleReview
+	// dir holds a run's files; exit is how the run ends.
+	dir  string
+	exit error
 }
 
 func (f *fakeAct) act() ConsoleAct {
@@ -38,7 +43,26 @@ func (f *fakeAct) act() ConsoleAct {
 			}
 			return nil, nil
 		},
+		Run: func(_ context.Context, _ string, r ConsoleReview) (ConsoleRun, error) {
+			f.handed = append(f.handed, r)
+			if f.voided != nil {
+				return ConsoleRun{}, f.voided
+			}
+			return f.files(), nil
+		},
 	}
+}
+
+// files are a run's two files, empty, and a Wait that returns at once.
+func (f *fakeAct) files() ConsoleRun {
+	run := ConsoleRun{Stream: filepath.Join(f.dir, "run.jsonl"), Result: filepath.Join(f.dir, "run.json"),
+		Wait: func() error { return f.exit }}
+	for _, p := range []string{run.Stream, run.Result} {
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			panic(err)
+		}
+	}
+	return run
 }
 
 // press sends a key and lands what it started, as the program would.
@@ -48,7 +72,7 @@ func press(m *consoleModel, k string) tea.Cmd {
 		return nil
 	}
 	switch msg := cmd().(type) {
-	case offerMsg, reviewMsg, handOverMsg:
+	case offerMsg, reviewMsg, handOverMsg, startedMsg, elevateMsg:
 		_, next := m.Update(msg)
 		return next
 	}
@@ -60,6 +84,7 @@ var backup = ConsoleAction{Label: "backup", Args: []string{"backup"}, Line: "mor
 func actingConsole(t *testing.T, f *fakeAct) *consoleModel {
 	t.Helper()
 	m := newTestConsole(t, 120, 40, nil)
+	f.dir = t.TempDir()
 	m.act = f.act()
 	listed(m, entries("demo"), nil)
 	return m
@@ -88,20 +113,23 @@ func TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver(t *testing.T) {
 		press(m, string(r))
 	}
 	assert.NotContains(t, shown(m), "$ morzer --product=demo backup", "the filter keeps the rows it matches")
-	press(m, "enter")
+	review := m.key("enter")
+	require.NotNil(t, review)
+	assert.Nil(t, m.key("enter"), "an Enter typed while the dry run reads runs nothing")
+	m.Update(review())
 	require.Len(t, f.reviewed, 1)
 	assert.Equal(t, []string{"update", "--to=1.3.0"}, f.reviewed[0].Args)
 	view = shown(m)
 	assert.Contains(t, view, "create-backup")
-	assert.Contains(t, view, "y runs it, with the terminal")
-	assert.Nil(t, press(m, "enter"), "an Enter meant for the palette runs nothing")
+	assert.Contains(t, view, "▸ Update to 1.3.0  enter", "the command is the review's first button")
 	assert.Empty(t, f.handed)
 
 	next := press(m, "y")
 	require.Len(t, f.handed, 1)
-	assert.Equal(t, "id", f.handed[0].Identity, "the hand-over is checked against what was reviewed")
-	assert.NotNil(t, next, "the terminal is handed over")
+	assert.Equal(t, "id", f.handed[0].Identity, "the run is checked against what was reviewed")
+	assert.NotNil(t, next, "the run is read as it goes")
 	assert.Nil(t, m.acting)
+	require.NotNil(t, m.run, "the command runs in place")
 }
 
 // A dry run that refuses offers nothing to run; a review voided at the
@@ -203,10 +231,10 @@ func TestAStrayAKeepsAnOpenActionWhereItIs(t *testing.T) {
 			switch tc.pending {
 			case "enter":
 				m.Update(out())
-				assert.Contains(t, shown(m), "y runs it", "the dry run still out is shown when it lands")
+				assert.Contains(t, shown(m), "Back up  enter", "the dry run still out is shown when it lands")
 			case "y":
 				_, next := m.Update(out())
-				assert.NotNil(t, next, "the check still out hands the terminal over")
+				assert.NotNil(t, next, "the check still out starts the run")
 			}
 		})
 	}

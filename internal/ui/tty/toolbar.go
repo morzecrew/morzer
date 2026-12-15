@@ -20,7 +20,7 @@ import (
 // action, drawn on the accent.
 type button struct {
 	label, key, verb string
-	main             bool
+	main, faint      bool
 	press            func() tea.Cmd
 	want             func(ConsoleAction) bool
 }
@@ -41,10 +41,17 @@ func (m *consoleModel) buttons() []button {
 	installed := ok && st.CurrentRelease != nil && m.selected != ""
 	// review is a button that reviews the one command want names.
 	review := func(label, key, verb, filter string, want func(ConsoleAction) bool) {
-		if installed && m.act.Offer != nil {
-			out = append(out, button{label: label, key: key, verb: verb, want: want,
-				press: func() tea.Cmd { return m.reviewOf(filter, want) }})
+		if !installed || m.act.Offer == nil {
+			return
 		}
+		b := button{label: label, key: key, verb: verb, want: want,
+			press: func() tea.Cmd { return m.reviewOf(filter, want) }}
+		if _, ok := m.going(); ok {
+			// One at a time (row 17): drawn faint, and pressed, reviewOf
+			// says which runs.
+			b.faint = true
+		}
+		out = append(out, b)
 	}
 	other := func(label, key, verb string, press func() tea.Cmd) {
 		out = append(out, button{label: label, key: key, verb: verb, press: press})
@@ -95,7 +102,11 @@ func (m *consoleModel) buttons() []button {
 			copyOf("Copy id", row.key)
 		}
 	case viewActivity:
-		if row, ok := m.currentRow(int(viewActivity)); ok {
+		row, ok := m.currentRow(int(viewActivity))
+		switch {
+		case ok && row.key == runRowKey:
+			other("Open the run", "o", "open", m.openRun)
+		case ok:
 			_, id, _ := strings.Cut(row.key, "/")
 			copyOf("Copy id", id)
 		}
@@ -107,8 +118,8 @@ func (m *consoleModel) buttons() []button {
 			copyOf("Copy row", stripped(strings.Join(row.cells, "  ")))
 		}
 	}
-	// The tab's own action is its first, but a copy.
-	if len(out) > 0 && out[0].key != "y" {
+	// The tab's own action is its first, but a copy or one that waits.
+	if len(out) > 0 && out[0].key != "y" && !out[0].faint {
 		out[0].main = true
 	}
 	more := "⋯ More"
@@ -128,9 +139,18 @@ func (m *consoleModel) buttons() []button {
 func buttonsWidth(m *consoleModel, bs []button) int {
 	w := len(bs) - 1
 	for _, b := range bs {
-		w += ui.Width(m.palette.Press(clean(b.label)+"  "+b.key, b.main))
+		w += ui.Width(m.press(b))
 	}
 	return w
+}
+
+// press is b drawn: faint, the tab's own on the accent, or on the button
+// ground.
+func (m *consoleModel) press(b button) string {
+	if b.faint {
+		return m.palette.PressFaint(clean(b.label) + "  " + b.key)
+	}
+	return m.palette.Press(clean(b.label)+"  "+b.key, b.main)
 }
 
 // buttonsDrawn says the button row is on screen, so its keys press it: not
@@ -171,19 +191,5 @@ func (m *consoleModel) chosenRelease() (ops.ReleaseEntry, bool) {
 // buttonLine is the buttons, a cell apart, and the columns each takes from
 // the line's start, for a click.
 func (m *consoleModel) buttonLine() (string, [][2]int) {
-	var b strings.Builder
-	var spans [][2]int
-	x := 0
-	for i, bt := range m.buttons() {
-		if i > 0 {
-			b.WriteString(" ")
-			x++
-		}
-		s := m.palette.Press(clean(bt.label)+"  "+bt.key, bt.main)
-		w := ui.Width(s)
-		spans = append(spans, [2]int{x, x + w})
-		x += w
-		b.WriteString(s)
-	}
-	return b.String(), spans
+	return m.pressLine(m.buttons())
 }

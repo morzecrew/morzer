@@ -300,6 +300,9 @@ type consoleModel struct {
 	actGen    int
 	outcome   string
 	outcomeOK bool
+	// run is the one command running in place, until its panel is closed
+	// after it ended (spec 0085 §5.4).
+	run *running
 
 	// settingUp is the setup screen while it is shown (§5.6).
 	setup     ConsoleSetup
@@ -606,7 +609,7 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyPressMsg:
 		defer m.heard()
-		if s := m.settingUp; s != nil && s.inForm && m.acting == nil {
+		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && !m.runShown() {
 			return m, m.setupFormKey(msg)
 		}
 		return m, m.key(msg.String())
@@ -624,6 +627,9 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case offerMsg, reviewMsg, handOverMsg, handedBackMsg:
 		return m, m.actUpdate(msg)
+
+	case elevateMsg, elevatedMsg, startedMsg, runExitedMsg, runTailMsg:
+		return m, m.runUpdate(msg)
 
 	case consoleTickMsg:
 		// The list first: it is one read, and what every row stands on.

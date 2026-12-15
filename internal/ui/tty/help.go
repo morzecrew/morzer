@@ -134,8 +134,7 @@ type helpGroup struct {
 	bindings []binding
 }
 
-// helpGroups are the keys in row 25's groups. While it runs is P2's: a run
-// in place, with its keys, comes with it.
+// helpGroups are the keys in row 25's groups.
 func (m *consoleModel) helpGroups() []helpGroup {
 	km := m.keys()
 	return []helpGroup{
@@ -143,6 +142,7 @@ func (m *consoleModel) helpGroups() []helpGroup {
 		{"Act on the row", []binding{km.update, km.backup, km.rollback, km.restart, km.copy}},
 		{"Read", []binding{km.refresh, km.logs, km.doctor, km.fleet}},
 		{"Find", []binding{km.filter, km.next, km.jump, km.sort}},
+		{"While it runs", []binding{km.hideRun, km.openRun}},
 		{"Anywhere", []binding{km.palette, km.help, km.quit}},
 	}
 }

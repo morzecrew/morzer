@@ -169,7 +169,7 @@ func TestRRestartsTheServiceUnderTheCursorThroughItsReview(t *testing.T) {
 	assert.Equal(t, restartWeb.Args, f.reviewed[0].Args)
 	view := shown(m)
 	assert.Contains(t, view, "re-creates web only; api keeps serving")
-	assert.Contains(t, view, "y runs it, with the terminal")
+	assert.Contains(t, view, "▸ Restart web  enter")
 }
 
 // The review draws the command's own plan, numbered, with each step's time

@@ -144,6 +144,9 @@ func (m *consoleModel) railLines(width, height int) ([]string, []int) {
 		if needs := stripped(r.cells[4]); needs != "" {
 			state += p.Secondary(" "+g.dot+" ") + r.cells[4]
 		}
+		if run := m.run; run != nil && !run.ended && run.product == it.product {
+			state = m.runRail()
+		}
 		add(i+1, m.symbol(r.level)+" "+p.Text(clean(it.product)), "  "+state)
 	}
 	// From the line that keeps the choice on screen.

@@ -27,7 +27,7 @@ type Console struct {
 
 	text, bold, secondary, faint, accent, brand lipgloss.Style
 	ok, warn, fail, border, rule, shade         lipgloss.Style
-	button, buttonMain                          lipgloss.Style
+	button, buttonMain, buttonFaint             lipgloss.Style
 	ground, selected, textColor                 color.Color
 	// shaded says shade has a colour to draw in: not on 16 colours or none.
 	shaded bool
@@ -195,9 +195,9 @@ func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Conso
 	c.bold = c.text.Bold(true)
 	c.brand = c.accent.Bold(true)
 	c.ground, c.selected, c.textColor = pick(RoleGround), pick(RoleSelected), pick(RoleText)
-	c.button = c.text
+	c.button, c.buttonFaint = c.text, c.faint
 	if bg := pick(RoleButton); bg != nil {
-		c.button, c.grounded = c.text.Background(bg), true
+		c.button, c.buttonFaint, c.grounded = c.text.Background(bg), c.faint.Background(bg), true
 	}
 	// Reversed: the accent is the ground, the terminal's ground the text.
 	c.buttonMain = c.accent.Bold(true).Reverse(true)
@@ -241,6 +241,15 @@ func (c *Console) Press(s string, main bool) string {
 		return c.buttonMain.Render(" " + s + " ")
 	}
 	return c.button.Render(" " + s + " ")
+}
+
+// PressFaint draws s as a button that does nothing now: in the faint role
+// (spec 0085 row 17).
+func (c *Console) PressFaint(s string) string {
+	if !c.grounded {
+		return c.faint.Render("[" + s + "]")
+	}
+	return c.buttonFaint.Render(" " + s + " ")
 }
 
 // TextColor is the text role's colour, the foreground a painted ground is

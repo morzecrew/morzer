@@ -137,7 +137,7 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 	rows := m.paletteShown()
 	switch k {
 	case "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	case "esc":
 		m.closeAct()
 		return nil
@@ -240,7 +240,12 @@ func (m *consoleModel) paletteLines(width, high int) (head, lines, tail []string
 			line = "copy " + g.dot + " " + line
 		}
 		room := max(0, width-labelW-4-ui.Width(right))
-		text := bar + " " + p.Text(label) + "  " + p.Secondary(ui.Truncate(line, room, g.more))
+		shown := p.Text
+		if _, ok := m.going(); ok && r.kind == paletteRun {
+			// One at a time (row 17).
+			shown = p.Faint
+		}
+		text := bar + " " + shown(label) + "  " + p.Secondary(ui.Truncate(line, room, g.more))
 		pad := max(1, width-ui.Width(text)-ui.Width(right))
 		lines, rowOf = append(lines, text+strings.Repeat(" ", pad)+right), append(rowOf, i)
 	}
