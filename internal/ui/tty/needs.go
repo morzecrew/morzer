@@ -31,6 +31,11 @@ func (m *consoleModel) needs() []need {
 	slices.SortStableFunc(ins, func(a, b installation) int { return order[a.entry.Product] - order[b.entry.Product] })
 	for _, in := range ins {
 		product, s, st := in.entry.Product, in.summary, in.status
+		if in.summaryErr != nil {
+			// Its last read failed: what it read before is not current, and
+			// the matrix says so.
+			s = nil
+		}
 		add := func(key string, lvl level, what, button string, press func() tea.Cmd) {
 			out = append(out, need{row: row{key: product + "/" + key, product: product, label: product, level: lvl,
 				cells: []string{m.palette.Text(clean(product)), m.tone(lvl)(clean(oneLine(what)))}}, button: button, press: press})
