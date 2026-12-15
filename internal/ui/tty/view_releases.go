@@ -104,8 +104,9 @@ func (m *consoleModel) newestFound(product string) (domain.Version, bool) {
 	if !ok || !c.available {
 		return domain.Version{}, false
 	}
-	entries, _ := m.installationReleases(product)
-	if slices.ContainsFunc(entries, func(e ops.ReleaseEntry) bool { return e.Version.Equal(c.latest) }) {
+	// Not here only by a list that was read.
+	entries, read := m.installationReleases(product)
+	if !read || slices.ContainsFunc(entries, func(e ops.ReleaseEntry) bool { return e.Version.Equal(c.latest) }) {
 		return domain.Version{}, false
 	}
 	return c.latest, true
