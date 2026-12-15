@@ -26,15 +26,13 @@ const (
 
 var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet"}
 
-// scopeTabs are the scope's tabs, on keys 1 up (row 4). Until the machine's
-// Services and Backups are built, it has Overview, Releases and Activity
-// (p1#5).
+// scopeTabs are the scope's tabs, on keys 1 up (row 4).
 func (m *consoleModel) scopeTabs() []viewKind { return tabsOf(m.selected) }
 
 // tabsOf are the tabs of the scope product, "" every installation.
 func tabsOf(product string) []viewKind {
 	if product == "" {
-		return []viewKind{viewOverview, viewReleases, viewActivity}
+		return []viewKind{viewOverview, viewServices, viewReleases, viewBackups, viewActivity}
 	}
 	return []viewKind{viewOverview, viewServices, viewReleases, viewBackups, viewActivity, viewFleet}
 }
@@ -48,6 +46,8 @@ const (
 	panePreview
 	// paneRail is the installations on the left, the scope's chooser (row 3).
 	paneRail
+	// paneNeeds is Needs you, under every installation's matrix (row 74).
+	paneNeeds
 )
 
 // previewTab is one tab of an installation's Overview: what has no tab of
@@ -146,6 +146,8 @@ type navigation struct {
 	search string
 	// sorts is each list's order, by list, once s has changed it.
 	sorts map[int]sortKind
+	// chip is Activity's filter chip with All installations chosen.
+	chip int
 }
 
 // opsList is the operations pane's list, beside each view's own.
@@ -234,7 +236,7 @@ func (m *consoleModel) keys() keyMap {
 	km.ends = pair(km.top, km.bottom, "g G", "top and bottom", "")
 	km.focus = pair(km.nextPane, km.prevPane, "tab shift+tab", "next and previous pane", "tab")
 	km.scroll = pair(km.scrollDown, km.scrollUp, "J K", "scroll the preview", "J/K")
-	km.tabs = pair(km.tabLeft, km.tabRight, lr, "the overview's tabs", "[ ]")
+	km.tabs = pair(km.tabLeft, km.tabRight, lr, "the overview's tabs, or every installation's activity chips", "[ ]")
 	km.next = pair(km.nextMatch, km.prevMatch, "n N", "next and previous match", "")
 	km.open = help(newBinding("enter"), "enter", "open", "")
 	km.back = help(newBinding("esc"), "esc", "back, then all installations", "")
@@ -497,7 +499,7 @@ func (m *consoleModel) mainPanes() []paneKind {
 	case m.nav.view == viewOverview && m.selected != "":
 		return []paneKind{panePreview}
 	case m.nav.view == viewOverview:
-		return []paneKind{paneTable, paneOps}
+		return []paneKind{paneTable, paneNeeds, paneOps}
 	case !m.wide() && m.nav.opened:
 		return []paneKind{panePreview}
 	case !m.wide():
@@ -538,10 +540,16 @@ func (m *consoleModel) focused() paneKind {
 	return m.mainPanes()[0]
 }
 
-// focusedList is the list the keys move: the view's, or the operations pane's.
-func (m *consoleModel) focusedList() int {
-	if m.focused() == paneOps {
+// focusedList is the list the keys move: the view's, or another pane's.
+func (m *consoleModel) focusedList() int { return m.listOf(m.focused()) }
+
+// listOf is the list pane p shows.
+func (m *consoleModel) listOf(p paneKind) int {
+	switch p {
+	case paneOps:
 		return opsList
+	case paneNeeds:
+		return needsList
 	}
 	return int(m.nav.view)
 }
@@ -609,6 +617,8 @@ func (m *consoleModel) enter() tea.Cmd {
 			return nil
 		}
 		return m.choose(row.product)
+	case focus == paneNeeds:
+		return m.pressNeed()
 	}
 	if !m.wide() && !n.opened && focus != panePreview {
 		row, ok := m.currentRow(m.focusedList())
@@ -639,6 +649,10 @@ func (m *consoleModel) enter() tea.Cmd {
 		m.drillToOperation(row.key)
 		n.opened = false
 		return m.readVisible(false)
+	case m.selected == "" && (n.view == viewServices || n.view == viewReleases || n.view == viewBackups):
+		// A row of every installation's opens in its installation, on the
+		// same tab: a narrow one once its detail is read.
+		return m.openRow()
 	case n.view == viewServices && !n.logs:
 		return m.openServiceLog()
 	}
@@ -785,6 +799,10 @@ func (m *consoleModel) openDoctor() tea.Cmd {
 }
 
 func (m *consoleModel) switchTab(step int) tea.Cmd {
+	if m.nav.view == viewActivity && m.selected == "" {
+		m.moveChip(step)
+		return nil
+	}
 	if m.nav.view != viewOverview || m.selected == "" {
 		return nil
 	}
@@ -979,10 +997,10 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 			}
 			return nil
 		}
-		id := int(m.nav.view)
-		if p == paneOps {
-			id = opsList
+		if y := at.Y - r.y - 1; p == paneTable && y == 0 && m.nav.view == viewActivity && m.selected == "" {
+			return m.chipClick(r, at.X)
 		}
+		id := m.listOf(p)
 		rows := m.listRows(id)
 		l := m.nav.list(id)
 		// The pane's border, what it says above its table, the table's
@@ -999,6 +1017,9 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 		}
 		// The list stays where it was drawn.
 		l.cursor, l.key, l.follow, l.offset = i, rows[i].key, true, offset
+		if p == paneNeeds && m.needButton(r, rows[i], at.X) {
+			return m.pressNeed()
+		}
 		return m.followLog()
 	}
 	return nil
@@ -1047,10 +1068,7 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 			m.scrollPreview(step)
 			return
 		}
-		id := int(m.nav.view)
-		if p == paneOps {
-			id = opsList
-		}
+		id := m.listOf(p)
 		l := m.nav.list(id)
 		last := max(0, len(m.listRows(id))-m.paneRows(p))
 		l.offset, l.follow = max(0, min(last, l.offset+step)), false

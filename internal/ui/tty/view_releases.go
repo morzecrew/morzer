@@ -14,7 +14,55 @@ func (m *consoleModel) releaseColumns() []column {
 	if m.selected != "" {
 		return []column{{title: "VERSION"}, {title: "STATE"}, {title: "ROOT", flex: true}}
 	}
-	return []column{{title: "INSTALLATION"}, {title: "VERSION"}, {title: "STATE"}, {title: "ROOT", flex: true}}
+	// One row per installation (row 29). NEWEST FOUND is what update
+	// --check found, which joins in P4: until then, none.
+	return []column{{title: "INSTALLATION"}, {title: "RUNS"}, {title: "STAGED"}, {title: "NEWEST FOUND"}, {title: "KEPT", flex: true}}
+}
+
+// installationReleases is product's releases, newest first, as the machine
+// read last had them.
+func (m *consoleModel) installationReleases(product string) ([]ops.ReleaseEntry, bool) {
+	all, _ := m.peek(panelKey{"", panelAllReleases}).value.(perInstallation[[]ops.ReleaseEntry])
+	if all.errs[product] != nil {
+		return nil, false
+	}
+	entries, ok := all.values[product]
+	entries = slices.Clone(entries)
+	slices.SortStableFunc(entries, func(a, b ops.ReleaseEntry) int { return b.Version.Compare(a.Version) })
+	return entries, ok
+}
+
+// installationReleaseRows are one row per installation: what runs, what is
+// staged, and the releases kept beside them (row 29).
+func (m *consoleModel) installationReleaseRows() []row {
+	p := m.palette
+	var rows []row
+	for _, e := range m.entries {
+		entries, ok := m.installationReleases(e.Product)
+		if !ok {
+			continue
+		}
+		runs, staged, lvl := m.none(), m.none(), levelIdle
+		var kept []string
+		for _, r := range entries {
+			v := clean(r.Version.String())
+			switch {
+			case r.Current:
+				runs, lvl = p.Text(v), min(lvl, levelOK)
+			case r.Staged:
+				staged, lvl = p.Accent(m.g().arrow+" "+v), min(lvl, levelUpdate)
+			default:
+				kept = append(kept, v)
+			}
+		}
+		keptCell := m.none()
+		if len(kept) > 0 {
+			keptCell = p.Secondary(strings.Join(kept, ", "))
+		}
+		rows = append(rows, row{key: e.Product, product: e.Product, label: e.Product, level: lvl,
+			cells: []string{p.Text(clean(e.Product)), runs, staged, m.none(), keptCell}})
+	}
+	return rows
 }
 
 type installedRelease struct {
@@ -52,6 +100,9 @@ func releaseState(e ops.ReleaseEntry) (level, string) {
 }
 
 func (m *consoleModel) releaseRows() []row {
+	if m.selected == "" {
+		return m.installationReleaseRows()
+	}
 	p := m.palette
 	var rows []row
 	for _, r := range m.machineReleases() {
@@ -71,7 +122,7 @@ func (m *consoleModel) releaseRows() []row {
 }
 
 func (m *consoleModel) releasesTable() ([]column, string, *observation) {
-	empty := "no release on any installation"
+	empty := "none on this machine"
 	if m.selected != "" {
 		empty = "no release installed"
 	}
@@ -84,6 +135,15 @@ func (m *consoleModel) releaseLines() []string {
 		return nil
 	}
 	p := m.palette
+	if m.selected == "" {
+		entries, _ := m.installationReleases(row.product)
+		lines := []string{p.Bold(clean(row.product))}
+		for _, e := range entries {
+			lvl, state := releaseState(e)
+			lines = append(lines, m.symbol(lvl)+" "+p.Text(clean(e.Version.String()))+"  "+m.tone(lvl)(state))
+		}
+		return append(lines, "", m.keyHint("enter", "open its releases"))
+	}
 	for _, r := range m.machineReleases() {
 		if r.product+"/"+r.entry.Version.String() != row.key {
 			continue

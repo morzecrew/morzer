@@ -42,7 +42,7 @@ func TestTheTableTellsEveryKindOfInstallationApart(t *testing.T) {
 
 	s := shown(m)
 	assert.Contains(t, lineOf(t, s, "unreadable"), "✗ wiki")
-	assert.Contains(t, lineOf(t, s, "unreadable"), "unreadable: installation state")
+	assert.Contains(t, lineOf(t, s, "unreadable"), "unreadable: insta")
 	assert.Contains(t, lineOf(t, s, "skipped"), "! odd")
 	assert.Contains(t, lineOf(t, s, "stopped"), "· parked")
 	assert.Contains(t, lineOf(t, s, "✓ demo"), "✓ demo")
@@ -268,7 +268,7 @@ func TestTheKeysMoveFocusAndViewsAndTheLayoutFitsTheTerminal(t *testing.T) {
 
 	m := newTestConsole(t, 160, 30, nil)
 	listed(m, entries("demo", "wiki"), nil)
-	m.key("2")
+	m.key("3")
 	assert.Equal(t, viewReleases, m.nav.view)
 	machine(m, panelAllReleases, releases, nil)
 	m.key("tab")
@@ -279,7 +279,9 @@ func TestTheKeysMoveFocusAndViewsAndTheLayoutFitsTheTerminal(t *testing.T) {
 	assert.Equal(t, paneTable, m.focused())
 	m.key("1")
 	m.key("tab")
-	assert.Equal(t, paneOps, m.focused(), "the overview has the activity pane under its table")
+	assert.Equal(t, paneNeeds, m.focused(), "the overview has Needs you under its table")
+	m.key("tab")
+	assert.Equal(t, paneOps, m.focused(), "and the activity under that")
 	m.key("tab")
 	m.key("tab")
 	assert.Equal(t, paneTable, m.focused())
@@ -298,14 +300,14 @@ func TestTheKeysMoveFocusAndViewsAndTheLayoutFitsTheTerminal(t *testing.T) {
 	// place and Esc comes back.
 	n := newTestConsole(t, 80, 24, nil)
 	listed(n, entries("demo", "wiki"), nil)
-	n.key("2")
+	n.key("3")
 	machine(n, panelAllReleases, releases, nil)
 	n.key("j")
 	assert.Equal(t, "wiki", cursor(n, viewReleases))
 	assert.NotContains(t, shown(n), "J/K scroll", "no preview beside the list")
 	n.key("enter")
 	assert.True(t, n.nav.opened)
-	assert.Contains(t, shown(n), "Releases › wiki 2.0.0   esc back")
+	assert.Contains(t, shown(n), "Releases › wiki   esc back")
 	assert.Contains(t, shown(n), "j/k scroll", "the opened preview takes the keys")
 	n.key("esc")
 	assert.False(t, n.nav.opened)
@@ -344,13 +346,15 @@ func TestEnterDrillsAndEscComesBack(t *testing.T) {
 	assert.Equal(t, viewServices, m.nav.view)
 	m.key("esc")
 	assert.Empty(t, m.selected, "then every installation")
-	assert.Equal(t, viewOverview, m.nav.view)
+	assert.Equal(t, viewServices, m.nav.view, "on the tab every installation has too")
 	assert.NotContains(t, shown(m), "esc back")
 
 	// A journal entry opens the Activity tab on it.
 	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
 		{ID: "op_1", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(time.Hour)},
 	}}}, nil)
+	m.key("1")
+	m.key("tab")
 	m.key("tab")
 	require.Equal(t, paneOps, m.focused())
 	m.key("enter")
@@ -438,6 +442,9 @@ func TestTheFocusedPaneIsMarked(t *testing.T) {
 	assert.NotContains(t, shown(m), "▸ Activity")
 	m.key("tab")
 	assert.NotContains(t, shown(m), "▸ Overview")
+	assert.Contains(t, shown(m), "▸ Needs you")
+	m.key("tab")
+	assert.NotContains(t, shown(m), "▸ Needs you")
 	assert.Contains(t, shown(m), "▸ Activity")
 	m.key("tab")
 	assert.NotContains(t, shown(m), "▸ Activity")
@@ -453,7 +460,7 @@ func TestTheFocusedPaneIsMarked(t *testing.T) {
 func TestAResizeShowsThePaneTheKeysMove(t *testing.T) {
 	m := newTestConsole(t, 160, 30, nil)
 	listed(m, entries("demo", "wiki"), nil)
-	m.key("2")
+	m.key("3")
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{
 		"demo": {{Version: domain.MustParseVersion("1.0.0"), Current: true}},
 		"wiki": {{Version: domain.MustParseVersion("2.0.0"), Current: true}},

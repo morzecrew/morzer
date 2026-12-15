@@ -118,6 +118,9 @@ const (
 	panelSummaries
 	panelAllReleases
 	panelAllHistory
+	// Every installation's status, its runtime's: read one after another,
+	// each given consoleTimeout (spec 0085 row 72).
+	panelAllStatus
 )
 
 // onRequest says a read is made only when the operator asks: never on showing
@@ -504,11 +507,26 @@ func (m *consoleModel) readMachine(kind panelKind) tea.Cmd {
 	}
 	k := panelKey{"", kind}
 	ctx, reads := m.ctx, m.reads
-	return m.start(m.observation(k), consoleTimeout, func(slot int) tea.Msg {
-		c, cancel := context.WithTimeout(ctx, consoleTimeout)
+	bound := consoleTimeout
+	if kind == panelAllStatus {
+		bound *= time.Duration(max(1, len(products)))
+	}
+	return m.start(m.observation(k), bound, func(slot int) tea.Msg {
+		c, cancel := context.WithTimeout(ctx, bound)
 		defer cancel()
 		var v any
 		switch kind {
+		case panelAllStatus:
+			v = readEach(c, products, unreadable, func(c context.Context, p string) (ops.Status, error) {
+				c, cancel := context.WithTimeout(c, consoleTimeout)
+				defer cancel()
+				s, err := reads.Status(c, p)
+				if err == nil {
+					// As readPanelOf: a timeout is a failed read.
+					err = c.Err()
+				}
+				return s, err
+			})
 		case panelSummaries:
 			v = readEach(c, products, unreadable, reads.Summary)
 		case panelAllReleases:
@@ -583,6 +601,11 @@ func (m *consoleModel) readVisible(force bool) tea.Cmd {
 		}
 	case viewReleases:
 		machine(panelAllReleases)
+	}
+	if m.allStatusShown() {
+		// Asked on every tick and refused while one is out: again on the
+		// first tick after it ends (row 72).
+		cmds = append(cmds, m.readMachine(panelAllStatus))
 	}
 	return tea.Batch(cmds...)
 }
@@ -796,6 +819,32 @@ func (m *consoleModel) peek(k panelKey) *observation {
 // status is the selected installation's last good status, if any.
 func (m *consoleModel) status() (ops.Status, bool) {
 	s, ok := m.peek(panelKey{m.selected, panelStatus}).value.(ops.Status)
+	return s, ok
+}
+
+// allStatusShown says every installation's status is on screen, and read:
+// All installations' Overview, Services or Backups (row 72).
+func (m *consoleModel) allStatusShown() bool {
+	v := m.nav.view
+	return m.selected == "" && (v == viewOverview || v == viewServices || v == viewBackups)
+}
+
+// statusOf is product's last good status: the selected installation's own
+// read, or, while it is shown, the read of every installation's.
+func (m *consoleModel) statusOf(product string) (ops.Status, bool) {
+	if product == m.selected {
+		return m.status()
+	}
+	if !m.allStatusShown() {
+		return ops.Status{}, false
+	}
+	all, _ := m.peek(panelKey{"", panelAllStatus}).value.(perInstallation[ops.Status])
+	if all.errs[product] != nil {
+		// Its last read failed, which the list says: what it read before
+		// is not drawn as current.
+		return ops.Status{}, false
+	}
+	s, ok := all.values[product]
 	return s, ok
 }
 

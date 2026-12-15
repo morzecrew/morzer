@@ -39,13 +39,21 @@ func (m *consoleModel) buttons() []button {
 	sym := m.palette.Symbols
 	st, ok := m.status()
 	installed := ok && st.CurrentRelease != nil && m.selected != ""
+	product := m.selected
+	row, chosen := m.currentRow(int(m.nav.view))
+	if every := m.selected == "" && chosen; every && m.nav.view != viewOverview && m.nav.view != viewActivity {
+		// A row of every installation's acts on its own.
+		product = row.product
+		s, ok := m.summaries().values[product]
+		installed = ok && s.Current != nil
+	}
 	// review is a button that reviews the one command want names.
 	review := func(label, key, verb, filter string, want func(ConsoleAction) bool) {
 		if !installed || m.act.Offer == nil {
 			return
 		}
 		b := button{label: label, key: key, verb: verb, want: want,
-			press: func() tea.Cmd { return m.reviewOf(filter, want) }}
+			press: func() tea.Cmd { return m.reviewOf(product, filter, want) }}
 		if _, ok := m.going(); ok {
 			// One at a time (row 17): drawn faint, and pressed, reviewOf
 			// says which runs.
@@ -83,11 +91,19 @@ func (m *consoleModel) buttons() []button {
 		}
 		name := svc.Name
 		review("Restart "+name, "R", "restart", "restart "+name, func(a ConsoleAction) bool { return a.Service == name })
-		other("Full log", "l", "log", m.openServiceLog)
+		if m.selected == "" {
+			other("Full log", "l", "log", func() tea.Cmd { return m.openLogIn(svc) })
+		} else {
+			other("Full log", "l", "log", m.openServiceLog)
+		}
 		if svc.Image != "" {
 			copyOf("Copy image", svc.Image)
 		}
 	case viewReleases:
+		if s, ok := m.summaries().values[product]; ok && m.selected == "" && s.Staged != nil {
+			v := s.Staged.Version.String()
+			review(sym.Update+" Update to "+v, "u", "update", "update to "+v, argsAre("update", "--to="+v))
+		}
 		if e, ok := m.chosenRelease(); ok && installed {
 			switch v, current := e.Version.String(), st.CurrentRelease.Version; {
 			case current.LessThan(e.Version):
@@ -98,7 +114,7 @@ func (m *consoleModel) buttons() []button {
 		}
 	case viewBackups:
 		review("Back up now", "b", "back up", "backup", argsAre("backup"))
-		if row, ok := m.currentRow(int(viewBackups)); ok {
+		if chosen && m.selected != "" {
 			copyOf("Copy id", row.key)
 		}
 	case viewActivity:

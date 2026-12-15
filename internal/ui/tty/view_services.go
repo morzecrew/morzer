@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
 )
@@ -25,28 +28,58 @@ func conditionLevel(c ui.Condition) level {
 	return levelUnknown
 }
 
-func (m *consoleModel) serviceRows() []row {
-	s, ok := m.status()
-	if !ok {
+// shownStatuses are the statuses Services lists: the selected
+// installation's, or each installation's in the inventory's order (row 27).
+func (m *consoleModel) shownStatuses() []ops.Status {
+	if m.selected != "" {
+		if s, ok := m.status(); ok {
+			return []ops.Status{s}
+		}
 		return nil
 	}
-	p := m.palette
-	images := anyImage(s.Services)
-	rows := make([]row, 0, len(s.Services))
-	for _, svc := range s.Services {
-		lvl := conditionLevel(ui.ServiceCondition(svc, s.Stopped != nil))
-		cells := []string{p.Text(clean(svc.Name)), m.tone(lvl)(clean(ui.ServiceStateText(svc)))}
-		if images {
-			// Its name and tag: the preview keeps the digest.
-			name, _, _ := strings.Cut(svc.Image, "@")
-			cells = append(cells, p.Secondary(clean(name)))
+	var out []ops.Status
+	for _, e := range m.entries {
+		if s, ok := m.statusOf(e.Product); ok {
+			out = append(out, s)
 		}
-		rows = append(rows, row{
-			key: serviceKey(svc), product: s.Product, label: svc.Name, level: lvl,
-			cells: append(cells, p.Secondary(clean(svc.Status))),
-		})
+	}
+	return out
+}
+
+func (m *consoleModel) serviceRows() []row {
+	p := m.palette
+	shown := m.shownStatuses()
+	images := slices.ContainsFunc(shown, func(s ops.Status) bool { return anyImage(s.Services) })
+	var rows []row
+	for _, s := range shown {
+		for _, svc := range s.Services {
+			lvl := conditionLevel(ui.ServiceCondition(svc, s.Stopped != nil))
+			cells := []string{p.Text(clean(svc.Name)), m.tone(lvl)(clean(ui.ServiceStateText(svc)))}
+			if m.selected == "" {
+				// Under its installation's name (row 27).
+				cells = append([]string{p.Text(clean(s.Product))}, cells...)
+			}
+			if images {
+				// Its name and tag: the preview keeps the digest.
+				name, _, _ := strings.Cut(svc.Image, "@")
+				cells = append(cells, p.Secondary(clean(name)))
+			}
+			rows = append(rows, row{
+				key: m.serviceRowKey(s.Product, svc), product: s.Product, label: svc.Name, level: lvl,
+				cells: append(cells, p.Secondary(clean(svc.Status))),
+			})
+		}
 	}
 	return rows
+}
+
+// serviceRowKey is a service's row: its installation's name before it where
+// every installation's are listed, as two may each have a service app-1.
+func (m *consoleModel) serviceRowKey(product string, svc ports.ServiceState) string {
+	if m.selected == "" {
+		return product + "/" + serviceKey(svc)
+	}
+	return serviceKey(svc)
 }
 
 // anyImage says a service has an image: a native runtime's have none, and
@@ -71,11 +104,12 @@ func serviceKey(svc ports.ServiceState) string {
 
 func (m *consoleModel) servicesTable() ([]column, string, *observation) {
 	cols := []column{{title: "SERVICE"}, {title: "STATE"}, {title: "IMAGE", flex: true}, {title: "STATUS", flex: true}}
-	if s, _ := m.status(); !anyImage(s.Services) {
+	if !slices.ContainsFunc(m.shownStatuses(), func(s ops.Status) bool { return anyImage(s.Services) }) {
 		cols = slices.Delete(cols, 2, 3)
 	}
 	if m.selected == "" {
-		return cols, "select an installation", nil
+		cols = append([]column{{title: "INSTALLATION"}}, cols...)
+		return cols, "no services on any installation", m.peek(panelKey{"", panelAllStatus})
 	}
 	return cols, "no services: nothing installed, or nothing running", m.peek(panelKey{m.selected, panelStatus})
 }
@@ -84,6 +118,9 @@ func (m *consoleModel) servicesTable() ([]column, string, *observation) {
 func (m *consoleModel) serviceLines(width int) []string {
 	p := m.palette
 	s, _ := m.status()
+	if row, ok := m.currentRow(int(viewServices)); ok && m.selected == "" {
+		s, _ = m.statusOf(row.product)
+	}
 	var lines []string
 	if m.nav.service != "" {
 		// The replica the log was opened from, which the cursor stays on.
@@ -110,7 +147,11 @@ func (m *consoleModel) serviceLines(width int) []string {
 		}
 	}
 	if !m.nav.logs {
-		lines = append(lines, "", p.Secondary("enter or l reads its log"))
+		hint := "enter or l reads its log"
+		if m.selected == "" {
+			hint = "enter opens it in its installation, l reads its log"
+		}
+		lines = append(lines, "", p.Secondary(hint))
 		if km := m.keys(); km.restart.Enabled() && m.cursorServiceName() != "" {
 			// Decision 18: the key that acts, with what it costs.
 			lines = append(lines, p.Accent("R")+p.Secondary(" "+km.restart.Help().Desc+", reviewed first"))
@@ -186,15 +227,24 @@ func unprefixed(service string, containers, lines []string) []string {
 	return out
 }
 
+// openLogIn is l on a service of every installation's: its installation's
+// Services, on it, its log read.
+func (m *consoleModel) openLogIn(svc ports.ServiceState) tea.Cmd {
+	cmd := m.openRow()
+	logs := m.showLogs(svc.Name, svc.Name)
+	m.nav.logRow = serviceKey(svc)
+	return tea.Batch(cmd, logs)
+}
+
 // cursorService is the service under the Services list's cursor.
 func (m *consoleModel) cursorService() (ports.ServiceState, bool) {
 	row, ok := m.currentRow(int(viewServices))
 	if !ok {
 		return ports.ServiceState{}, false
 	}
-	s, _ := m.status()
+	s, _ := m.statusOf(row.product)
 	for _, svc := range s.Services {
-		if serviceKey(svc) == row.key {
+		if m.serviceRowKey(row.product, svc) == row.key {
 			return svc, true
 		}
 	}

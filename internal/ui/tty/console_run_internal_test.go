@@ -808,7 +808,7 @@ func TestActivityListsARunNotYetNamedOnce(t *testing.T) {
 		{ID: "op_1", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded},
 	}}, nil)
 	var keys []string
-	for _, r := range m.operationRows() {
+	for _, r := range m.operationRows(false) {
 		keys = append(keys, r.key)
 	}
 	assert.Equal(t, []string{runRowKey, "demo/op_1"}, keys)

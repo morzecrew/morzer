@@ -5,14 +5,16 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ui"
 )
 
 // installation is everything the table knows about one installation: the
-// inventory's entry, its row's state read, and for the selected one its
-// status.
+// inventory's entry, its row's state read, and its status: the selected
+// one's, or each one's while All installations shows them (row 72).
 type installation struct {
 	entry      ops.InstallationEntry
 	summary    *ops.Summary
@@ -35,6 +37,9 @@ func (m *consoleModel) installations() []installation {
 		}
 		if ok && e.Product == m.selected && status.Product == e.Product {
 			in.status = &status
+		}
+		if st, ok := m.statusOf(e.Product); ok && m.selected == "" {
+			in.status = &st
 		}
 		out = append(out, in)
 	}
@@ -78,7 +83,8 @@ func (in installation) verdict(now time.Time) (level, string) {
 	switch {
 	case s != nil && s.LastOperation != nil && failedStatus(s.LastOperation.Status):
 		return levelFail, fmt.Sprintf("%s %s", s.LastOperation.Type, s.LastOperation.Status)
-	case st != nil && len(st.Problems) > 0:
+	case st != nil && len(st.Problems) > 0 && (!st.BackupOverdue || len(st.Problems) > 1):
+		// An old backup alone is said as one, beside the rest (row 73).
 		return levelWarn, st.Problems[0]
 	case s != nil && len(s.Problems) > 0:
 		return levelWarn, s.Problems[0]
@@ -128,11 +134,11 @@ func serviceVerb(state string) string {
 	return "down"
 }
 
+// installationColumns are the matrix of every installation (row 26), then
+// its state in one phrase, as the rail's second line says it (p3).
 func (m *consoleModel) installationColumns() []column {
-	// No HEALTH: the runtime is read for the installation chosen alone, and
-	// this table is every installation's, with none chosen (p1#16).
-	return []column{{title: "NAME"}, {title: "PROFILE", flex: true}, {title: "RELEASE"},
-		{title: "BACKUP", flex: true}, {title: "NEEDS", flex: true}}
+	return []column{{title: "NAME"}, {title: "RELEASE"}, {title: "READY TO INSTALL"}, {title: "SERVICES"},
+		{title: "HEALTH", flex: true}, {title: "LAST BACKUP", flex: true}, {title: "INSTALLED"}, {title: "STATE", flex: true}}
 }
 
 // installationRows are the table's rows, in the order the operator chose.
@@ -141,12 +147,17 @@ func (m *consoleModel) installationRows() []row {
 	ins := m.installations()
 	rows := make([]row, 0, len(ins))
 	for _, in := range ins {
-		lvl, needs := in.verdict(now)
+		lvl, state := in.verdict(now)
 		r := row{key: in.entry.Product, product: in.entry.Product, label: in.entry.Product, level: lvl}
 		if s := in.summary; s != nil && s.LastOperation != nil {
 			r.when = s.LastOperation.StartedAt.Time
 		}
-		r.cells = []string{clean(in.entry.Product), m.profileCell(in), m.releaseCell(in), m.backupCell(in), m.tone(lvl)(clean(oneLine(needs)))}
+		installed := m.none()
+		if s := in.summary; s != nil && s.Current != nil {
+			installed = m.palette.Secondary(m.when(s.Current.InstalledAt.Time))
+		}
+		r.cells = []string{clean(in.entry.Product), m.releaseCell(in), m.stagedCell(in), m.servicesCell(in.status),
+			m.healthCell(in.status), m.backupCell(in), installed, m.tone(lvl)(clean(oneLine(state)))}
 		rows = append(rows, r)
 	}
 	return rows
@@ -154,31 +165,55 @@ func (m *consoleModel) installationRows() []row {
 
 func (m *consoleModel) none() string { return m.palette.Faint(m.g().none) }
 
-func (m *consoleModel) profileCell(in installation) string {
-	if in.summary == nil || in.summary.Profile == "" {
+// releaseCell is the release installed.
+func (m *consoleModel) releaseCell(in installation) string {
+	switch s := in.summary; {
+	case s == nil:
 		return m.none()
+	case s.Current == nil:
+		return m.palette.Secondary("none")
+	default:
+		return m.palette.Text(clean(s.Current.Version.String()))
 	}
-	return m.palette.Secondary(clean(in.summary.Profile))
 }
 
-// releaseCell is the release installed, and the one ready to install after it.
-func (m *consoleModel) releaseCell(in installation) string {
-	p, g := m.palette, m.g()
-	s := in.summary
+// stagedCell is the release ready to install.
+func (m *consoleModel) stagedCell(in installation) string {
+	if s := in.summary; s != nil && s.Staged != nil {
+		return m.palette.Accent(m.g().arrow + " " + clean(s.Staged.Version.String()))
+	}
+	return m.none()
+}
+
+// servicesCell is each service's mark and how many are up.
+func (m *consoleModel) servicesCell(s *ops.Status) string {
 	switch {
 	case s == nil:
 		return m.none()
-	case s.Current == nil && s.Staged == nil:
-		return p.Secondary("none")
+	case len(s.Services) == 0:
+		return m.palette.Secondary("none running")
 	}
-	var out string
-	if s.Current != nil {
-		out = p.Text(clean(s.Current.Version.String()))
+	up := 0
+	for _, svc := range s.Services {
+		if ui.ServiceCondition(svc, s.Stopped != nil) == ui.ConditionUp {
+			up++
+		}
 	}
-	if s.Staged != nil {
-		out += " " + p.Accent(g.arrow+" "+clean(s.Staged.Version.String()))
+	return m.pips(s) + " " + m.palette.Text(fmt.Sprintf("%d of %d up", up, len(s.Services)))
+}
+
+// healthCell is the health checks: how many pass, or the first that fails.
+func (m *consoleModel) healthCell(s *ops.Status) string {
+	if s == nil || len(s.Health) == 0 {
+		return m.none()
 	}
-	return strings.TrimSpace(out)
+	p, sym := m.palette, m.palette.Symbols
+	for _, h := range s.Health {
+		if !h.OK {
+			return p.Fail(sym.Fail + " " + clean(h.Name))
+		}
+	}
+	return p.OK(fmt.Sprintf("%s %d of %d", sym.OK, len(s.Health), len(s.Health)))
 }
 
 func (m *consoleModel) pips(s *ops.Status) string {
@@ -221,6 +256,10 @@ func (m *consoleModel) backupCell(in installation) string {
 		out := ui.Age(m.now().Sub(st.LastBackup.At.Time))
 		if st.LastBackup.Size > 0 {
 			out += " " + g.dot + " " + domain.ByteSize(st.LastBackup.Size).String()
+		}
+		if st.BackupOverdue {
+			// Older than its policy allows (row 73).
+			return p.Warn(p.Symbols.Warn + " " + out)
 		}
 		return p.Text(out)
 	}
@@ -266,4 +305,31 @@ func (m *consoleModel) emptyLines() []string {
 		"",
 		"  " + p.Secondary("`morzer init --help` lists every flag, for a script."),
 	}
+}
+
+// openRow opens the row under the cursor of every installation's Services,
+// Releases or Backups in its installation, on the same tab and the same
+// thing: Backups then reads its engine (row 28).
+func (m *consoleModel) openRow() tea.Cmd {
+	v := m.nav.view
+	row, ok := m.currentRow(int(v))
+	if !ok {
+		return nil
+	}
+	svc, isService := m.cursorService()
+	cmd := m.openIn(row.product, v)
+	l := m.nav.list(int(v))
+	switch {
+	case v == viewServices && isService:
+		l.key = serviceKey(svc)
+	case v == viewReleases:
+		l.key = ""
+		if s, ok := m.summaries().values[row.product]; ok && s.Current != nil {
+			l.key = row.product + "/" + s.Current.Version.String()
+		}
+	default:
+		l.key = ""
+	}
+	l.cursor, l.follow = 0, true
+	return cmd
 }

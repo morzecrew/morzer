@@ -177,6 +177,9 @@ func (m *consoleModel) railAttention(rows []row) string {
 			parts = append(parts, m.tone(c.l)(pluralise(n[c.l], c.one, c.many)))
 		}
 	}
+	if old := m.backupsOverdue(); old > 0 {
+		parts = append(parts, m.tone(levelWarn)(pluralise(old, "old backup", "old backups")))
+	}
 	if len(parts) == 0 {
 		return p.Secondary("nothing needs you")
 	}

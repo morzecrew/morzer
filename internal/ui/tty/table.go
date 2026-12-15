@@ -113,8 +113,12 @@ func (m *consoleModel) allRows(id int) []row {
 		rows = m.releaseRows()
 	case int(viewBackups):
 		rows = m.backupRows()
-	case int(viewActivity), opsList:
-		rows = m.operationRows()
+	case int(viewActivity):
+		rows = m.operationRows(m.selected == "")
+	case opsList:
+		rows = m.operationRows(false)
+	case needsList:
+		rows = m.needRows()
 	case int(viewFleet):
 		rows = m.fleetRows()
 	}
@@ -177,26 +181,7 @@ func (m *consoleModel) currentRow(id int) (row, bool) {
 // the accent bar on its left edge (§5.3).
 func (m *consoleModel) drawTable(cols []column, rows []row, id, width, height int) []string {
 	p, g := m.palette, m.g()
-	widths := make([]int, len(cols))
-	for i, c := range cols {
-		widths[i] = ui.Width(c.title)
-		for _, r := range rows {
-			if i < len(r.cells) {
-				widths[i] = max(widths[i], ui.Width(r.cells[i]))
-			}
-		}
-	}
-	// The bar, the symbol and a space, then the cells two apart. What does
-	// not fit comes off the widest flexible column a cell at a time, then
-	// off the widest of the rest.
-	room := width - 3 - 2*(len(cols)-1)
-	for total := sum(widths); total > room; total-- {
-		i := widest(cols, widths)
-		if i < 0 {
-			break
-		}
-		widths[i]--
-	}
+	widths := m.columnWidths(cols, rows, width)
 	line := func(cells []string) string {
 		var b strings.Builder
 		for i, c := range cells {
@@ -236,6 +221,31 @@ func (m *consoleModel) drawTable(cols []column, rows []row, id, width, height in
 		out = append(out, text)
 	}
 	return out
+}
+
+// columnWidths are a table's columns as drawTable lays them out in width.
+func (m *consoleModel) columnWidths(cols []column, rows []row, width int) []int {
+	widths := make([]int, len(cols))
+	for i, c := range cols {
+		widths[i] = ui.Width(c.title)
+		for _, r := range rows {
+			if i < len(r.cells) {
+				widths[i] = max(widths[i], ui.Width(r.cells[i]))
+			}
+		}
+	}
+	// The bar, the symbol and a space, then the cells two apart. What does
+	// not fit comes off the widest flexible column a cell at a time, then
+	// off the widest of the rest.
+	room := width - 3 - 2*(len(cols)-1)
+	for total := sum(widths); total > room; total-- {
+		i := widest(cols, widths)
+		if i < 0 {
+			break
+		}
+		widths[i]--
+	}
+	return widths
 }
 
 func sum(xs []int) int {
@@ -303,9 +313,15 @@ func (m *consoleModel) listHead(p paneKind) []string {
 		head []string
 		o    *observation
 	)
-	if p == paneOps {
+	switch p {
+	case paneNeeds:
+		return nil
+	case paneOps:
 		head, o = m.opsHead(), m.peek(panelKey{"", panelAllHistory})
-	} else {
+	default:
+		if m.nav.view == viewActivity && m.selected == "" {
+			head = []string{m.chipLine()}
+		}
 		if m.nav.view == viewFleet {
 			head = m.fleetHead()
 		}
@@ -349,6 +365,8 @@ func (m *consoleModel) unread(p paneKind) []string {
 		kind = panelAllHistory
 	case m.nav.view == viewReleases:
 		kind = panelAllReleases
+	case p == paneTable && m.allStatusShown():
+		kind = panelAllStatus
 	}
 	if kind < 0 {
 		return nil
