@@ -32,11 +32,12 @@ func newTUICommand(app *App) *cobra.Command {
 			"no command opens the same console at a terminal.\n\n" +
 			"Its reads change nothing. Its buttons and Ctrl+P run a backup, a restart, an\n" +
 			"update or a rollback for you: it shows the command's own --dry-run first, then\n" +
-			"hands the terminal to the command as you would type it, which takes the lock\n" +
-			"and journals.\n\n" +
+			"runs the command as you would type it, which takes the lock and journals, and\n" +
+			"shows its steps as they run. h hides them, o shows them again, and the command\n" +
+			"goes on if the console quits.\n\n" +
 			"On a machine with no installation it opens on setting one up: init, or\n" +
-			"installation import from an export or a backup, reviewed and run the same\n" +
-			"way. Ctrl+P offers it on any other machine.\n\n" +
+			"installation import from an export or a backup, reviewed the same way and\n" +
+			"handed the terminal. Ctrl+P offers it on any other machine.\n\n" +
 			"It needs an interactive terminal, and is refused under --json, --plain, CI\n" +
 			"and TERM=dumb. --product or --config chooses an installation first.",
 		Example: "  morzer tui\n" +

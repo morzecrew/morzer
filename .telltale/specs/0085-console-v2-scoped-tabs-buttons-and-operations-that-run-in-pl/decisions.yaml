@@ -141,9 +141,17 @@ decisions:
 - id: 14
   grade: ASSUMED
   text: |-
-    The run panel draws a title by state (⠹ Updating, ✓ Updated, ✗ Update failed, then '· <installation>'), a status line, and a bar of finished steps out of the plan. Each step is ✓ with its duration, ⠹ with its step.progress as ▰▱ cells and 'N of M <unit>', · pending, or ✗ with its error. Beside the steps: the last step.output lines while it runs, the envelope's result when done, the envelope's error and hint when failed.
+    The run panel draws a title by state (⠹ Updating, ✓ Updated, ✗ Update failed, then '· <installation>'), a status line, and a bar of finished steps out of the plan. Each step is ✓ with its duration, ⠹ with its step.progress as ▰▱ cells and 'N of M <unit>', · pending, or ✗ with its error. Beside the steps: the last step.output lines while it runs; when done, what now holds, the installation read again since the run ended: its release, its services, its newest backup and 'z roll back to <v>' where a release was kept; the envelope's error and hint when failed. The envelope gives only ok, the error and its hint.
   paths:
   - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-15T04:01:03Z"
+    field: text
+    was: |-
+      The run panel draws a title by state (⠹ Updating, ✓ Updated, ✗ Update failed, then '· <installation>'), a status line, and a bar of finished steps out of the plan. Each step is ✓ with its duration, ⠹ with its step.progress as ▰▱ cells and 'N of M <unit>', · pending, or ✗ with its error. Beside the steps: the last step.output lines while it runs, the envelope's result when done, the envelope's error and hint when failed.
+    why: |-
+      one reader works for every command, where each command's envelope data has its own shape
+    from: p2#15
 - id: 15
   grade: ASSUMED
   text: |-
@@ -529,3 +537,72 @@ decisions:
   text: |-
     golden screens are taken in P4, of the boards as they ship; P1 to P3 test the screens by their parts.
   from: p1#20
+- id: 58
+  grade: ASSUMED
+  text: |-
+    an installation chosen and then gone from the inventory leaves its scope for All installations, which the rail marks. One --config named is always in the inventory, the listing keeping its row, so it never leaves its scope; one --product named is only where the console opens, and leaves its scope when gone, as any other does.
+  from: p1#31
+- id: 59
+  grade: ASSUMED
+  text: |-
+    Wait closes the question and shows the run; the console stays until the operator quits, and once the run has ended q quits at once. A run that ends while the question is open closes it.
+  from: p2#19
+- id: 60
+  grade: ASSUMED
+  text: |-
+    ctrl+c while a run goes asks as q does: 'Wait enter' and 'Leave it running q'.
+  from: p2#7
+- id: 61
+  grade: ASSUMED
+  text: |-
+    the review's primary is its command alone, drawn only once the review passed; the button tab has moved to, if not the primary, is marked '› ' ('> ' in ASCII), and Enter presses it once the review is read.
+  from: p2#20
+- id: 62
+  grade: ASSUMED
+  text: |-
+    while a run goes no button is drawn as the tab's own action: the first, faint, is not replaced by the next.
+  from: p2#22
+- id: 63
+  grade: ASSUMED
+  text: |-
+    a run's log is its events as plain mode prints them, the last 2000 lines kept in memory; 'Copy log' copies them and 'Read the log' opens them in the panel's place, scrolled with j and k.
+  from: p2#5
+- id: 64
+  grade: ASSUMED
+  text: |-
+    '~N s left' is the sum, over the plan's steps not yet finished, of their durations in the journal's last succeeded run of the same action; with no such run nothing is said.
+  from: p2#6
+- id: 65
+  grade: ASSUMED
+  text: |-
+    a run the console leaves going keeps its two files in os.TempDir(), mode 0600: the child still writes them, and no later console adopts them.
+  from: p2#8
+- id: 66
+  grade: ASSUMED
+  text: |-
+    while a run goes, Activity's first row is the run, and the journal's row for the operation the run's stream names is left out.
+  from: p2#13
+- id: 67
+  grade: ASSUMED
+  text: |-
+    where sudo is not on PATH the action ends with 'this needs root, and sudo is not installed' and runs nothing; the terminal handed to sudo -v shows '$ sudo -v' first, as a hand-over shows its command line.
+  from: p2#23
+declined:
+- from: p2#4
+  at: "2026-12-15T04:00:59Z"
+  why: superseded by p2#15
+- from: p2#11
+  at: "2026-12-15T04:00:59Z"
+  why: superseded by p2#19
+- from: p2#12
+  at: "2026-12-15T04:00:59Z"
+  why: superseded by p2#20
+- from: p2#16
+  at: "2026-12-15T04:00:59Z"
+  why: "row 41 stands; it is built in P4 with its commands"
+- from: p2#17
+  at: "2026-12-15T04:00:59Z"
+  why: "row 37 stands; it is built in P4 with its commands"
+- from: p2#18
+  at: "2026-12-15T04:01:00Z"
+  why: "row 39 stands; it is built in P4 with its commands"

@@ -1,0 +1,431 @@
+# telltale: the log of phase 2 of spec 0085: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 85
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-15T03:07:15Z"
+  plan: |-
+    P2: runs in place (§5.3, §5.4, §5.5, rows 9-19, 25, 41). First, row 18's spike, as a test before anything relies on it: internal/cli/tui_run_unix_test.go starts a stand-in child with Setpgid under a real pseudo-terminal (script), then closes the terminal, sends the console's group SIGHUP, and lets the console exit; the child must finish and write its files each time. CI runs internal/cli on macOS, so the Mac answer comes from the PR's first push; the sudo half (sudo -n finding sudo -v's ticket from a Setpgid child) is run by the owner on a real terminal. Files: internal/cli/tui_act.go: ConsoleAct gains Run (rows 10, 11, 18): re-read and void as HandOver does (0083 row 68), then exec.Command '<exe> <scope> --json --verbose <args>' (sudo -n first when Sudo), stdin /dev/null, stdout and stderr to 0600 files morzer-run-*.json/.jsonl in os.TempDir(), SysProcAttr Setpgid; returns the stream path, the envelope path and a wait; and NeedsSudo/SudoValidate for row 12 (sudo -n true, then the hand-over of sudo -v through the existing HandOverCommand); HandOver stays for setup only (row 42). internal/ui/tty/run.go is taken (the live view), so the panel is internal/ui/tty/runpanel.go: a run is the reviewed plan's step ids plus the existing Model.apply fold of events (model.go), so no second event fold; stderr is tailed on a 100 ms tick from its offset, lines that decode to a known events.Kind are events and the rest (log records) are ignored; at exit the envelope is read for ok, error and hint, and its operation record for durations (rows 13, 14, 41). review.go and console_act.go: the review's three buttons and their keys and clicks (row 9); y stays. focus.go, shell.go, rail.go, view_operations.go: h hides and o or a click on the chip opens (row 16), the header chip, the rail row, Activity's first row; one run at a time, write buttons and palette rows faint with 'one at a time: <label>' (row 17); q and ctrl+c while a run goes ask Wait / Leave it running (row 19). help.go: While it runs between Find and Anywhere (row 25). After a run ends the views are read again as after a hand-over. Deliberately later: the restore field (row 37) and self-update's sudo dry run (row 39) wait for P4's allowlist (row 32), which adds both commands. Not settled by the spec: U1 what the done panel shows beside the steps as 'what now holds': lean, the installation read again after the run (release, services, newest backup, z when a previous release is kept), not a per-command reading of the envelope's data; U2 what 'Copy log' copies and 'Read the log l' opens, and how much is kept once row 11 removes the files: lean, the run's events as plain mode prints them, the last 2000 lines in memory; U3 the '~N s left' estimate: lean, the last succeeded run of the same action's step durations from the journal for the steps not yet finished, nothing when there is none; U4 ctrl+c while a run goes: lean, as q; U5 files left when the console leaves a run going: lean, kept (the child still writes them), 0600, never adopted by a later console. U1 is load-bearing; the rest are not: the spec is ready.
+- n: 2
+  at: "2026-12-15T03:07:15Z"
+  note: |-
+    Row 18 spike, Linux 6.6 (Manjaro), a stand-in console in Go starting its child with Setpgid under script(1): the child kept the console's session and terminal (pts/2) in its own process group and finished, writing all 40 lines and its envelope, when the terminal closed (script killed, the console died), when the console's group got SIGHUP (the console died), when it got SIGINT, and when the console exited first. macOS: from CI's run of the same test. sudo: owed by the owner, on a real terminal.
+- n: 3
+  at: "2026-12-15T03:12:39Z"
+  note: |-
+    Row 18 spike, sudo half, run by the owner on a real terminal (sudo 1.9.17p2, Linux): after sudo -v, a Go program's child 'sudo -n /bin/sh -c "id -u; sleep 1; echo done"', started with Setpgid, stdin /dev/null and files for its output, printed 0 and done and exited 0; after sudo -k the same child exited 1 with 'sudo: a password is required'. Neither was stopped by the terminal. Row 18 holds on Linux; macOS from CI.
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T03:12:39Z"
+  attempt: 1
+  claim: |-
+    §5.4 says a done run shows 'what now holds' beside its steps but not where that comes from: each command's envelope data has its own shape
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/design.md:280-281
+  action: decided
+  proposal: |-
+    ASSUMED: beside a done run's steps the panel shows the installation as read again after the run: its release, its services, its newest backup, and 'z roll back' when a previous release is kept; the envelope gives only ok, the error and its hint.
+  options:
+  - |-
+    render each command's envelope data: a reader per command, kept in step with each command's output
+  - |-
+    the installation read again: one reader for every command, as after a hand-over
+  lean: |-
+    the installation read again: one reader for every command, as after a hand-over
+- n: 5
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:12:39Z"
+  attempt: 1
+  claim: |-
+    row 15's 'Copy log' and 'Read the log' do not say what the log is, and row 11 removes the files it is read from once the run ends
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/design.md:283-285
+  action: departed
+  proposal: |-
+    ASSUMED: a run's log is its events as plain mode prints them, the last 2000 lines kept in memory; 'Copy log' copies them and 'Read the log' opens them in the panel's place, scrolled with j and k.
+  options:
+  - "copy the raw JSONL stream: exact, unreadable to paste in a ticket"
+  - |-
+    plain mode's lines, the last 2000 kept: what an operator would have seen typing it
+  lean: |-
+    plain mode's lines, the last 2000 kept: what an operator would have seen typing it
+- n: 6
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:12:39Z"
+  attempt: 1
+  claim: |-
+    §5.4's status line shows '~11 s left' but no row says where the estimate comes from
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/design.md:273
+  action: departed
+  proposal: |-
+    ASSUMED: '~N s left' is the sum, over the plan's steps not yet finished, of their durations in the journal's last succeeded run of the same action; with no such run nothing is said.
+  options:
+  - |-
+    the review's whole-run cost minus the time elapsed: one number, wrong as soon as one step is slow
+  - per-step durations of the last succeeded run of the same action
+  lean: per-step durations of the last succeeded run of the same action
+- n: 7
+  decision: 19
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:12:40Z"
+  attempt: 1
+  claim: |-
+    row 19 says what q does while a run goes, not ctrl+c, which quits the console everywhere else
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/decisions.yaml:196
+  action: departed
+  proposal: |-
+    ASSUMED: ctrl+c while a run goes asks as q does: 'Wait enter' and 'Leave it running q'.
+  options:
+  - |-
+    ctrl+c quits at once, the child going on: one keystroke leaves a run unwatched
+  - ctrl+c asks as q does
+  lean: ctrl+c asks as q does
+- n: 8
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:12:40Z"
+  attempt: 1
+  claim: |-
+    row 11 removes the run's files once the console has read them at the end, but not what happens when the console leaves a run going
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/decisions.yaml:121
+  action: departed
+  proposal: |-
+    ASSUMED: a run the console leaves going keeps its two files in os.TempDir(), mode 0600: the child still writes them, and no later console adopts them.
+  options:
+  - |-
+    remove them on leaving: the child's writes then go to unlinked files, its output lost
+  - "keep them: 0600, the operator's own temp directory"
+  lean: "keep them: 0600, the operator's own temp directory"
+- n: 9
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T03:30:43Z"
+  attempt: 1
+  claim: |-
+    the run in place starts only the allowlisted command offered again for the installation, after its passed review, re-read and voided as the hand-over was; the console still has no write path of its own. Tested in the model (a refused or voided review runs nothing); the CLI's Run is covered by the voided() tests, not by a test of Run itself
+  evidence: |-
+    `go test -count=1 -run "TestARefusedOrVoidedReviewRunsNothing|TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver|TestOneRunAtATime|TestTheReviewsButtons" ./internal/ui/tty/` ok
+  action: decided
+- n: 10
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T03:30:43Z"
+  attempt: 1
+  claim: |-
+    no password is typed into the console: where sudo -n true finds no credentials the console gives the terminal to sudo -v alone (validate), which reads the password itself; the console sees only sudo's standard error, to end the action with sudo's words when it fails. The model's side is tested; validate itself only by its code
+  evidence: internal/cli/tui_act.go:140-176
+  action: decided
+- n: 11
+  decision: 19
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:30:43Z"
+  attempt: 1
+  claim: |-
+    row 19 says Wait keeps the console open until the run ends, not what the console does then
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/decisions.yaml:196
+  action: departed
+  proposal: |-
+    ASSUMED: Wait opens the run's panel and quits the console once the run ends; esc closes the question and the console stays.
+  options:
+  - "Wait only closes the question: the operator quits again once it ends"
+  - "Wait quits once it ends: the answer to the quit that was asked"
+  lean: "Wait quits once it ends: the answer to the quit that was asked"
+- n: 12
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:30:43Z"
+  attempt: 1
+  claim: |-
+    row 9 has tab and the arrows move between the review's buttons but not how the button they are on is drawn, nor what Enter does before the review is read
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/decisions.yaml:1
+  action: departed
+  proposal: |-
+    ASSUMED: the button tab is on is drawn as the primary is, on the accent, and with '> ' before it where there is no colour; Enter presses it once the review is read, and does nothing while the dry run reads.
+  options:
+  - "a separate focus mark beside a fixed primary: two marks to tell apart"
+  - the focused button drawn as the primary
+  lean: the focused button drawn as the primary
+- n: 13
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:30:44Z"
+  attempt: 1
+  claim: |-
+    Activity lists the run first, but the journal read also lists the same operation as running, so the run would be listed twice
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/decisions.yaml:1
+  action: departed
+  proposal: |-
+    ASSUMED: while a run goes, Activity's first row is the run, and the journal's row for the operation the run's stream names is left out.
+  options:
+  - "both rows: the same operation twice"
+  - "the run's row alone, the journal's row of it left out"
+  lean: "the run's row alone, the journal's row of it left out"
+- n: 14
+  decision: 18
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-15T03:30:49Z"
+  attempt: 1
+  claim: |-
+    row 18 holds on Linux for the console's own start: TestARunOutlivesItsConsole starts the child through started() under a real pseudo-terminal and, after the terminal closes, the console's group is hung up, or the console exits, finds the console gone while the child had not finished, then the child's 20 events and envelope in its two 0600 files; with Setpgid removed all three cases fail (the child never finishes). macOS: CI's Test (macOS) job runs internal/cli
+  evidence: |-
+    `go test -count=1 -run TestARunOutlivesItsConsole ./internal/cli/` ok 6.5s
+  action: decided
+- n: 15
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:46:07Z"
+  attempt: 1
+  claim: |-
+    row 14 puts the envelope's result beside a done run's steps, but each command's envelope data has its own shape, so p2#4 shows the installation read again instead, as the owner agreed
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/design.md:280-281
+  action: departed
+  proposal: |-
+    ASSUMED: beside a done run's steps the panel shows what now holds, the installation read again since the run ended: its release, its services, its newest backup and 'z roll back to <v>' where a release was kept; the envelope gives only ok, the error and its hint.
+  options:
+  - "the envelope's data, a reader per command"
+  - the installation read again, one reader for every command
+  lean: the installation read again, one reader for every command
+- n: 16
+  decision: 41
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-15T03:46:07Z"
+  attempt: 1
+  claim: |-
+    no command on P2's allowlist streams no step events (backup, restart, update and rollback all run steps), so row 41's 'then the envelope's result' has nothing to draw until P4 adds update --check and backup verify; P2 draws such a run as one step and, done, what now holds (p2#15)
+  evidence: internal/cli/tui_act.go:183
+  action: departed
+  proposal: |-
+    ASSUMED: a run whose stream carries no step events is one step; its envelope's result is drawn once P4 adds the commands that end on one, update --check and backup verify.
+  options:
+  - "read each envelope's data now, for no command that needs it"
+  - "one step now, the envelope's result with P4's commands"
+  lean: "one step now, the envelope's result with P4's commands"
+- n: 17
+  decision: 37
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-15T03:46:07Z"
+  attempt: 1
+  claim: |-
+    §5.3's restore field cannot be built in P2: restore is not on the allowlist until P4 (row 32), so the console offers no restore to run and the field would open before nothing
+  evidence: internal/cli/tui_act.go:183
+  action: departed
+  proposal: |-
+    ASSUMED: the restore field, 'type <installation id> to restore over it', comes with P4, which adds restore to the allowlist (row 32).
+  options:
+  - build the field now, unreachable
+  - "build it with P4's restore"
+  lean: "build it with P4's restore"
+- n: 18
+  decision: 39
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-15T03:46:07Z"
+  attempt: 1
+  claim: |-
+    §5.5's self-update dry run under sudo -n cannot be built in P2: self-update is not on the allowlist until P4
+  evidence: internal/cli/tui_act.go:183
+  action: departed
+  proposal: |-
+    ASSUMED: self-update's dry run runs as sudo -n after sudo -v where the console cannot write its binary's directory, from P4, which adds self-update to the allowlist.
+  options:
+  - build the sudo dry run now, for no command
+  - "build it with P4's self-update"
+  lean: "build it with P4's self-update"
+- n: 19
+  decision: 19
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:46:07Z"
+  attempt: 1
+  claim: |-
+    p2#11 had Wait quit as soon as the run ended, before its done or failed panel could be read, which row 19's 'keeps the console open until the run ends' does not ask for
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/decisions.yaml:196
+  action: departed
+  proposal: |-
+    ASSUMED: Wait closes the question and shows the run; the console stays until the operator quits, and once the run has ended q quits at once. A run that ends while the question is open closes it.
+  options:
+  - "Wait quits once it ends: the outcome is never seen"
+  - "Wait stays: the outcome is read, then q"
+  lean: "Wait stays: the outcome is read, then q"
+- n: 20
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:46:07Z"
+  attempt: 1
+  claim: |-
+    p2#12 drew the button tab is on as the primary, so a review that did not pass drew Copy command as one, against row 9's primary drawn only when the review passed
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/decisions.yaml:1
+  action: departed
+  proposal: |-
+    ASSUMED: the review's primary is its command alone, drawn only once the review passed; the button tab has moved to, if not the primary, is marked '› ' ('> ' in ASCII), and Enter presses it once the review is read.
+  options:
+  - "the focused button drawn as the primary: a failed review gains one"
+  - the primary fixed, the focused one marked
+  lean: the primary fixed, the focused one marked
+- n: 21
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T03:46:07Z"
+  attempt: 1
+  claim: |-
+    setup's hand-over of a command that needs root went to 'sudo <exe> init', where sudo asked for the password itself; it now goes through sudo -v first, as a run does, and is handed over as 'sudo -n <exe> …', so sudo asks only on the terminal handed to sudo -v
+  evidence: |-
+    `go test -count=1 -run "TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestAnImportsSudoIsHeldToTheProductItsReviewNames" ./internal/ui/tty/ ./internal/cli/` ok
+  action: decided
+- n: 22
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:46:17Z"
+  attempt: 1
+  claim: |-
+    while a run goes the tab's first button, a write, is faint, and row 6 does not say whether another becomes the tab's own action
+  evidence: internal/ui/tty/toolbar.go:125
+  action: departed
+  proposal: |-
+    ASSUMED: while a run goes no button is drawn as the tab's own action: the first, faint, is not replaced by the next.
+  options:
+  - "promote the next button: the accent moves with each run"
+  - none on the accent while a write waits
+  lean: none on the accent while a write waits
+- n: 23
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T03:46:17Z"
+  attempt: 1
+  claim: |-
+    row 12 does not say what happens where sudo is not installed, nor what the terminal shows before sudo -v asks
+  evidence: |-
+    .telltale/specs/0085-console-v2-scoped-tabs-buttons-and-operations-that-run-in-pl/decisions.yaml:1
+  action: departed
+  proposal: |-
+    ASSUMED: where sudo is not on PATH the action ends with 'this needs root, and sudo is not installed' and runs nothing; the terminal handed to sudo -v shows '$ sudo -v' first, as a hand-over shows its command line.
+  options:
+  - |-
+    let sudo -n true fail and hand over a missing sudo -v: a hand-over that cannot run
+  - say sudo is missing, run nothing
+  lean: say sudo is missing, run nothing
+- n: 24
+  at: "2026-12-15T03:46:17Z"
+  note: |-
+    Row 16, as built besides p2#13: Enter on Activity's run row opens the panel as o does, and the row's preview is the run's steps with 'o open the run'. Row 17, besides the buttons: the palette's command rows are drawn faint while a run goes and, chosen, say 'one at a time: <label>' without a dry run; R the same; a setup's review refuses too. §6's stand-in morzer (TestAStandInDrivesThePanel) and stand-in sudo (TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking) are built; the golden screens and the self-update re-exec are P4's and later.
+- n: 25
+  at: "2026-12-15T03:46:17Z"
+  review: |-
+    22 findings: 11 fixed (2, 3, 6, 7, 8, 9, 11, 17, 19, 20, and the pre-existing row-2 setup hand-over), 8 logged (p2#15-20, p2#22-24), 9 already logged (10, 12, 13, 14, 15, 16 in p2#2-8, p2#13-14), 1 not the change's (22: .claude/settings.json is the owner's untracked file, not committed)
+- n: 26
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T04:30:11Z"
+  attempt: 1
+  claim: |-
+    between y and the child starting, Escape closed the review while the command could already be starting, so a cancelled review could still run its command, and q then quit without asking
+  evidence: internal/ui/tty/console_act.go:311-318
+  action: decided
+  proposal: |-
+    ASSUMED: once y has started a reviewed command, its review is locked until the console has the child or the start was refused: Escape does nothing, Cancel is not drawn, the status bar says 'starting…', one at a time already holds, and q waits: asked as row 19 asks once the child runs, or the console quits if nothing started.
+  options:
+  - |-
+    Escape cancels the context and the late child is adopted: the operator is told it is cancelled and it runs
+  - the review locked until the start settles
+  lean: the review locked until the start settles
+- n: 27
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T04:30:11Z"
+  attempt: 1
+  claim: |-
+    row 14 puts output and the result beside the steps, but below 80 columns they cannot be beside, and a short panel cropped the output and the result under the steps
+  evidence: internal/ui/tty/runpanel.go:930-975
+  action: departed
+  proposal: |-
+    ASSUMED: where the steps and what is beside them do not fit side by side (under 80 columns inside the panel), the output is drawn under the step running and, once the run ended, the result above the steps; a panel too short for everything keeps those lines in sight. In the result the services come last, after the release, the newest backup and 'z roll back to <v>', which the status bar also shows.
+  options:
+  - "stack the result after the steps: a short panel cuts it"
+  - the result first, the output under its step
+  lean: the result first, the output under its step
+- n: 28
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T04:30:11Z"
+  attempt: 1
+  claim: |-
+    the stream's warnings (KindMessage at warn or error, which plain mode prints) were kept only in the log, so an update could show success without saying its backup was not copied off the machine
+  evidence: internal/ui/tty/model.go:279-286
+  action: departed
+  proposal: |-
+    ASSUMED: the stream's warnings and errors not tied to a step, the last 5, are drawn first beside the steps, while the run goes and with its result; a read of what now holds that failed says 'cannot read what now holds: <error>' until one works.
+  options:
+  - "leave them to the log: a success that hides its warning"
+  - draw them with the run
+  lean: draw them with the run
+- n: 29
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-15T04:30:12Z"
+  attempt: 1
+  claim: |-
+    at 60 columns the review's three buttons did not fit one row, so Cancel was cut and tab could move to a button not drawn
+  evidence: internal/ui/tty/shell.go:225-246
+  action: departed
+  proposal: |-
+    ASSUMED: an overlay's buttons wrap onto as many rows as they need, every one drawn whole and pressed where it is drawn; on an ASCII terminal the primary has no mark before its label, '>' being the mark of the button tab is on (row 61).
+  options:
+  - "cut the last buttons, as the toolbar does: Cancel lost, though esc works"
+  - wrap them
+  lean: wrap them
+- n: 30
+  at: "2026-12-15T04:30:12Z"
+  note: |-
+    Review round 1 of #793, also: z opens the rollback's review over the ended run, which stays until another run starts (a review cancelled or refused leaves it); Wait closes a palette the question was asked over; the run's own installation is read after it ended wherever the rail moved, first in the batch; an on-request read a run's end made stale is asked again when it lands; a restart's estimate counts only the same service's restarts; Activity's run row is keyed '(run)', which no installation can be named, and Enter opens it only from Activity's table; the header chip is clicked only where drawn; o reaches a run hidden under the setup's tabs. test/clitest's console tests follow the runs in place: a lost terminal, Ctrl+C and a SIGINT to the console's group each leave the command running (row 18 end to end).
+- n: 31
+  decision: 64
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-15T05:57:21Z"
+  attempt: 1
+  claim: |-
+    stepTook took a step's time from the newest run of the same type in which that step succeeded, a run that failed or still goes included, where row 64 says the last successful run
+  evidence: internal/ui/tty/review.go:38-55
+  action: departed
+  proposal: |-
+    ASSUMED: as row 64 says: a step's time is from the last run of its type that succeeded; a run that failed or still goes gives none.
+- n: 32
+  at: "2026-12-15T05:57:21Z"
+  note: |-
+    Review round 3 of #793: p2#25's tally miscounts. The entries it names are nine logged (p2#15-20, p2#22-24) and six findings already logged (10, 12-16), and its numbers add to 29, not the 22 findings the review reported. Also this round: narrow, the output under the step running keeps its newest rows, as many as leave the step in a panel the screen's height draws (p2#27); until the stream names the run's operation, the operation running in its installation is the run's own for Activity (row 66), since the run holds its lock; a sudo -n true that failed because the console went hands no terminal to sudo -v (row 12). The real-Docker acceptance drives the console's four commands in place.

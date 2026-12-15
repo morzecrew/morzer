@@ -6,7 +6,9 @@ Used by acceptance.sh to delegate actions through the console (RFC 0073 T15).
     console-drive.py STEP... -- ARGV...
 
 Each STEP is one of:
-    wait=TEXT    wait until TEXT is drawn after the last key
+    wait=TEXT    wait until TEXT is drawn after the last key; a run of spaces
+                 in TEXT is any run of blanks, since the console styles a key
+                 apart from its label and moves the cursor over blanks
     key=K        press K; \\r is Enter
     pick=TEXT    type TEXT into the palette's filter, a key at a time; the
                  Enter that follows takes the first row it keeps
@@ -107,7 +109,7 @@ def press(key):
 for step in steps:
     kind, _, arg = step.partition("=")
     if kind == "wait":
-        wait_for(re.escape(arg))
+        wait_for(r"\s+".join(map(re.escape, re.split(" +", arg))))
     elif kind == "key":
         press(arg)
     elif kind == "pick":

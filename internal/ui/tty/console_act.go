@@ -22,10 +22,25 @@ type ConsoleAct struct {
 	// Review runs the action's own dry run and notes the installation it
 	// was planned against.
 	Review func(ctx context.Context, product string, action ConsoleAction) (ConsoleReview, error)
-	// HandOver reads the installation again and, when it is still the one
-	// reviewed, returns the command to give the terminal to. An error voids
-	// the review.
+	// HandOver is a setup's command, init or installation import, to give the
+	// terminal to (spec 0085 row 42): init asks its trust question there.
 	HandOver func(ctx context.Context, product string, review ConsoleReview) (HandOverCommand, error)
+	// Run reads the installation again and, when it is still the one
+	// reviewed, starts the command as the console's child (spec 0085 §5.4).
+	// An error voids the review.
+	Run func(ctx context.Context, product string, review ConsoleReview) (ConsoleRun, error)
+	// Elevate is a command that needs root's first two steps (§5.5): nil
+	// when sudo -n already has credentials, or sudo -v to give the terminal
+	// to, so that sudo asks for the password as it does typed.
+	Elevate func(ctx context.Context) (HandOverCommand, error)
+}
+
+// ConsoleRun is a command started as the console's child: the files its
+// standard error, the JSONL event stream, and its standard output, the
+// envelope, are written to, and Wait, which returns once it has exited.
+type ConsoleRun struct {
+	Stream, Result string
+	Wait           func() error
 }
 
 // HandOverCommand is a command the console gives its terminal to: Bubble
@@ -106,8 +121,10 @@ type acting struct {
 	err     error
 	cursor  int
 	scroll  int
-	review  ConsoleReview
-	stop    context.CancelFunc
+	// button is the review's button tab has moved to (row 9).
+	button int
+	review ConsoleReview
+	stop   context.CancelFunc
 	// typed is the palette's filter, note what it last did: a copy, or a
 	// theme; noteWarn when it did less than was asked. themeNote when the
 	// note is a theme's, which the palette follows with why the theme is not
@@ -202,6 +219,10 @@ func (m *consoleModel) startReview(i int) tea.Cmd {
 	if a.stage != actMenu || i < 0 || i >= len(a.actions) || a.actions[i].CopyOnly {
 		return nil
 	}
+	if label, ok := m.going(); ok {
+		a.note, a.noteWarn, a.themeNote = "one at a time: "+label, true, false
+		return nil
+	}
 	a.stop()
 	ctx, stop := context.WithTimeout(m.ctx, consoleReview)
 	a.stage, a.stop, a.err, a.scroll = actReviewing, stop, nil, 0
@@ -213,16 +234,40 @@ func (m *consoleModel) startReview(i int) tea.Cmd {
 	}
 }
 
-// confirm checks the installation is still the one reviewed. The terminal is
-// handed over only on the answer, from the update loop.
+// confirm checks the installation is still the one reviewed and starts the
+// command; a setup's is handed the terminal, on the answer, from the update
+// loop. A command that needs root has sudo's credentials first.
 func (m *consoleModel) confirm() tea.Cmd {
 	a := m.acting
 	if a.stage != actReview || !a.review.Passed {
 		return nil
 	}
+	if label, ok := m.going(); ok {
+		a.note, a.noteWarn, a.themeNote = "one at a time: "+label, true, false
+		return nil
+	}
 	a.stop()
 	ctx, stop := context.WithTimeout(m.ctx, consoleTimeout)
-	a.stage, a.stop, a.err = actChecking, stop, nil
+	a.stage, a.stop, a.err, a.note = actChecking, stop, nil, ""
+	if a.review.Action.Sudo && m.act.Elevate != nil {
+		// sudo asks on the terminal given to sudo -v alone, a setup's
+		// too (spec 0085 row 2); the command then runs as sudo -n.
+		elevate, gen := m.act.Elevate, a.gen
+		return func() tea.Msg {
+			cmd, err := elevate(ctx)
+			return elevateMsg{gen: gen, cmd: cmd, err: err}
+		}
+	}
+	return m.proceed(ctx)
+}
+
+// proceed starts what was reviewed: a setup's command is handed the terminal,
+// any other runs in place.
+func (m *consoleModel) proceed(ctx context.Context) tea.Cmd {
+	a := m.acting
+	if !a.setup {
+		return m.startRun(ctx)
+	}
 	handOver, product, review, gen := m.act.HandOver, a.product, a.review, a.gen
 	return func() tea.Msg {
 		cmd, err := handOver(ctx, product, review)
@@ -234,6 +279,10 @@ func (m *consoleModel) confirm() tea.Cmd {
 // the palette filtered to them where there are several, or none.
 func (m *consoleModel) reviewOf(filter string, want func(ConsoleAction) bool) tea.Cmd {
 	if m.act.Offer == nil || m.selected == "" {
+		return nil
+	}
+	if label, ok := m.going(); ok {
+		m.outcome, m.outcomeOK = "one at a time: "+label, false
 		return nil
 	}
 	cmd := m.openAct()
@@ -258,8 +307,13 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 	}
 	switch k {
 	case "q", "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	case "esc":
+		if m.launching() {
+			// Starting: a child that may be running already cannot be
+			// called back, so there is nothing left to cancel.
+			return nil
+		}
 		m.closeAct()
 		if a.setup {
 			return m.reopenForm()
@@ -273,10 +327,22 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 		a.scroll = max(0, a.scroll+step)
 		return nil
 	case "y":
-		// y alone: an Enter meant for the palette must never run a command.
 		return m.confirm()
-	case "c", "tab":
+	case "c":
 		return m.copyLine(a.review.Action.Line)
+	case "tab", "right", "shift+tab", "left":
+		step := 1
+		if k == "shift+tab" || k == "left" {
+			step = -1
+		}
+		n := len(m.reviewButtons())
+		a.button = (m.reviewButton() + step + n) % n
+	case "enter":
+		// The button tab is on, once the review is read: an Enter typed
+		// while it reads presses nothing.
+		if a.stage == actReview {
+			return m.reviewButtons()[m.reviewButton()].press()
+		}
 	case "ctrl+p":
 		// The palette again, after a review that failed: anywhere else a
 		// stray key would throw away the review.
@@ -317,7 +383,7 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		if a == nil || msg.gen != a.gen {
 			return nil
 		}
-		a.stage = actReview
+		a.stage, a.button = actReview, 0
 		if msg.err != nil {
 			a.err, a.review.Passed = msg.err, false
 			return nil
@@ -361,20 +427,8 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 				again = m.reopenForm()
 			}
 		}
-		// What the command changed is not what the views show: each is
-		// read again, the machine's too, the on-request ones when next
-		// asked for. A read
-		// still out answers for before the command: it keeps its
-		// in-flight mark, so nothing is asked twice, and is dropped when
-		// it lands, to be read again.
-		m.handovers++
-		m.inventory.tried = time.Time{}
-		for k, o := range m.panels {
-			if k.product == m.selected || k.product == "" {
-				o.tried = time.Time{}
-			}
-		}
-		return tea.Batch(m.readInventory(), m.readVisible(true), again)
+		// What the command changed is not what the views show.
+		return tea.Batch(m.readAgain(m.selected), again)
 	}
 	return nil
 }

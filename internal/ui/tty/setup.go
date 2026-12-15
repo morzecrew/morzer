@@ -418,7 +418,7 @@ func (m *consoleModel) setupKey(k string) tea.Cmd {
 	s := m.settingUp
 	switch k {
 	case "q", "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	case "esc":
 		// Where there is nothing else to show, setup is the screen.
 		m.leaveSetup()
@@ -441,7 +441,7 @@ func (m *consoleModel) setupKey(k string) tea.Cmd {
 func (m *consoleModel) setupFormKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	case "ctrl+p":
 		// The palette over the form, as on its tabs (#790); ? is typed.
 		return m.key("ctrl+p")

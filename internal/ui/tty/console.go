@@ -130,8 +130,8 @@ func onRequest(kind panelKind) bool {
 //
 // The second alt-screen program, beside Watch and for the same reason: an
 // observation has no scrollback worth keeping. Its reads change nothing; an
-// action is a command it hands the terminal to, which takes the lock and
-// journals.
+// action is a command it runs as its child and draws in place, or for a setup
+// hands the terminal to, which takes the lock and journals.
 func Console(ctx context.Context, opts ConsoleOptions) error {
 	// Cut from the root's cancellation. A command given the terminal runs in
 	// the console's process group, so an operator's Ctrl+C reaches both, and
@@ -300,6 +300,14 @@ type consoleModel struct {
 	actGen    int
 	outcome   string
 	outcomeOK bool
+	// run is the one command running in place, until its panel is closed
+	// after it ended (spec 0085 §5.4).
+	run *running
+	// runFocus is the last line of the run's body a short panel must show,
+	// as runBody last drew it.
+	runFocus int
+	// quitting is q pressed while a run was starting: asked once it runs.
+	quitting bool
 
 	// settingUp is the setup screen while it is shown (§5.6).
 	setup     ConsoleSetup
@@ -411,11 +419,20 @@ func (m *consoleModel) observation(k panelKey) *observation {
 
 // readPanel reads one thing about the selected installation.
 func (m *consoleModel) readPanel(kind panelKind) tea.Cmd {
-	if m.selected == "" || kind >= panelSummaries {
+	if m.selected == "" {
 		return nil
 	}
-	k := panelKey{m.selected, kind}
-	ctx, gen, reads, service := m.selCtx, m.gen, m.reads, m.nav.service
+	return m.readPanelOf(m.selected, kind, m.selCtx)
+}
+
+// readPanelOf is readPanel for product, under ctx: the selection's, or the
+// console's for a read no selection owns.
+func (m *consoleModel) readPanelOf(product string, kind panelKind, ctx context.Context) tea.Cmd {
+	if kind >= panelSummaries {
+		return nil
+	}
+	k := panelKey{product, kind}
+	gen, reads, service := m.gen, m.reads, m.nav.service
 	bound := consoleTimeout
 	switch kind {
 	case panelDoctor:
@@ -606,7 +623,7 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyPressMsg:
 		defer m.heard()
-		if s := m.settingUp; s != nil && s.inForm && m.acting == nil {
+		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && !m.runShown() {
 			return m, m.setupFormKey(msg)
 		}
 		return m, m.key(msg.String())
@@ -625,13 +642,16 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case offerMsg, reviewMsg, handOverMsg, handedBackMsg:
 		return m, m.actUpdate(msg)
 
+	case elevateMsg, elevatedMsg, startedMsg, runExitedMsg, runTailMsg:
+		return m, m.runUpdate(msg)
+
 	case consoleTickMsg:
 		// The list first: it is one read, and what every row stands on.
 		cmds := []tea.Cmd{m.tick()}
 		if m.now().Sub(m.inventory.tried) >= consoleSlow {
 			cmds = append(cmds, m.readInventory())
 		}
-		return m, tea.Batch(append(cmds, m.readVisible(false))...)
+		return m, tea.Batch(append(cmds, m.readVisible(false), m.readHeld())...)
 
 	case slotExpiredMsg:
 		delete(m.slots, int(msg))
@@ -697,7 +717,8 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		o := m.observation(msg.key)
 		o.pending = false
 		machine := msg.key.product == ""
-		if (!machine && msg.gen != m.gen) || o.asked != m.handovers {
+		current := machine || msg.gen == m.gen || m.heldRead(msg.key)
+		if !current || o.asked != m.handovers {
 			// Read for an installation no longer selected, under a
 			// cancelled context, or before a command the console
 			// handed over: either answer may be stale by the time it is
@@ -705,6 +726,11 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// again, not `reading…`.
 			if o.value == nil && o.err == nil {
 				o.tried = time.Time{}
+			}
+			if current && onRequest(msg.key.panel) && msg.key.product == m.selected {
+				// Asked for, and only stale: asked again now its slot
+				// is free, as no tick reads it.
+				return m, m.request(msg.key.panel)
 			}
 			return m, nil
 		}

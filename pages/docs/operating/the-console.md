@@ -12,7 +12,8 @@ services, the releases it holds, its local backups, its activity, its
 configuration and its sync, and, when you ask, its logs, `doctor` and the
 fleet's rows on its targets. It is the same reports the commands print, drawn
 side by side and read again on their own. From it you can also run a backup, a
-restart, an update or a rollback, which it hands to the command itself.
+restart, an update or a rollback, which the command itself runs, in the
+console.
 
 ```sh
 morzer
@@ -200,19 +201,42 @@ be placed, a bar below it shows when the services are serving, down and being
 checked. Then the console says what it can read for itself: the backup the plan
 takes first, the release an update can roll back to, and who holds the lock.
 The dry run runs as you, without `sudo`. If it refuses, its reason is shown and
-there is nothing to run. Otherwise `y`, and only `y`, hands the terminal
-to the command as you would type it: the same `morzer`, with the console's
-`--root` and `--config` or `--product`, and no `--yes`, `--force`,
-`--skip-backup` or `--wait`. Where the installation is in the system tree,
-the console is not root and cannot write its state, the command starts with
-`sudo`, shown in the review, and `sudo` asks for your password on the normal
-screen. `c` copies the command instead. The command takes the lock, journals,
-prompts and refuses as it does typed, and `Ctrl+C` reaches it, not the console.
-When it ends, its output stays on the normal screen until you press `Enter`;
-the console then comes back, says how the command ended, and reads what it
-shows again. The console's own exit is about the console, never the command's.
+there is nothing to run. Otherwise the review's first button runs the command:
+`Enter` on it, a click, or `y`. `Tab` and the arrows move between the buttons,
+`c` copies the command, and `Esc` cancels. The command runs as you would type
+it: the same `morzer`, with the console's `--root` and `--config` or
+`--product`, and no `--yes`, `--force`, `--skip-backup` or `--wait`. It runs
+as the console's child, with `--json --verbose` so the console can follow it,
+and with nothing on its standard input, so it answers no prompt. Where the
+installation is in the system tree, the console is not root and cannot write
+its state, the command runs under `sudo`, shown in the review. When `sudo` has
+no password for this terminal yet, the console gives it the terminal for
+`sudo -v` alone, so `sudo` asks as it does typed; if that fails, nothing runs
+and the console says what `sudo` said. The command takes the lock, journals
+and refuses as it does typed.
 
-Just before the hand-over the console reads the installation again. If it is
+While it runs, a panel over the console shows its steps: the one it is on, of
+those the review planned, how long it has run and, where the journal holds the
+same command's last run, about how long is left, and the last lines it
+printed. `h` hides the panel and the console is yours again: the header says
+what runs and how far it is, so does the installation's row on the rail, and
+the Activity tab lists it first. `o`, a click on what the header says, or
+`Enter` on that row opens it again. One command runs at a time; while one does, the buttons
+that would start another are drawn faint. When it ends, the panel says how long
+it took, or where it failed, with the command's error and its hint; done, it
+shows what now holds: the release, the services, the newest backup, and `z` to
+roll back where a release was kept. `l` reads its log, as the command prints it
+plain, and `y` copies the log, or the error. The console then reads everything
+it shows again.
+
+`q` while a command runs asks first: `Enter` keeps the console open on the
+command, so you can read how it ended and then quit; `q` quits now. Either way
+the command goes on. It runs in a process group
+of its own and writes to files, not to the console, so neither closing the
+terminal nor a signal to the console stops it, and nothing in the console
+does. The console's own exit is about the console, never the command's.
+
+Just before the command starts the console reads the installation again. If it is
 not the one reviewed (another installation under the name, another current or
 staged release, the lock taken or released, or stopped or started) nothing
 runs, the console says what changed, and `Ctrl+P` opens the palette to review
@@ -260,7 +284,8 @@ trust the signing key a release ships is `init`'s own question, asked when it
 runs.
 
 At the last answer the command's own `--dry-run` is reviewed, as a command
-from the palette is, and `y` hands it the terminal. It runs with `sudo` where
+from the palette is, and its first button, or `y`, hands it the terminal:
+`init` asks its own questions there. It runs with `sudo` where
 the console is not root and cannot write the directory the installation would
 be made in: for an import, that of the product its dry run names, so the
 review's line can start with `sudo` where the form's did not. It does not run
@@ -295,8 +320,9 @@ setup.
 | `u` `b` `z` `R` | Review an update or a rollback, a backup, a rollback to the release before, a restart: the buttons' keys |
 | `y` | Copy the row's id, image or line |
 | `f` | Read the fleet's rows again |
+| `h`, `o` | Hide the running command's panel; open it again |
 | `?` | Every key, with `/` to find one by what it does, and what each symbol means |
-| `q`, `Ctrl+C` | Quit |
+| `q`, `Ctrl+C` | Quit; while a command runs, ask first whether to wait for it |
 
 A click chooses an installation, a tab or a row, and presses a button; the
 wheel scrolls what is under it. The mouse is the console's while it runs, so select

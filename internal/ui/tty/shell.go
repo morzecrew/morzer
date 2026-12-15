@@ -184,6 +184,9 @@ func (m *consoleModel) content() string {
 		screen[i] = m.fit([]string{line}, m.width, 1)[0]
 	}
 	switch {
+	case m.run != nil && m.run.asking, m.acting == nil && m.runShown():
+		d := m.runBox()
+		screen = m.overlayBox(screen, d.at, d.lines)
 	case m.acting != nil:
 		screen = m.actOverlay(screen)
 	case m.nav.help:
@@ -203,9 +206,6 @@ func (m *consoleModel) bottom() int {
 // actOverlay draws the palette or the review over the shaded console.
 func (m *consoleModel) actOverlay(screen []string) []string {
 	a := m.acting
-	w := min(m.width-4, 100)
-	inner := w - 2
-	var lines []string
 	dot := " " + m.g().dot + " "
 	title, footer := "Commands", "type to filter"+dot+"enter runs"+dot+"tab copies"+dot+"esc closes"
 	if a.product != "" {
@@ -215,27 +215,35 @@ func (m *consoleModel) actOverlay(screen []string) []string {
 		r, body, _ := m.paletteDrawn()
 		return m.overlayBox(screen, r, m.box(rect{0, 0, r.w, r.h}, title, true, body, m.palette.Secondary(footer)))
 	}
-	var head, tail []string
-	{
-		title = "Review: " + clean(a.product)
-		if a.setup {
-			title = "Review: " + clean(a.review.Action.Label)
+	d := m.reviewBox()
+	return m.overlayBox(screen, d.at, d.lines)
+}
+
+// reviewBox is the review: its plan, which scrolls, and its buttons, which
+// stay (row 9). The primary is the command alone; the button tab has moved
+// to, any other, is marked.
+func (m *consoleModel) reviewBox() drawnBox {
+	a, dot := m.acting, " "+m.g().dot+" "
+	w := min(m.width-4, 100)
+	lines := m.reviewLines(w - 2)
+	bs := m.reviewButtons()
+	if at := m.reviewButton(); !bs[at].main {
+		mark := "› "
+		if !m.palette.Unicode {
+			mark = "> "
 		}
-		lines = m.reviewLines(inner)
-		footer = "c copies" + dot + "esc cancels"
-		if a.stage == actReview && a.review.Passed && a.err == nil {
-			footer = "y runs it, with the terminal" + dot + footer
-		}
+		bs[at].label = mark + bs[at].label
 	}
-	h := min(m.height-2, len(head)+len(lines)+len(tail)+2)
-	rows := max(1, h-2)
-	// The review scrolls, never past its end.
+	h := min(m.height-2, len(lines)+4)
+	rows := max(1, h-4)
+	// The plan scrolls, never past its end.
 	a.scroll = max(0, min(a.scroll, len(lines)-rows))
 	lines = lines[a.scroll:]
+	footer := "tab moves"
 	if len(lines) > rows {
-		footer = "j/k scroll " + m.g().dot + " " + footer
+		footer = "j/k scroll" + dot + footer
 	}
-	return m.overlayBox(screen, rect{(m.width - w) / 2, (m.height - h) / 2, w, h}, m.box(rect{0, 0, w, h}, title, true, lines, m.palette.Secondary(footer)))
+	return m.boxed(w, m.reviewTitle(), true, append(m.fit(lines, w-2, rows), "", ""), bs, m.palette.Secondary(footer))
 }
 
 func (m *consoleModel) drawBody(lay layout, bodyH int) []string {
@@ -294,15 +302,39 @@ func (m *consoleModel) hostStrip() string {
 	return strings.Join(m.host, " "+m.g().dot+" ")
 }
 
-// headerRow is the brand and the host strip, and at its right how current
-// the reads are (row 23, §5.1).
-func (m *consoleModel) headerRow() string {
+// headerLeft is the brand and the host strip.
+func (m *consoleModel) headerLeft() string {
 	p, g := m.palette, m.g()
 	line := p.Brand()
 	if len(m.host) > 0 {
 		line += "  " + p.Border(g.sep) + "  " + p.Secondary(clean(m.hostStrip()))
 	}
+	return line
+}
+
+// chipAt is the column the hidden run's chip starts at, where the header has
+// room to draw it.
+func (m *consoleModel) chipAt() (int, bool) {
+	r := m.run
+	if r == nil || !r.hidden {
+		return 0, false
+	}
+	chip := m.runChip()
+	if m.width-ui.Width(m.headerLeft())-ui.Width(chip)-1 < 2 {
+		return 0, false
+	}
+	return m.width - 1 - ui.Width(chip), true
+}
+
+// headerRow is the brand and the host strip, and at its right how current
+// the reads are (row 23, §5.1).
+func (m *consoleModel) headerRow() string {
+	line := m.headerLeft()
 	right := m.readState()
+	if r := m.run; r != nil && r.hidden {
+		// The hidden run, where the reads' state was (row 16).
+		right = m.runChip()
+	}
 	if gap := m.width - ui.Width(line) - ui.Width(right) - 1; gap >= 2 {
 		return line + strings.Repeat(" ", gap) + right
 	}
@@ -595,6 +627,18 @@ func (m *consoleModel) keyHint(keys, what string) string {
 // keys are matched against, so they cannot drift (§5.4).
 func (m *consoleModel) hints() string {
 	p, km := m.palette, m.keys()
+	if r := m.run; r != nil && (r.asking || m.acting == nil && m.runShown()) {
+		// The panel's buttons, which its keys press, and z where it
+		// rolls back, which a short panel may cut.
+		var b strings.Builder
+		for _, bt := range m.runBox().buttons {
+			b.WriteString(" " + m.keyHint(bt.key, strings.ToLower(bt.label)) + " ")
+		}
+		if v, ok := m.rollbackTo(); ok && !r.asking {
+			b.WriteString(" " + m.keyHint("z", "roll back to "+v) + " ")
+		}
+		return b.String()
+	}
 	if a := m.acting; a != nil {
 		// An open palette or review takes only its own keys.
 		dot := " " + m.g().dot + " "
@@ -606,7 +650,10 @@ func (m *consoleModel) hints() string {
 			}
 			return p.Secondary(" " + arrows + " move" + dot + "esc close")
 		}
-		return p.Secondary(" j/k scroll" + dot + "esc close")
+		if m.launching() {
+			return p.Secondary(" starting" + m.g().more)
+		}
+		return p.Secondary(" tab move" + dot + "enter press" + dot + "j/k scroll" + dot + "esc close")
 	}
 	if s := m.settingUp; s != nil {
 		dot := " " + m.g().dot + " "

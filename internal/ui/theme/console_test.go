@@ -98,6 +98,14 @@ func TestASixteenColourTerminalGetsEachRoleBySlot(t *testing.T) {
 
 	light := newConsole(true, true, false, colorprofile.ANSI)
 	assert.Equal(t, "\x1b[31mx\x1b[m", light.Fail("x"))
+
+	// A faint button's label is in the slot a button's ground is there:
+	// drawn on no ground, as wide as a button.
+	for _, c := range []*Console{dark, light} {
+		faint := c.PressFaint("Back up  b")
+		assert.Equal(t, c.Faint(" Back up  b "), faint, "faint text, on no ground")
+		assert.Equal(t, ansi.StringWidth(c.Press("Back up  b", false)), ansi.StringWidth(faint))
+	}
 }
 
 // hexOf is a colour as #rrggbb.

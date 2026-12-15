@@ -66,9 +66,10 @@ func TestTheDelegatedCommandIsThisExecutableWithNoShell(t *testing.T) {
 	assert.Equal(t, []string{"/opt/morzer/bin/morzer", "--product=demo", "restart", "--", "a b;c"}, cmd.Args)
 
 	// Decision 12: root the console does not have is asked for by sudo,
-	// on the normal screen, never by the console.
+	// never by the console: by sudo -v before, so the command is sudo -n
+	// (spec 0085 row 2).
 	cmd = delegated("/opt/morzer/bin/morzer", []string{"--product=demo"}, []string{"backup"}, true)
-	assert.Equal(t, []string{"sudo", "/opt/morzer/bin/morzer", "--product=demo", "backup"}, cmd.Args)
+	assert.Equal(t, []string{"sudo", "-n", "/opt/morzer/bin/morzer", "--product=demo", "backup"}, cmd.Args)
 }
 
 // Decision 12: sudo is added only where the console is not root and the

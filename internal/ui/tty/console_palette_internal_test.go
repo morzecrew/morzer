@@ -169,7 +169,7 @@ func TestRRestartsTheServiceUnderTheCursorThroughItsReview(t *testing.T) {
 	assert.Equal(t, restartWeb.Args, f.reviewed[0].Args)
 	view := shown(m)
 	assert.Contains(t, view, "re-creates web only; api keeps serving")
-	assert.Contains(t, view, "y runs it, with the terminal")
+	assert.Contains(t, view, "▸ Restart web  enter")
 }
 
 // The review draws the command's own plan, numbered, with each step's time
@@ -380,6 +380,7 @@ func TestATimedPlanLineWrapsWhole(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
 		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, StartedAt: at(time.Hour),
+			Flags: map[string]string{"services": "web"},
 			Steps: []domain.StepRecord{{ID: "render-secrets", Status: domain.StepSucceeded, DurationMS: 3000}}},
 	}}, nil)
 	press(m, "ctrl+p")

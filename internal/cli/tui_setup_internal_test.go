@@ -229,7 +229,8 @@ func TestAnImportsSudoIsHeldToTheProductItsReviewNames(t *testing.T) {
 	require.NoError(t, err)
 	handed, ok := cmd.(*handOver)
 	require.True(t, ok)
-	assert.Equal(t, append([]string{"sudo", exe, "--root=" + root}, action.Args...), handed.cmd.Args)
+	assert.Equal(t, append([]string{"sudo", "-n", exe, "--root=" + root}, action.Args...), handed.cmd.Args,
+		"sudo -v asked for the password first (spec 0085 row 2)")
 
 	writable = func(string) bool { return true }
 	_, err = c.handOverSetup(context.Background(), exe, review)

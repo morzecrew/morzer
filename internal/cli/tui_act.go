@@ -10,10 +10,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -28,10 +28,11 @@ import (
 
 // The console's controller (RFC 0073 §5.8, decision 31). It turns an
 // operator's choice into an argv from the allowlist below, reviews it with the
-// command's own dry run, and reads the installation again before the terminal
-// is handed over. The command then runs as an operator would type it, in its
-// own invocation, and keeps every gate (decisions 13 and 14): the console adds
-// no --yes, --force, --skip-backup or --wait, and answers no prompt.
+// command's own dry run, and reads the installation again before the command
+// starts, as the console's child (spec 0085 §5.4). The command then runs as an
+// operator would type it, in its own invocation, and keeps every gate
+// (decisions 13 and 14): the console adds no --yes, --force, --skip-backup or
+// --wait, and answers no prompt.
 //
 // The allowlist is §5.8's: an update to a release already in the store, a
 // rollback to a retained one, a backup, and a restart of one service; and
@@ -74,20 +75,113 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 			review.Action, review.Identity = offered, identityOf(status)
 			return review, nil
 		},
-		HandOver: func(ctx context.Context, product string, review tty.ConsoleReview) (tty.HandOverCommand, error) {
-			if review.Action.Setup {
-				return c.handOverSetup(ctx, exe, review)
-			}
+		// Setup's commands keep the hand-over: init asks its trust
+		// question on the terminal (spec 0085 row 42).
+		HandOver: func(ctx context.Context, _ string, review tty.ConsoleReview) (tty.HandOverCommand, error) {
+			return c.handOverSetup(ctx, exe, review)
+		},
+		Run: func(ctx context.Context, product string, review tty.ConsoleReview) (tty.ConsoleRun, error) {
 			status, offered, err := c.offered(ctx, product, scope(product), review.Action)
 			if err != nil {
-				return nil, err
+				return tty.ConsoleRun{}, err
 			}
 			if err := voided(review, status, offered); err != nil {
-				return nil, err
+				return tty.ConsoleRun{}, err
 			}
-			return &handOver{cmd: delegated(exe, scope(product), offered.Args, offered.Sudo), line: offered.Line}, nil
+			return started(ctx, exe, scope(product), offered.Args, offered.Sudo)
 		},
+		Elevate: elevated,
 	}
+}
+
+// started starts the reviewed command as the console's child (spec 0085
+// §5.4): `<exe> <scope…> --json --verbose <args…>`, under `sudo -n` where it
+// needs root, its standard input /dev/null. Its standard output, the
+// envelope, and its standard error, the event stream, are files of mode 0600
+// (rows 10 and 11): a Go program exits on a write to a broken pipe, so a pipe
+// would end the child once the console had. A process group of its own keeps
+// the console's signals from it, and the console's terminal, which sudo
+// caches credentials for, is still its own (row 18).
+func started(ctx context.Context, exe string, scope, args []string, sudo bool) (tty.ConsoleRun, error) {
+	if err := ctx.Err(); err != nil {
+		// The console went while it checked: nothing starts that no
+		// console would show. The child itself gets no context: once
+		// started it is its own (row 18).
+		return tty.ConsoleRun{}, err
+	}
+	argv := append(append(slices.Clip(scope), "--json", "--verbose"), args...)
+	name := exe
+	if sudo {
+		name, argv = "sudo", append([]string{"-n", exe}, argv...)
+	}
+	result, err := os.CreateTemp("", "morzer-run-*.json")
+	if err != nil {
+		return tty.ConsoleRun{}, fmt.Errorf("not run: %w", err)
+	}
+	stream, err := os.CreateTemp("", "morzer-run-*.jsonl")
+	if err != nil {
+		_ = result.Close()
+		_ = os.Remove(result.Name())
+		return tty.ConsoleRun{}, fmt.Errorf("not run: %w", err)
+	}
+	cmd := exec.Command(name, argv...) //nolint:gosec // an allowlisted argv for this executable, under sudo -n where it needs root
+	cmd.Stdout, cmd.Stderr = result, stream
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	err = cmd.Start()
+	// The child holds its own descriptors from here.
+	_ = result.Close()
+	_ = stream.Close()
+	if err != nil {
+		_ = os.Remove(result.Name())
+		_ = os.Remove(stream.Name())
+		return tty.ConsoleRun{}, fmt.Errorf("not run: %w", err)
+	}
+	return tty.ConsoleRun{Stream: stream.Name(), Result: result.Name(), Wait: cmd.Wait}, nil
+}
+
+// elevated is §5.5's first two steps (row 12): nothing to hand over where
+// `sudo -n true` finds credentials already, else `sudo -v` alone, given the
+// terminal so that sudo asks for the password as it does typed. The console
+// never sees the password.
+func elevated(ctx context.Context) (tty.HandOverCommand, error) {
+	if _, err := exec.LookPath("sudo"); err != nil {
+		return nil, errors.New("this needs root, and sudo is not installed")
+	}
+	if exec.CommandContext(ctx, "sudo", "-n", "true").Run() == nil {
+		return nil, nil
+	}
+	if err := ctx.Err(); err != nil {
+		// The check failed because the console went: no terminal is
+		// handed to sudo for a password nobody would type.
+		return nil, err
+	}
+	return &validate{cmd: exec.Command("sudo", "-v"), said: capped{limit: consolePlanLimit}}, nil
+}
+
+// validate is `sudo -v` on the terminal the console gave up. What sudo says
+// goes to the terminal, and its last line is the error when it fails, so the
+// console ends the action with sudo's own words.
+type validate struct {
+	cmd  *exec.Cmd
+	said capped
+}
+
+func (v *validate) SetStdin(r io.Reader)  { v.cmd.Stdin = r }
+func (v *validate) SetStdout(w io.Writer) { v.cmd.Stdout = w }
+
+// SetStderr is ignored, as handOver's is: the terminal is standard output.
+func (v *validate) SetStderr(io.Writer) {}
+
+func (v *validate) Run() error {
+	v.cmd.Stderr = io.MultiWriter(v.cmd.Stdout, &v.said)
+	_, _ = fmt.Fprintf(v.cmd.Stdout, "\n$ sudo -v\n")
+	if err := v.cmd.Run(); err != nil {
+		if said := strings.TrimSpace(lastLinesOf(v.said.String(), 1)); said != "" {
+			return errors.New(said)
+		}
+		return fmt.Errorf("sudo -v: %w", err)
+	}
+	return nil
 }
 
 // scopeArgs names the installation as the console was opened on it: the same
@@ -334,11 +428,13 @@ func changed(was, now string) string {
 }
 
 // delegated is the command, by the running executable's own path, with no
-// shell between. It gets no context: the command owns its cancellation.
+// shell between. It gets no context: the command owns its cancellation. Under
+// sudo it is sudo -n: sudo -v has asked for the password already, on a
+// terminal of its own (spec 0085 row 2).
 func delegated(exe string, scope, args []string, sudo bool) *exec.Cmd {
 	argv := append(slices.Clip(scope), args...)
 	if sudo {
-		return exec.Command("sudo", append([]string{exe}, argv...)...) //nolint:gosec // an allowlisted argv for this executable, under sudo (decision 12)
+		return exec.Command("sudo", append([]string{"-n", exe}, argv...)...) //nolint:gosec // an allowlisted argv for this executable, under sudo (decision 12)
 	}
 	return exec.Command(exe, argv...) //nolint:gosec // an allowlisted argv for this executable
 }
@@ -433,15 +529,13 @@ func besideEnvelope(stderr string) string {
 	var kept strings.Builder
 	for line := range strings.SplitAfterSeq(stderr, "\n") {
 		t := strings.TrimSpace(line)
-		if logLine.MatchString(t) || strings.HasPrefix(t, "{") && json.Valid([]byte(t)) {
+		if tty.LogLine.MatchString(t) || strings.HasPrefix(t, "{") && json.Valid([]byte(t)) {
 			continue
 		}
 		kept.WriteString(line)
 	}
 	return kept.String()
 }
-
-var logLine = regexp.MustCompile(`^(time=\S+ )?level=(DEBUG|INFO|WARN|ERROR) msg=`)
 
 // shownPlan is a review's text as the console draws it: its first 64 KiB, to
 // the end of a line, and a word that the rest was cut.

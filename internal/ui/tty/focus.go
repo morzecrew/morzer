@@ -171,6 +171,7 @@ type keyMap struct {
 	filter, next, sort, views, help, quit                   binding
 	refresh, logs, doctor, palette, jump, restart           binding
 	update, backup, rollback, copy, fleet                   binding
+	hideRun, openRun                                        binding
 
 	// One direction each: what a key is matched against. Each pair above,
 	// which the help and the hints name, is the union of two of these.
@@ -252,6 +253,8 @@ func (m *consoleModel) keys() keyMap {
 	km.rollback = help(newBinding("z"), "z", "roll back to the previous release", "")
 	km.copy = help(newBinding("y"), "y", "copy the row's image, id or line", "")
 	km.fleet = help(newBinding("f"), "f", "read the fleet's rows", "")
+	km.hideRun = help(newBinding("h"), "h", "hide the run; the console is yours again", "")
+	km.openRun = help(newBinding("o"), "o", "open the run again", "")
 	what := "restart the service under the cursor in Services"
 	if svc := m.cursorServiceName(); svc != "" {
 		what = "restart " + svc
@@ -271,8 +274,14 @@ func (m *consoleModel) keys() keyMap {
 func matches(k string, b binding) bool { return b.Enabled() && slices.Contains(b.Keys(), k) }
 
 func (m *consoleModel) key(k string) tea.Cmd {
+	if r := m.run; r != nil && r.asking {
+		return m.runKey(k)
+	}
 	if m.acting != nil {
 		return m.actKey(k)
+	}
+	if m.runShown() {
+		return m.runKey(k)
 	}
 	if m.nav.input != inputNone {
 		return m.inputKey(k)
@@ -298,7 +307,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 			}
 			m.nav.helpAt += step
 		case matches(k, km.quit):
-			return tea.Quit
+			return m.quit()
 		}
 		return nil
 	}
@@ -309,13 +318,18 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		switch {
 		case m.focused() == paneRail && (matches(k, km.up) || matches(k, km.down) || matches(k, km.open) || matches(k, km.focus)):
 		case matches(k, km.help), matches(k, km.palette):
+		case matches(k, km.openRun) && m.run != nil:
+			// A run hidden under the setup (row 16); in a field, o is
+			// typed, and esc leaves the field.
 		default:
 			return m.setupKey(k)
 		}
 	}
 	switch {
 	case matches(k, km.quit):
-		return tea.Quit
+		return m.quit()
+	case matches(k, km.openRun):
+		return m.openRun()
 	case matches(k, km.help):
 		m.nav.help, m.nav.typed, m.nav.helpAt = true, "", 0
 	case matches(k, km.palette):
@@ -400,7 +414,7 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 	n := &m.nav
 	switch k {
 	case "ctrl+c":
-		return tea.Quit
+		return m.quit()
 	case "esc":
 		if n.input == inputFilter {
 			id := m.focusedList()
@@ -582,6 +596,9 @@ func (m *consoleModel) scrollPreview(step int) {
 func (m *consoleModel) enter() tea.Cmd {
 	n := &m.nav
 	focus := m.focused()
+	if row, ok := m.currentRow(int(viewActivity)); ok && row.key == runRowKey && n.view == viewActivity && focus == paneTable {
+		return m.openRun()
+	}
 	switch {
 	case focus == paneRail:
 		m.nav.focus = m.mainPanes()[0]
@@ -894,9 +911,12 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 		// Below its least size the console draws only that it needs more.
 		return nil
 	}
+	if r := m.run; r != nil && r.asking || m.acting == nil && m.runShown() {
+		return m.runBox().pressAt(at.X, at.Y)
+	}
 	if a := m.acting; a != nil {
 		if a.stage != actMenu {
-			return nil
+			return m.reviewBox().pressAt(at.X, at.Y)
 		}
 		r, rowAt := m.paletteBox()
 		switch {
@@ -910,6 +930,10 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 	}
 	if m.nav.help {
 		return nil
+	}
+	if x, ok := m.chipAt(); ok && at.Y == 0 && at.X >= x && at.X < m.width-1 {
+		// The chip (row 16), where it is drawn.
+		return m.openRun()
 	}
 	lay := m.layout()
 	if m.settingUp != nil && lay.main.contains(at.X, at.Y) {
@@ -992,6 +1016,16 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 		step = -3
 	case tea.MouseWheelDown:
 	default:
+		return
+	}
+	if r := m.run; r != nil && r.asking {
+		// Nothing under the question moves.
+		return
+	}
+	if r := m.run; r != nil && m.acting == nil && m.runShown() {
+		if r.reading {
+			r.scroll += step
+		}
 		return
 	}
 	if a := m.acting; a != nil {
