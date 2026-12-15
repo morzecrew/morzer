@@ -31,6 +31,9 @@ type Console struct {
 	ground, selected, textColor                 color.Color
 	// shaded says shade has a colour to draw in: not on 16 colours or none.
 	shaded bool
+	// grounded says a button's ground can be drawn: not without colours, as
+	// under NO_COLOR.
+	grounded bool
 }
 
 // ConsoleSymbols are the console's state markers: the step list's, and the
@@ -194,7 +197,7 @@ func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Conso
 	c.ground, c.selected, c.textColor = pick(RoleGround), pick(RoleSelected), pick(RoleText)
 	c.button = c.text
 	if bg := pick(RoleButton); bg != nil {
-		c.button = c.text.Background(bg)
+		c.button, c.grounded = c.text.Background(bg), true
 	}
 	// Reversed: the accent is the ground, the terminal's ground the text.
 	c.buttonMain = c.accent.Bold(true).Reverse(true)
@@ -229,10 +232,10 @@ func (c *Console) Ground() color.Color   { return c.ground }
 func (c *Console) Selected() color.Color { return c.selected }
 
 // Press draws s as a button: on the button ground, or the accent's where
-// main, the tab's own action (row 6); bracketed with colour off.
+// main, the tab's own action (row 6); bracketed where no ground can be drawn.
 func (c *Console) Press(s string, main bool) string {
 	switch {
-	case !c.Colour:
+	case !c.grounded:
 		return "[" + s + "]"
 	case main:
 		return c.buttonMain.Render(" " + s + " ")

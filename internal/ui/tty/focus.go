@@ -239,7 +239,7 @@ func (m *consoleModel) keys() keyMap {
 	km.back = help(newBinding("esc"), "esc", "back, then all installations", "")
 	km.filter = help(newBinding("/"), "/", "filter this list, or search the preview", "")
 	km.sort = help(newBinding("s"), "s", "sort by attention, name or age", "")
-	km.views = help(newBinding("1", "2", "3", "4", "5", "6"), "1 to 6", "the tabs", "")
+	km.views = help(newBinding("1", "2", "3", "4", "5", "6"), fmt.Sprintf("1 to %d", len(m.scopeTabs())), "the tabs", "")
 	km.help = help(newBinding("?"), "?", "this list", "")
 	km.quit = help(newBinding("q", "ctrl+c"), "q", "quit", "")
 	km.refresh = help(newBinding("r"), "r", "read everything again now", "")
@@ -380,7 +380,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		// A button's key presses it, where it is drawn (row 6); l and R
 		// do what they did where no button names them.
 		for _, b := range m.buttons() {
-			if b.key == k {
+			if b.key == k && m.buttonsDrawn() {
 				return b.press()
 			}
 		}

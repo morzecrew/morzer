@@ -468,3 +468,52 @@ func TestCtrlPOpensThePaletteInTheSetupForm(t *testing.T) {
 	press(m, "esc")
 	assert.True(t, m.settingUp.inForm, "the form is where it was")
 }
+
+// Keys typed while the rail alone is drawn press no hidden button.
+func TestAHiddenButtonRowPressesNothing(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{backup}}
+	m := overviewWith(t, f, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	press(m, "shift+tab")
+	require.Equal(t, paneRail, m.focused())
+	drain(m, m.key("b"))
+	assert.Empty(t, f.reviewed, "b pressed a button not on screen")
+	assert.NotContains(t, m.statusBar(), "b back up")
+}
+
+// The buttons fit their line, the last going first, and More stays.
+func TestTheButtonsFitTheirLine(t *testing.T) {
+	update := ConsoleAction{Label: "update to 1.3.0", Args: []string{"update", "--to=1.3.0"}}
+	f := &fakeAct{actions: []ConsoleAction{backup, update}}
+	m := overviewWith(t, f, ops.Status{Product: "demo", InstallationID: "inst_demo",
+		CurrentRelease: release("1.2.0"), PreviousRelease: release("1.1.0"),
+		StagedRelease: &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")},
+		Services:      []ports.ServiceState{{Name: "a-service-with-a-long-name", State: "running"}}})
+	m.Update(tea.WindowSizeMsg{Width: 110, Height: 30})
+	bar, spans := m.buttonLine()
+	assert.LessOrEqual(t, spans[len(spans)-1][1], m.layout().main.w, bar)
+	assert.Contains(t, bar, "More")
+	assert.Contains(t, bar, "Update to 1.3.0", "the first stays")
+	assert.Len(t, spans, len(m.buttons()), "a key presses only a button drawn")
+}
+
+// With no colour to draw a button's ground, as under NO_COLOR, it is
+// bracketed.
+func TestAButtonWithNoGroundIsBracketed(t *testing.T) {
+	assert.Equal(t, "[Back up now  b]", theme.NewConsoleOn(true, true, colorprofile.Ascii).Press("Back up now  b", false))
+	assert.Equal(t, "[Back up now  b]", theme.NewConsoleOn(true, true, colorprofile.Ascii).Press("Back up now  b", true))
+	assert.Equal(t, " Back up now  b ", ansi.Strip(theme.NewConsoleOn(true, true, colorprofile.TrueColor).Press("Back up now  b", false)))
+}
+
+// The help names the tab keys the scope has: three for every installation,
+// six for one.
+func TestTheHelpNamesTheScopesTabKeys(t *testing.T) {
+	m := newTestConsole(t, 180, 44, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	press(m, "?")
+	assert.Contains(t, shown(m), "1 to 3")
+	press(m, "esc")
+	m.railChoose(railItem{product: "alpha"})
+	press(m, "?")
+	assert.Contains(t, shown(m), "1 to 6")
+}

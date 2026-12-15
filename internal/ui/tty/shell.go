@@ -645,7 +645,7 @@ func (m *consoleModel) hints() string {
 		bind(km.filter, "filter")
 	}
 	if !m.empty() {
-		if bs := m.buttons(); bs[0].main {
+		if bs := m.buttons(); m.buttonsDrawn() && bs[0].main {
 			// Second, after the move keys, as §5.10 has it.
 			shown = slices.Insert(shown, min(1, len(shown)), struct{ keys, what string }{bs[0].key, bs[0].verb})
 		}

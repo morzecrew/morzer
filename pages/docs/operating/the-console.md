@@ -103,7 +103,8 @@ between:
 Under the tabs, a row of buttons does what the tab is for, each with its key;
 a click or the key presses it. The first is the tab's own, and
 `⋯ More ctrl+p`, the palette, is always last. A button with nothing to act on
-is not drawn:
+is not drawn, and where the row is too narrow the last go first, `More`
+staying; a button's key works only while it is drawn:
 
 | Tab | Buttons |
 | --- | --- |

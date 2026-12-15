@@ -115,7 +115,28 @@ func (m *consoleModel) buttons() []button {
 	if !m.palette.Unicode {
 		more = "... More"
 	}
-	return append(out, button{label: more, key: "ctrl+p", verb: "commands", press: m.openAct})
+	out = append(out, button{label: more, key: "ctrl+p", verb: "commands", press: m.openAct})
+	// What does not fit goes, the last first; More stays, with every
+	// command behind it.
+	for len(out) > 1 && buttonsWidth(m, out) > m.mainWidth() {
+		out = slices.Delete(out, len(out)-2, len(out)-1)
+	}
+	return out
+}
+
+// buttonsWidth is the cells bs take on their line, a cell apart.
+func buttonsWidth(m *consoleModel, bs []button) int {
+	w := len(bs) - 1
+	for _, b := range bs {
+		w += ui.Width(m.palette.Press(clean(b.label)+"  "+b.key, b.main))
+	}
+	return w
+}
+
+// buttonsDrawn says the button row is on screen, so its keys press it: not
+// under the setup, nor while the rail alone is drawn.
+func (m *consoleModel) buttonsDrawn() bool {
+	return m.settingUp == nil && m.layout().main.w > 0
 }
 
 // onlyService is an installation's one service, where it has only one.
