@@ -3,6 +3,7 @@ package tty
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"sync"
 	"testing"
@@ -120,8 +121,9 @@ func TestTheMatrixSaysEachInstallationsServicesHealthAndBackup(t *testing.T) {
 	}
 	machine(m, panelAllStatus, statuses, nil)
 	require.Contains(t, rowText(m, "gamma"), "●")
-	delete(statuses, "gamma")
-	machine(m, panelAllStatus, statuses, map[string]error{"gamma": errors.New("runtime unreachable")})
+	rest := maps.Clone(statuses)
+	delete(rest, "gamma")
+	machine(m, panelAllStatus, rest, map[string]error{"gamma": errors.New("runtime unreachable")})
 
 	head := shown(m)
 	for _, c := range []string{"NAME", "RELEASE", "READY TO INSTALL", "SERVICES", "HEALTH", "LAST BACKUP", "INSTALLED", "STATE"} {
