@@ -125,7 +125,7 @@ func (m *consoleModel) buttons() []button {
 		}
 		if m.selected != "" {
 			review("Check for updates", "c", "check", "check for updates", argsAre("update", "--check"))
-		} else if m.act.Offer != nil && len(m.entries) > 0 {
+		} else if m.act.Offer != nil && len(m.checkable()) > 0 {
 			other("Check every installation", "c", "check", m.checkEvery)
 			if _, going := m.going(); going {
 				// One at a time (row 17), drawn as every button that

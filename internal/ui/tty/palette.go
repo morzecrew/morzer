@@ -63,12 +63,12 @@ func (m *consoleModel) paletteRows() []paletteRow {
 				run: func() tea.Cmd { m.jumpTo(viewFleet); return m.request(panelFleet) }},
 		)
 	}
-	if m.selected == "" && m.act.Offer != nil && len(m.entries) > 0 {
+	if m.selected == "" && m.act.Offer != nil && len(m.checkable()) > 0 {
 		// Row 8: every installation's own group, which the checks add.
 		r := paletteRow{group: "Every installation", kind: paletteRead, label: "check every installation for updates",
 			does: "runs update --check for each installation, one after another; installs nothing", run: m.checkEvery}
-		if m.nav.view == viewReleases {
-			// The key of the button that does it, drawn on Releases alone.
+		if slices.ContainsFunc(m.buttons(), func(b button) bool { return b.key == "c" }) {
+			// The key of the button that does it, where it is drawn.
 			r.key = "c"
 		}
 		rows = append(rows, r)

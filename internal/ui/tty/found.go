@@ -92,13 +92,20 @@ func (m *consoleModel) checkEvery() tea.Cmd {
 		m.outcome, m.outcomeOK = "one at a time: "+label, false
 		return nil
 	}
-	m.toCheck = nil
+	m.toCheck = m.checkable()
+	return m.checkNext()
+}
+
+// checkable are the installations c checks with every one chosen: each a
+// summary has read with a release, in the inventory's order.
+func (m *consoleModel) checkable() []string {
+	var out []string
 	for _, e := range m.entries {
 		if s, ok := m.summaries().values[e.Product]; ok && s.Current != nil {
-			m.toCheck = append(m.toCheck, e.Product)
+			out = append(out, e.Product)
 		}
 	}
-	return m.checkNext()
+	return out
 }
 
 // checkNext checks the next installation c has still to check.
