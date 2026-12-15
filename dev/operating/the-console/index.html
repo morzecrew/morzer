@@ -2608,7 +2608,8 @@ services, the releases it holds, its local backups, its activity, its
 configuration and its sync, and, when you ask, its logs, <code>doctor</code> and the
 fleet's rows on its targets. It is the same reports the commands print, drawn
 side by side and read again on their own. From it you can also run a backup, a
-restart, an update or a rollback, which it hands to the command itself.</p>
+restart, an update or a rollback, which the command itself runs, in the
+console.</p>
 <div class="highlight"><pre><span></span><code>morzer
 morzer<span class="w"> </span>--product<span class="w"> </span>wiki<span class="w">       </span><span class="c1"># start on wiki</span>
 morzer<span class="w"> </span>tui<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml<span class="w">   </span><span class="c1"># verify the Fleet tab's rows</span>
@@ -2861,18 +2862,39 @@ be placed, a bar below it shows when the services are serving, down and being
 checked. Then the console says what it can read for itself: the backup the plan
 takes first, the release an update can roll back to, and who holds the lock.
 The dry run runs as you, without <code>sudo</code>. If it refuses, its reason is shown and
-there is nothing to run. Otherwise <code>y</code>, and only <code>y</code>, hands the terminal
-to the command as you would type it: the same <code>morzer</code>, with the console's
-<code>--root</code> and <code>--config</code> or <code>--product</code>, and no <code>--yes</code>, <code>--force</code>,
-<code>--skip-backup</code> or <code>--wait</code>. Where the installation is in the system tree,
-the console is not root and cannot write its state, the command starts with
-<code>sudo</code>, shown in the review, and <code>sudo</code> asks for your password on the normal
-screen. <code>c</code> copies the command instead. The command takes the lock, journals,
-prompts and refuses as it does typed, and <code>Ctrl+C</code> reaches it, not the console.
-When it ends, its output stays on the normal screen until you press <code>Enter</code>;
-the console then comes back, says how the command ended, and reads what it
-shows again. The console's own exit is about the console, never the command's.</p>
-<p>Just before the hand-over the console reads the installation again. If it is
+there is nothing to run. Otherwise the review's first button runs the command:
+<code>Enter</code> on it, a click, or <code>y</code>. <code>Tab</code> and the arrows move between the buttons,
+<code>c</code> copies the command, and <code>Esc</code> cancels. The command runs as you would type
+it: the same <code>morzer</code>, with the console's <code>--root</code> and <code>--config</code> or
+<code>--product</code>, and no <code>--yes</code>, <code>--force</code>, <code>--skip-backup</code> or <code>--wait</code>. It runs
+as the console's child, with <code>--json --verbose</code> so the console can follow it,
+and with nothing on its standard input, so it answers no prompt. Where the
+installation is in the system tree, the console is not root and cannot write
+its state, the command runs under <code>sudo</code>, shown in the review. When <code>sudo</code> has
+no password for this terminal yet, the console gives it the terminal for
+<code>sudo -v</code> alone, so <code>sudo</code> asks as it does typed; if that fails, nothing runs
+and the console says what <code>sudo</code> said. The command takes the lock, journals
+and refuses as it does typed.</p>
+<p>While it runs, a panel over the console shows its steps: the one it is on, of
+those the review planned, how long it has run and, where the journal holds the
+same command's last run, about how long is left, and the last lines it
+printed. <code>h</code> hides the panel and the console is yours again: the header says
+what runs and how far it is, so does the installation's row on the rail, and
+the Activity tab lists it first. <code>o</code>, a click on what the header says, or
+<code>Enter</code> on that row opens it again. One command runs at a time; while one does, the buttons
+that would start another are drawn faint. When it ends, the panel says how long
+it took, or where it failed, with the command's error and its hint; done, it
+shows what now holds: the release, the services, the newest backup, and <code>z</code> to
+roll back where a release was kept. <code>l</code> reads its log, as the command prints it
+plain, and <code>y</code> copies the log, or the error. The console then reads everything
+it shows again.</p>
+<p><code>q</code> while a command runs asks first: <code>Enter</code> keeps the console open on the
+command, so you can read how it ended and then quit; <code>q</code> quits now. Either way
+the command goes on. It runs in a process group
+of its own and writes to files, not to the console, so neither closing the
+terminal nor a signal to the console stops it, and nothing in the console
+does. The console's own exit is about the console, never the command's.</p>
+<p>Just before the command starts the console reads the installation again. If it is
 not the one reviewed (another installation under the name, another current or
 staged release, the lock taken or released, or stopped or started) nothing
 runs, the console says what changed, and <code>Ctrl+P</code> opens the palette to review
@@ -2933,7 +2955,8 @@ for the path of the recovery identity file and never read it. Whether to
 trust the signing key a release ships is <code>init</code>'s own question, asked when it
 runs.</p>
 <p>At the last answer the command's own <code>--dry-run</code> is reviewed, as a command
-from the palette is, and <code>y</code> hands it the terminal. It runs with <code>sudo</code> where
+from the palette is, and its first button, or <code>y</code>, hands it the terminal:
+<code>init</code> asks its own questions there. It runs with <code>sudo</code> where
 the console is not root and cannot write the directory the installation would
 be made in: for an import, that of the product its dry run names, so the
 review's line can start with <code>sudo</code> where the form's did not. It does not run
@@ -3029,12 +3052,16 @@ setup.</p>
 <td>Read the fleet's rows again</td>
 </tr>
 <tr>
+<td><code>h</code>, <code>o</code></td>
+<td>Hide the running command's panel; open it again</td>
+</tr>
+<tr>
 <td><code>?</code></td>
 <td>Every key, with <code>/</code> to find one by what it does, and what each symbol means</td>
 </tr>
 <tr>
 <td><code>q</code>, <code>Ctrl+C</code></td>
-<td>Quit</td>
+<td>Quit; while a command runs, ask first whether to wait for it</td>
 </tr>
 </tbody>
 </table>
