@@ -70,7 +70,7 @@ What you chose is the scope, named above its tabs. The digits choose a tab:
 | --- | --- | --- | --- | --- |
 | `1` | Overview | its status, configuration, doctor and sync | every installation, what needs you, and the machine's journal | `morzer status`, `morzer ls` |
 | `2` | Services | its services | every installation's services | `morzer ps` |
-| `3` | Releases | the releases it holds | what each installation runs, has staged and kept | `morzer release list` |
+| `3` | Releases | the releases it holds, and what a check found | what each installation runs, has staged and kept, and what a check found | `morzer release list`, `morzer update --check` |
 | `4` | Backups | its local backups | each installation's newest backup | `morzer backup list` |
 | `5` | Activity | its journal, newest first | the journal of every installation | `morzer history` |
 | `6` | Fleet | the rows on its targets, when you press `r` | | `morzer fleet ls`, with `tui`'s `--expect` |
@@ -95,6 +95,15 @@ to install (`Review update`) and a backup older than the installation's
 choose a line, and `Enter` or a click on the button presses it. Below that,
 the Activity pane is the machine's journal, with what is running now and its
 steps at the top.
+
+`c` in Releases checks for updates: `morzer update --check` for the installation
+chosen, or for each installation with a release in turn with all of them
+chosen; one that cannot be checked does not stop the rest. What a check found
+is kept while the console runs, never written anywhere: one installation's
+list shows a newer release that is not on the machine first, as `newest
+found`, and all of them have a `NEWEST FOUND` column, `—` before a check and
+`up to date` after one that found nothing newer. The list's footer says when
+the last check ran.
 
 In Services, Releases and Backups with all of them chosen, `Enter` on a row
 chooses its installation on the same tab, and `Esc` comes back. Their buttons
@@ -127,9 +136,9 @@ staying; a button's key works only while it is drawn:
 | --- | --- |
 | Overview | `↑ Update to <staged> u` when a release is staged, `Back up now b`, `Roll back to <previous> z`, and `Restart <service> R` when there is one service |
 | Services | `Restart <service> R`, `Full log l` and `Copy image y`, for the service under the cursor |
-| Releases | `↑ Update to <v> u` on a newer release the installation holds, `Roll back to <v> u` on an older one it kept |
-| Releases, all of them | `↑ Update to <v> u` on a row with a release staged |
-| Backups | `Back up now b`, and `Copy id y` with one installation chosen |
+| Releases | `↑ Update to <v> u` on a newer release the installation holds, `Roll back to <v> u` on an older one it kept, `↓ Download <channel> u` on the newest found, and `Check for updates c` |
+| Releases, all of them | `↑ Update to <v> u` on a row with a newer release held, `↓ Download <channel> u` on one with none where a channel is followed, and `Check every installation c` |
+| Backups | `Back up now b`, then `Restore e`, `Verify v` and `Copy id y` for the backup under the cursor, or with all of them chosen the row's newest |
 | Activity | `Copy id y` |
 | Fleet | `Read the rows again f`, `Copy row y` |
 
@@ -183,7 +192,8 @@ answers now: an old row is marked stale, not offline.
 commands and the reads the console runs when you ask (`doctor`, the logs, the
 fleet); "Go to", with all installations, each of the others and the tabs; and
 "Everything", with setting up another installation and the console's
-[theme](#its-theme). Type to narrow it; `↑` `↓` move and `Enter` does the row. Each command row
+[theme](#its-theme). With all of them chosen, the installation's group is
+"Every installation", which checks each of them for updates. Type to narrow it; `↑` `↓` move and `Enter` does the row. Each command row
 shows the command as it runs, starting with the console's own `--root` and
 `--config` or `--product`, what it costs where the journal says (a restart's
 downtime from its last run, a restore's data age from the newest backup), and
@@ -194,16 +204,23 @@ the whole command, and what it does. `Tab` copies the command, through the
 terminal's clipboard where it allows that.
 
 The console runs a backup, a restart of one service, an update to a newer
-release the installation already holds, and a rollback to an older one it kept.
-Their buttons review them: `u` an update or a rollback, `b` a backup, `z` a
-rollback to the release before, and `R` the restart of the service under the
-cursor in the Services tab, which the palette shows with that service's
-downtime in its last restart (`restart web · ~8 s down`). Nothing that stops
-more than one service has a key. The palette also lists restoring
-the newest backup, restarting every service, `stop` and `start`, but only as
-their command, to copy and type: the console does not run them, and the restore
-it offers needs `--force --confirm` and the installation id added by you.
-Removal, secrets, self-update and sync are not in it; type those. Two
+release the installation already holds, a rollback to an older one it kept, a
+check for updates, a download of what the followed channel points at
+(`update --stage`), and a verify or a restore of a backup it lists.
+Their buttons review them: `u` an update, a rollback or a download, `b` a
+backup, `z` a rollback to the release before, `e` a restore of the backup
+under the cursor in the Backups tab, and `R` the restart of the service under
+the cursor in the Services tab, which the palette shows with that service's
+downtime in its last restart (`restart web · ~8 s down`). The download names
+the channel, not a version: it fetches what the channel points at now, which
+may be older than what a check found. A check (`c`) and a verify (`v`) change
+nothing, so they run with no review. A restore first asks you to type the
+installation's id, shown in the question; its review and its run carry what
+you typed as `--confirm`, with `--force`, and `restore` compares it, not the
+console. Nothing that stops more than one service has a key. The palette also
+lists restarting every service, `stop` and `start`, but only as their
+command, to copy and type: the console does not run them. Removal, secrets,
+self-update and sync are not in it; type those. Two
 exceptions are copied, not run. For each secret the release requires and the
 installation has no value for, there is `secret set -- <name>`, which asks for
 the value in its own process; the installation's overview lists those secrets
@@ -222,7 +239,8 @@ there is nothing to run. Otherwise the review's first button runs the command:
 `Enter` on it, a click, or `y`. `Tab` and the arrows move between the buttons,
 `c` copies the command, and `Esc` cancels. The command runs as you would type
 it: the same `morzer`, with the console's `--root` and `--config` or
-`--product`, and no `--yes`, `--force`, `--skip-backup` or `--wait`. It runs
+`--product`, and no `--yes`, `--skip-backup` or `--wait`; `--force` only on a
+restore, beside the id you typed. It runs
 as the console's child, with `--json --verbose` so the console can follow it,
 and with nothing on its standard input, so it answers no prompt. Where the
 installation is in the system tree, the console is not root and cannot write
@@ -240,8 +258,9 @@ what runs and how far it is, so does the installation's row on the rail, and
 the Activity tab lists it first. `o`, a click on what the header says, or
 `Enter` on that row opens it again. One command runs at a time; while one does, the buttons
 that would start another are drawn faint. When it ends, the panel says how long
-it took, or where it failed, with the command's error and its hint; done, it
-shows what now holds: the release, the services, the newest backup, and `z` to
+it took, or where it failed, with the command's error and its hint; done, a
+check says what it found and a download what it staged, and then it shows
+what now holds: the release, the services, the newest backup, and `z` to
 roll back where a release was kept. `l` reads its log, as the command prints it
 plain, and `y` copies the log, or the error. The console then reads everything
 it shows again.

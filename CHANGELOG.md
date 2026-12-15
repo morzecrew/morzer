@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the row's installation. The rail counts old backups, and the Backups tab
   marks them.
 
+- The console checks for updates, downloads and restores. `c` in Releases
+  runs `morzer update --check`, for every installation in turn with all of
+  them chosen, and Releases then shows what it found; `↓ Download <channel>`
+  stages what the followed channel points at, after reviewing
+  `update --stage`. In Backups, `v` verifies the backup under the cursor and
+  `e` restores it, once you type the installation's id, which the command
+  receives as `--confirm` and compares.
+
 - `morzer status --json` carries `"backup_overdue": true` when the newest
   backup is older than the installation's `stale_backup_after` allows, where
   it already says so among its problems.
