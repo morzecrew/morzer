@@ -88,6 +88,11 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 			if err := voided(review, status, offered); err != nil {
 				return tty.ConsoleRun{}, err
 			}
+			if err := ctx.Err(); err != nil {
+				// The console went while it checked: nothing starts
+				// that no console would show.
+				return tty.ConsoleRun{}, err
+			}
 			return started(exe, scope(product), offered.Args, offered.Sudo)
 		},
 		Elevate: elevated,
