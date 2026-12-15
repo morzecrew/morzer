@@ -373,3 +373,17 @@ func TestTheDelegatedCommandKeepsTheConsolesScope(t *testing.T) {
 	c.app.Flags.configDir = "/srv/m/etc/demo/installation.yaml"
 	assert.Equal(t, []string{"--root=/srv/m", "--config=/srv/m/etc/demo/installation.yaml"}, c.scopeArgs()("demo"))
 }
+
+// A download fetches what the followed channel points at: one reviewed on
+// another channel does not run.
+func TestAnotherChannelVoidsTheReview(t *testing.T) {
+	stage := tty.ConsoleAction{Args: []string{"update", "--stage"}, Line: "morzer update --stage"}
+	was := ops.Status{InstallationID: "inst_demo", Following: &ops.Following{Channel: "oci://registry.example/demo/bundle:stable"}}
+	review := tty.ConsoleReview{Identity: identityOf(was), Action: stage}
+	require.NoError(t, voided(review, was, stage))
+	now := was
+	now.Following = &ops.Following{Channel: "oci://registry.example/demo/bundle:beta"}
+	err := voided(review, now, stage)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the channel it follows")
+}

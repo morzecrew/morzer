@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -270,6 +271,7 @@ func TestAnInstallationNotOfferedACheckEndsTheQueue(t *testing.T) {
 func TestThePaletteChecksEveryInstallation(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{checkAct}}
 	m := everyConsole(t, f)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
 	drain(m, m.key("ctrl+p"))
 	assert.Contains(t, shown(m), "Every installation")
 	assert.Contains(t, shown(m), "check every installation f")
@@ -354,4 +356,104 @@ func TestThePalettesCheckKeyIsShownWhereItWorks(t *testing.T) {
 	assert.Empty(t, key(), "c does nothing on the Overview")
 	press(m, "3")
 	assert.Equal(t, "c", key())
+}
+
+// §5.7: what a check found belongs to the installation it checked; another
+// installation under the name starts unchecked.
+func TestAReplacedInstallationIsNotChecked(t *testing.T) {
+	m := demoReleases(t, &fakeAct{actions: []ConsoleAction{checkAct}})
+	landRun(m, m.key("c"))
+	ended(t, m, `{"ok":true,"data":{"installed":"1.2.0","latest":"1.3.0","available":true}}`, nil)
+	_, found := m.newestFound("demo")
+	require.True(t, found)
+	m.sameInstallation("demo", "inst_demo")
+	_, found = m.newestFound("demo")
+	assert.True(t, found, "the same installation keeps it")
+	m.sameInstallation("demo", "inst_other")
+	_, checked := m.checks["demo"]
+	assert.False(t, checked)
+}
+
+// Row 37: the installation id, pasted, is typed into the field, on one line.
+func TestTheRestoreFieldTakesAPaste(t *testing.T) {
+	m := demoBackups(t, &fakeAct{actions: []ConsoleAction{verifyAct, restoreAct}})
+	drain(m, m.key("e"))
+	require.Equal(t, actTyping, m.acting.stage)
+	m.Update(tea.PasteMsg{Content: "inst_\x1b[2Jdemo\n"})
+	assert.Equal(t, "inst_demo", m.acting.field)
+}
+
+// Row 29: a check of every installation's that the console is not offered,
+// or whose offer fails, says why on its row.
+func TestACheckNotOfferedSaysWhy(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{checkAct}}
+	m := everyConsole(t, f)
+	machine(m, panelSummaries, map[string]ops.Summary{
+		"alpha": summary("alpha", "1.0.0", ""), "beta": summary("beta", "1.0.0", "")}, nil)
+	m.checks = map[string]checked{"beta": {at: m.now()}}
+	landRun(m, m.checkEvery())
+	ended(t, m, `{"ok":true,"data":{"installed":"1.0.0"}}`, nil)
+	require.NotNil(t, m.acting)
+	m.Update(offerMsg{gen: m.acting.gen, err: errors.New("cannot read beta")})
+	assert.Equal(t, "cannot check: cannot read beta", m.checks["beta"].said(), "not the up to date of before")
+}
+
+// Row 7: checking every installation is drawn, and named in the palette,
+// only once a summary names one with a release to check.
+func TestCheckingEveryInstallationWaitsForOneToCheck(t *testing.T) {
+	m := everyConsole(t, &fakeAct{actions: []ConsoleAction{checkAct}})
+	press(m, "3")
+	drawn := func() bool { return slices.ContainsFunc(m.buttons(), func(b button) bool { return b.key == "c" }) }
+	listed := func() bool {
+		return slices.ContainsFunc(m.paletteRows(), func(r paletteRow) bool { return r.label == "check every installation for updates" })
+	}
+	assert.False(t, drawn(), "no summary read yet")
+	assert.False(t, listed())
+	gamma := summary("gamma", "1.0.0", "")
+	gamma.Current = nil
+	machine(m, panelSummaries, map[string]ops.Summary{"gamma": gamma}, nil)
+	assert.False(t, drawn(), "none has a release")
+	machine(m, panelSummaries, map[string]ops.Summary{"gamma": gamma, "alpha": summary("alpha", "1.0.0", "")}, nil)
+	assert.True(t, drawn())
+	assert.True(t, listed())
+}
+
+// What a download says it was refused for is cleaned as every line is.
+func TestARefusalIsCleaned(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{stageAct}, review: ConsoleReview{Plan: "would stage", Passed: true}}
+	m := demoReleases(t, f)
+	drain(m, m.openAct())
+	drain(m, m.startReview(0))
+	landRun(m, m.key("y"))
+	ended(t, m, `{"ok":true,"data":{"ref":"stable","moved":true,"candidate":{"refused":"no\u001b]0;owned\u0007\u001b[2J"}}}`, nil)
+	out := m.View().Content
+	assert.Contains(t, out, "Refused: no")
+	assert.NotContains(t, out, "\x1b]0;owned")
+	assert.NotContains(t, out, "\x1b[2J")
+}
+
+// §5.7: a release is not on this machine only by a list that was read.
+func TestANewestFoundIsNotClaimedAbsentByAFailedRead(t *testing.T) {
+	m := demoReleases(t, &fakeAct{actions: []ConsoleAction{checkAct}})
+	// The list read before fails, keeping 1.2.0 and 1.1.0 on screen.
+	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{}, map[string]error{"demo": errors.New("cannot read the releases")})
+	landRun(m, m.key("c"))
+	ended(t, m, `{"ok":true,"data":{"installed":"1.2.0","latest":"1.3.0","available":true}}`, nil)
+	_, found := m.newestFound("demo")
+	assert.False(t, found)
+	assert.Equal(t, "→ 1.3.0", ansi.Strip(m.foundCell("demo")), "what the check found is still said")
+}
+
+// Row 37: the field's question names the whole installation id, wrapped
+// where the box is narrow.
+func TestTheRestoreQuestionWraps(t *testing.T) {
+	long := restoreAct
+	long.Confirm = "inst_0123456789abcdef0123456789abcdef0123456789"
+	m := demoBackups(t, &fakeAct{actions: []ConsoleAction{verifyAct, long}})
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
+	drain(m, m.key("e"))
+	require.Equal(t, actTyping, m.acting.stage)
+	out := shown(m)
+	assert.Contains(t, out, long.Confirm)
+	assert.Contains(t, out, "restore over it")
 }
