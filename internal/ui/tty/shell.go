@@ -125,7 +125,12 @@ func (m *consoleModel) layout() layout {
 // operations six.
 func (m *consoleModel) splitList(r rect) (rect, rect, rect) {
 	th := min(r.h, max(5, min(len(m.listRows(int(viewOverview)))+3, r.h-9, r.h*3/5)))
-	nh := min(r.h-th, max(3, min(len(m.listRows(needsList))+3, r.h-th-6)))
+	// With a line to act on, room for its box, the header and that line.
+	least := 3
+	if len(m.listRows(needsList)) > 0 {
+		least = 4
+	}
+	nh := min(r.h-th, max(least, min(len(m.listRows(needsList))+3, r.h-th-6)))
 	return rect{r.x, r.y, r.w, th}, rect{r.x, r.y + th, r.w, nh}, rect{r.x, r.y + th + nh, r.w, r.h - th - nh}
 }
 
