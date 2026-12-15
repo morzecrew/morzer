@@ -1117,7 +1117,7 @@ func (m *consoleModel) runBeside() []string {
 	}
 	if r.found != "" {
 		// Row 33: what it found first, whatever is read after.
-		warned = append(warned, p.Bold(capital(r.found)), "")
+		warned = append(warned, p.Bold(capital(clean(oneLine(r.found)))), "")
 	}
 	st, ok := m.heldNow()
 	if !ok {
