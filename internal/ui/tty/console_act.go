@@ -475,8 +475,16 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 				return m.startReview(found[0])
 			}
 			if a.queued {
-				// Not offered to check after all: the rest wait for c.
-				m.toCheck = nil
+				// Not offered to check after all: its row says why, and
+				// the rest wait for c.
+				why := "the console offers no check for it now"
+				if msg.err != nil {
+					why = oneLine(msg.err.Error())
+				}
+				if m.checks == nil {
+					m.checks = map[string]checked{}
+				}
+				m.checks[a.product], m.toCheck = checked{at: m.now(), err: why}, nil
 			}
 			a.typed = a.wantFilter
 		}
