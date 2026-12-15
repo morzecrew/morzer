@@ -68,24 +68,40 @@ What you chose is the scope, named above its tabs. The digits choose a tab:
 
 | Key | Tab | One installation | All installations | The same as |
 | --- | --- | --- | --- | --- |
-| `1` | Overview | its status, configuration, doctor and sync | every installation, over the machine's journal | `morzer status`, `morzer ls` |
-| `2` | Services | its services | | `morzer ps` |
-| `3`, all: `2` | Releases | the releases it holds | every release each installation holds | `morzer release list` |
-| `4` | Backups | its local backups | | `morzer backup list` |
-| `5`, all: `3` | Activity | its journal, newest first | the journal of every installation | `morzer history` |
+| `1` | Overview | its status, configuration, doctor and sync | every installation, what needs you, and the machine's journal | `morzer status`, `morzer ls` |
+| `2` | Services | its services | every installation's services | `morzer ps` |
+| `3` | Releases | the releases it holds | what each installation runs, has staged and kept | `morzer release list` |
+| `4` | Backups | its local backups | each installation's newest backup | `morzer backup list` |
+| `5` | Activity | its journal, newest first | the journal of every installation | `morzer history` |
 | `6` | Fleet | the rows on its targets, when you press `r` | | `morzer fleet ls`, with `tui`'s `--expect` |
 
-The list of every installation is read from the installations' state files
-alone, so it answers while Docker is down. Each row has a symbol, and its last
-column says in a few words what needs you, if anything: a held operation, a
-failed service or operation, a problem, a running operation or an update ready.
-An installation whose state will not load says `unreadable` there, and a
-directory that could not be opened says `skipped`. The health of the services
-is read for the installation chosen only, and is on its Overview, not here.
-`s` sorts the list by what needs you first, by name or by the newest operation;
-`Enter` chooses the row's installation. Opened with `--config`, the list holds
-that installation alone. Below it, the Activity pane is the machine's journal,
-with what is running now and its steps at the top. Whatever tab is shown, a
+With all of them chosen, the Overview lists every installation: its release,
+the release ready to install, its services, its health checks, its newest
+backup, when its release was installed, and in a few words what needs you, if
+anything. The list is read from the installations' state files, so it answers
+while Docker is down; the services, health and backups are each installation's
+`morzer status`, read one installation after another, at most ten seconds
+each, while the Overview, Services or Backups is shown. An installation whose
+state will not load says `unreadable`, a directory that could not be opened
+says `skipped`, and a status that could not be read says why. `s` sorts the
+list by what needs you first, by name or by the newest operation; `Enter`
+chooses the row's installation. Opened with `--config`, the list holds that
+installation alone.
+
+Below it, Needs you has one line for each thing to act on, with its button: a
+held operation (`Open`), a failed service (`Open services`), a release ready
+to install (`Review update`) and a backup older than the installation's
+`stale_backup_after` allows (`Back up now`). `Tab` reaches it, `j` and `k`
+choose a line, and `Enter` or a click on the button presses it. Below that,
+the Activity pane is the machine's journal, with what is running now and its
+steps at the top.
+
+In Services, Releases and Backups with all of them chosen, `Enter` on a row
+chooses its installation on the same tab, and `Esc` comes back. Their buttons
+act on the row's installation. Activity lists every installation's journal
+with an `INSTALLATION` column, and its chips `all`, `running`, `updates`,
+`backups` and `failed` choose which operations: `[` and `]` move between them,
+or click one. Whatever tab is shown, a
 line above the keys names each operation running on the machine, the step it
 is on and how long it has run, or the lock on the installation chosen when one
 is held with nothing running. It says a step, never a percentage: no step
@@ -112,7 +128,8 @@ staying; a button's key works only while it is drawn:
 | Overview | `↑ Update to <staged> u` when a release is staged, `Back up now b`, `Roll back to <previous> z`, and `Restart <service> R` when there is one service |
 | Services | `Restart <service> R`, `Full log l` and `Copy image y`, for the service under the cursor |
 | Releases | `↑ Update to <v> u` on a newer release the installation holds, `Roll back to <v> u` on an older one it kept |
-| Backups | `Back up now b`, `Copy id y` |
+| Releases, all of them | `↑ Update to <v> u` on a row with a release staged |
+| Backups | `Back up now b`, and `Copy id y` with one installation chosen |
 | Activity | `Copy id y` |
 | Fleet | `Read the rows again f`, `Copy row y` |
 
