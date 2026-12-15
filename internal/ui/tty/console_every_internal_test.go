@@ -492,3 +492,24 @@ func TestNeedsYouListsNothingFromASummaryNotCurrent(t *testing.T) {
 	assert.Empty(t, m.listRows(needsList))
 	assert.Contains(t, rowText(m, "beta"), "not current: state locked")
 }
+
+// On a short console the activity pane, focused, takes from Needs you the
+// room to draw a line Enter can open.
+func TestAShortConsoleDrawsALineInTheFocusedPane(t *testing.T) {
+	for _, h := range []int{16, 17} {
+		m := everyConsole(t, nil)
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: h})
+		beta := summary("beta", "2.0.0", "")
+		beta.NeedsAttention = []domain.OperationRecord{{ID: "op_held", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention}}
+		machine(m, panelSummaries, map[string]ops.Summary{"beta": beta}, nil)
+		machine(m, panelAllHistory, map[string]ops.History{"alpha": {Operations: []domain.OperationRecord{
+			{ID: "op_u", Type: domain.OpTypeUpdate, Status: domain.StatusSucceeded, StartedAt: at(time.Hour)}}}}, nil)
+		press(m, "tab")
+		require.Equal(t, paneNeeds, m.focused())
+		assert.Contains(t, stripped(strings.Join(m.needsPane(m.layout().rect(paneNeeds)), "\n")), "update held", "80x%d", h)
+		press(m, "tab")
+		require.Equal(t, paneOps, m.focused())
+		assert.Contains(t, stripped(strings.Join(m.opsPane(m.layout().rect(paneOps)), "\n")), "update", "80x%d: the journal's row", h)
+		assertFits(t, m)
+	}
+}
