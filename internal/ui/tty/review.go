@@ -243,9 +243,15 @@ func (m *consoleModel) reviewLines(width int) []string {
 		if !p.Unicode {
 			cursor = "_"
 		}
-		return append(lines, "", p.Text("type "+clean(action.Confirm)+" to restore over it"),
-			p.Accent("> ")+p.Bold(clean(a.field))+p.Accent(cursor),
-			p.Secondary("restore compares it; its review shows what it would do"))
+		lines = append(lines, "")
+		for _, l := range ui.Wrap("type "+clean(action.Confirm)+" to restore over it", width) {
+			lines = append(lines, p.Text(l))
+		}
+		lines = append(lines, p.Accent("> ")+p.Bold(clean(a.field))+p.Accent(cursor))
+		for _, l := range ui.Wrap("restore compares it; its review shows what it would do", width) {
+			lines = append(lines, p.Secondary(l))
+		}
+		return lines
 	case a.stage == actReviewing:
 		return append(lines, "", p.Secondary("running its dry run"+g.more))
 	case a.stage == actChecking && r.Action.Direct:
