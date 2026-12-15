@@ -468,8 +468,10 @@ func (m *consoleModel) followCursor() tea.Cmd {
 	return nil
 }
 
+// setView shows v, its list focused. A log open on Services is left: it is
+// that view's alone, and showLogs opens it after.
 func (m *consoleModel) setView(v viewKind) {
-	m.nav.view, m.nav.focus, m.nav.preview = v, paneTable, 0
+	m.nav.view, m.nav.focus, m.nav.preview, m.nav.logs = v, paneTable, 0, false
 }
 
 // mainPanes are the panes right of the rail: one installation's Overview

@@ -661,6 +661,20 @@ func TestEveryTabReadsTheChosenJournal(t *testing.T) {
 	assert.True(t, m.observation(panelKey{"beta", panelHistory}).pending, "beta's journal is read on Services")
 }
 
+// Doctor opened from a service's log leaves the log, so l opens it again
+// where it is drawn.
+func TestDoctorFromALogLeavesIt(t *testing.T) {
+	m := servicesConsole(t, &fakeAct{})
+	press(m, "l")
+	require.True(t, m.nav.logs)
+	press(m, "d")
+	require.Equal(t, viewOverview, m.nav.view)
+	assert.False(t, m.nav.logs, "the log stays the Services view's")
+	press(m, "l")
+	assert.Equal(t, viewServices, m.nav.view)
+	assert.True(t, m.nav.logs)
+}
+
 // A rail longer than its pane takes no click on its bottom border, where
 // the next line is not drawn.
 func TestTheRailsBottomBorderChoosesNothing(t *testing.T) {
