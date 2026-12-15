@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -667,6 +668,11 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case s == nil && len(m.entries) == 0:
 			// No installation: the setup screen is the console.
 			cmds = append(cmds, m.openSetup())
+		}
+		if m.selected != "" && !slices.ContainsFunc(m.entries, func(e ops.InstallationEntry) bool { return e.Product == m.selected }) {
+			// The installation chosen is gone: every installation is the
+			// scope, as the rail then marks (p1#31).
+			cmds = append(cmds, m.selectProduct(""))
 		}
 		if !m.chosen && len(m.entries) == 1 {
 			// The only one is the scope; of several, every one is (p1#4).

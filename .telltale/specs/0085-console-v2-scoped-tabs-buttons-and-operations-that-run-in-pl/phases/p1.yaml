@@ -435,3 +435,23 @@ entries:
   at: "2026-12-15T00:08:43Z"
   review: |-
     #792, 16 findings: 15 fixed (the button row fits its line, More staying, and its keys act only while drawn, row 6; bracketed with no ground to draw; the help's tab keys are the scope's; one installation's journal is its own read on Overview and Activity, its tabs naming only its own read failures and its own empty journal; setup reached from a narrow rail only once the rail lets go; no wheel under the setup, no click or wheel below the least size; doctor and logs from the palette leave the setup, answers kept; All chosen again is kept; named subtests; the program test's palette waits for its own offer; the changelog's palette keys), 1 declined (the tests stay in the package's console_*_internal_test.go files, which group by console area)
+- n: 31
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T00:50:56Z"
+  attempt: 1
+  claim: |-
+    The spec says where the console opens, but not what the scope becomes when the installation chosen leaves the inventory while the console is open; the rail then marked All installations while the tabs still showed the one gone
+  evidence: internal/ui/tty/console.go:672-676
+  action: decided
+  proposal: |-
+    ASSUMED: an installation chosen and then gone from the inventory leaves its scope for All installations, which the rail marks. A --product or --config installation is always in the inventory, its row kept by the listing, so it is never left this way.
+  options:
+  - "All installations: the rail and the tabs agree, and no button offers an action on what is gone"
+  - "keep the scope, no rail row marked: its reads say it is gone"
+  lean: "All installations: the rail and the tabs agree, and no button offers an action on what is gone"
+- n: 32
+  at: "2026-12-15T00:50:56Z"
+  review: |-
+    #792, 7 findings: 6 fixed (the chosen journal read on every tab, for the costs on Services; a button's key nothing below the least size; no rail click on its bottom border past what is drawn; the rail beside the setup names its own keys; doctor from a log leaves it, setView's; an installation gone from the inventory leaves its scope, p1#31), 1 already fixed (the help's tab keys and the button row, repeated)

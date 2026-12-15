@@ -685,6 +685,16 @@ func TestTheRailsBottomBorderChoosesNothing(t *testing.T) {
 	assert.Empty(t, m.selected)
 }
 
+// An installation chosen and then gone from the inventory leaves its scope
+// for every installation's, which the rail marks.
+func TestAnInstallationGoneLeavesItsScope(t *testing.T) {
+	m := newTestConsole(t, 180, 44, nil)
+	listed(m, entries("alpha", "beta", "gamma"), nil)
+	m.railChoose(railItem{product: "alpha"})
+	listed(m, entries("beta", "gamma"), nil)
+	assert.Empty(t, m.selected)
+}
+
 // The rail focused beside the setup says the rail's keys: enter lets it go
 // to the setup, and starts nothing.
 func TestTheRailBesideTheSetupSaysItsOwnKeys(t *testing.T) {
