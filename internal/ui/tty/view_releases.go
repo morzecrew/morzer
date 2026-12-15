@@ -129,15 +129,20 @@ func (m *consoleModel) channelOf(product string) string {
 // the installations in scope for updates.
 func (m *consoleModel) checkedWhen() string {
 	var at time.Time
-	for product, c := range m.checks {
-		if (m.selected == "" || product == m.selected) && c.at.After(at) {
+	for product := range m.checks {
+		if c, ok := m.checkOf(product); ok && (m.selected == "" || product == m.selected) && c.at.After(at) {
 			at = c.at
 		}
 	}
 	if at.IsZero() {
 		return m.palette.Secondary("not checked for updates")
 	}
-	return m.palette.Secondary("checked " + ago(m.now().Sub(at)))
+	when := "checked " + ago(m.now().Sub(at))
+	if c, ok := m.checkOf(m.selected); ok && c.err != "" {
+		// Why it could not be: the list's NEWEST FOUND row is not drawn.
+		return m.palette.Fail(clean(c.said())) + m.palette.Secondary(", "+when)
+	}
+	return m.palette.Secondary(when)
 }
 
 type installedRelease struct {
@@ -221,6 +226,10 @@ func (m *consoleModel) releaseLines() []string {
 		for _, e := range entries {
 			lvl, state := releaseState(e)
 			lines = append(lines, m.symbol(lvl)+" "+p.Text(clean(e.Version.String()))+"  "+m.tone(lvl)(state))
+		}
+		if c, ok := m.checkOf(row.product); ok {
+			// What NEWEST FOUND says in a word, whole.
+			lines = append(lines, "", p.Secondary(clean(c.said())))
 		}
 		return append(lines, "", m.keyHint("enter", "open its releases"))
 	}
