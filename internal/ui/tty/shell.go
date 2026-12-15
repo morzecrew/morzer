@@ -614,7 +614,11 @@ func (m *consoleModel) hints() string {
 			return p.Secondary(" enter next" + dot + "shift+tab back" + dot + "esc tabs" + dot + "ctrl+p commands" + dot + "ctrl+c quit")
 		}
 		out := " ←→ choose" + dot + "enter start"
-		if !p.Unicode {
+		switch {
+		case m.focused() == paneRail:
+			// Enter and tab let the rail go to the setup (row 22).
+			out = " " + km.move.hint() + " installation" + dot + "enter open" + dot + "tab next pane"
+		case !p.Unicode:
 			out = " left/right choose" + dot + "enter start"
 		}
 		if len(m.entries) > 0 {

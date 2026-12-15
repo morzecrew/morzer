@@ -134,9 +134,10 @@ func buttonsWidth(m *consoleModel, bs []button) int {
 }
 
 // buttonsDrawn says the button row is on screen, so its keys press it: not
-// under the setup, nor while the rail alone is drawn.
+// under the setup, nor while the rail alone is drawn, nor below the least
+// size, where only that the console needs more is.
 func (m *consoleModel) buttonsDrawn() bool {
-	return m.settingUp == nil && m.layout().main.w > 0
+	return m.fits() && m.settingUp == nil && m.layout().main.w > 0
 }
 
 // onlyService is an installation's one service, where it has only one.

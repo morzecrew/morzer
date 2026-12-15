@@ -95,7 +95,8 @@ func (m *consoleModel) choose(product string) tea.Cmd {
 func (m *consoleModel) railClick(y int) tea.Cmd {
 	r := m.layout().rail
 	_, of := m.railLines(r.w-2, r.h-2)
-	if y < 1 || y > len(of) || of[y-1] < 0 {
+	if y < 1 || y > min(len(of), r.h-2) || of[y-1] < 0 {
+		// The borders, a line not drawn, or the rule.
 		return nil
 	}
 	return m.railChoose(m.railItems()[of[y-1]])

@@ -494,16 +494,32 @@ func TestANarrowRailHandsTheSetupItsKeysOnlyOnceItLetsGo(t *testing.T) {
 	assert.Contains(t, shown(m), "1 New")
 }
 
-// Keys typed while the rail alone is drawn press no hidden button.
+// Keys typed while the rail alone is drawn, or below the least size, press
+// no hidden button.
 func TestAHiddenButtonRowPressesNothing(t *testing.T) {
-	f := &fakeAct{actions: []ConsoleAction{backup}}
-	m := overviewWith(t, f, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
-	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	press(m, "shift+tab")
-	require.Equal(t, paneRail, m.focused())
-	drain(m, m.key("b"))
-	assert.Empty(t, f.reviewed, "b pressed a button not on screen")
-	assert.NotContains(t, m.statusBar(), "b back up")
+	for _, hidden := range []struct {
+		name string
+		hide func(t *testing.T, m *consoleModel)
+	}{
+		{"the rail alone", func(t *testing.T, m *consoleModel) {
+			m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+			press(m, "shift+tab")
+			require.Equal(t, paneRail, m.focused())
+		}},
+		{"below the least size", func(t *testing.T, m *consoleModel) {
+			m.Update(tea.WindowSizeMsg{Width: 100, Height: 1})
+			require.NotEqual(t, paneRail, m.focused())
+		}},
+	} {
+		t.Run(hidden.name, func(t *testing.T) {
+			f := &fakeAct{actions: []ConsoleAction{backup}}
+			m := overviewWith(t, f, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
+			hidden.hide(t, m)
+			drain(m, m.key("b"))
+			assert.Empty(t, f.reviewed, "b pressed a button not on screen")
+			assert.NotContains(t, m.statusBar(), "b back up")
+		})
+	}
 }
 
 // The buttons fit their line, the last going first, and More stays.
@@ -643,4 +659,29 @@ func TestEveryTabReadsTheChosenJournal(t *testing.T) {
 	drain(m, m.railChoose(railItem{product: "beta"}))
 	require.Equal(t, viewServices, m.nav.view)
 	assert.True(t, m.observation(panelKey{"beta", panelHistory}).pending, "beta's journal is read on Services")
+}
+
+// A rail longer than its pane takes no click on its bottom border, where
+// the next line is not drawn.
+func TestTheRailsBottomBorderChoosesNothing(t *testing.T) {
+	m := newTestConsole(t, 180, 44, nil)
+	listed(m, manyEntries(40), nil)
+	rail := m.layout().rect(paneRail)
+	pressAt(m, rail.x+3, rail.y+rail.h-1)
+	assert.Empty(t, m.selected)
+}
+
+// The rail focused beside the setup says the rail's keys: enter lets it go
+// to the setup, and starts nothing.
+func TestTheRailBesideTheSetupSaysItsOwnKeys(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
+	m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
+	press(m, "shift+tab")
+	require.Equal(t, paneRail, m.focused())
+	press(m, "down")
+	press(m, "down")
+	require.NotNil(t, m.settingUp)
+	require.Equal(t, paneRail, m.focused())
+	assert.NotContains(t, m.statusBar(), "enter start")
+	assert.Contains(t, m.statusBar(), "enter open")
 }
