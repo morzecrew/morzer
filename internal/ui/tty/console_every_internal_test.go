@@ -3,6 +3,7 @@ package tty
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"strings"
 	"sync"
@@ -266,7 +267,7 @@ func TestEveryInstallationsListsOpenInTheirInstallation(t *testing.T) {
 	backups := m.listRows(int(viewBackups))
 	require.Len(t, backups, 2)
 	assert.Contains(t, stripped(strings.Join(backups[0].cells, " ")), "bkp_old ! 3 d")
-	assert.Contains(t, stripped(strings.Join(backups[1].cells, " ")), "none taken")
+	assert.Contains(t, stripped(strings.Join(backups[1].cells, " ")), "none listed")
 	assert.Contains(t, shown(m), "Backups !1", "the tab counts the overdue")
 	assert.Contains(t, stripped(m.railAttention(m.installationRows())), "1 old backup", "and the rail")
 	drain(m, m.key("b"))
@@ -496,20 +497,164 @@ func TestNeedsYouListsNothingFromASummaryNotCurrent(t *testing.T) {
 // On a short console the activity pane, focused, takes from Needs you the
 // room to draw a line Enter can open.
 func TestAShortConsoleDrawsALineInTheFocusedPane(t *testing.T) {
-	for _, h := range []int{16, 17} {
-		m := everyConsole(t, nil)
-		m.Update(tea.WindowSizeMsg{Width: 80, Height: h})
-		beta := summary("beta", "2.0.0", "")
-		beta.NeedsAttention = []domain.OperationRecord{{ID: "op_held", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention}}
-		machine(m, panelSummaries, map[string]ops.Summary{"beta": beta}, nil)
-		machine(m, panelAllHistory, map[string]ops.History{"alpha": {Operations: []domain.OperationRecord{
-			{ID: "op_u", Type: domain.OpTypeUpdate, Status: domain.StatusSucceeded, StartedAt: at(time.Hour)}}}}, nil)
-		press(m, "tab")
-		require.Equal(t, paneNeeds, m.focused())
-		assert.Contains(t, stripped(strings.Join(m.needsPane(m.layout().rect(paneNeeds)), "\n")), "update held", "80x%d", h)
-		press(m, "tab")
-		require.Equal(t, paneOps, m.focused())
-		assert.Contains(t, stripped(strings.Join(m.opsPane(m.layout().rect(paneOps)), "\n")), "update", "80x%d: the journal's row", h)
-		assertFits(t, m)
+	for _, c := range []struct {
+		h       int
+		running bool
+	}{{16, false}, {17, false}, {18, true}} {
+		t.Run(fmt.Sprintf("80x%d running %t", c.h, c.running), func(t *testing.T) {
+			shortConsoleDrawsALine(t, c.h, c.running)
+		})
 	}
+}
+
+// shortConsoleDrawsALine is the test at height h, with an operation running,
+// whose head lines over the journal take room too, where running.
+func shortConsoleDrawsALine(t *testing.T, h int, running bool) {
+	m := everyConsole(t, nil)
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: h})
+	beta := summary("beta", "2.0.0", "")
+	beta.NeedsAttention = []domain.OperationRecord{{ID: "op_held", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention}}
+	machine(m, panelSummaries, map[string]ops.Summary{"beta": beta}, nil)
+	journal := []domain.OperationRecord{{ID: "op_u", Type: domain.OpTypeUpdate, Status: domain.StatusSucceeded, StartedAt: at(time.Hour)}}
+	if running {
+		journal = append(journal, domain.OperationRecord{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusRunning,
+			StartedAt: at(time.Minute)})
+	}
+	machine(m, panelAllHistory, map[string]ops.History{"alpha": {Operations: journal}}, nil)
+	press(m, "tab")
+	require.Equal(t, paneNeeds, m.focused())
+	assert.Contains(t, stripped(strings.Join(m.needsPane(m.layout().rect(paneNeeds)), "\n")), "update held", "80x%d", h)
+	press(m, "tab")
+	require.Equal(t, paneOps, m.focused())
+	pane := stripped(strings.Join(m.opsPane(m.layout().rect(paneOps)), "\n"))
+	assert.Contains(t, pane, "OPERATION", "80x%d: the journal's header", h)
+	assert.Regexp(t, `\n│ *\S* *(update|restart) +alpha`, pane, "80x%d: the journal's row", h)
+	assertFits(t, m)
+}
+
+// A filter on every installation's rows is set aside when a row opens in its
+// installation, and given back on the way out.
+func TestARowOpenedFromAFilterIsShownInItsInstallation(t *testing.T) {
+	m := everyConsole(t, nil)
+	press(m, "2")
+	statuses := map[string]ops.Status{
+		"alpha": {Product: "alpha", Services: []ports.ServiceState{svcUp}},
+		"beta":  {Product: "beta", Services: []ports.ServiceState{svcUp, svcDown}},
+	}
+	machine(m, panelAllStatus, statuses, nil)
+	m.nav.filter[int(viewServices)] = "beta"
+	require.Len(t, m.listRows(int(viewServices)), 2)
+	press(m, "enter")
+	require.Equal(t, "beta", m.selected)
+	answer(m, panelStatus, statuses["beta"], nil)
+	assert.Len(t, m.listRows(int(viewServices)), 2, "beta's services, though no row names beta")
+	press(m, "esc")
+	require.Empty(t, m.selected)
+	assert.Equal(t, "beta", m.nav.filter[int(viewServices)], "the filter is given back")
+}
+
+// An every-installation status read that failed as a whole is not drawn as
+// current; nor is a status of another installation under the same name.
+func TestAStatusNotCurrentIsNotDrawn(t *testing.T) {
+	m := everyConsole(t, nil)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
+	machine(m, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", InstallationID: "inst_alpha",
+		Services: []ports.ServiceState{svcDown}}}, nil)
+	require.Contains(t, rowText(m, "alpha"), "worker down")
+	k := panelKey{"", panelAllStatus}
+	m.Update(consoleTickMsg(consoleClock))
+	require.True(t, m.observation(k).pending)
+	m.Update(slotExpiredMsg(m.observation(k).slot))
+	assert.NotContains(t, rowText(m, "alpha"), "worker down", "a read that failed as a whole")
+
+	other := everyConsole(t, nil)
+	machine(other, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
+	machine(other, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", InstallationID: "inst_old",
+		Services: []ports.ServiceState{svcDown}}}, nil)
+	assert.NotContains(t, rowText(other, "alpha"), "worker down", "another installation's status")
+}
+
+// One status read that outlives its time does not keep the next waiting.
+func TestAStatusReadThatHangsLetsTheNextBeRead(t *testing.T) {
+	t.Parallel()
+	m := everyConsole(t, nil)
+	release := make(chan struct{})
+	defer close(release)
+	m.reads.Status = func(ctx context.Context, p string) (ops.Status, error) {
+		if p == "alpha" {
+			<-release // a check's process still closing, past the deadline
+		}
+		return ops.Status{Product: p}, nil
+	}
+	start := time.Now()
+	batch, ok := m.readMachine(panelAllStatus)().(tea.BatchMsg)
+	require.True(t, ok)
+	done := make(chan tea.Msg, 1)
+	go func() { done <- batch[0]() }()
+	select {
+	case msg := <-done:
+		all, _ := msg.(panelMsg).value.(perInstallation[ops.Status])
+		assert.Contains(t, all.values, "beta", "read after alpha's time ran out")
+		assert.Error(t, all.errs["alpha"])
+		assert.Less(t, time.Since(start), 2*consoleTimeout+5*time.Second)
+	case <-time.After(3 * consoleTimeout):
+		t.Fatal("the read waited on alpha past its time")
+	}
+}
+
+// Needs you filtered to nothing says so, not that nothing needs you.
+func TestNeedsYouFilteredToNothingSaysSo(t *testing.T) {
+	m := everyConsole(t, nil)
+	machine(m, panelSummaries, map[string]ops.Summary{"beta": summary("beta", "2.0.0", "2.1.0")}, nil)
+	m.nav.filter[needsList] = "zzz"
+	pane := stripped(strings.Join(m.needsPane(m.layout().rect(paneNeeds)), "\n"))
+	assert.Contains(t, pane, "no row matches the filter")
+	assert.NotContains(t, pane, "nothing needs you")
+}
+
+// A review opened from every installation reads that installation's status
+// for what it keeps; failed, ctrl+p offers that installation's commands.
+func TestAReviewFromEveryInstallationIsOfItsInstallation(t *testing.T) {
+	update := ConsoleAction{Label: "update", Args: []string{"update", "--to=1.1.0"}}
+	f := &fakeAct{actions: []ConsoleAction{update, backup}, review: ConsoleReview{Plan: "would run", Passed: true}}
+	m := everyConsole(t, f)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "1.1.0")}, nil)
+	machine(m, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", CurrentRelease: release("1.0.0")}}, nil)
+	press(m, "tab")
+	drain(m, m.key("enter"))
+	require.NotNil(t, m.acting)
+	assert.Contains(t, stripped(strings.Join(m.reviewLines(100), "\n")), "it keeps 1.0.0", "alpha's status")
+
+	m.acting.err = errors.New("dry run failed")
+	drain(m, m.key("ctrl+p"))
+	require.NotNil(t, m.acting)
+	assert.Equal(t, "alpha", m.acting.product)
+	var groups []string
+	for _, r := range m.paletteRows() {
+		groups = append(groups, r.group)
+	}
+	assert.Contains(t, groups, "alpha", "alpha's commands")
+}
+
+// l on every installation's Services opens the service's log in its
+// installation, with or without the button drawn.
+func TestLOnEveryInstallationsServicesOpensItsLog(t *testing.T) {
+	m := everyConsole(t, nil)
+	press(m, "2")
+	machine(m, panelAllStatus, map[string]ops.Status{"beta": {Product: "beta", Services: []ports.ServiceState{svcUp}}}, nil)
+	require.NotNil(t, m.openServiceLog())
+	assert.Equal(t, "beta", m.selected)
+	assert.True(t, m.nav.logs)
+}
+
+// The kept release is offered, not a staged one a failed read last said.
+func TestAFailedSummaryOffersNoStagedRelease(t *testing.T) {
+	m := everyConsole(t, nil)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "1.2.0")}, nil)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "1.2.0")}, map[string]error{"alpha": errors.New("locked")})
+	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"alpha": {
+		{Version: domain.MustParseVersion("1.0.0"), Current: true}, {Version: domain.MustParseVersion("1.1.0")}}}, nil)
+	v, ok := m.newerRelease("alpha")
+	require.True(t, ok)
+	assert.Equal(t, "1.1.0", v)
 }

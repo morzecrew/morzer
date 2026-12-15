@@ -520,12 +520,28 @@ func (m *consoleModel) readMachine(kind panelKind) tea.Cmd {
 			v = readEach(c, products, unreadable, func(c context.Context, p string) (ops.Status, error) {
 				c, cancel := context.WithTimeout(c, consoleTimeout)
 				defer cancel()
-				s, err := reads.Status(c, p)
-				if err == nil {
-					// As readPanelOf: a timeout is a failed read.
-					err = c.Err()
+				type read struct {
+					s   ops.Status
+					err error
 				}
-				return s, err
+				// A read that outlives its time, a check's process still
+				// closing, is left to end alone: the next installation is
+				// not kept waiting for it.
+				done := make(chan read, 1)
+				go func() {
+					s, err := reads.Status(c, p)
+					done <- read{s, err}
+				}()
+				select {
+				case r := <-done:
+					if r.err == nil {
+						// As readPanelOf: a timeout is a failed read.
+						r.err = c.Err()
+					}
+					return r.s, r.err
+				case <-c.Done():
+					return ops.Status{}, c.Err()
+				}
 			})
 		case panelSummaries:
 			v = readEach(c, products, unreadable, reads.Summary)
@@ -841,13 +857,20 @@ func (m *consoleModel) statusOf(product string) (ops.Status, bool) {
 	// ponytail: kept as read last while a tab that reads none is shown, so
 	// the rail does not change with the tab; it ages until Overview,
 	// Services or Backups reads it again (row 72).
-	all, _ := m.peek(panelKey{"", panelAllStatus}).value.(perInstallation[ops.Status])
-	if all.errs[product] != nil {
+	o := m.peek(panelKey{"", panelAllStatus})
+	all, _ := o.value.(perInstallation[ops.Status])
+	if o.err != nil || all.errs[product] != nil {
 		// Its last read failed, which the list says: what it read before
 		// is not drawn as current.
 		return ops.Status{}, false
 	}
 	s, ok := all.values[product]
+	if sum, read := m.summaries().values[product]; ok && read && sum.InstallationID != "" && s.InstallationID != "" &&
+		sum.InstallationID != s.InstallationID {
+		// Another installation under the same name since: its status is
+		// not this one's.
+		return ops.Status{}, false
+	}
 	return s, ok
 }
 
