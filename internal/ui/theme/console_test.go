@@ -103,8 +103,7 @@ func TestASixteenColourTerminalGetsEachRoleBySlot(t *testing.T) {
 	// drawn on no ground, as wide as a button.
 	for _, c := range []*Console{dark, light} {
 		faint := c.PressFaint("Back up  b")
-		assert.NotContains(t, faint, "\x1b[4", "no ground under the faint label")
-		assert.NotContains(t, faint, "\x1b[10", "no ground under the faint label")
+		assert.Equal(t, c.Faint(" Back up  b "), faint, "faint text, on no ground")
 		assert.Equal(t, ansi.StringWidth(c.Press("Back up  b", false)), ansi.StringWidth(faint))
 	}
 }

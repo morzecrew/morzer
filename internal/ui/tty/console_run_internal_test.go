@@ -578,8 +578,6 @@ func TestAnEndedRunIsReadForItsOwnInstallation(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
 	press(m, "h")
 	m.selectProduct("beta")
-	// What beta's choice asked for has landed.
-	clear(m.slots)
 	m.now = func() time.Time { return consoleClock.Add(time.Second) }
 	ended(t, m, `{"ok":true}`, nil)
 	k := panelKey{"demo", panelStatus}
@@ -750,6 +748,7 @@ func TestANarrowPanelKeepsWhatMatters(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 70, Height: 16})
 	screen = shown(m)
 	assert.Contains(t, screen, "What now holds", "the result in a short panel")
+	assert.Less(t, strings.Index(screen, "What now holds"), strings.Index(screen, "✓ Take the backup"), "above the steps")
 	assert.Contains(t, screen, "z roll back to 1.1.0")
 	assert.Contains(t, m.hints(), "roll back to 1.1.0", "z in the status bar, which no panel cuts")
 }
