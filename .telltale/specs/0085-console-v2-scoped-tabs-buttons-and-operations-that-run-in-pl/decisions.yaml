@@ -587,6 +587,45 @@ decisions:
   text: |-
     where sudo is not on PATH the action ends with 'this needs root, and sudo is not installed' and runs nothing; the terminal handed to sudo -v shows '$ sudo -v' first, as a hand-over shows its command line.
   from: p2#23
+- id: 68
+  grade: ASSUMED
+  text: |-
+    once y has started a reviewed command, its review is locked until the console has the child or the start was refused: Escape does nothing, Cancel is not drawn, the status bar says 'starting…', one at a time already holds, and q waits: asked as row 19 asks once the child runs, or the console quits if nothing started.
+  from: p2#26
+- id: 69
+  grade: ASSUMED
+  text: |-
+    where the steps and what is beside them do not fit side by side (under 80 columns inside the panel), the output is drawn under the step running and, once the run ended, the result above the steps; a panel too short for everything keeps those lines in sight. In the result the services come last, after the release, the newest backup and 'z roll back to <v>', which the status bar also shows.
+  from: p2#27
+- id: 70
+  grade: ASSUMED
+  text: |-
+    the stream's warnings and errors not tied to a step, the last 5, are drawn first beside the steps, while the run goes and with its result; a read of what now holds that failed says 'cannot read what now holds: <error>' until one works.
+  from: p2#28
+- id: 71
+  grade: ASSUMED
+  text: |-
+    an overlay's buttons wrap onto as many rows as they need, every one drawn whole and pressed where it is drawn; on an ASCII terminal the primary has no mark before its label, '>' being the mark of the button tab is on (row 61).
+  from: p2#29
+- id: 72
+  grade: ASSUMED
+  text: |-
+    With All installations chosen and its Overview, Services or Backups shown, every installation's status is read one after another in one of the four read places, each installation's read given 10 s; the read is asked again on the first 2 s tick after it ends. It gives the matrix's SERVICES and HEALTH, Services' rows under each installation and Backups' newest backup of each.
+  paths:
+  - "internal/ui/tty/**"
+- id: 73
+  grade: ASSUMED
+  text: |-
+    status --json carries 'backup_overdue': true, omitted when false, exactly where it reports 'the most recent backup is <age> old': the newest backup older than policy.stale_backup_after (48 h by default), never where scheduled backups are skipped or a stop holds the backup. The console's old backup (the rail's 'N old backups', the Backups tab's '!N', a Needs you item) is that field alone.
+  paths:
+  - internal/lifecycle/ops/status.go
+  - "internal/ui/tty/**"
+- id: 74
+  grade: ASSUMED
+  text: |-
+    With All installations chosen, Overview's Needs you lists one line per installation per thing, in the matrix's order: a held operation, button 'Open' (chooses the installation); a failed service, 'Open services' (chooses it on Services); a staged release, 'Review update' (the review of update --to=<v> for it); a backup overdue (row 73), 'Back up now' (the review of backup for it). Needs you is a pane of the focus ring between the matrix and the activity: tab reaches it, j and k choose a line, Enter or a click on its button presses it, and only the chosen line's button shows 'enter'. With nothing to list it says 'nothing needs you'.
+  paths:
+  - "internal/ui/tty/**"
 declined:
 - from: p2#4
   at: "2026-12-15T04:00:59Z"
@@ -606,3 +645,6 @@ declined:
 - from: p2#18
   at: "2026-12-15T04:01:00Z"
   why: "row 39 stands; it is built in P4 with its commands"
+- from: p2#31
+  at: "2026-12-15T15:54:03Z"
+  why: "row 64 stands as written; the code now matches it"
