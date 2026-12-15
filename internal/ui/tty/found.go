@@ -20,6 +20,33 @@ type checked struct {
 	available bool
 	// err is why it found nothing: the check failed.
 	err string
+	// id is the installation it checked, where one was known.
+	id string
+}
+
+// idOf is the installation known under product: its status's, else its
+// summary's.
+func (m *consoleModel) idOf(product string) string {
+	if id := m.ids[product]; id != "" {
+		return id
+	}
+	return m.summaries().values[product].InstallationID
+}
+
+// checkOf is product's last check, while the installation it checked is
+// the one every read since names (§5.7): one replaced under the name, as a
+// summary or a status says, starts unchecked.
+func (m *consoleModel) checkOf(product string) (checked, bool) {
+	c, ok := m.checks[product]
+	if !ok || c.id == "" {
+		return c, ok
+	}
+	for _, id := range []string{m.ids[product], m.summaries().values[product].InstallationID} {
+		if id != "" && id != c.id {
+			return checked{}, false
+		}
+	}
+	return c, true
 }
 
 // said is the check's finding as the panel and the lists say it.
@@ -62,6 +89,7 @@ func (m *consoleModel) found(r *running, data json.RawMessage) {
 		if m.checks == nil {
 			m.checks = map[string]checked{}
 		}
+		c.id = r.id
 		m.checks[r.product] = c
 		if r.ok {
 			r.found = c.said()

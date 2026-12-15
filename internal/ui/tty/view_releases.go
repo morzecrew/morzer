@@ -84,7 +84,7 @@ func (m *consoleModel) installationReleaseRows() []row {
 // foundCell is NEWEST FOUND (row 29): what this console's last check of
 // product found, "—" before one.
 func (m *consoleModel) foundCell(product string) string {
-	c, ok := m.checks[product]
+	c, ok := m.checkOf(product)
 	p := m.palette
 	switch {
 	case !ok:
@@ -100,7 +100,7 @@ func (m *consoleModel) foundCell(product string) string {
 // newestFound is the release product's last check found, where it is not
 // on this machine (§5.7).
 func (m *consoleModel) newestFound(product string) (domain.Version, bool) {
-	c, ok := m.checks[product]
+	c, ok := m.checkOf(product)
 	if !ok || !c.available {
 		return domain.Version{}, false
 	}

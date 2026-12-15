@@ -82,6 +82,8 @@ type running struct {
 	// the next is checked (row 29).
 	found  string
 	queued bool
+	// id is the installation it runs on, as known when it started.
+	id string
 
 	// hidden is the panel put away with h; reading is the log in the
 	// panel's place, scrolled to scroll; asking is the question q asks
@@ -200,7 +202,7 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		}
 		// Taken whatever was closed since: the child is running.
 		r := &running{product: msg.product, action: msg.review.Action, plan: msg.review.Steps,
-			steps: New(m.theme, nil), started: m.now(), files: msg.run, queued: msg.queued}
+			steps: New(m.theme, nil), started: m.now(), files: msg.run, queued: msg.queued, id: m.idOf(msg.product)}
 		r.print = plain.New(&r.log, true)
 		m.run = r
 		if m.quitting {
@@ -469,7 +471,7 @@ func (m *consoleModel) notStarted(err error) tea.Cmd {
 		if m.checks == nil {
 			m.checks = map[string]checked{}
 		}
-		m.checks[a.product], m.toCheck = checked{at: m.now(), err: oneLine(err.Error())}, nil
+		m.checks[a.product], m.toCheck = checked{at: m.now(), err: oneLine(err.Error()), id: m.idOf(a.product)}, nil
 	}
 	if m.quitting {
 		m.quitting = false
