@@ -413,3 +413,19 @@ entries:
   at: "2026-12-15T04:30:12Z"
   note: |-
     Review round 1 of #793, also: z opens the rollback's review over the ended run, which stays until another run starts (a review cancelled or refused leaves it); Wait closes a palette the question was asked over; the run's own installation is read after it ended wherever the rail moved, first in the batch; an on-request read a run's end made stale is asked again when it lands; a restart's estimate counts only the same service's restarts; Activity's run row is keyed '(run)', which no installation can be named, and Enter opens it only from Activity's table; the header chip is clicked only where drawn; o reaches a run hidden under the setup's tabs. test/clitest's console tests follow the runs in place: a lost terminal, Ctrl+C and a SIGINT to the console's group each leave the command running (row 18 end to end).
+- n: 31
+  decision: 64
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-15T05:57:21Z"
+  attempt: 1
+  claim: |-
+    stepTook took a step's time from the newest run of the same type in which that step succeeded, a run that failed or still goes included, where row 64 says the last successful run
+  evidence: internal/ui/tty/review.go:38-55
+  action: departed
+  proposal: |-
+    ASSUMED: as row 64 says: a step's time is from the last run of its type that succeeded; a run that failed or still goes gives none.
+- n: 32
+  at: "2026-12-15T05:57:21Z"
+  note: |-
+    Review round 3 of #793: p2#25's tally miscounts. The entries it names are nine logged (p2#15-20, p2#22-24) and six findings already logged (10, 12-16), and its numbers add to 29, not the 22 findings the review reported. Also this round: narrow, the output under the step running keeps its newest rows, as many as leave the step in a panel the screen's height draws (p2#27); until the stream names the run's operation, the operation running in its installation is the run's own for Activity (row 66), since the run holds its lock; a sudo -n true that failed because the console went hands no terminal to sudo -v (row 12). The real-Docker acceptance drives the console's four commands in place.
