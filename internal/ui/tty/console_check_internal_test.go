@@ -3,6 +3,7 @@ package tty
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -456,4 +457,55 @@ func TestTheRestoreQuestionWraps(t *testing.T) {
 	out := shown(m)
 	assert.Contains(t, out, long.Confirm)
 	assert.Contains(t, out, "restore over it")
+}
+
+// §5.7: a check belongs to the installation it checked. One replaced while
+// every installation is chosen, which no status read notices, or while its
+// check still runs, starts unchecked.
+func TestACheckBelongsToTheInstallationItChecked(t *testing.T) {
+	t.Run("replaced under all of them", func(t *testing.T) {
+		f := &fakeAct{actions: []ConsoleAction{checkAct}}
+		m := everyConsole(t, f)
+		machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
+		press(m, "3")
+		landRun(m, m.key("c"))
+		ended(t, m, `{"ok":true,"data":{"installed":"1.0.0","latest":"1.1.0","available":true}}`, nil)
+		press(m, "enter")
+		assert.Equal(t, "→ 1.1.0", ansi.Strip(m.foundCell("alpha")))
+		other := summary("alpha", "1.0.0", "")
+		other.InstallationID = "inst_other"
+		machine(m, panelSummaries, map[string]ops.Summary{"alpha": other}, nil)
+		assert.Equal(t, m.none(), m.foundCell("alpha"))
+		_, found := m.newestFound("alpha")
+		assert.False(t, found)
+		assert.Contains(t, shown(m), "not checked for updates")
+	})
+	t.Run("replaced while it runs", func(t *testing.T) {
+		m := demoReleases(t, &fakeAct{actions: []ConsoleAction{checkAct}})
+		landRun(m, m.key("c"))
+		require.NotNil(t, m.run)
+		m.sameInstallation("demo", "inst_other")
+		ended(t, m, `{"ok":true,"data":{"installed":"1.2.0","latest":"1.3.0","available":true}}`, nil)
+		_, found := m.newestFound("demo")
+		assert.False(t, found, "inst_demo's find is not inst_other's")
+		assert.Equal(t, m.none(), m.foundCell("demo"))
+	})
+}
+
+// Row 29: a check that could not be made says why where it is listed: one
+// installation's footer, every installation's row detail.
+func TestACheckThatFailedSaysWhy(t *testing.T) {
+	failed := `{"ok":false,"error":{"message":"no release source recorded"}}`
+	m := demoReleases(t, &fakeAct{actions: []ConsoleAction{checkAct}})
+	landRun(m, m.key("c"))
+	ended(t, m, failed, errors.New("exit status 1"))
+	assert.Equal(t, "cannot check: no release source recorded, checked just now", ansi.Strip(m.tableKeys()))
+
+	every := everyConsole(t, &fakeAct{actions: []ConsoleAction{checkAct}})
+	machine(every, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
+	press(every, "3")
+	machine(every, panelAllReleases, map[string][]ops.ReleaseEntry{"alpha": {{Version: domain.MustParseVersion("1.0.0"), Current: true}}}, nil)
+	landRun(every, every.key("c"))
+	ended(t, every, failed, errors.New("exit status 1"))
+	assert.Contains(t, strings.Join(every.releaseLines(), "\n"), "cannot check: no release source recorded")
 }
