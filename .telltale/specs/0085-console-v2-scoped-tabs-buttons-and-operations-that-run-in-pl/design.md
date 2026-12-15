@@ -1,7 +1,8 @@
 # Spec 0085 — Console v2: scoped tabs, buttons, and operations that run in place
 
 - **Status:** 🚧 In progress. P1 (the rail, scoped tabs and buttons) merged
-  in #792; P2 (runs in place) is in review in #793. Proposed by the author
+  in #792, P2 (runs in place) in #793, P3 (every installation at once) in
+  #795. Proposed by the author
   2026-12-14, after using the
   0.26.0 console to update an installation. The direction and the drawn
   screens were agreed the same day: the layout, the stronger dim, short
@@ -367,7 +368,7 @@ item. A failed check shows nothing.
 
 `Update morzer` reviews `self-update --dry-run`, then runs `self-update`
 in place like any write (§5.4). Today `self-update` emits no step events
-(`self_update.go`); P4 makes it emit `step.started` and `step.finished`
+(`self_update.go`); P5 makes it emit `step.started` and `step.finished`
 for download, check the signed checksums, run it once, hold every
 installation's lock, put it in place, and record it on each installation. When it ends, the panel offers
 `[↻ Restart into 0.27.0 enter]` and `[Later esc]`. Restart re-executes the
@@ -469,5 +470,10 @@ typed `--confirm`). They also amend spec 0073 row 43, the allowlist's
   child and its panel, `h`/`o`, quitting. Starts with the SIGHUP and
   `sudo` spike that row 18 relies on.
 - **P3 — Every installation at once.** §5.6.
-- **P4 — Downloads, checks and morzer's own update.** §5.7, §5.8, the
-  allowlist additions, the step events `self-update` emits, re-exec.
+- **P4 — Downloads and checks.** §5.7, and the allowlist additions but
+  `self-update`: `update --check`, `update --stage`, `backup verify`, and
+  restore with its typed id.
+- **P5 — morzer's own update.** §5.8: `version --check`, `self-update` on
+  the allowlist and the step events it emits, re-exec; and the golden
+  screens. Split from P4 by the author, 2026-12-15, to keep each phase one
+  review.

@@ -535,8 +535,15 @@ decisions:
 - id: 57
   grade: ASSUMED
   text: |-
-    golden screens are taken in P4, of the boards as they ship; P1 to P3 test the screens by their parts.
+    golden screens are taken in P5, of the boards as they ship; P1 to P4 test the screens by their parts.
   from: p1#20
+  history:
+  - at: "2026-12-15T20:13:22Z"
+    field: text
+    was: |-
+      golden screens are taken in P4, of the boards as they ship; P1 to P3 test the screens by their parts.
+    why: |-
+      the author split P4 into P4 (downloads and checks) and P5 (morzer's own update, golden screens) to keep each phase one review
 - id: 58
   grade: ASSUMED
   text: |-
@@ -626,6 +633,97 @@ decisions:
     With All installations chosen, Overview's Needs you lists one line per installation per thing, in the matrix's order: a held operation, button 'Open' (chooses the installation); a failed service, 'Open services' (chooses it on Services); a staged release, 'Review update' (the review of update --to=<v> for it); a backup overdue (row 73), 'Back up now' (the review of backup for it). Needs you is a pane of the focus ring between the matrix and the activity: tab reaches it, j and k choose a line, Enter or a click on its button presses it, and only the chosen line's button shows 'enter'. With nothing to list it says 'nothing needs you'.
   paths:
   - "internal/ui/tty/**"
+- id: 75
+  grade: ASSUMED
+  text: |-
+    All installations' Overview matrix is NAME, RELEASE, READY TO INSTALL, SERVICES, HEALTH, LAST BACKUP, INSTALLED, then STATE, the installation's verdict phrase (worker down, update held, could not read <name>: <error>)
+  from: p3#2
+- id: 76
+  grade: ASSUMED
+  text: |-
+    All installations' Overview activity is one list newest first, its WHEN column saying today 15:04, yesterday 15:04 or Jan 2 15:04; no heading line per day
+  from: p3#3
+- id: 77
+  grade: ASSUMED
+  text: |-
+    in the matrix, SERVICES is a mark per service and 'N of M up'; HEALTH is '✓ N of N' when every check passes, else '✗ <first failing check>'; INSTALLED is when the running release was installed; LAST BACKUP is marked '!' when status says it is overdue
+  from: p3#9
+- id: 78
+  grade: ASSUMED
+  text: |-
+    an installation whose only status problem is its overdue backup is counted under 'N old backups' on the rail and the Backups tab's !N, not also under 'to look at'
+  from: p3#11
+- id: 79
+  grade: ASSUMED
+  text: |-
+    All installations' Services is one list, INSTALLATION first, each installation's services together in inventory order; a service's key carries its installation, so one container name in two installations is two rows
+  from: p3#4
+- id: 80
+  grade: ASSUMED
+  text: |-
+    with All installations chosen, Enter on a row of Services, Releases or Backups chooses its installation on the same tab, on the same service or the release that runs; esc comes back to All installations. On a narrow screen the first Enter reads the row's detail, as on any list
+  from: p3#7
+- id: 81
+  grade: ASSUMED
+  text: |-
+    with All installations chosen, a Backups row opens with Enter, as every list's row does; → keeps moving between tabs and a click chooses the row
+  from: p3#15
+- id: 82
+  grade: ASSUMED
+  text: |-
+    All installations' Backups is INSTALLATION, NEWEST BACKUP, AGE, SIZE; an installation with no backup listed says 'none listed', unmarked, since only backup_overdue marks one (row 73); an installation whose status is not read yet, or failed, has no row, and the failure is said above the list
+  from: p3#19
+- id: 83
+  grade: ASSUMED
+  text: |-
+    on All installations' Activity, [ ] and ← → move between the chips, and the chip chosen stays chosen when the scope changes and comes back
+  from: p3#16
+- id: 84
+  grade: ASSUMED
+  text: |-
+    Activity's chip updates holds update and rollback, backups holds backup and restore, failed every operation drawn as failed, a held one (requires manual intervention) among them; morzer's own update joins updates in P5
+  from: p3#17
+  history:
+  - at: "2026-12-15T20:13:23Z"
+    field: text
+    was: |-
+      Activity's chip updates holds update and rollback, backups holds backup and restore, failed every operation drawn as failed, a held one (requires manual intervention) among them; morzer's own update joins updates in P4
+    why: "the author split P4: morzer's own update is P5"
+- id: 85
+  grade: ASSUMED
+  text: |-
+    With Needs you focused, the status bar says j/k line, enter press, tab next pane; each line carries its own button, and / filters the list as any other but is not named there
+  from: p3#21
+- id: 86
+  grade: ASSUMED
+  text: |-
+    esc from one installation chooses All installations on the same tab where All installations has it (Overview, Services, Releases, Backups, Activity), and on Overview from Fleet
+  from: p3#22
+- id: 87
+  grade: ASSUMED
+  text: |-
+    With All installations chosen, Services, Releases and Backups' buttons act on the cursor row's installation: R restarts its service, l chooses it and opens that service's log, b backs it up, and Releases draws '↑ Update to <v>  u', v being the release staged, else the newest kept release newer than the one that runs
+  from: p3#10
+- id: 88
+  grade: ASSUMED
+  text: |-
+    a run that ended while All installations is chosen offers z to roll back its own installation, as with that installation chosen; with another one installation chosen it does not
+  from: p3#12
+- id: 89
+  grade: ASSUMED
+  text: |-
+    With All installations chosen, every installation's status as read last is kept on every tab, so the rail and the matrix agree whatever tab is shown; it is read again only while Overview, Services or Backups is shown (row 72), and ages on Releases and Activity. A status whose read failed, or whose installation id is not the one its state file names, is not drawn. With one installation chosen, the other installations' rail lines use their state files alone
+  from: p3#14
+- id: 90
+  grade: ASSUMED
+  text: |-
+    a Needs you line whose button would ask for a review draws no button in a console that only observes or for an installation with no current release; the line still says what needs you
+  from: p3#18
+- id: 91
+  grade: ASSUMED
+  text: |-
+    an installation with an overdue backup and another problem counts once as 'to look at' and once as 'old backup', and STATE says status's first problem, whichever it is
+  from: p3#20
 declined:
 - from: p2#4
   at: "2026-12-15T04:00:59Z"
@@ -648,3 +746,12 @@ declined:
 - from: p2#31
   at: "2026-12-15T15:54:03Z"
   why: "row 64 stands as written; the code now matches it"
+- from: p3#8
+  at: "2026-12-15T19:23:03Z"
+  why: superseded by p3#16, which names both key pairs
+- from: p3#5
+  at: "2026-12-15T19:24:08Z"
+  why: "the row stands; P4 builds it with its checks"
+- from: p3#6
+  at: "2026-12-15T19:24:08Z"
+  why: "the row stands; P4 builds it with its checks"
