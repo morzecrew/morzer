@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ui"
@@ -66,14 +68,75 @@ func opLevel(rec domain.OperationRecord) level {
 }
 
 func (m *consoleModel) operationColumns() []column {
+	if m.selected == "" {
+		return []column{{title: "OPERATION"}, {title: "INSTALLATION"}, {title: "RESULT", flex: true}, {title: "WHEN"}}
+	}
 	return []column{{title: "OPERATION"}, {title: "RESULT", flex: true}, {title: "WHEN"}}
 }
 
-// operationRows are the journal's, the scope's own (row 4).
-func (m *consoleModel) operationRows() []row {
+// activityChips are Activity's filter chips with All installations chosen
+// (row 30).
+var activityChips = [...]string{"all", "running", "updates", "backups", "failed"}
+
+// inChip says an operation of typ at lvl is in the chip chosen.
+func (m *consoleModel) inChip(typ domain.OperationType, lvl level) bool {
+	switch activityChips[m.nav.chip] {
+	case "running":
+		return lvl == levelRunning
+	case "updates":
+		return typ == domain.OpTypeUpdate || typ == domain.OpTypeRollback
+	case "backups":
+		return typ == domain.OpTypeBackup || typ == domain.OpTypeRestore
+	case "failed":
+		return lvl == levelFail
+	}
+	return true
+}
+
+func (m *consoleModel) moveChip(step int) {
+	n := len(activityChips)
+	m.nav.chip = ((m.nav.chip+step)%n + n) % n
+}
+
+// chipLabels are the chips drawn, the one chosen on the accent.
+func (m *consoleModel) chipLabels() []string {
+	p := m.palette
+	out := make([]string, len(activityChips))
+	for i, c := range activityChips {
+		switch {
+		case i != m.nav.chip:
+			out[i] = " " + p.Secondary(c) + " "
+		case !p.Colour:
+			out[i] = "[" + c + "]"
+		default:
+			out[i] = " " + p.Accent(p.Bold(c)) + " "
+		}
+	}
+	return out
+}
+
+func (m *consoleModel) chipLine() string { return strings.Join(m.chipLabels(), " ") }
+
+// chipClick chooses the chip drawn at x on the list pane r's first line.
+func (m *consoleModel) chipClick(r rect, x int) tea.Cmd {
+	from := r.x + 1
+	for i, l := range m.chipLabels() {
+		to := from + ui.Width(l)
+		if x >= from && x < to {
+			m.nav.chip = i
+			return nil
+		}
+		from = to + 1
+	}
+	return nil
+}
+
+// operationRows are the journal's, the scope's own (row 4); chipped, those
+// in the chip chosen.
+func (m *consoleModel) operationRows(chipped bool) []row {
 	entries := m.journal()
 	rows := make([]row, 0, len(entries)+1)
-	if r, ok := m.runRow(); ok {
+	if r, ok := m.runRow(); ok && (!chipped || m.inChip(opTypeOf(m.run.action.Args), levelRunning)) {
 		// The run in place first (row 16), its journal row its own.
 		rows = append(rows, r)
 	}
@@ -82,10 +145,17 @@ func (m *consoleModel) operationRows() []row {
 			continue
 		}
 		lvl := opLevel(e.rec)
+		if chipped && !m.inChip(e.rec.Type, lvl) {
+			continue
+		}
 		what := string(e.rec.Type) + " " + clean(e.product)
+		cells := []string{m.palette.Text(what)}
+		if m.selected == "" {
+			cells = []string{m.palette.Text(string(e.rec.Type)), m.palette.Text(clean(e.product))}
+		}
 		rows = append(rows, row{
 			key: e.product + "/" + e.rec.ID, product: e.product, label: what, level: lvl, when: e.rec.StartedAt.Time,
-			cells: []string{m.palette.Text(what), m.tone(lvl)(clean(oneLine(m.opResult(e.rec)))), m.palette.Secondary(m.when(e.rec.StartedAt.Time))},
+			cells: append(cells, m.tone(lvl)(clean(oneLine(m.opResult(e.rec)))), m.palette.Secondary(m.when(e.rec.StartedAt.Time))),
 		})
 	}
 	return rows
@@ -195,7 +265,7 @@ func (m *consoleModel) opsPane(r rect) []string {
 	default:
 		body = append(body, m.palette.Secondary("nothing in the journal"))
 	}
-	return m.box(r, "Activity", m.focused() == paneOps, body, m.freshness(o, m.keyHint("3", "all of it")))
+	return m.box(r, "Activity", m.focused() == paneOps, body, m.freshness(o, m.keyHint("5", "all of it")))
 }
 
 func (m *consoleModel) operationsTable() ([]column, string, *observation) {

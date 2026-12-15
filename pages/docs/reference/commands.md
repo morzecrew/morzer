@@ -471,6 +471,11 @@ runtime. It shows `next` instead, with the command that starts the product, or
 `morzer update <bundle>` when no release is installed yet. `--json` carries the
 same sentence as `next`. While an operation holds the lock there is no `next`.
 
+When the newest backup is older than the installation's `stale_backup_after`,
+48 hours unless set, `status` says so among its problems, and `--json` carries
+`"backup_overdue": true`, left out otherwise. It is not said where scheduled
+backups are skipped, nor on a product stopped since that backup was taken.
+
 While the product is [stopped](#stop), `status` shows `stopped by the operator
 since <time>: <reason>` above the services, its stopped services are not drawn
 as failures, and `next` names `morzer start`. `--json` carries the stop as a

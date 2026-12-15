@@ -189,16 +189,20 @@ func HandOverOutcome(what string, err error) (string, bool) {
 // openAct opens the palette and reads the commands for the selection. With
 // the console observing only, or nothing selected, the palette holds the views
 // and the reads alone.
-func (m *consoleModel) openAct() tea.Cmd {
-	if m.act.Offer == nil || m.selected == "" {
+func (m *consoleModel) openAct() tea.Cmd { return m.openActOf(m.selected) }
+
+// openActOf is openAct for product: the scope's, or a row's of every
+// installation's.
+func (m *consoleModel) openActOf(product string) tea.Cmd {
+	if m.act.Offer == nil || product == "" {
 		m.closeAct()
-		m.acting = &acting{product: m.selected, read: true, stop: func() {}}
+		m.acting = &acting{product: product, read: true, stop: func() {}}
 		return nil
 	}
 	m.closeAct()
 	m.actGen++
 	ctx, stop := context.WithTimeout(m.ctx, consoleTimeout)
-	a := &acting{product: m.selected, gen: m.actGen, stop: stop}
+	a := &acting{product: product, gen: m.actGen, stop: stop}
 	m.acting = a
 	offer, product, gen := m.act.Offer, a.product, a.gen
 	return func() tea.Msg {
@@ -277,15 +281,15 @@ func (m *consoleModel) proceed(ctx context.Context) tea.Cmd {
 
 // reviewOf is R: the review of the one command offered that want names, or
 // the palette filtered to them where there are several, or none.
-func (m *consoleModel) reviewOf(filter string, want func(ConsoleAction) bool) tea.Cmd {
-	if m.act.Offer == nil || m.selected == "" {
+func (m *consoleModel) reviewOf(product, filter string, want func(ConsoleAction) bool) tea.Cmd {
+	if m.act.Offer == nil || product == "" {
 		return nil
 	}
 	if label, ok := m.going(); ok {
 		m.outcome, m.outcomeOK = "one at a time: "+label, false
 		return nil
 	}
-	cmd := m.openAct()
+	cmd := m.openActOf(product)
 	m.acting.want, m.acting.wantFilter = want, filter
 	return cmd
 }
@@ -297,7 +301,8 @@ func (m *consoleModel) restartService() tea.Cmd {
 	if svc == "" {
 		return nil
 	}
-	return m.reviewOf("restart "+svc, func(a ConsoleAction) bool { return a.Service == svc })
+	row, _ := m.currentRow(int(viewServices))
+	return m.reviewOf(row.product, "restart "+svc, func(a ConsoleAction) bool { return a.Service == svc })
 }
 
 func (m *consoleModel) actKey(k string) tea.Cmd {
@@ -347,7 +352,7 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 		// The palette again, after a review that failed: anywhere else a
 		// stray key would throw away the review.
 		if a.stage == actReview && a.err != nil && !a.setup {
-			cmd := m.openAct()
+			cmd := m.openActOf(a.product)
 			m.acting.onActions = true
 			return cmd
 		}

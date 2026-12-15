@@ -449,6 +449,7 @@ func TestABackupTakenSinceTheStopIsNotStale(t *testing.T) {
 			for _, p := range status.Problems {
 				assert.NotContains(t, p, "most recent backup")
 			}
+			assert.False(t, status.BackupOverdue)
 		})
 	}
 }
@@ -470,6 +471,7 @@ func TestABackupFromBeforeTheStopStillGoesStale(t *testing.T) {
 	status, err := ops.GetStatus(ctx, h.Deps)
 	require.NoError(t, err)
 	assert.Contains(t, status.Problems, "the most recent backup is 720h0m0s old")
+	assert.True(t, status.BackupOverdue)
 }
 
 // A backup since the stop that holds none of the product's data --
@@ -494,6 +496,7 @@ func TestABackupSinceTheStopWithoutTheProductsDataStillGoesStale(t *testing.T) {
 			status, err := ops.GetStatus(ctx, h.Deps)
 			require.NoError(t, err)
 			assert.Contains(t, status.Problems, "the most recent backup is 719h0m0s old")
+			assert.True(t, status.BackupOverdue)
 		})
 	}
 }

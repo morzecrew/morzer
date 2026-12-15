@@ -576,16 +576,16 @@ func (m *consoleModel) runRollback() tea.Cmd {
 	}
 	// The run stays, under the review, until another starts: a review
 	// cancelled or refused leaves it as it was.
-	return m.reviewOf("rollback to "+v, argsAre("rollback", "--to="+v))
+	return m.reviewOf(m.run.product, "rollback to "+v, argsAre("rollback", "--to="+v))
 }
 
 // rollbackTo is the release z rolls back to, where it does: after a run that
-// did what it was asked, its installation read since and still selected, the
-// release before it kept.
+// did what it was asked, its installation read since and still the scope, or
+// in every installation's, the release before it kept.
 func (m *consoleModel) rollbackTo() (string, bool) {
 	r := m.run
 	st, ok := m.heldNow()
-	if !r.ended || !r.ok || r.reading || !ok || st.PreviousRelease == nil || m.selected != r.product {
+	if !r.ended || !r.ok || r.reading || !ok || st.PreviousRelease == nil || m.selected != "" && m.selected != r.product {
 		return "", false
 	}
 	return st.PreviousRelease.Version.String(), true
@@ -671,8 +671,12 @@ func (m *consoleModel) runRow() (row, bool) {
 	if n := r.counted(); n != "" {
 		state = "step " + n + " " + m.g().dot + " " + state
 	}
+	cells := []string{p.Text(what)}
+	if m.selected == "" {
+		cells = []string{p.Text(string(opTypeOf(r.action.Args))), p.Text(clean(r.product))}
+	}
 	return row{key: runRowKey, product: r.product, label: what, level: levelRunning, when: r.started,
-		cells: []string{p.Text(what), p.Accent(state), p.Secondary("now")}}, true
+		cells: append(cells, p.Accent(state), p.Secondary("now"))}, true
 }
 
 // runRowKey is Activity's row of the run in place: no operation id is one.
@@ -879,7 +883,7 @@ func (m *consoleModel) runStatus() string {
 // last run of each (p2#6), where it holds every one.
 func (m *consoleModel) runLeft() (time.Duration, bool) {
 	r := m.run
-	if m.selected != r.product || len(r.plan) == 0 {
+	if len(r.plan) == 0 {
 		return 0, false
 	}
 	var left time.Duration
@@ -887,7 +891,7 @@ func (m *consoleModel) runLeft() (time.Duration, bool) {
 		if v := r.steps.step(s.ID); !s.WillRun || v != nil && v.state != stateActive && v.state != statePending {
 			continue
 		}
-		took, ok := m.stepTook(opTypeOf(r.action.Args), r.action.Service, s.ID)
+		took, ok := m.stepTook(r.product, opTypeOf(r.action.Args), r.action.Service, s.ID)
 		if !ok {
 			return 0, false
 		}

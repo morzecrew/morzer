@@ -794,7 +794,7 @@ func TestAnEstimateIsFromTheLastRunThatSucceeded(t *testing.T) {
 		{ID: "op_2", Type: domain.OpTypeBackup, Status: domain.StatusFailed, Steps: step(99000)},
 		{ID: "op_1", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, Steps: step(5000)},
 	}}, nil)
-	took, ok := m.stepTook(domain.OpTypeBackup, "", "take")
+	took, ok := m.stepTook("demo", domain.OpTypeBackup, "", "take")
 	require.True(t, ok)
 	assert.Equal(t, 5*time.Second, took)
 }
@@ -808,7 +808,7 @@ func TestActivityListsARunNotYetNamedOnce(t *testing.T) {
 		{ID: "op_1", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded},
 	}}, nil)
 	var keys []string
-	for _, r := range m.operationRows() {
+	for _, r := range m.operationRows(false) {
 		keys = append(keys, r.key)
 	}
 	assert.Equal(t, []string{runRowKey, "demo/op_1"}, keys)

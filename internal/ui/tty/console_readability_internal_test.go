@@ -86,7 +86,7 @@ func TestAPaneFooterKeepsOnlyItsOwnKeys(t *testing.T) {
 	s := shown(m)
 	assert.NotContains(t, s, "enter opens")
 	assert.NotContains(t, s, "5 for all")
-	assert.Contains(t, s, "3 all of it")
+	assert.Contains(t, s, "5 all of it", "Activity is 5 under every installation")
 	m.railChoose(railItem{product: "demo"})
 	m.key("2")
 	assert.NotContains(t, shown(m), "enter its log")

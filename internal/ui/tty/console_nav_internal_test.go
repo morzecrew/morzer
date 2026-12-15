@@ -200,7 +200,7 @@ func TestAFilterNarrowsTheListItIsTypedInto(t *testing.T) {
 	m.key("enter")
 	assert.Contains(t, shown(m), "/ et   / changes it", "the filter stays once typed")
 
-	m.key("2")
+	m.key("3")
 	assert.Equal(t, viewReleases, m.nav.view)
 	assert.Empty(t, m.nav.filter[int(viewReleases)], "each list has its own")
 	m.key("1")
@@ -319,11 +319,8 @@ func TestTheRowDrawsNoHealthFromAFailedStatusRead(t *testing.T) {
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
 		{Name: "web", State: "running", Health: ports.HealthHealthy},
 	}}, nil)
-	// The row has no health of its own: the runtime is read for the
-	// installation chosen alone, and the table is every installation's
-	// (p1#16).
 	health := func() string { return stripped(strings.Join(m.listRows(int(viewOverview))[0].cells, " ")) }
-	assert.NotContains(t, health(), "●")
+	assert.Contains(t, health(), "● 1 of 1 up")
 
 	answer(m, panelStatus, nil, errors.New("daemon gone"))
 	assert.NotContains(t, health(), "●", "the kept pip is drawn as current")
@@ -353,7 +350,7 @@ func TestEveryListMovesScrollsAndTakesClicks(t *testing.T) {
 		open func(m *consoleModel)
 	}{
 		{"installations", int(viewOverview), paneTable, all},
-		{"operations pane", opsList, paneOps, func(m *consoleModel) { all(m); m.key("tab") }},
+		{"operations pane", opsList, paneOps, func(m *consoleModel) { all(m); m.key("tab"); m.key("tab") }},
 		{"services", int(viewServices), paneTable, func(m *consoleModel) { m.key("2") }},
 		{"backups", int(viewBackups), paneTable, func(m *consoleModel) { m.key("4") }},
 		{"activity", int(viewActivity), paneTable, func(m *consoleModel) { m.key("5") }},

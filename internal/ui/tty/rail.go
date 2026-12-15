@@ -2,6 +2,7 @@ package tty
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -80,6 +81,10 @@ func (m *consoleModel) choose(product string) tea.Cmd {
 	}
 	n := &m.nav
 	n.crumbs, n.opened, n.logs, n.service = nil, false, false, ""
+	if product == "" {
+		maps.Copy(n.filter, n.aside)
+		n.aside = nil
+	}
 	if !slices.Contains(tabsOf(product), n.view) {
 		focus := n.focus
 		m.setView(viewOverview)
@@ -140,9 +145,12 @@ func (m *consoleModel) railLines(width, height int) ([]string, []int) {
 			continue
 		}
 		r := rows[i]
-		state := r.cells[2]
-		if needs := stripped(r.cells[4]); needs != "" {
-			state += p.Secondary(" "+g.dot+" ") + r.cells[4]
+		state := r.cells[colRelease]
+		if staged := stripped(r.cells[colStaged]); staged != g.none {
+			state += " " + r.cells[colStaged]
+		}
+		if needs := stripped(r.cells[colState]); needs != "" {
+			state += p.Secondary(" "+g.dot+" ") + r.cells[colState]
 		}
 		if run := m.run; run != nil && !run.ended && run.product == it.product {
 			state = m.runRail()
@@ -176,6 +184,9 @@ func (m *consoleModel) railAttention(rows []row) string {
 		if n[c.l] > 0 {
 			parts = append(parts, m.tone(c.l)(pluralise(n[c.l], c.one, c.many)))
 		}
+	}
+	if old := m.backupsOverdue(); old > 0 {
+		parts = append(parts, m.tone(levelWarn)(pluralise(old, "old backup", "old backups")))
 	}
 	if len(parts) == 0 {
 		return p.Secondary("nothing needs you")

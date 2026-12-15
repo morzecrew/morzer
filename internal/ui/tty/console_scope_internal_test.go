@@ -59,9 +59,9 @@ func TestTheRailChoiceChangesEveryTabsScope(t *testing.T) {
 	m := newTestConsole(t, 180, 44, nil)
 	listed(m, entries("alpha", "beta"), nil)
 	assert.Empty(t, m.selected, "of several, every installation is the scope")
-	assert.Equal(t, []viewKind{viewOverview, viewReleases, viewActivity}, m.scopeTabs())
+	assert.Equal(t, []viewKind{viewOverview, viewServices, viewReleases, viewBackups, viewActivity}, m.scopeTabs())
 
-	press(m, "2")
+	press(m, "3")
 	require.Equal(t, viewReleases, m.nav.view)
 	scopedReleases(m)
 	all := shown(m)
@@ -86,6 +86,10 @@ func TestTheRailChoiceChangesEveryTabsScope(t *testing.T) {
 	assert.Equal(t, viewOverview, m.nav.view, "every installation has no Fleet tab")
 	press(m, "6")
 	assert.Equal(t, viewOverview, m.nav.view, "a key past the scope's tabs does nothing")
+	press(m, "2")
+	assert.Equal(t, viewServices, m.nav.view, "every installation has Services")
+	press(m, "4")
+	assert.Equal(t, viewBackups, m.nav.view, "and Backups")
 }
 
 // p1#4: a machine with one installation opens on it.
@@ -544,7 +548,7 @@ func TestAScopeSaysOnlyItsOwnReads(t *testing.T) {
 	m := newTestConsole(t, 180, 44, nil)
 	listed(m, entries("alpha", "beta"), nil)
 	machine(m, panelAllHistory, map[string]ops.History{}, map[string]error{"alpha": errors.New("alpha's journal timed out")})
-	press(m, "2")
+	press(m, "3")
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{
 		"alpha": {{Version: domain.MustParseVersion("1.0.0"), Current: true}},
 	}, map[string]error{"beta": errors.New("beta's releases unreadable")})
@@ -631,13 +635,13 @@ func TestAButtonWithNoGroundIsBracketed(t *testing.T) {
 	assert.Equal(t, " Back up now  b ", ansi.Strip(theme.NewConsoleOn(true, true, colorprofile.TrueColor).Press("Back up now  b", false)))
 }
 
-// The help names the tab keys the scope has: three for every installation,
+// The help names the tab keys the scope has: five for every installation,
 // six for one.
 func TestTheHelpNamesTheScopesTabKeys(t *testing.T) {
 	m := newTestConsole(t, 180, 44, nil)
 	listed(m, entries("alpha", "beta"), nil)
 	press(m, "?")
-	assert.Contains(t, shown(m), "1 to 3")
+	assert.Contains(t, shown(m), "1 to 5")
 	press(m, "esc")
 	m.railChoose(railItem{product: "alpha"})
 	press(m, "?")
@@ -692,8 +696,8 @@ func TestAnInstallationGoneLeavesItsScope(t *testing.T) {
 	m := newTestConsole(t, 180, 44, nil)
 	listed(m, entries("alpha", "beta", "gamma"), nil)
 	m.railChoose(railItem{product: "alpha"})
-	press(m, "2")
-	require.Equal(t, viewServices, m.nav.view)
+	press(m, "6")
+	require.Equal(t, viewFleet, m.nav.view)
 	listed(m, entries("beta", "gamma"), nil)
 	assert.Empty(t, m.selected)
 	assert.Equal(t, viewOverview, m.nav.view)

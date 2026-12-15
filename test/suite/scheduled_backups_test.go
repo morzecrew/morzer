@@ -200,6 +200,7 @@ func TestStatusStopsCallingTheBackupAgeAProblem(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, before.Problems, "the most recent backup is 720h0m0s old",
 		"this machine was not reporting a stale backup, so silencing it proves nothing")
+	assert.True(t, before.BackupOverdue, "the problem was said, and the field that says it to a reader was not")
 
 	inst.Policy.SkipScheduledBackups = true
 	require.NoError(t, h.Deps.State.SaveInstallation(ctx, inst))
@@ -208,6 +209,7 @@ func TestStatusStopsCallingTheBackupAgeAProblem(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, after.Problems, "the most recent backup is 720h0m0s old",
 		"the declaration did not reach `status`, which is the command run most often")
+	assert.False(t, after.BackupOverdue, "the field said overdue where the problem was not")
 
 	// The age is still reported. A fact is not a problem, and hiding it
 	// would leave an operator unable to see how old the backup is at all.

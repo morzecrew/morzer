@@ -37,10 +37,19 @@ func (m *consoleModel) previewTitle() (string, *observation) {
 		if m.nav.logs {
 			return "Logs", m.peek(panelKey{m.selected, panelLogs})
 		}
+		if m.selected == "" {
+			return "Service", m.peek(panelKey{"", panelAllStatus})
+		}
 		return "Service", m.peek(panelKey{m.selected, panelStatus})
 	case viewReleases:
+		if m.selected == "" {
+			return "Releases", m.peek(panelKey{"", panelAllReleases})
+		}
 		return "Release", m.peek(panelKey{"", panelAllReleases})
 	case viewBackups:
+		if m.selected == "" {
+			return "Newest backup", m.peek(panelKey{"", panelAllStatus})
+		}
 		return "Backup", m.peek(panelKey{m.selected, panelBackups})
 	case viewActivity:
 		return "Operation", m.peek(m.journalKey())
@@ -162,7 +171,7 @@ func (m *consoleModel) previewContent(width int) []string {
 			lines = append(lines, p.Fail(clean(m.outcome)), "")
 		}
 	}
-	if m.selected == "" && m.nav.view != viewReleases && m.nav.view != viewActivity {
+	if m.selected == "" && m.nav.view == viewOverview {
 		if m.inventory.value == nil && m.inventory.err != nil {
 			return append(lines, p.Fail(p.Symbols.Fail+" cannot list the installations: "+clean(oneLine(m.inventory.err.Error()))))
 		}
@@ -174,10 +183,14 @@ func (m *consoleModel) previewContent(width int) []string {
 	case viewReleases:
 		return append(lines, m.releaseLines()...)
 	case viewBackups:
-		if row, ok := m.currentRow(int(viewBackups)); ok {
-			return append(lines, m.backupLines(m.backups(), row.key)...)
+		row, ok := m.currentRow(int(viewBackups))
+		switch {
+		case !ok:
+			return lines
+		case m.selected == "":
+			return append(lines, m.newestBackupLines(row.product)...)
 		}
-		return lines
+		return append(lines, m.backupLines(m.backups(), row.key)...)
 	case viewActivity:
 		if row, ok := m.currentRow(int(viewActivity)); ok && row.key == runRowKey {
 			return append(append(lines, m.runSteps()...), "", m.keyHint("o", "open the run"))
@@ -303,13 +316,7 @@ func (m *consoleModel) overviewLines(s ops.Status) []string {
 	if len(s.Services) == 0 {
 		lines = append(lines, p.Bold("Services")+"  "+p.Secondary("none running"))
 	} else {
-		up := 0
-		for _, svc := range s.Services {
-			if ui.ServiceCondition(svc, s.Stopped != nil) == ui.ConditionUp {
-				up++
-			}
-		}
-		lines = append(lines, p.Bold("Services")+"  "+m.pips(&s)+" "+p.Text(fmt.Sprintf("%d of %d up", up, len(s.Services))))
+		lines = append(lines, p.Bold("Services")+"  "+m.servicesCell(&s))
 		var names []string
 		for _, svc := range s.Services {
 			names = append(names, m.pip(ui.ServiceCondition(svc, s.Stopped != nil))+" "+p.Text(clean(svc.Name)))

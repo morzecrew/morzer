@@ -73,18 +73,21 @@ func (m *consoleModel) tabCounts(v viewKind) (int, []badge) {
 		add(levelWarn, levels[levelWarn])
 		return len(m.entries), badges
 	case viewServices:
-		s, ok := m.status()
-		if !ok {
+		shown := m.shownStatuses()
+		if len(shown) == 0 {
 			return -1, nil
 		}
-		failed := 0
-		for _, svc := range s.Services {
-			if ui.ServiceCondition(svc, s.Stopped != nil) == ui.ConditionFailed {
-				failed++
+		count, failed := 0, 0
+		for _, s := range shown {
+			count += len(s.Services)
+			for _, svc := range s.Services {
+				if ui.ServiceCondition(svc, s.Stopped != nil) == ui.ConditionFailed {
+					failed++
+				}
 			}
 		}
 		add(levelFail, failed)
-		return len(s.Services), badges
+		return count, badges
 	case viewReleases:
 		staged := 0
 		for _, s := range sums.values {
@@ -95,11 +98,16 @@ func (m *consoleModel) tabCounts(v viewKind) (int, []badge) {
 		add(levelUpdate, staged)
 		return -1, badges
 	case viewBackups:
+		// Overdue by the installation's own policy (rows 56, 73).
+		add(levelWarn, m.backupsOverdue())
+		if m.selected == "" {
+			return -1, badges
+		}
 		refs, ok := m.peek(panelKey{m.selected, panelBackups}).value.([]ports.BackupRef)
 		if !ok {
-			return -1, nil
+			return -1, badges
 		}
-		return len(refs), nil
+		return len(refs), badges
 	case viewActivity:
 		running, held := 0, 0
 		for _, s := range sums.values {

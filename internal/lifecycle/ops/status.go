@@ -72,7 +72,11 @@ type Status struct {
 	Services []ports.ServiceState `json:"services"`
 	Health   []ports.HealthResult `json:"health,omitempty"`
 
-	LastBackup    *BackupSummary          `json:"last_backup,omitempty"`
+	LastBackup *BackupSummary `json:"last_backup,omitempty"`
+	// BackupOverdue says the newest backup is older than the policy allows:
+	// the problem below names its age, this says it to a reader that does
+	// not parse prose (spec 0085 row 73).
+	BackupOverdue bool                    `json:"backup_overdue,omitempty"`
 	LastOperation *domain.OperationRecord `json:"last_operation,omitempty"`
 
 	// NeedsAttention lists operations flagged requires-manual-intervention.
@@ -432,6 +436,7 @@ func (d *Deps) fillBackupStatus(ctx context.Context, out *Status, inst domain.In
 	// And not on a product stopped since the backup was taken, as doctor.
 	if stale := inst.Policy.StaleBackupAfter.Or(domain.DefaultStaleBackupAfter); age > stale &&
 		!inst.Policy.SkipScheduledBackups && !d.backupHoldsStop(ctx, inst, latest) {
+		out.BackupOverdue = true
 		out.Problems = append(out.Problems,
 			"the most recent backup is "+age.Round(time.Hour).String()+" old")
 	}

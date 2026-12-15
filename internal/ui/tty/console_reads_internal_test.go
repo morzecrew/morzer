@@ -29,14 +29,18 @@ func TestAnInstallationAMachineReadMissedIsNamed(t *testing.T) {
 		value     any
 		empty     string
 	}{
-		{"activity", "3", panelAllHistory, perInstallation[ops.History]{
+		{"activity", "5", panelAllHistory, perInstallation[ops.History]{
 			values: map[string]ops.History{"alpha": {Operations: []domain.OperationRecord{{ID: "op_a", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(0)}}}},
 			errs:   map[string]error{"beta": errors.New("journal unreadable")},
 		}, "nothing in the journal"},
-		{"releases", "2", panelAllReleases, perInstallation[[]ops.ReleaseEntry]{
+		{"releases", "3", panelAllReleases, perInstallation[[]ops.ReleaseEntry]{
 			values: map[string][]ops.ReleaseEntry{},
 			errs:   map[string]error{"beta": errors.New("journal unreadable")},
-		}, "no release on any installation"},
+		}, "none on this machine"},
+		{"services", "2", panelAllStatus, perInstallation[ops.Status]{
+			values: map[string]ops.Status{},
+			errs:   map[string]error{"beta": errors.New("journal unreadable")},
+		}, "no services on any installation"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newTestConsole(t, 140, 30, nil)
@@ -172,10 +176,10 @@ func TestTheSelectedRowIsDrawnInARoleThatReads(t *testing.T) {
 func TestARowKeepsItsLastGoodSummaryWhenItsReadFails(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, entries("alpha"), nil)
-	machine(m, panelSummaries, map[string]ops.Summary{"alpha": {Product: "alpha", Profile: "prod"}}, nil)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": {Product: "alpha", Current: &domain.ReleaseRecord{Version: domain.MustParseVersion("1.4.0")}}}, nil)
 	machine(m, panelSummaries, map[string]ops.Summary{}, map[string]error{"alpha": errors.New("state locked")})
 	row := rowText(m, "alpha")
-	assert.Contains(t, row, "prod", "the last good read is kept")
+	assert.Contains(t, row, "1.4.0", "the last good read is kept")
 	assert.Contains(t, row, "not current: state locked")
 }
 
@@ -260,6 +264,7 @@ func TestANarrowEnterOnAJournalRowOpensTheOperation(t *testing.T) {
 	m.railChoose(railItem{}) // the journal pane is every installation's
 	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
 		{ID: "op_one", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(time.Minute)}}}}, nil)
+	m.key("tab")
 	m.key("tab")
 	require.Equal(t, paneOps, m.focused())
 	m.key("enter")
@@ -638,7 +643,7 @@ func TestALogAskedForWhileAnotherIsOutIsRead(t *testing.T) {
 func TestAFooterSaysAMachineReadIsNotAllCurrent(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, entries("alpha", "beta"), nil)
-	m.key("3")
+	m.key("5")
 	hist := map[string]ops.History{
 		"alpha": {Operations: []domain.OperationRecord{{ID: "op_a", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(0)}}},
 		"beta":  {Operations: []domain.OperationRecord{{ID: "op_b", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(0)}}},
@@ -658,6 +663,7 @@ func TestAJournalDrillInOpensItsOperationWhateverTheFilter(t *testing.T) {
 		{ID: "op_update", Type: domain.OpTypeUpdate, Status: domain.StatusSucceeded, StartedAt: at(time.Minute)},
 		{ID: "op_backup", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(2 * time.Minute)}}}}, nil)
 	m.nav.filter[int(viewActivity)] = "update"
+	m.key("tab")
 	m.key("tab")
 	require.Equal(t, paneOps, m.focused())
 	for range 3 {
@@ -719,7 +725,7 @@ func TestKMovesThePreviewFromWhereItIsDrawn(t *testing.T) {
 func TestManyUnreadInstallationsLeaveTheTableItsRoom(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, manyEntries(25), nil)
-	m.key("2")
+	m.key("3")
 	errs := map[string]error{}
 	for _, e := range manyEntries(24) {
 		errs[e.Product] = errors.New("journal unreadable")
@@ -738,7 +744,7 @@ func TestAnInstallationTheInventoryCouldNotReadIsNamed(t *testing.T) {
 	es := entries("alpha", "beta")
 	es[1].Problem = "state.json is not valid JSON"
 	listed(m, es, nil)
-	m.key("2")
+	m.key("3")
 	m.observation(panelKey{"", panelAllReleases}).pending = false
 	clear(m.slots) // the reads the view started, which never land here
 	cmd := m.readMachine(panelAllReleases)
@@ -749,7 +755,7 @@ func TestAnInstallationTheInventoryCouldNotReadIsNamed(t *testing.T) {
 	require.True(t, ok)
 	m.Update(msg)
 	assert.Contains(t, shown(m), "could not read beta: state.json is not valid JSON")
-	assert.NotContains(t, shown(m), "no release on any installation")
+	assert.NotContains(t, shown(m), "none on this machine")
 }
 
 // unreadShownBound is the most lines the unread installations take: those

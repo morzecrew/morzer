@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- With all installations chosen, the console's Overview lists each
+  installation's release, the release ready to install, its services, health
+  checks, newest backup and when it was installed, read from each
+  installation's status in turn; below it, Needs you has a line and a button
+  for each held operation, failed service, staged release and old backup. Services lists every installation's services, Releases what each
+  runs, has staged and kept, Backups each newest backup, and Activity every
+  journal with chips that choose running, updates, backups or failed. `Enter`
+  on a row chooses its installation on the same tab, and the buttons act on
+  the row's installation. The rail counts old backups, and the Backups tab
+  marks them.
+
+- `morzer status --json` carries `"backup_overdue": true` when the newest
+  backup is older than the installation's `stale_backup_after` allows, where
+  it already says so among its problems.
+
 - The console has a theme: `system`, the default, draws on the terminal's
   background; `dark` and `light` paint the console's own, given 256 colours.
   Type `theme` in `Ctrl+P` to choose: it applies at once and is kept in
@@ -29,7 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The console lists the installations in a rail on its left: choosing one, or
   All installations, sets what every tab shows. One installation has six tabs,
-  History renamed Activity; all of them have Overview, Releases and Activity.
+  History renamed Activity; all of them have every tab but Fleet.
   A machine with several installations opens on all of them.
 
 - Under the console's tabs, a row of buttons does what the tab is for, each

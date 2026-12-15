@@ -320,10 +320,10 @@ func TestTheColonBarMendsItsMissAndReachesEveryName(t *testing.T) {
 	m.key("esc")
 
 	m.key(":")
-	typeIn("svc")
+	typeIn("fleet")
 	m.key("enter")
 	assert.Equal(t, inputJump, m.nav.input)
-	assert.Equal(t, "Services is one installation's: choose one first", m.nav.jumpMiss, "every installation has no Services")
+	assert.Equal(t, "Fleet is one installation's: choose one first", m.nav.jumpMiss, "every installation has no Fleet")
 	m.key("esc")
 	m.railChoose(railItem{product: "demo"})
 	m.key(":")

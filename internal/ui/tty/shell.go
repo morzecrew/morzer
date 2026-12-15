@@ -45,6 +45,7 @@ type layout struct {
 	top                    int
 	rail, main             rect
 	table, ops, prev, body rect
+	needs                  rect
 }
 
 // mainChrome is the rows atop the main area: its title, tabs and buttons.
@@ -54,6 +55,8 @@ func (l layout) rect(p paneKind) rect {
 	switch p {
 	case paneOps:
 		return l.ops
+	case paneNeeds:
+		return l.needs
 	case panePreview:
 		return l.prev
 	case paneRail:
@@ -103,7 +106,7 @@ func (m *consoleModel) layout() layout {
 	l.body = full
 	switch {
 	case slices.Contains(shown, paneOps):
-		l.table, l.ops = m.splitList(full)
+		l.table, l.needs, l.ops = m.splitList(full)
 	case !slices.Contains(shown, paneTable):
 		l.prev = full
 	case !slices.Contains(shown, panePreview):
@@ -116,12 +119,24 @@ func (m *consoleModel) layout() layout {
 	return l
 }
 
-// splitList puts the installations table over the operations pane, the table
-// as tall as its rows and no taller than leaves the pane six rows.
-func (m *consoleModel) splitList(r rect) (rect, rect) {
-	th := max(5, min(len(m.listRows(int(viewOverview)))+3, r.h-6, r.h*3/5))
-	th = min(th, r.h)
-	return rect{r.x, r.y, r.w, th}, rect{r.x, r.y + th, r.w, r.h - th}
+// splitList puts the installations table over Needs you over the operations
+// pane: the table as tall as its rows and no taller than leaves the others
+// nine rows, Needs you as tall as its lines and no taller than leaves the
+// operations six.
+func (m *consoleModel) splitList(r rect) (rect, rect, rect) {
+	th := min(r.h, max(5, min(len(m.listRows(int(viewOverview)))+3, r.h-9, r.h*3/5)))
+	// With a line to act on, room for its box, the header and that line.
+	least := 3
+	if len(m.listRows(needsList)) > 0 {
+		least = 4
+	}
+	nh := min(r.h-th, max(least, min(len(m.listRows(needsList))+3, r.h-th-6)))
+	// On a short console the activity, focused, takes from Needs you the
+	// room for its box, its head lines, its header and a row Enter can open.
+	if lack := 4 + len(m.listHead(paneOps)) - (r.h - th - nh); m.focused() == paneOps && lack > 0 && len(m.listRows(opsList)) > 0 {
+		nh -= min(lack, nh-2)
+	}
+	return rect{r.x, r.y, r.w, th}, rect{r.x, r.y + th, r.w, nh}, rect{r.x, r.y + th + nh, r.w, r.h - th - nh}
 }
 
 // paneRows is how many rows of a pane its list or scrolled text has.
@@ -282,6 +297,8 @@ func (m *consoleModel) drawBody(lay layout, bodyH int) []string {
 			draw(r, m.tablePane(r))
 		case paneOps:
 			draw(r, m.opsPane(r))
+		case paneNeeds:
+			draw(r, m.needsPane(r))
 		case panePreview:
 			draw(r, m.previewPane(r))
 		}
@@ -689,9 +706,16 @@ func (m *consoleModel) hints() string {
 		}
 		bind(km.filter, "search")
 		bind(km.focus, "next pane")
+	case m.focused() == paneNeeds:
+		bind(km.move, "line")
+		bind(km.open, "press")
+		bind(km.focus, "next pane")
 	default:
 		bind(km.move, "row")
 		bind(km.open, "open")
+		if m.nav.view == viewActivity && m.selected == "" {
+			bind(km.tabs, "chip")
+		}
 		bind(km.focus, "next pane")
 		bind(km.filter, "filter")
 	}

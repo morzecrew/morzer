@@ -118,6 +118,9 @@ const (
 	panelSummaries
 	panelAllReleases
 	panelAllHistory
+	// Every installation's status, its runtime's: read one after another,
+	// each given consoleTimeout (spec 0085 row 72).
+	panelAllStatus
 )
 
 // onRequest says a read is made only when the operator asks: never on showing
@@ -237,14 +240,17 @@ func (p perInstallation[T]) over(before any) any {
 }
 
 type consoleModel struct {
-	ctx     context.Context
-	cancel  context.CancelFunc
-	theme   *theme.Theme
-	palette *theme.Console
-	reads   ConsoleReads
-	act     ConsoleAct
-	now     func() time.Time
-	host    []string
+	// statusing holds each installation whose status read, left past its
+	// time, has not ended: it is not asked again until it has.
+	statusing *sync.Map
+	ctx       context.Context
+	cancel    context.CancelFunc
+	theme     *theme.Theme
+	palette   *theme.Console
+	reads     ConsoleReads
+	act       ConsoleAct
+	now       func() time.Time
+	host      []string
 
 	// dark and profile are the terminal as last reported, choice the theme
 	// drawn on it, and saveTheme where a choice is kept. notice is said
@@ -346,6 +352,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 	}
 	dark, profile := theme.ConsoleTerminal(th.Colour)
 	m := &consoleModel{
+		statusing: &sync.Map{},
 		ctx:       ctx,
 		cancel:    cancel,
 		theme:     th,
@@ -503,12 +510,47 @@ func (m *consoleModel) readMachine(kind panelKind) tea.Cmd {
 		}
 	}
 	k := panelKey{"", kind}
-	ctx, reads := m.ctx, m.reads
-	return m.start(m.observation(k), consoleTimeout, func(slot int) tea.Msg {
-		c, cancel := context.WithTimeout(ctx, consoleTimeout)
+	ctx, reads, statusing := m.ctx, m.reads, m.statusing
+	bound := consoleTimeout
+	if kind == panelAllStatus {
+		bound *= time.Duration(max(1, len(products)))
+	}
+	return m.start(m.observation(k), bound, func(slot int) tea.Msg {
+		c, cancel := context.WithTimeout(ctx, bound)
 		defer cancel()
 		var v any
 		switch kind {
+		case panelAllStatus:
+			v = readEach(c, products, unreadable, func(c context.Context, p string) (ops.Status, error) {
+				c, cancel := context.WithTimeout(c, consoleTimeout)
+				defer cancel()
+				type read struct {
+					s   ops.Status
+					err error
+				}
+				// A read that outlives its time, a check's process still
+				// closing, is left to end alone: the next installation is
+				// not kept waiting for it.
+				if _, busy := statusing.LoadOrStore(p, true); busy {
+					return ops.Status{}, errors.New("its last status read has not ended")
+				}
+				done := make(chan read, 1)
+				go func() {
+					defer statusing.Delete(p)
+					s, err := reads.Status(c, p)
+					done <- read{s, err}
+				}()
+				select {
+				case r := <-done:
+					if r.err == nil {
+						// As readPanelOf: a timeout is a failed read.
+						r.err = c.Err()
+					}
+					return r.s, r.err
+				case <-c.Done():
+					return ops.Status{}, c.Err()
+				}
+			})
 		case panelSummaries:
 			v = readEach(c, products, unreadable, reads.Summary)
 		case panelAllReleases:
@@ -583,6 +625,11 @@ func (m *consoleModel) readVisible(force bool) tea.Cmd {
 		}
 	case viewReleases:
 		machine(panelAllReleases)
+	}
+	if m.allStatusShown() {
+		// Asked on every tick and refused while one is out: again on the
+		// first tick after it ends (row 72).
+		cmds = append(cmds, m.readMachine(panelAllStatus))
 	}
 	return tea.Batch(cmds...)
 }
@@ -796,6 +843,42 @@ func (m *consoleModel) peek(k panelKey) *observation {
 // status is the selected installation's last good status, if any.
 func (m *consoleModel) status() (ops.Status, bool) {
 	s, ok := m.peek(panelKey{m.selected, panelStatus}).value.(ops.Status)
+	return s, ok
+}
+
+// allStatusShown says every installation's status is on screen, and read:
+// All installations' Overview, Services or Backups (row 72).
+func (m *consoleModel) allStatusShown() bool {
+	v := m.nav.view
+	return m.selected == "" && (v == viewOverview || v == viewServices || v == viewBackups)
+}
+
+// statusOf is product's last good status: the selected installation's own
+// read, or, while it is shown, the read of every installation's.
+func (m *consoleModel) statusOf(product string) (ops.Status, bool) {
+	if product == m.selected {
+		return m.status()
+	}
+	if m.selected != "" {
+		return ops.Status{}, false
+	}
+	// ponytail: kept as read last while a tab that reads none is shown, so
+	// the rail does not change with the tab; it ages until Overview,
+	// Services or Backups reads it again (row 72).
+	o := m.peek(panelKey{"", panelAllStatus})
+	all, _ := o.value.(perInstallation[ops.Status])
+	if o.err != nil || all.errs[product] != nil {
+		// Its last read failed, which the list says: what it read before
+		// is not drawn as current.
+		return ops.Status{}, false
+	}
+	s, ok := all.values[product]
+	if sum, read := m.summaries().values[product]; ok && read && sum.InstallationID != "" && s.InstallationID != "" &&
+		sum.InstallationID != s.InstallationID {
+		// Another installation under the same name since: its status is
+		// not this one's.
+		return ops.Status{}, false
+	}
 	return s, ok
 }
 
