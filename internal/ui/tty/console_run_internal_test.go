@@ -344,6 +344,13 @@ func TestTheReviewsButtons(t *testing.T) {
 	pressAt(m, cancel[1], cancel[0])
 	assert.Nil(t, m.acting, "a click presses Cancel")
 
+	// On an ASCII terminal the primary has no mark: '>' marks the button
+	// tab is on (row 61).
+	m, _ = reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
+	m.palette.Unicode = false
+	assert.Equal(t, "Back up", m.reviewButtons()[0].label)
+	m.palette.Unicode = true
+
 	// Where the row is too narrow for them, the buttons take two, every one
 	// drawn whole and pressed where it is drawn.
 	m, _ = reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
@@ -670,6 +677,15 @@ func TestAnInstallationNamedRunIsNotTheRun(t *testing.T) {
 	drain(m, m.enter())
 	assert.Equal(t, "run", m.selected, "the installation is chosen")
 	assert.True(t, m.run.hidden, "the run stays hidden")
+
+	// On Activity, the run's row current, Enter from the rail moves focus.
+	drain(m, m.choose("demo"))
+	m.jumpTo(viewActivity)
+	require.Equal(t, runRowKey, m.listRows(int(viewActivity))[0].key)
+	m.nav.focus = paneRail
+	drain(m, m.enter())
+	assert.True(t, m.run.hidden, "the rail's Enter does not open the run")
+	assert.NotEqual(t, paneRail, m.focused())
 }
 
 // The header's chip opens the run where it is drawn, and nothing where the
@@ -735,6 +751,7 @@ func TestANarrowPanelKeepsWhatMatters(t *testing.T) {
 	screen = shown(m)
 	assert.Contains(t, screen, "What now holds", "the result in a short panel")
 	assert.Contains(t, screen, "z roll back to 1.1.0")
+	assert.Contains(t, m.hints(), "roll back to 1.1.0", "z in the status bar, which no panel cuts")
 }
 
 // A restart's time left is from the same service's last restart, not
