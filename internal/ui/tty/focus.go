@@ -149,6 +149,9 @@ type navigation struct {
 	sorts map[int]sortKind
 	// chip is Activity's filter chip with All installations chosen.
 	chip int
+	// aside is the filter a row opened from All installations set aside,
+	// given back when All installations is chosen again.
+	aside map[int]string
 }
 
 // opsList is the operations pane's list, beside each view's own.
@@ -671,8 +674,12 @@ func (m *consoleModel) openServiceLog() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	if svc, ok := m.cursorService(); ok && svc.OneOff {
+	svc, ok := m.cursorService()
+	switch {
+	case ok && svc.OneOff:
 		return nil
+	case ok && m.selected == "":
+		return m.openLogIn(svc)
 	}
 	cmd := m.showLogs(row.label, row.label)
 	m.nav.logRow = row.key

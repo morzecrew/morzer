@@ -2,6 +2,7 @@ package tty
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -80,6 +81,10 @@ func (m *consoleModel) choose(product string) tea.Cmd {
 	}
 	n := &m.nav
 	n.crumbs, n.opened, n.logs, n.service = nil, false, false, ""
+	if product == "" {
+		maps.Copy(n.filter, n.aside)
+		n.aside = nil
+	}
 	if !slices.Contains(tabsOf(product), n.view) {
 		focus := n.focus
 		m.setView(viewOverview)

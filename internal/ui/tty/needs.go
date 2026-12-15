@@ -136,6 +136,8 @@ func (m *consoleModel) needsPane(r rect) []string {
 	switch {
 	case len(rows) > 0:
 		body = m.drawTable(needsColumns(), rows, needsList, r.w-2, r.h-2)
+	case len(m.allRows(needsList)) > 0:
+		body = []string{m.palette.Secondary("no row matches the filter")}
 	case slices.ContainsFunc(m.installations(), func(in installation) bool { return in.summary != nil }):
 		body = []string{m.palette.Secondary("nothing needs you")}
 	default:
@@ -146,6 +148,13 @@ func (m *consoleModel) needsPane(r rect) []string {
 
 // openIn chooses product in the rail and shows its tab v.
 func (m *consoleModel) openIn(product string, v viewKind) tea.Cmd {
+	n := &m.nav
+	if f, ok := n.filter[int(v)]; ok && m.selected == "" {
+		// Matched on every installation's rows; set aside until All
+		// installations is chosen again.
+		n.aside = map[int]string{int(v): f}
+		delete(n.filter, int(v))
+	}
 	cmd := m.choose(product)
 	if m.nav.view != v {
 		m.setView(v)
