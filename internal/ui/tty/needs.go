@@ -23,7 +23,13 @@ type need struct {
 // thing, in the matrix's order (row 74).
 func (m *consoleModel) needs() []need {
 	var out []need
-	for _, in := range m.installations() {
+	ins := m.installations()
+	order := map[string]int{}
+	for i, r := range m.allRows(int(viewOverview)) {
+		order[r.product] = i
+	}
+	slices.SortStableFunc(ins, func(a, b installation) int { return order[a.entry.Product] - order[b.entry.Product] })
+	for _, in := range ins {
 		product, s, st := in.entry.Product, in.summary, in.status
 		add := func(key string, lvl level, what, button string, press func() tea.Cmd) {
 			out = append(out, need{row: row{key: product + "/" + key, product: product, label: product, level: lvl,

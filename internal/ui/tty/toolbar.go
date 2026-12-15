@@ -163,10 +163,14 @@ func buttonsWidth(m *consoleModel, bs []button) int {
 // press is b drawn: faint, the tab's own on the accent, or on the button
 // ground.
 func (m *consoleModel) press(b button) string {
-	if b.faint {
-		return m.palette.PressFaint(clean(b.label) + "  " + b.key)
+	label := clean(b.label)
+	if b.key != "" {
+		label += "  " + b.key
 	}
-	return m.palette.Press(clean(b.label)+"  "+b.key, b.main)
+	if b.faint {
+		return m.palette.PressFaint(label)
+	}
+	return m.palette.Press(label, b.main)
 }
 
 // buttonsDrawn says the button row is on screen, so its keys press it: not
