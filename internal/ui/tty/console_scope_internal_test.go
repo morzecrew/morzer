@@ -2,6 +2,7 @@ package tty
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -495,6 +496,27 @@ func TestTheButtonsFitTheirLine(t *testing.T) {
 	assert.Contains(t, bar, "More")
 	assert.Contains(t, bar, "Update to 1.3.0", "the first stays")
 	assert.Len(t, spans, len(m.buttons()), "a key presses only a button drawn")
+}
+
+// A scope's tabs say its own read failures and its own empty journal, and
+// its journal is its own read.
+func TestAScopeSaysOnlyItsOwnReads(t *testing.T) {
+	m := newTestConsole(t, 180, 44, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	press(m, "2")
+	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{
+		"alpha": {{Version: domain.MustParseVersion("1.0.0"), Current: true}},
+	}, map[string]error{"beta": errors.New("beta's releases unreadable")})
+	assert.Contains(t, shown(m), "beta's releases unreadable")
+	m.railChoose(railItem{product: "alpha"})
+	assert.NotContains(t, shown(m), "beta's releases unreadable")
+	assert.NotContains(t, shown(m), "not current")
+
+	press(m, "5")
+	require.Equal(t, viewActivity, m.nav.view)
+	assert.True(t, m.observation(panelKey{"alpha", panelHistory}).pending, "alpha's journal is read on its own")
+	answer(m, panelHistory, ops.History{}, nil)
+	assert.Contains(t, shown(m), "nothing in this installation's journal")
 }
 
 // With no colour to draw a button's ground, as under NO_COLOR, it is

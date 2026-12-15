@@ -43,7 +43,7 @@ func (m *consoleModel) previewTitle() (string, *observation) {
 	case viewBackups:
 		return "Backup", m.peek(panelKey{m.selected, panelBackups})
 	case viewActivity:
-		return "Operation", m.peek(panelKey{"", panelAllHistory})
+		return "Operation", m.peek(m.journalKey())
 	case viewFleet:
 		return "Fleet row", m.peek(panelKey{m.selected, panelFleet})
 	}

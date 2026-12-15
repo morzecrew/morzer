@@ -134,10 +134,10 @@ func servicesConsole(t *testing.T, f *fakeAct) *consoleModel {
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo",
 		Services: []ports.ServiceState{{Name: "web", State: "running"}, {Name: "api", State: "running"}}}, nil)
-	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
 		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, Flags: map[string]string{"services": "web"},
 			StartedAt: at(time.Hour), FinishedAt: domain.Time{Time: at(time.Hour).Add(12 * time.Second)}},
-	}}}, nil)
+	}}, nil)
 	m.jumpTo(viewServices)
 	return m
 }
@@ -183,13 +183,13 @@ func TestTheReviewDrawsThePlanAndWhenItHurts(t *testing.T) {
 			{ID: "recreate-services", Description: "re-create web", WillRun: true},
 		}}}
 	m := servicesConsole(t, f)
-	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
 		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, Flags: map[string]string{"services": "web"},
 			StartedAt: at(time.Hour), FinishedAt: domain.Time{Time: at(time.Hour).Add(14 * time.Second)}, Steps: []domain.StepRecord{
 				{ID: "preflight", Status: domain.StepSucceeded, DurationMS: 2000},
 				{ID: "recreate-services", Status: domain.StepSucceeded, DurationMS: 9000},
 			}},
-	}}}, nil)
+	}}, nil)
 	press(m, "ctrl+p")
 	press(m, "enter")
 	view := shown(m)
@@ -378,10 +378,10 @@ func TestATimedPlanLineWrapsWhole(t *testing.T) {
 		Steps: []ReviewStep{{ID: "render-secrets", Description: long, WillRun: true}}}}
 	m := servicesConsole(t, f)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
-	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
+	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
 		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, StartedAt: at(time.Hour),
 			Steps: []domain.StepRecord{{ID: "render-secrets", Status: domain.StepSucceeded, DurationMS: 3000}}},
-	}}}, nil)
+	}}, nil)
 	press(m, "ctrl+p")
 	press(m, "enter")
 	view := shown(m)

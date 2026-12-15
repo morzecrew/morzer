@@ -559,7 +559,10 @@ func (m *consoleModel) readVisible(force bool) tea.Cmd {
 	machine(panelSummaries)
 	switch m.nav.view {
 	case viewOverview, viewActivity:
-		machine(panelAllHistory)
+		if m.selected == "" {
+			// One installation's journal is its own read (shownReads).
+			machine(panelAllHistory)
+		}
 	case viewReleases:
 		machine(panelAllReleases)
 	}

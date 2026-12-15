@@ -328,12 +328,24 @@ const unreadShown = 3
 // failures is what a machine read could not read, by installation.
 func (p perInstallation[T]) failures() map[string]error { return p.errs }
 
+// inScope is what of errs the scope shows: every installation's, or the
+// chosen one's alone.
+func (m *consoleModel) inScope(errs map[string]error) map[string]error {
+	if m.selected == "" {
+		return errs
+	}
+	if err, ok := errs[m.selected]; ok {
+		return map[string]error{m.selected: err}
+	}
+	return nil
+}
+
 // unread is a line for each installation the pane's machine read could not
 // read, so a list missing its rows says why, and is never drawn as empty.
 func (m *consoleModel) unread(p paneKind) []string {
 	kind := panelKind(-1)
 	switch {
-	case p == paneOps, m.nav.view == viewActivity:
+	case p == paneOps, m.nav.view == viewActivity && m.selected == "":
 		kind = panelAllHistory
 	case m.nav.view == viewReleases:
 		kind = panelAllReleases
@@ -345,7 +357,7 @@ func (m *consoleModel) unread(p paneKind) []string {
 	if !ok {
 		return nil
 	}
-	errs := read.failures()
+	errs := m.inScope(read.failures())
 	products := slices.Sorted(maps.Keys(errs))
 	var lines []string
 	for i, product := range products {

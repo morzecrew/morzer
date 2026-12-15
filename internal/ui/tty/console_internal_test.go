@@ -370,10 +370,10 @@ func TestAReportCannotDriveTheTerminal(t *testing.T) {
 	m := newTestConsole(t, 160, 30, theme.New(true, true))
 	listed(m, entries("demo"), nil)
 	m.key("5")
-	machine(m, panelAllHistory, map[string]ops.History{"demo": {Total: 1, Operations: []domain.OperationRecord{
+	answer(m, panelHistory, ops.History{Total: 1, Operations: []domain.OperationRecord{
 		{ID: "op_\x1b[2J\x1b]0;owned\x07x", Type: domain.OpTypeApply, Status: domain.StatusFailed,
 			Error: &domain.Error{Message: "boom\x1b[2J"}},
-	}}}, nil)
+	}}, nil)
 	v := m.View().Content
 	assert.NotContains(t, v, "\x1b[2J")
 	assert.NotContains(t, v, "\x1b]0;")
@@ -487,6 +487,10 @@ func TestARefreshKeepsTheCursorWhereItWas(t *testing.T) {
 func settle(m *consoleModel) {
 	machine(m, panelSummaries, map[string]ops.Summary{}, nil)
 	machine(m, panelAllHistory, map[string]ops.History{}, nil)
+	if m.selected != "" && m.observation(panelKey{m.selected, panelHistory}).pending {
+		// One installation's journal is its own read.
+		answer(m, panelHistory, ops.History{}, nil)
+	}
 }
 
 func manyEntries(n int) []ops.InstallationEntry {

@@ -822,7 +822,10 @@ func (m *consoleModel) requestShown() (panelKind, bool) {
 func (m *consoleModel) shownReads() []panelKind {
 	switch m.nav.view {
 	case viewOverview:
-		return []panelKind{tabRead[m.nav.tab]}
+		// The journal too, for the costs the palette and the buttons say.
+		return []panelKind{tabRead[m.nav.tab], panelHistory}
+	case viewActivity:
+		return []panelKind{panelHistory}
 	case viewServices:
 		if m.nav.logs {
 			return []panelKind{panelStatus, panelLogs}

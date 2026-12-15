@@ -746,9 +746,9 @@ func (m *consoleModel) freshness(o *observation, keys string) string {
 		s = p.Warn("as of " + o.ok.Format("15:04:05"))
 	}
 	if o.value != nil && o.err == nil {
-		if read, ok := o.value.(interface{ failures() map[string]error }); ok && len(read.failures()) > 0 {
+		if read, ok := o.value.(interface{ failures() map[string]error }); ok && len(m.inScope(read.failures())) > 0 {
 			// The rest are kept from before, or missing: named above.
-			s = join(s, p.Warn(fmt.Sprintf("%d not current", len(read.failures()))), p.Faint(g.dot))
+			s = join(s, p.Warn(fmt.Sprintf("%d not current", len(m.inScope(read.failures())))), p.Faint(g.dot))
 		}
 	}
 	return join(s, keys, p.Faint(g.dot))

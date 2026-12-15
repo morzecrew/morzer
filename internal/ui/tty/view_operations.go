@@ -20,8 +20,15 @@ type journalEntry struct {
 // journal is every installation's journal, newest first, from the machine
 // read: the Operations view spans the machine (decision 7).
 func (m *consoleModel) journal() []journalEntry {
-	all, _ := m.peek(panelKey{"", panelAllHistory}).value.(perInstallation[ops.History])
 	var out []journalEntry
+	if k := m.journalKey(); k.product != "" {
+		h, _ := m.peek(k).value.(ops.History)
+		for _, rec := range h.Operations {
+			out = append(out, journalEntry{k.product, rec})
+		}
+		return out
+	}
+	all, _ := m.peek(panelKey{"", panelAllHistory}).value.(perInstallation[ops.History])
 	for product, h := range all.values {
 		for _, rec := range h.Operations {
 			out = append(out, journalEntry{product, rec})
@@ -34,6 +41,16 @@ func (m *consoleModel) journal() []journalEntry {
 		return strings.Compare(a.product, b.product)
 	})
 	return out
+}
+
+// journalKey is the read the journal shown comes from: the chosen
+// installation's own, which another's slow read cannot hold up, or the
+// machine's for every installation.
+func (m *consoleModel) journalKey() panelKey {
+	if m.selected != "" {
+		return panelKey{m.selected, panelHistory}
+	}
+	return panelKey{"", panelAllHistory}
 }
 
 func opLevel(rec domain.OperationRecord) level {
@@ -178,7 +195,11 @@ func (m *consoleModel) opsPane(r rect) []string {
 }
 
 func (m *consoleModel) operationsTable() ([]column, string, *observation) {
-	return m.operationColumns(), "nothing in any installation's journal", m.peek(panelKey{"", panelAllHistory})
+	empty := "nothing in any installation's journal"
+	if m.selected != "" {
+		empty = "nothing in this installation's journal"
+	}
+	return m.operationColumns(), empty, m.peek(m.journalKey())
 }
 
 // operationLines are one operation in full: its steps and its error.

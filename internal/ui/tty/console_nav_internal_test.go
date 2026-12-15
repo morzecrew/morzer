@@ -365,6 +365,9 @@ func TestEveryListMovesScrollsAndTakesClicks(t *testing.T) {
 				answer(m, panelStatus, ops.Status{Product: "p01", InstallationID: "inst_p01", Services: services}, nil)
 				answer(m, panelBackups, backups, nil)
 				machine(m, panelAllHistory, map[string]ops.History{"p01": {Operations: journal}}, nil)
+				// The journal of p01 alone is its own read; every
+				// installation's, the machine's.
+				answer(m, panelHistory, ops.History{Operations: journal}, nil)
 				l.open(m)
 				require.Equal(t, l.pane, m.focused())
 				rows := m.listRows(l.id)
