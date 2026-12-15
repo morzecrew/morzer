@@ -240,14 +240,17 @@ func (p perInstallation[T]) over(before any) any {
 }
 
 type consoleModel struct {
-	ctx     context.Context
-	cancel  context.CancelFunc
-	theme   *theme.Theme
-	palette *theme.Console
-	reads   ConsoleReads
-	act     ConsoleAct
-	now     func() time.Time
-	host    []string
+	// statusing holds each installation whose status read, left past its
+	// time, has not ended: it is not asked again until it has.
+	statusing *sync.Map
+	ctx       context.Context
+	cancel    context.CancelFunc
+	theme     *theme.Theme
+	palette   *theme.Console
+	reads     ConsoleReads
+	act       ConsoleAct
+	now       func() time.Time
+	host      []string
 
 	// dark and profile are the terminal as last reported, choice the theme
 	// drawn on it, and saveTheme where a choice is kept. notice is said
@@ -349,6 +352,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 	}
 	dark, profile := theme.ConsoleTerminal(th.Colour)
 	m := &consoleModel{
+		statusing: &sync.Map{},
 		ctx:       ctx,
 		cancel:    cancel,
 		theme:     th,
@@ -506,7 +510,7 @@ func (m *consoleModel) readMachine(kind panelKind) tea.Cmd {
 		}
 	}
 	k := panelKey{"", kind}
-	ctx, reads := m.ctx, m.reads
+	ctx, reads, statusing := m.ctx, m.reads, m.statusing
 	bound := consoleTimeout
 	if kind == panelAllStatus {
 		bound *= time.Duration(max(1, len(products)))
@@ -527,8 +531,12 @@ func (m *consoleModel) readMachine(kind panelKind) tea.Cmd {
 				// A read that outlives its time, a check's process still
 				// closing, is left to end alone: the next installation is
 				// not kept waiting for it.
+				if _, busy := statusing.LoadOrStore(p, true); busy {
+					return ops.Status{}, errors.New("its last status read has not ended")
+				}
 				done := make(chan read, 1)
 				go func() {
+					defer statusing.Delete(p)
 					s, err := reads.Status(c, p)
 					done <- read{s, err}
 				}()

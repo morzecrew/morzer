@@ -658,3 +658,50 @@ func TestAFailedSummaryOffersNoStagedRelease(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "1.1.0", v)
 }
+
+// A status read still going past its time is not asked again until it ends;
+// the other installations are read meanwhile.
+func TestAStatusReadStillGoingIsNotAskedAgain(t *testing.T) {
+	m := everyConsole(t, nil)
+	var (
+		mu    sync.Mutex
+		asked = map[string]int{}
+	)
+	started, release := make(chan struct{}, 1), make(chan struct{})
+	defer close(release)
+	m.reads.Status = func(ctx context.Context, p string) (ops.Status, error) {
+		mu.Lock()
+		asked[p]++
+		mu.Unlock()
+		if p == "alpha" {
+			started <- struct{}{}
+			<-release
+		}
+		return ops.Status{Product: p}, nil
+	}
+	first, ok := m.readMachine(panelAllStatus)().(tea.BatchMsg)
+	require.True(t, ok)
+	go first[0]()
+	<-started
+	clear(m.slots)
+	m.observation(panelKey{"", panelAllStatus}).pending = false
+	again, ok := m.readMachine(panelAllStatus)().(tea.BatchMsg)
+	require.True(t, ok)
+	msg, ok := again[0]().(panelMsg)
+	require.True(t, ok)
+	all, _ := msg.value.(perInstallation[ops.Status])
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, 1, asked["alpha"], "alpha's read still goes")
+	assert.ErrorContains(t, all.errs["alpha"], "has not ended")
+	assert.Contains(t, all.values, "beta", "beta is read meanwhile")
+}
+
+// A restore's cost, offered for a row of every installation's, is that
+// installation's newest backup's age.
+func TestARestoreFromEveryInstallationIsCostedFromItsBackup(t *testing.T) {
+	m := everyConsole(t, nil)
+	machine(m, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", LastBackup: stored}}, nil)
+	restore := ConsoleAction{Label: "restore", Args: []string{"restore", "bkp_old"}}
+	assert.Equal(t, "data back 3 d", stripped(m.actionCost("alpha", restore)))
+}
