@@ -368,7 +368,7 @@ item. A failed check shows nothing.
 
 `Update morzer` reviews `self-update --dry-run`, then runs `self-update`
 in place like any write (§5.4). Today `self-update` emits no step events
-(`self_update.go`); P4 makes it emit `step.started` and `step.finished`
+(`self_update.go`); P5 makes it emit `step.started` and `step.finished`
 for download, check the signed checksums, run it once, hold every
 installation's lock, put it in place, and record it on each installation. When it ends, the panel offers
 `[↻ Restart into 0.27.0 enter]` and `[Later esc]`. Restart re-executes the
