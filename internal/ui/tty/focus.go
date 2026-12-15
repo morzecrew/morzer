@@ -819,25 +819,25 @@ func (m *consoleModel) requestShown() (panelKind, bool) {
 	return 0, false
 }
 
-// shownReads are the selected installation's reads what is on screen draws.
+// shownReads are the selected installation's reads what is on screen draws:
+// the view's own, and on every tab the journal, which Activity lists and
+// whose costs the buttons, the palette and a review say.
 func (m *consoleModel) shownReads() []panelKind {
+	var kinds []panelKind
 	switch m.nav.view {
 	case viewOverview:
-		// The journal too, for the costs the palette and the buttons say.
-		return []panelKind{tabRead[m.nav.tab], panelHistory}
-	case viewActivity:
-		return []panelKind{panelHistory}
+		kinds = []panelKind{tabRead[m.nav.tab]}
 	case viewServices:
+		kinds = []panelKind{panelStatus}
 		if m.nav.logs {
-			return []panelKind{panelStatus, panelLogs}
+			kinds = append(kinds, panelLogs)
 		}
-		return []panelKind{panelStatus}
 	case viewBackups:
-		return []panelKind{panelBackups}
+		kinds = []panelKind{panelBackups}
 	case viewFleet:
-		return []panelKind{panelFleet}
+		kinds = []panelKind{panelFleet}
 	}
-	return nil
+	return append(kinds, panelHistory)
 }
 
 // jumpMatch moves the preview to the next line holding the search after the

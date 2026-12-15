@@ -627,3 +627,20 @@ func TestTheHelpNamesTheScopesTabKeys(t *testing.T) {
 	press(m, "?")
 	assert.Contains(t, shown(m), "1 to 6")
 }
+
+// The costs the buttons, the palette and a review say come from the
+// journal, so every tab reads the chosen installation's: choosing another
+// on Services reads its journal there.
+func TestEveryTabReadsTheChosenJournal(t *testing.T) {
+	m := newTestConsole(t, 180, 44, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	m.railChoose(railItem{product: "alpha"})
+	press(m, "2")
+	require.Equal(t, viewServices, m.nav.view)
+	// Every read out answered, so the four places are free.
+	answer(m, panelStatus, ops.Status{Product: "alpha"}, nil)
+	settle(m)
+	drain(m, m.railChoose(railItem{product: "beta"}))
+	require.Equal(t, viewServices, m.nav.view)
+	assert.True(t, m.observation(panelKey{"beta", panelHistory}).pending, "beta's journal is read on Services")
+}
