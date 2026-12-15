@@ -4226,6 +4226,10 @@ operation, and anything needing attention.</p>
 runtime. It shows <code>next</code> instead, with the command that starts the product, or
 <code>morzer update &lt;bundle&gt;</code> when no release is installed yet. <code>--json</code> carries the
 same sentence as <code>next</code>. While an operation holds the lock there is no <code>next</code>.</p>
+<p>When the newest backup is older than the installation's <code>stale_backup_after</code>,
+48 hours unless set, <code>status</code> says so among its problems, and <code>--json</code> carries
+<code>"backup_overdue": true</code>, left out otherwise. It is not said where scheduled
+backups are skipped, nor on a product stopped since that backup was taken.</p>
 <p>While the product is <a href="#stop">stopped</a>, <code>status</code> shows <code>stopped by the operator
 since &lt;time&gt;: &lt;reason&gt;</code> above the services, its stopped services are not drawn
 as failures, and <code>next</code> names <code>morzer start</code>. <code>--json</code> carries the stop as a
