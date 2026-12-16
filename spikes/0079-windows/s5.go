@@ -42,6 +42,11 @@ func s5(base string) {
 	} else {
 		pass("S5.1", "schtasks /Create /XML registers a boot-trigger task as SYSTEM in %s", taskFolder)
 		x, err := queryTaskXML("boot")
+		if i := strings.Index(x, "<Principals>"); i >= 0 {
+			info("S5.1", "read back: %s", strings.Join(strings.Fields(x[i:min(len(x), i+400)]), " "))
+		} else {
+			info("S5.1", "read back, %d bytes: %s", len(x), strings.Join(strings.Fields(x[:min(len(x), 600)]), " "))
+		}
 		check(err == nil && strings.Contains(x, "<BootTrigger>") && strings.Contains(x, "S-1-5-18") && strings.Contains(x, "HighestAvailable"), "S5.1",
 			"schtasks /Query /XML reads back its boot trigger, SYSTEM and the highest run level: %v", err)
 		check(err == nil && !strings.Contains(x, "<StartWhenAvailable>true"), "S5.1", "StartWhenAvailable stays off, as decision 28 asks")
@@ -166,7 +171,7 @@ func lookpathRole(outFile string) {
 		lines = append(lines, "after=not found: "+err.Error())
 	} else {
 		lines = append(lines, "after="+p)
-		o, err := exec.Command("sops").CombinedOutput()
+		o, err := exec.Command("sops", "sops").CombinedOutput()
 		lines = append(lines, "ran="+strings.TrimSpace(string(o))+errOrNil(err))
 	}
 	_ = os.WriteFile(outFile, []byte(strings.Join(lines, "\n")+"\n"), 0o644)

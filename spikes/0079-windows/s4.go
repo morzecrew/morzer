@@ -4,7 +4,10 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 )
 
 // s4 reads BitLocker as decision 5 does: Win32_EncryptableVolume's numeric
@@ -41,6 +44,44 @@ func s4() {
 	// The same query as manage-bde would answer, for comparison only.
 	text, err := run("manage-bde.exe", "-status", "C:")
 	info("S4", "manage-bde -status C: (localised text, not read by the design): %v %s", err, strings.Join(strings.Fields(text), " "))
-	unmeasured("S4.2", "a BitLocker-protected volume: a hosted runner cannot enable BitLocker without installing the feature and rebooting")
+	s4Protected()
 	unmeasured("S4.3", "Windows Home: the hosted runner is %s; whether Home exposes Win32_EncryptableVolume, and what it returns, needs a Home machine", edition)
+}
+
+// s4Protected makes a small virtual disk, turns BitLocker on for it with a
+// password protector, which a data volume needs no TPM for, and reads its
+// ProtectionStatus as it goes.
+func s4Protected() {
+	vhd := `C:\morzer-spike-bitlocker.vhdx`
+	script := filepath.Join(os.TempDir(), "morzer-spike-diskpart.txt")
+	writeFile(script, "create vdisk file="+vhd+" maximum=512 type=expandable\nselect vdisk file="+vhd+
+		"\nattach vdisk\ncreate partition primary\nformat fs=ntfs quick label=spike\nassign letter=W\n")
+	out, err := run("diskpart.exe", "/s", script)
+	if err != nil {
+		unmeasured("S4.2", "a protected volume: diskpart could not make one: %v %s", err, strings.Join(strings.Fields(out), " "))
+		return
+	}
+	out, err = powershell(`$p = ConvertTo-SecureString ('Spike-' + [guid]::NewGuid()) -AsPlainText -Force; ` +
+		`Enable-BitLocker -MountPoint 'W:' -PasswordProtector -Password $p -UsedSpaceOnly -ErrorAction Stop | Out-Null; 'enabled'`)
+	if err != nil {
+		unmeasured("S4.2", "a protected volume: Enable-BitLocker refused on this runner: %v %s", err, strings.Join(strings.Fields(out), " "))
+		return
+	}
+	var seen []string
+	last := ""
+	deadline := time.Now().Add(3 * time.Minute)
+	for time.Now().Before(deadline) {
+		raw, err := powershell(`(Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter "DriveLetter='W:'" -ErrorAction Stop).ProtectionStatus | ConvertTo-Json`)
+		v := strings.TrimSpace(raw) + errOrNil(err)
+		if v != last {
+			seen = append(seen, v)
+			last = v
+		}
+		if v == "1" {
+			break
+		}
+		time.Sleep(2 * time.Second)
+	}
+	info("S4.2", "W: ProtectionStatus as BitLocker came on, in order: %v", seen)
+	check(last == "1", "S4.2", "a BitLocker-protected volume reads as the number 1: %s", last)
 }

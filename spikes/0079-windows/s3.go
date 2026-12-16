@@ -111,7 +111,7 @@ func s3(base string) {
 }
 
 func password() string {
-	b := make([]byte, 12)
+	b := make([]byte, 5) // net user asks before taking more than 14 characters
 	_, _ = rand.Read(b)
 	return "Ms1!" + hex.EncodeToString(b)
 }
@@ -343,12 +343,12 @@ func s3Walk(tree string, userSID *windows.SID, as func(func())) {
 	bu := userSID.String()
 	enablePrivilege("SeRestorePrivilege")
 	cases := []struct {
-		name      string
-		dirSDDL   string // added to the protected directory, "" for none
-		fileSDDL  string // the file's whole DACL, "" to inherit
-		owner     bool   // the file is owned by the user
-		exploit   func(f string) error
-		canWin    bool
+		name     string
+		dirSDDL  string // added to the protected directory, "" for none
+		fileSDDL string // the file's whole DACL, "" to inherit
+		owner    bool   // the file is owned by the user
+		exploit  func(f string) error
+		canWin   bool
 	}{
 		{"owner is the user", "", "", true, func(f string) error {
 			if err := setDACL(f, "D:PAI(A;;FA;;;"+bu+")"); err != nil {

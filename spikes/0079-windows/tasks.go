@@ -89,7 +89,9 @@ func endTask(name string) {
 }
 
 func queryTaskXML(name string) (string, error) {
-	return run("schtasks.exe", "/Query", "/TN", taskFolder+name, "/XML")
+	out, err := run("schtasks.exe", "/Query", "/TN", taskFolder+name, "/XML")
+	// schtasks may write the XML as UTF-16; drop the zero bytes so it reads.
+	return strings.ReplaceAll(out, "\x00", ""), err
 }
 
 // taskStates reads every task's state in taskFolder as decision 25 does: the

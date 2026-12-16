@@ -47,13 +47,19 @@ func s2Replace(dir string) {
 		writeFile(next, "new")
 		err = moveReplace(next, target)
 		raw, _ := os.ReadFile(target)
-		release()
 		info("S2.1", "MoveFileEx(REPLACE_EXISTING) over a file held open, share %-3s: %s; the path now holds %q", share, errno(err), raw)
-		if share == "rwd" {
-			check(err == nil, "S2.1", "a holder that shares delete does not block the replace: %s", errno(err))
-		}
 		if share == "rw" {
-			check(err != nil, "S2.1", "a holder that does not share delete blocks it, so §9's retry is needed: %s", errno(err))
+			check(err != nil, "S2.1", "a holder that does not share delete blocks MoveFileEx, so §9's retry is needed: %s", errno(err))
+		}
+		perr := err
+		if err != nil {
+			perr = posixRename(next, target)
+			raw, _ = os.ReadFile(target)
+			info("S2.1", "POSIX rename by handle (FileRenameInfoEx, REPLACE_IF_EXISTS|POSIX_SEMANTICS), share %-3s: %s; the path now holds %q", share, errno(perr), raw)
+		}
+		release()
+		if share == "rwd" {
+			check(perr == nil, "S2.1", "a holder that shares delete does not block a POSIX rename by handle: %s", errno(perr))
 		}
 		_ = os.Remove(next)
 	}
@@ -153,7 +159,7 @@ func s2Current(dir string) {
 	if err := os.Symlink(`releases\3`, current+".new"); err != nil {
 		info("S2.3", "making current.new again: %v", err)
 	}
-	err = posixRename(current+".new", "current")
+	err = posixRename(current+".new", current)
 	info("S2.3", "SetFileInformationByHandle(FileRenameInfoEx, REPLACE_IF_EXISTS|POSIX_SEMANTICS) over `current`: %s; current reads %s", errno(err), read())
 	posixOK := err == nil && read() == "3"
 
@@ -162,7 +168,7 @@ func s2Current(dir string) {
 	_ = os.Remove(current + ".new")
 	_ = os.Symlink(`releases\1`, current+".new")
 	if posixOK {
-		err = posixRename(current+".new", "current")
+		err = posixRename(current+".new", current)
 	} else {
 		err = moveReplace(current+".new", current)
 	}
@@ -186,7 +192,7 @@ func s2Current(dir string) {
 	info("S2.3", "mklink /J new: %v %s", err, out)
 	err = moveReplace(junction+".new", junction)
 	info("S2.3", "MoveFileEx(REPLACE_EXISTING) of a junction over a junction: %s", errno(err))
-	err = posixRename(junction+".new", "jcurrent")
+	err = posixRename(junction+".new", junction)
 	raw, _ := os.ReadFile(filepath.Join(junction, "VERSION"))
 	info("S2.3", "POSIX rename of a junction over a junction: %s; reads %q", errno(err), raw)
 }
@@ -199,10 +205,10 @@ type fileRenameInfo struct {
 	FileName       [1]uint16
 }
 
-// posixRename renames from to newName in the same directory, replacing what
-// is there, with POSIX semantics, by handle. from is opened as the link
-// itself, never followed.
-func posixRename(from, newName string) error {
+// posixRename renames from to the full path to, replacing what is there,
+// with POSIX semantics, by handle. from is opened as the link itself, never
+// followed. A bare name would be resolved against the working directory.
+func posixRename(from, to string) error {
 	h, err := windows.CreateFile(utf16(from), windows.DELETE|windows.SYNCHRONIZE,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
 		windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
@@ -210,7 +216,7 @@ func posixRename(from, newName string) error {
 		return fmt.Errorf("open: %w", err)
 	}
 	defer windows.CloseHandle(h)
-	name, _ := windows.UTF16FromString(newName)
+	name, _ := windows.UTF16FromString(to)
 	nameBytes := (len(name) - 1) * 2
 	size := int(unsafe.Offsetof(fileRenameInfo{}.FileName)) + nameBytes + 2
 	buf := make([]byte, size)
@@ -257,6 +263,51 @@ func s2LongPath(dir string) {
 		out, err := exec.Command(deepExe, "hash").CombinedOutput()
 		info("S2.4", "starting an executable %d characters deep: %v %s", len(deepExe), err, firstLine(string(out)))
 	}
+
+	// A stock Windows has LongPathsEnabled 0. A process reads it when it
+	// starts, so turn it off and ask new processes.
+	k, err = registry.OpenKey(registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\FileSystem`, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		unmeasured("S2.4", "with LongPathsEnabled 0: cannot open the key: %v", err)
+		return
+	}
+	defer k.Close()
+	if err := k.SetDWordValue("LongPathsEnabled", 0); err != nil {
+		unmeasured("S2.4", "with LongPathsEnabled 0: cannot set it: %v", err)
+		return
+	}
+	defer func() { _ = k.SetDWordValue("LongPathsEnabled", 1) }()
+	out, err = run(self, "longpath", placedFile)
+	check(err == nil && strings.Contains(out, "go=ok"), "S2.4", "with LongPathsEnabled 0, a new Go process still creates, renames and reads %d characters deep: %v %s", len(placedFile), err, strings.Join(strings.Fields(out), " "))
+	out, err = run("cmd.exe", "/c", "type", placedFile)
+	info("S2.4", "with LongPathsEnabled 0, cmd.exe `type`: %v %s", err, firstLine(out))
+	out, err = powershell(`Get-Content -LiteralPath '` + placedFile + `'`)
+	info("S2.4", "with LongPathsEnabled 0, Windows PowerShell Get-Content: %v %s", err, firstLine(out))
+	o, err := exec.Command(deepExe, "hash").CombinedOutput()
+	info("S2.4", "with LongPathsEnabled 0, starting the executable %d characters deep: %v %s", len(deepExe), err, firstLine(string(o)))
+}
+
+// longpathRole is S2.4 asked of a process started with LongPathsEnabled 0.
+func longpathRole(file string) {
+	raw, err := os.ReadFile(file)
+	if err != nil || string(raw) != "deep: true\n" {
+		fmt.Printf("go=read %v\n", err)
+		return
+	}
+	dir := filepath.Join(filepath.Dir(file), "made-while-off")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		fmt.Printf("go=mkdir %v\n", err)
+		return
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a"), raw, 0o644); err != nil {
+		fmt.Printf("go=write %v\n", err)
+		return
+	}
+	if err := os.Rename(filepath.Join(dir, "a"), filepath.Join(dir, "b")); err != nil {
+		fmt.Printf("go=rename %v\n", err)
+		return
+	}
+	fmt.Println("go=ok")
 }
 
 func firstLine(s string) string {

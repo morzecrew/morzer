@@ -117,6 +117,8 @@ func helper(role string, args []string) bool {
 		holdRole(args[0], args[1], args[2], args[3])
 	case "sops":
 		fmt.Println("sops-probe")
+	case "longpath": // longpath <file>
+		longpathRole(args[0])
 	case "lookpath": // lookpath <outfile>
 		lookpathRole(args[0])
 	case "breakparent": // breakparent <outfile>
