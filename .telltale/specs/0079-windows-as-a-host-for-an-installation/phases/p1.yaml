@@ -452,3 +452,21 @@ entries:
   at: "2026-12-16T18:22:52Z"
   note: |-
     The first Windows run (CI run 49865052003) found, besides tests that assumed Unix: SyncFile needed write access to flush, a rooted path without a drive passed the containment check, an exclusive create over a directory answered EISDIR, and a timed-out command whose descendant ignored the stop (ping ignores CTRL_BREAK) ran to its end, because only the direct child was killed after the grace period. That last one held on Unix too, for a descendant that traps SIGTERM; all four are fixed (7784b140, c10d3ec5).
+- n: 33
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T20:07:53Z"
+  attempt: 1
+  claim: |-
+    on Windows an exclusive bind to one address succeeds beside a listener on every address, and an IPv4 bind beside a dual-stack one, so the port probe's bind found such ports free; Windows 11 measured both, and a bind to every address finds any holder of the family, a holder on another single address included
+  evidence: internal/lifecycle/preflight/host_windows.go:42-64
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows the port probe also dials a TCP port once its bind succeeds (the address, or loopback for every address) and reports it in use when anything answers; a UDP port held on every address still passes a probe for one address until the probe reads the UDP table (GetExtendedUdpTable)
+  options:
+  - |-
+    bind every address of the family too: refuses a port another single address holds, which publishing would not collide with
+  - |-
+    read the TCP and UDP tables (GetExtendedTcpTable, GetExtendedUdpTable): exact for both, about 80 lines of Win32 row parsing
+  lean: "dial for TCP; the UDP gap is rare and named"

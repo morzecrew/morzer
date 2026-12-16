@@ -1,9 +1,14 @@
 package preflight
 
 import (
+	"context"
+	"net"
+	"net/netip"
 	"path/filepath"
+	"time"
 	"unsafe"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"golang.org/x/sys/windows"
 )
 
@@ -17,6 +22,34 @@ const soExclusiveAddrUse = ^windows.SO_REUSEADDR
 // any socket holds, one bound to every address or sharing it included.
 func setProbeOption(fd uintptr) error {
 	return windows.SetsockoptInt(windows.Handle(fd), windows.SOL_SOCKET, soExclusiveAddrUse, 1)
+}
+
+// listening reports whether something accepts TCP connections on r's port.
+// On Windows a bind to one address succeeds beside a listener on every
+// address, and an IPv4 bind beside one on both stacks (measured on Windows
+// 11), so the bind alone misses both; whatever answers a connection holds the
+// port. A requirement on every address is dialled on loopback.
+//
+// ponytail: UDP has no such answer, so a UDP port held on every address passes
+// a probe for one address; GetExtendedUdpTable would see it.
+func listening(ctx context.Context, r domain.PortRequirement) bool {
+	addrs := []netip.Addr{r.Address}
+	switch {
+	case !r.Address.IsValid():
+		addrs = []netip.Addr{netip.AddrFrom4([4]byte{127, 0, 0, 1}), netip.IPv6Loopback()}
+	case r.Address.IsUnspecified() && r.Address.Is4():
+		addrs = []netip.Addr{netip.AddrFrom4([4]byte{127, 0, 0, 1})}
+	case r.Address.IsUnspecified():
+		addrs = []netip.Addr{netip.IPv6Loopback()}
+	}
+	for _, a := range addrs {
+		d := net.Dialer{Timeout: time.Second}
+		if c, err := d.DialContext(ctx, "tcp", netip.AddrPortFrom(a, r.Port).String()); err == nil {
+			_ = c.Close()
+			return true
+		}
+	}
+	return false
 }
 
 // memoryStatusEx is MEMORYSTATUSEX, which x/sys/windows does not declare.

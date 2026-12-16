@@ -457,10 +457,14 @@ func probePort(ctx context.Context, r domain.PortRequirement) error {
 		return err
 	}
 	ln, err := probeConfig.Listen(ctx, network, address)
-	if err == nil {
-		_ = ln.Close()
+	if err != nil {
+		return err
 	}
-	return err
+	_ = ln.Close()
+	if listening(ctx, r) {
+		return fmt.Errorf("something is listening on port %d", r.Port)
+	}
+	return nil
 }
 
 // Directories checks that the managed directories exist with the right modes:

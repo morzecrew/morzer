@@ -29,6 +29,21 @@ func TestTheWindowsProbeFindsAPortHeldOnEveryAddress(t *testing.T) {
 	require.Error(t, err)
 }
 
+// A port held on both stacks is in use for a probe of every IPv4 address,
+// which an IPv4 bind alone does not see on Windows.
+func TestTheWindowsProbeFindsAPortHeldOnBothStacks(t *testing.T) {
+	ln, err := net.Listen("tcp", ":0")
+	require.NoError(t, err)
+	defer func() { _ = ln.Close() }()
+	addr, ok := ln.Addr().(*net.TCPAddr)
+	require.True(t, ok)
+	port := uint16(addr.Port) //nolint:gosec // a port
+	err = probePort(context.Background(), domain.PortRequirement{
+		Protocol: domain.PortTCP, Address: netip.IPv4Unspecified(), Port: port,
+	})
+	require.Error(t, err)
+}
+
 // A UDP port held by a socket that allows sharing is in use for the probe:
 // with SO_REUSEADDR the probe would take it.
 func TestTheWindowsProbeFindsAUDPPortHeldForSharing(t *testing.T) {
