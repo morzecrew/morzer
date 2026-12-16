@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
-	"syscall"
 )
 
 // FreeSpace returns the bytes available to an unprivileged process on the
@@ -21,12 +20,11 @@ import (
 // caller because an adapter needs it too: a volume capture measures before it
 // copies, and an adapter cannot import the lifecycle layer.
 func FreeSpace(path string) (int64, error) {
-	var stat syscall.Statfs_t
 	target := path
 	for {
-		err := syscall.Statfs(target, &stat)
+		free, err := available(target)
 		if err == nil {
-			break
+			return free, nil
 		}
 		// Only when the path is genuinely absent. A directory that
 		// exists but cannot be searched -- EACCES, ELOOP -- would
@@ -47,5 +45,4 @@ func FreeSpace(path string) (int64, error) {
 		}
 		target = parent
 	}
-	return availableBytes(&stat), nil
 }

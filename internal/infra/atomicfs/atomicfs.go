@@ -17,9 +17,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/morzecrew/morzer/internal/domain"
 )
@@ -71,7 +68,7 @@ func WriteFile(path string, data []byte, mode fs.FileMode) error {
 	if err := t.Close(); err != nil {
 		return domain.Internal(err, "cannot close temporary file for %s", path)
 	}
-	if err := os.Rename(t.Name(), path); err != nil {
+	if err := replaceFile(t.Name(), path); err != nil {
 		return domain.Internal(err, "cannot atomically replace %s", path)
 	}
 	// The rename fsyncs nothing, so without this its directory entry can be
@@ -405,25 +402,7 @@ func mkdirExactNoFollow(path string, mode fs.FileMode, owner int) error {
 	if err := os.Mkdir(path, mode); err != nil && !errors.Is(err, fs.ErrExist) {
 		return domain.Internal(err, "cannot create directory %s", path)
 	}
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return domain.Internal(err, "%s is not a directory, or is a link", path)
-	}
-	f := os.NewFile(uintptr(fd), path)
-	defer func() { _ = f.Close() }()
-	if owner >= 0 {
-		var st unix.Stat_t
-		if err := unix.Fstat(fd, &st); err != nil {
-			return domain.Internal(err, "cannot stat %s", path)
-		}
-		if int(st.Uid) != owner {
-			return domain.Internal(nil, "%s belongs to uid %d, not to uid %d, which writes under it", path, st.Uid, owner)
-		}
-	}
-	if err := f.Chmod(mode); err != nil {
-		return domain.Internal(err, "cannot set mode %04o on %s", mode.Perm(), path)
-	}
-	return nil
+	return exactDir(path, mode, owner)
 }
 
 // mkdirAllIn makes each missing directory of rel inside root at mode, which
@@ -526,7 +505,7 @@ func ReplaceSymlink(target, link string) error {
 	if err := os.Symlink(target, tmp); err != nil {
 		return domain.Internal(err, "cannot create symlink %s -> %s", tmp, target)
 	}
-	if err := os.Rename(tmp, link); err != nil {
+	if err := replaceFile(tmp, link); err != nil {
 		_ = os.Remove(tmp)
 		return domain.Internal(err, "cannot move symlink %s into place", link)
 	}
@@ -571,15 +550,6 @@ func CheckMode(path string, want fs.FileMode) (ok bool, detail string, err error
 	return true, "", nil
 }
 
-// Owner is the uid and gid a stat reported, or -1 for each where the platform
-// reports none.
-func Owner(info fs.FileInfo) (uid, gid int) {
-	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		return int(st.Uid), int(st.Gid)
-	}
-	return -1, -1
-}
-
 // CheckOwner verifies a path's owner the way CheckMode verifies its mode. A
 // want of -1 accepts any id.
 func CheckOwner(path string, wantUID, wantGID int) (ok bool, detail string, err error) {
@@ -614,14 +584,7 @@ func ReplaceableByNonRoot(path string) (string, error) { return ReplaceableByOth
 // by no group or other user. A user installation's units run as its user, who
 // can replace their own binary anyway (RFC 0023 row 26).
 func ReplaceableByOthers(path string, uid int) (string, error) {
-	wd := "/"
-	if !filepath.IsAbs(path) {
-		var err error
-		if wd, err = os.Getwd(); err != nil {
-			return "", domain.Internal(err, "cannot resolve %s", path)
-		}
-	}
-	return replaceableByOthers(absolute(path, wd), uid, os.Lstat, os.Readlink, aclOf)
+	return replaceableByOthersHere(path, uid)
 }
 
 // absolute makes path absolute against wd without cleaning it. `..` after a

@@ -1,0 +1,150 @@
+package atomicfs
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
+
+	"github.com/morzecrew/morzer/internal/domain"
+)
+
+// Owner is -1 for each: a Windows file has an owner SID, not a uid.
+func Owner(fs.FileInfo) (uid, gid int) { return -1, -1 }
+
+// exactDir refuses a directory that is a link or another reparse point. A
+// mode has no Windows meaning until the ACL templates name one (RFC 0079
+// decision 3), and a uid owns nothing here.
+func exactDir(path string, _ fs.FileMode, _ int) error {
+	h, err := openNoFollow(path, windows.FILE_READ_ATTRIBUTES, windows.FILE_FLAG_BACKUP_SEMANTICS)
+	if err != nil {
+		return domain.Internal(err, "%s is not a directory, or is a link", path)
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	var info windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &info); err != nil {
+		return domain.Internal(err, "cannot stat %s", path)
+	}
+	if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 ||
+		info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+		return domain.Internal(nil, "%s is not a directory, or is a link", path)
+	}
+	return nil
+}
+
+// openNoFollow opens path itself, a link or junction included, rather than
+// what it names.
+func openNoFollow(path string, access, flags uint32) (windows.Handle, error) {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	return windows.CreateFile(name, access,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
+		windows.OPEN_EXISTING, flags|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+}
+
+// replaceableByOthersHere is the Windows walk, which P2 builds (RFC 0079
+// decision 30). Until then nothing on Windows can say a binary is safe to run.
+func replaceableByOthersHere(path string, _ int) (string, error) {
+	return "", domain.Internal(nil,
+		"cannot check who can replace %s: the Windows check is not built yet (RFC 0079 P2)", path)
+}
+
+// Replacing renames retry while somebody holds the file without sharing
+// delete, an antivirus scanner most often: 20 attempts 50 ms apart, which
+// S1 and S2 measured getting through once the holder let go (RFC 0079
+// decision 29, §9).
+const (
+	replaceAttempts = 20
+	replaceWait     = 50 * time.Millisecond
+)
+
+// replaceFile renames from over to by handle, with POSIX semantics: it
+// replaces a file or a link that another process holds open, as rename(2)
+// does, where MoveFileEx refuses it with an error no retry can tell from a
+// real refusal (RFC 0079 decision 29). Only a sharing violation is retried.
+func replaceFile(from, to string) error {
+	var err error
+	for range replaceAttempts {
+		if err = renameByHandle(from, to); !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			break
+		}
+		time.Sleep(replaceWait)
+	}
+	if err != nil {
+		return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
+	}
+	return nil
+}
+
+// fileRenameInfo is FILE_RENAME_INFO, followed in memory by the new name.
+type fileRenameInfo struct {
+	Flags          uint32
+	RootDirectory  windows.Handle
+	FileNameLength uint32
+	FileName       [1]uint16
+}
+
+// renameFlags replace what is there, as POSIX does, and a read-only file
+// too: a mode of 0400 sets that attribute on Windows.
+const renameFlags = windows.FILE_RENAME_REPLACE_IF_EXISTS | windows.FILE_RENAME_POSIX_SEMANTICS |
+	windows.FILE_RENAME_IGNORE_READONLY_ATTRIBUTE
+
+func renameByHandle(from, to string) error {
+	h, err := openNoFollow(from, windows.DELETE|windows.SYNCHRONIZE, windows.FILE_FLAG_BACKUP_SEMANTICS)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	// The new name is resolved from the volume's root, not the process's
+	// directory: it must be a full path.
+	if to, err = filepath.Abs(to); err != nil {
+		return err
+	}
+	name, err := windows.UTF16FromString(to)
+	if err != nil {
+		return err
+	}
+	nameBytes := (len(name) - 1) * 2
+	size := int(unsafe.Offsetof(fileRenameInfo{}.FileName)) + nameBytes + 2
+	buf := make([]byte, size)
+	info := (*fileRenameInfo)(unsafe.Pointer(&buf[0])) //nolint:gosec // FILE_RENAME_INFO laid over its buffer
+	info.Flags = renameFlags
+	info.FileNameLength = uint32(nameBytes)                                                       //nolint:gosec // a path's length
+	copy(unsafe.Slice(&info.FileName[0], len(name)), name)                                        //nolint:gosec // the name follows the structure in its buffer
+	return windows.SetFileInformationByHandle(h, windows.FileRenameInfoEx, &buf[0], uint32(size)) //nolint:gosec // the buffer's length
+}
+
+// available is the space GetDiskFreeSpaceEx gives this process's user on the
+// volume holding path, quotas counted.
+func available(path string) (int64, error) {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := os.Stat(path); err != nil {
+		return 0, err
+	}
+	var free, total, totalFree uint64
+	if err := windows.GetDiskFreeSpaceEx(name, &free, &total, &totalFree); err != nil {
+		return 0, err
+	}
+	return int64(free), nil //nolint:gosec // a volume's free bytes fit
+}
+
+// Writable reports whether this process may create entries in dir. Windows
+// has no access(2) that reads an ACL as the process would, so a file is
+// created there and removed.
+func Writable(dir string) error {
+	f, err := os.CreateTemp(dir, ".morzer-writable-*")
+	if err != nil {
+		return err
+	}
+	_ = f.Close()
+	return os.Remove(f.Name())
+}
