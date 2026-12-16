@@ -41,6 +41,16 @@ func s4() {
 			check(err == nil && numeric, "S4.1", "%s ProtectionStatus reads as the number %s (0 off, 1 on, 2 unknown)", v.DriveLetter, v.ProtectionStatus)
 		}
 	}
+	// The rest of each volume, the TPM and C:'s protectors: what a Home or a
+	// TPM-protected OS volume answers (QEMU runs).
+	full, err := powershell(`Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -ErrorAction Stop | Select-Object DriveLetter,VolumeType,ProtectionStatus,ConversionStatus,EncryptionMethod,IsVolumeInitializedForProtection | ConvertTo-Json -Compress`)
+	info("S4", "Win32_EncryptableVolume, more fields: %s %s", errOrNil(err), strings.Join(strings.Fields(full), " "))
+	tpm, err := powershell(`Get-Tpm -ErrorAction Stop | Select-Object TpmPresent,TpmReady,TpmEnabled,ManufacturerIdTxt | ConvertTo-Json -Compress`)
+	info("S4", "Get-Tpm: %s %s", errOrNil(err), strings.Join(strings.Fields(tpm), " "))
+	blv, err := powershell(`Get-BitLockerVolume -MountPoint C: -ErrorAction Stop | Select-Object MountPoint,VolumeStatus,ProtectionStatus,EncryptionPercentage,@{n='KeyProtector';e={$_.KeyProtector.KeyProtectorType -join ','}} | ConvertTo-Json -Compress`)
+	info("S4", "Get-BitLockerVolume C: (the BitLocker module): %s %s", errOrNil(err), strings.Join(strings.Fields(blv), " "))
+	prot, err := run("manage-bde.exe", "-protectors", "-get", "C:")
+	info("S4", "manage-bde -protectors -get C:: %s %s", errOrNil(err), strings.Join(strings.Fields(prot), " "))
 	// The run step is PowerShell 7, as an operator's prompt may be. A child
 	// powershell.exe that keeps its PSModulePath cannot load 5.1's modules.
 	inherited, err := run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
@@ -52,7 +62,11 @@ func s4() {
 	text, err := run("manage-bde.exe", "-status", "C:")
 	info("S4", "manage-bde -status C: (localised text, not read by the design): %v %s", err, strings.Join(strings.Fields(text), " "))
 	s4Protected()
-	unmeasured("S4.3", "Windows Home: the hosted runner is %s; whether Home exposes Win32_EncryptableVolume, and what it returns, needs a Home machine", edition)
+	if strings.Contains(edition, "Home") {
+		info("S4.3", "Windows Home: what it answers is in the lines above (%s)", edition)
+	} else {
+		unmeasured("S4.3", "Windows Home: this host is %s; whether Home exposes Win32_EncryptableVolume, and what it returns, needs a Home machine", edition)
+	}
 }
 
 // s4Protected makes a small virtual disk, turns BitLocker on for it with a

@@ -158,6 +158,10 @@ func stamp(dir, name string) int64 {
 // given, then with its own directory first, as decision 24 does.
 func lookpathRole(outFile string) {
 	var lines []string
+	// time and session date the run against the boot and any logon (QEMU run).
+	var session uint32
+	_ = windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &session)
+	lines = append(lines, "time="+time.Now().UTC().Format(time.RFC3339Nano), fmt.Sprintf("session=%d", session))
 	lines = append(lines, "user="+tokenUser(), "path="+os.Getenv("PATH"))
 	if p, err := exec.LookPath("sops"); err != nil {
 		lines = append(lines, "before=not found: "+err.Error())
