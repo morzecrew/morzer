@@ -111,8 +111,15 @@ func quietTerminal(fd int) (restore func() error, err error) {
 }
 
 // treeFree are the commands that never open the machine's tree, and run on
-// Windows as anywhere (RFC 0079 row 31).
-var treeFree = []string{"morzer version", "morzer help", "morzer completion", "morzer release", "morzer __complete"}
+// Windows as anywhere (RFC 0079 row 31): of the release commands, only those
+// that work on a bundle or a key the operator names. The others read or
+// change the installed release store or its trust.
+var treeFree = []string{
+	"morzer version", "morzer help", "morzer completion", "morzer __complete",
+	"morzer release new", "morzer release verify", "morzer release pack", "morzer release build",
+	"morzer release sign", "morzer release archive", "morzer release push", "morzer release index",
+	"morzer release key",
+}
 
 // refuseUnprotectedTree refuses a command that would open %ProgramData%\morzer.
 // Nothing protects that tree on Windows until RFC 0079 P2, and decision 2
