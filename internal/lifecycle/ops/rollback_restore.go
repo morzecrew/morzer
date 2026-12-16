@@ -365,8 +365,7 @@ func stepPointWithBackupSchema(
 		from.SchemaAtInstall = 0
 		if m, err := d.Backup.Inspect(ctx, ref); err == nil {
 			from.SchemaAtInstall = m.SchemaAtBackup
-		} else if current, cerr := d.State.CurrentRelease(ctx); cerr == nil &&
-			current.Version.Equal(targetRel.Version()) && current.Digest == targetRel.Digest {
+		} else if current, cerr := d.State.CurrentRelease(ctx); cerr == nil && current.Root == targetRel.Root {
 			// A resume, the pointer moved by the run cut off: what that run
 			// read from the backup stands, though the backup has since gone.
 			from.SchemaAtInstall = current.SchemaAtInstall
