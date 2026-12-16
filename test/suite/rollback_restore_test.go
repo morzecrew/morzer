@@ -293,6 +293,26 @@ func TestAReturnIsRefusedWhileStopped(t *testing.T) {
 	assert.Equal(t, "1.3.0", installedVersion(ctx, t, h))
 }
 
+// A machine from before schema 10 records no runtime options. A return adopts
+// what it was running, as a rollback does, so the release it returns to is
+// compared against that from then on.
+func TestAReturnAdoptsTheBaselineOfTheReleaseItLeaves(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	ctx := context.Background()
+	bare, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	bare.RuntimeOptions = nil
+	require.NoError(t, h.Deps.State.SaveInstallation(ctx, bare))
+
+	_, err = returnWith(ctx, h, inst, "")
+	require.NoError(t, err)
+
+	after, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	require.NotNil(t, after.RuntimeOptions, "a return must record the baseline it compared against")
+	assert.Equal(t, "demo", after.RuntimeOptions["project"])
+}
+
 // interruptReturnAt cuts a return off as it makes a runtime call, before
 // anything is written, and hands back a fresh engine as the next command
 // would have.
