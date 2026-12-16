@@ -107,6 +107,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A release that declares no `database_schema_max` is taken to read no schema
+  the manager knows, where the schema check was skipped for it (#789). Once a
+  schema is recorded, `morzer rollback` to such a release is refused, naming
+  the newest backup, a failed update does not roll back to one, and the first
+  update to declare `database_schema_produces` over one is not installed
+  unattended. A release declaring `database: none` reads no schema and is not
+  affected.
+
 - `Ctrl+P`, `?` and the mouse work on the console's setup screen, which now
   opens beside the installations (#790).
 
