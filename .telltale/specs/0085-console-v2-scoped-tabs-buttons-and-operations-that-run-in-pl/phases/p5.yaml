@@ -114,3 +114,25 @@ entries:
   - |-
     self-update with no --to: installs the feed's newest at run time, which may not be the one reviewed
   lean: name it with --to
+- n: 8
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:26:51Z"
+  attempt: 1
+  claim: |-
+    morzer's own update joins the allowlist as self-update --to=<version>, offered only once a check found that release; it runs only after a passed review of its own --dry-run (under sudo -n where root is needed), as the console's child; the console writes nothing of its own
+  evidence: |-
+    `go test -count=1 -run "TestTheConsolesArgvComesFromTheAllowlistAlone|TestMorzersUpdateIsOfferedOnceACheckFoundIt|TestMorzersUpdateIsVoidedOnlyByItsLine|TestTheDelegatedCommandIsThisExecutableWithNoShell" ./internal/cli/` ok
+  action: decided
+- n: 9
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T01:26:51Z"
+  attempt: 1
+  claim: |-
+    morzer's update types nothing into the console: where its dry run or run needs root, sudo -v gets the terminal first (row 39), and the console never reads the password
+  evidence: |-
+    `go test -count=1 -run TestAReviewThatNeedsRootAsksSudoFirst ./internal/ui/tty/` ok
+  action: decided
