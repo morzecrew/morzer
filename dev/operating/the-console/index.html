@@ -2678,9 +2678,9 @@ beside everything else; below that, only while it has the focus.</p>
 <tr>
 <td><code>3</code></td>
 <td>Releases</td>
-<td>the releases it holds</td>
-<td>what each installation runs, has staged and kept</td>
-<td><code>morzer release list</code></td>
+<td>the releases it holds, and what a check found</td>
+<td>what each installation runs, has staged and kept, and what a check found</td>
+<td><code>morzer release list</code>, <code>morzer update --check</code></td>
 </tr>
 <tr>
 <td><code>4</code></td>
@@ -2724,6 +2724,14 @@ to install (<code>Review update</code>) and a backup older than the installation
 choose a line, and <code>Enter</code> or a click on the button presses it. Below that,
 the Activity pane is the machine's journal, with what is running now and its
 steps at the top.</p>
+<p><code>c</code> in Releases checks for updates: <code>morzer update --check</code> for the installation
+chosen, or for each installation with a release in turn with all of them
+chosen; one that cannot be checked does not stop the rest. What a check found
+is kept while the console runs, never written anywhere: one installation's
+list shows a newer release that is not on the machine first, as <code>newest
+found</code>, and all of them have a <code>NEWEST FOUND</code> column, <code>—</code> before a check and
+<code>up to date</code> after one that found nothing newer. The list's footer says when
+the last check ran.</p>
 <p>In Services, Releases and Backups with all of them chosen, <code>Enter</code> on a row
 chooses its installation on the same tab, and <code>Esc</code> comes back. Their buttons
 act on the row's installation. Activity lists every installation's journal
@@ -2785,15 +2793,15 @@ staying; a button's key works only while it is drawn:</p>
 </tr>
 <tr>
 <td>Releases</td>
-<td><code>↑ Update to &lt;v&gt; u</code> on a newer release the installation holds, <code>Roll back to &lt;v&gt; u</code> on an older one it kept</td>
+<td><code>↑ Update to &lt;v&gt; u</code> on a newer release the installation holds, <code>Roll back to &lt;v&gt; u</code> on an older one it kept, <code>↓ Download &lt;channel&gt; u</code> on the newest found, and <code>Check for updates c</code></td>
 </tr>
 <tr>
 <td>Releases, all of them</td>
-<td><code>↑ Update to &lt;v&gt; u</code> on a row with a release staged</td>
+<td><code>↑ Update to &lt;v&gt; u</code> on a row with a newer release held, <code>↓ Download &lt;channel&gt; u</code> on one with none where a channel is followed, and <code>Check every installation c</code></td>
 </tr>
 <tr>
 <td>Backups</td>
-<td><code>Back up now b</code>, and <code>Copy id y</code> with one installation chosen</td>
+<td><code>Back up now b</code>, then <code>Restore e</code>, <code>Verify v</code> and <code>Copy id y</code> for the backup under the cursor, or with all of them chosen the row's newest</td>
 </tr>
 <tr>
 <td>Activity</td>
@@ -2847,7 +2855,8 @@ answers now: an old row is marked stale, not offline.</p>
 commands and the reads the console runs when you ask (<code>doctor</code>, the logs, the
 fleet); "Go to", with all installations, each of the others and the tabs; and
 "Everything", with setting up another installation and the console's
-<a href="#its-theme">theme</a>. Type to narrow it; <code>↑</code> <code>↓</code> move and <code>Enter</code> does the row. Each command row
+<a href="#its-theme">theme</a>. With all of them chosen, the installation's group is
+"Every installation", which checks each of them for updates. Type to narrow it; <code>↑</code> <code>↓</code> move and <code>Enter</code> does the row. Each command row
 shows the command as it runs, starting with the console's own <code>--root</code> and
 <code>--config</code> or <code>--product</code>, what it costs where the journal says (a restart's
 downtime from its last run, a restore's data age from the newest backup), and
@@ -2857,16 +2866,23 @@ closes it. The row under the cursor is spelled out below the list:
 the whole command, and what it does. <code>Tab</code> copies the command, through the
 terminal's clipboard where it allows that.</p>
 <p>The console runs a backup, a restart of one service, an update to a newer
-release the installation already holds, and a rollback to an older one it kept.
-Their buttons review them: <code>u</code> an update or a rollback, <code>b</code> a backup, <code>z</code> a
-rollback to the release before, and <code>R</code> the restart of the service under the
-cursor in the Services tab, which the palette shows with that service's
-downtime in its last restart (<code>restart web · ~8 s down</code>). Nothing that stops
-more than one service has a key. The palette also lists restoring
-the newest backup, restarting every service, <code>stop</code> and <code>start</code>, but only as
-their command, to copy and type: the console does not run them, and the restore
-it offers needs <code>--force --confirm</code> and the installation id added by you.
-Removal, secrets, self-update and sync are not in it; type those. Two
+release the installation already holds, a rollback to an older one it kept, a
+check for updates, a download of what the followed channel points at
+(<code>update --stage</code>), and a verify or a restore of a backup it lists.
+Their buttons review them: <code>u</code> an update, a rollback or a download, <code>b</code> a
+backup, <code>z</code> a rollback to the release before, <code>e</code> a restore of the backup
+under the cursor in the Backups tab, and <code>R</code> the restart of the service under
+the cursor in the Services tab, which the palette shows with that service's
+downtime in its last restart (<code>restart web · ~8 s down</code>). The download names
+the channel, not a version: it fetches what the channel points at now, which
+may be older than what a check found. A check (<code>c</code>) and a verify (<code>v</code>) change
+nothing, so they run with no review. A restore first asks you to type the
+installation's id, shown in the question; its review and its run carry what
+you typed as <code>--confirm</code>, with <code>--force</code>, and <code>restore</code> compares it, not the
+console. Nothing that stops more than one service has a key. The palette also
+lists restarting every service, <code>stop</code> and <code>start</code>, but only as their
+command, to copy and type: the console does not run them. Removal, secrets,
+self-update and sync are not in it; type those. Two
 exceptions are copied, not run. For each secret the release requires and the
 installation has no value for, there is <code>secret set -- &lt;name&gt;</code>, which asks for
 the value in its own process; the installation's overview lists those secrets
@@ -2884,7 +2900,8 @@ there is nothing to run. Otherwise the review's first button runs the command:
 <code>Enter</code> on it, a click, or <code>y</code>. <code>Tab</code> and the arrows move between the buttons,
 <code>c</code> copies the command, and <code>Esc</code> cancels. The command runs as you would type
 it: the same <code>morzer</code>, with the console's <code>--root</code> and <code>--config</code> or
-<code>--product</code>, and no <code>--yes</code>, <code>--force</code>, <code>--skip-backup</code> or <code>--wait</code>. It runs
+<code>--product</code>, and no <code>--yes</code>, <code>--skip-backup</code> or <code>--wait</code>; <code>--force</code> only on a
+restore, beside the id you typed. It runs
 as the console's child, with <code>--json --verbose</code> so the console can follow it,
 and with nothing on its standard input, so it answers no prompt. Where the
 installation is in the system tree, the console is not root and cannot write
@@ -2901,8 +2918,9 @@ what runs and how far it is, so does the installation's row on the rail, and
 the Activity tab lists it first. <code>o</code>, a click on what the header says, or
 <code>Enter</code> on that row opens it again. One command runs at a time; while one does, the buttons
 that would start another are drawn faint. When it ends, the panel says how long
-it took, or where it failed, with the command's error and its hint; done, it
-shows what now holds: the release, the services, the newest backup, and <code>z</code> to
+it took, or where it failed, with the command's error and its hint; done, a
+check says what it found and a download what it staged, and then it shows
+what now holds: the release, the services, the newest backup, and <code>z</code> to
 roll back where a release was kept. <code>l</code> reads its log, as the command prints it
 plain, and <code>y</code> copies the log, or the error. The console then reads everything
 it shows again.</p>
@@ -2914,7 +2932,8 @@ terminal nor a signal to the console stops it, and nothing in the console
 does. The console's own exit is about the console, never the command's.</p>
 <p>Just before the command starts the console reads the installation again. If it is
 not the one reviewed (another installation under the name, another current or
-staged release, the lock taken or released, or stopped or started) nothing
+staged release, the lock taken or released, stopped or started, or another
+channel followed) nothing
 runs, the console says what changed, and <code>Ctrl+P</code> opens the palette to review
 it again. <code>Ctrl+P</code> does the same after a review that could not be made: the
 installation could not be read again, the command is no longer offered, or the
@@ -3043,7 +3062,7 @@ setup.</p>
 </tr>
 <tr>
 <td><code>1</code>–<code>6</code></td>
-<td>The tabs: six for one installation, three for all of them</td>
+<td>The tabs: six for one installation, five for all of them</td>
 </tr>
 <tr>
 <td><code>r</code></td>
@@ -3058,8 +3077,12 @@ setup.</p>
 <td>Run <code>doctor</code></td>
 </tr>
 <tr>
-<td><code>u</code> <code>b</code> <code>z</code> <code>R</code></td>
-<td>Review an update or a rollback, a backup, a rollback to the release before, a restart: the buttons' keys</td>
+<td><code>u</code> <code>b</code> <code>z</code> <code>R</code> <code>e</code></td>
+<td>Review an update, a rollback or a download, a backup, a rollback to the release before, a restart, a restore: the buttons' keys</td>
+</tr>
+<tr>
+<td><code>c</code>, <code>v</code></td>
+<td>Check for updates; verify the backup under the cursor: they change nothing, so they run with no review</td>
 </tr>
 <tr>
 <td><code>y</code></td>
