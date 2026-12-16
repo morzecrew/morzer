@@ -316,3 +316,23 @@ func TestMorzersUpdateFromOneInstallationIsNotItsOwn(t *testing.T) {
 	assert.Contains(t, shown(m), "Updating morzer")
 	assert.NotContains(t, shown(m), "Updating morzer · alpha")
 }
+
+// p5#14: c pressed while the check at start is going is asked once that
+// one answers, so a start with no consent does not swallow it.
+func TestACheckAskedWhileTheStartsGoesIsAsked(t *testing.T) {
+	c := &fakeManager{newer: "0.27.0"}
+	m := everyConsole(t, nil)
+	m.reads.Manager, m.version = c.read, "0.26.0"
+	atStart := m.checkManager(false)
+	require.NotNil(t, atStart)
+	assert.Nil(t, m.checkManager(true), "one check at a time")
+	first, ok := atStart().(managerMsg)
+	require.True(t, ok)
+	again := m.managerUpdate(first)
+	require.NotNil(t, again, "c was not asked")
+	second, ok := again().(managerMsg)
+	require.True(t, ok)
+	m.managerUpdate(second)
+	assert.Equal(t, []bool{false, true}, c.asked)
+	assert.Equal(t, "0.27.0", m.managerNewer())
+}

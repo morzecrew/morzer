@@ -26,6 +26,9 @@ type ManagerFound struct {
 // manager is morzer as this console knows it.
 type manager struct {
 	checking bool
+	// askAfter is c pressed while the check at start was going: asked
+	// for, it is asked again once that one answers.
+	askAfter bool
 	// checked is a check that answered: newer is then what it found.
 	checked bool
 	newer   string
@@ -54,7 +57,11 @@ func isSelfUpdate(a ConsoleAction) bool { return len(a.Args) > 0 && a.Args[0] ==
 // it asks only where an installation consented, which the reader decides.
 func (m *consoleModel) checkManager(asked bool) tea.Cmd {
 	read := m.reads.Manager
-	if read == nil || m.manager.checking {
+	if read == nil {
+		return nil
+	}
+	if m.manager.checking {
+		m.manager.askAfter = m.manager.askAfter || asked
 		return nil
 	}
 	m.manager.checking = true
@@ -67,8 +74,15 @@ func (m *consoleModel) checkManager(asked bool) tea.Cmd {
 	}
 }
 
-func (m *consoleModel) managerUpdate(msg managerMsg) {
+func (m *consoleModel) managerUpdate(msg managerMsg) tea.Cmd {
 	m.manager.checking = false
+	if m.manager.askAfter && !msg.asked {
+		// The answer to a check nobody asked for is not the one c
+		// asked for: ask that one now.
+		m.manager.askAfter = false
+		return m.checkManager(true)
+	}
+	m.manager.askAfter = false
 	switch {
 	case msg.err != nil && msg.asked:
 		m.manager.err = oneLine(msg.err.Error())
@@ -83,6 +97,7 @@ func (m *consoleModel) managerUpdate(msg managerMsg) {
 			m.outcome, m.outcomeOK = "morzer is up to date", true
 		}
 	}
+	return nil
 }
 
 // managerNewer is the release Update morzer installs: what the check found,

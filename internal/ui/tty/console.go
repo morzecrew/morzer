@@ -733,8 +733,7 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.runUpdate(msg)
 
 	case managerMsg:
-		m.managerUpdate(msg)
-		return m, nil
+		return m, m.managerUpdate(msg)
 
 	case consoleTickMsg:
 		// The list first: it is one read, and what every row stands on.
