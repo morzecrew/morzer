@@ -87,6 +87,11 @@ directory elsewhere, carry them over, and run
 It replaces the binary it was run as. When an installation's units run another
 copy, it says so and leaves them on it, so run the copy the units name.
 
+The [console](the-console.md#updating-morzer-itself) runs the same command:
+once a check found a newer morzer, `↑ Update morzer` in its Releases reviews
+`self-update --to <version>`, runs it, and offers to restart the console into
+the new binary.
+
 ### With the install script
 
 The install script is the other way, and the only one for going back.
