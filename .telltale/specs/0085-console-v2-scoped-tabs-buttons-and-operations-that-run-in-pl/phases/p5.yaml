@@ -136,3 +136,150 @@ entries:
   evidence: |-
     `go test -count=1 -run TestAReviewThatNeedsRootAsksSudoFirst ./internal/ui/tty/` ok
   action: decided
+- n: 10
+  decision: 100
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T01:42:58Z"
+  attempt: 1
+  claim: |-
+    a self-update's ending needs its envelope's data (updated, to) to say what it put in place and to offer Restart into; row 100 reads data only for a check, a download and a verify
+  evidence: internal/ui/tty/manager.go:172-185
+  action: departed
+  proposal: |-
+    ASSUMED: for a check, a download, a verify and morzer's own update, the panel also reads the envelope's data, and its ending says it first; morzer's update says 'installed <v>', and offers Restart into, or 'up to date'. No other command's data is read.
+  options:
+  - |-
+    infer it from --to and ok: no 'up to date' when another self-update finished first
+  lean: "read self-update's data"
+- n: 11
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:42:58Z"
+  attempt: 1
+  claim: |-
+    §5.8 gives a self-update that put a release in place Restart into and Later; row 15's done set has Close, which Later's esc would duplicate
+  evidence: internal/ui/tty/runpanel.go:587
+  action: departed
+  proposal: |-
+    ASSUMED: after a self-update that put a release in place, the panel's buttons are '↻ Restart into <v> enter' (primary), 'Later esc', 'Read the log l' and 'Copy log y'; Later takes Close's place and closes the panel.
+  options:
+  - "keep Close beside Later: two buttons that both close"
+  lean: Later is the Close
+- n: 12
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:42:58Z"
+  attempt: 1
+  claim: "morzer's own run has no installation for row 14's title and read again"
+  evidence: internal/ui/tty/runpanel.go:840-845
+  action: departed
+  proposal: |-
+    ASSUMED: morzer's own run is titled 'Updating morzer', 'Updated morzer' or 'Morzer update failed', with no '· <installation>', and its header chip says 'morzer · manager-update'; done, beside its steps are 'Installed <v>' and 'this console runs <old> until it restarts', no installation read again.
+  options:
+  - "title it '· morzer': morzer twice in one title"
+  lean: no suffix
+- n: 13
+  decision: 74
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:42:58Z"
+  attempt: 1
+  claim: row 74 orders Needs you as the matrix does, and morzer has no matrix row
+  evidence: internal/ui/tty/needs.go:26
+  action: departed
+  proposal: |-
+    ASSUMED: Needs you lists a newer morzer first, before every installation's lines; the rail's counts and the Releases tab's ↑N count installations only.
+  options:
+  - |-
+    list it last: the one thing that concerns every installation found under them all
+  lean: first
+- n: 14
+  decision: 34
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:42:59Z"
+  attempt: 1
+  claim: |-
+    row 34 says a failed check draws nothing, which leaves a check the operator asked for with c failing in silence
+  evidence: internal/ui/tty/manager.go:70-84
+  action: departed
+  proposal: |-
+    ASSUMED: a check at start that fails draws nothing; one asked for with c or the palette that fails says 'cannot check' in NEWEST FOUND and 'cannot check for a newer morzer: <error>' in the status bar.
+  options:
+  - "silent for both: c seems to do nothing"
+  lean: say why when asked
+- n: 15
+  decision: 34
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:42:59Z"
+  attempt: 1
+  claim: |-
+    row 34 asks where an installation on this machine has manager.check on, without saying which installations a console opened with --config or --product reads, or what a state it cannot read counts as
+  evidence: internal/cli/tui_act.go:306
+  action: departed
+  proposal: |-
+    ASSUMED: consent is read from the installations the console lists: with --config or --product that one alone; an installation whose state this user cannot read gives no consent.
+  options:
+  - |-
+    read every installation on the machine whatever the scope: a console opened on one asks on another's consent
+  lean: "the console's own"
+- n: 16
+  decision: 66
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T01:43:18Z"
+  attempt: 1
+  claim: |-
+    self-update records a manager-update operation in each installation's journal under that journal's own id, so no journal row carries the run's op id for row 66 to leave out
+  evidence: internal/ui/tty/runpanel.go:744
+  action: departed
+  proposal: |-
+    ASSUMED: while morzer's own update runs, and once it ended, Activity lists its run row and each installation's manager-update record its record step wrote: each is that installation's own journal entry.
+  options:
+  - |-
+    hide manager-update records started after the run: an installation's own journal entry missing from its Activity
+  lean: list them
+- n: 17
+  decision: 34
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T01:43:18Z"
+  attempt: 1
+  claim: |-
+    §5.8 has the console run 'version --check --json'; row 34 says it checks as that command does
+  evidence: internal/cli/tui.go:234-251
+  action: departed
+  proposal: |-
+    ASSUMED: the console's check calls ops.CheckManager, the code version --check runs, in-process as its other reads are; it starts no process.
+  options:
+  - |-
+    start version --check --json as a child: a process per check, and its envelope to parse
+  lean: in-process
+- n: 18
+  decision: 40
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T01:43:18Z"
+  attempt: 1
+  claim: |-
+    self-update's step events reach every presenter on the bus, so a typed self-update prints its steps on stderr, and a --dry-run its plan, beside the --json --verbose envelope row 40 names
+  evidence: internal/ui/plain/plain.go:84-87
+  action: departed
+  proposal: |-
+    ASSUMED: self-update's step events reach every presenter: typed, it prints '[1/6] download the release' to '[6/6] record it on each installation' on stderr, as an update prints its steps, and --dry-run its plan; --json --verbose carries them in the envelope.
+  options:
+  - |-
+    publish them only under --json: an ops-layer branch on how the CLI renders
+  lean: every presenter
+- n: 19
+  at: "2026-12-16T01:43:18Z"
+  note: |-
+    Spec review: 22 findings. Fixed: restart into All installations (1), the plain presenter's '[1/0]' (2, the steps now numbered from each event's own count), the preview's consent line while checking or after a failed check (5), the palette's update after Later (6), the re-exec test §6 asks for, now in internal/cli/restart and run in CI's macOS lane (4), CLI tests of self-update's Review and Run with a stand-in sudo (7), manager.check's docs (8), the goldens' host strip (9). Logged: p5#10-17. Already logged: p5#3-7 (10-14). §6's goldens dark and light at 180x44 and 100x30 (22) are row 57 as the owner amended it.
+- n: 20
+  at: "2026-12-16T01:44:16Z"
+  review: |-
+    22 findings: 7 fixed (restart into All, step numbering, the unchecked preview line, the palette after Later, the re-exec test, CLI review-and-run tests, manager.check docs, the goldens' host), 9 logged (p5#10-18), 6 already logged (p5#3-7, row 57)
