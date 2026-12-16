@@ -159,6 +159,21 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 	// The step after which nothing may be compensated over; -1 until a
 	// step passes the point of no return.
 	noReturnIdx := -1
+	// A resumed run starts behind the point the interrupted one passed.
+	// It lived in that process's memory, and the step that passed it may
+	// run again and find nothing to report -- a migration already at its
+	// schema -- which left a later failure free to compensate across it
+	// (#805).
+	if opts.Resume && opts.Prior != nil {
+		for i, s := range opts.Prior.Steps {
+			if s.NoReturn != "" && i < len(rec.Steps) {
+				st.PassPointOfNoReturn(s.NoReturn)
+				noReturnIdx = i
+				rec.Steps[i].NoReturn = s.NoReturn
+				break
+			}
+		}
+	}
 
 	for i := 0; i < len(op.Steps); i++ {
 		step := op.Steps[i]
@@ -214,6 +229,7 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 			if noReturnIdx < 0 && st.pointOfNoReturn() != "" {
 				noReturnIdx = i
 				rec.Steps[i].Message = st.pointOfNoReturn()
+				rec.Steps[i].NoReturn = st.pointOfNoReturn()
 				e.journal(ctx, st, rec)
 			}
 			continue
@@ -368,6 +384,7 @@ func (e *Engine) handleFailure(
 	// what compensation cannot take back as surely as one that finished.
 	if noReturnIdx < 0 && failedIdx >= 0 && failedIdx < len(op.Steps) && st.pointOfNoReturn() != "" {
 		noReturnIdx = failedIdx
+		rec.Steps[failedIdx].NoReturn = st.pointOfNoReturn()
 	}
 	if interrupted && op.CompensateInterrupted && noReturnIdx < 0 {
 		interrupted, policy = false, Compensate

@@ -298,6 +298,86 @@ func TestAFailurePastThePointOfNoReturnIsNotRolledBack(t *testing.T) {
 		store.last().Steps[1].Message, "the journal does not say where the way back closed")
 }
 
+// A run stopped past the point of no return is resumed behind it (#805). The
+// point lived in the stopped process's memory, and the step that passed it
+// runs again on resume and may find nothing to say -- a migration already at
+// its schema -- so a later failure compensated across it, starting the old
+// release over the migrated database.
+func TestAResumedRunStaysBehindThePointOfNoReturn(t *testing.T) {
+	eng, store, _ := newEngine()
+	const why = "the schema moved past what the old release reads"
+
+	// The first run passes the point at migrate and is stopped after it.
+	first := &tracker{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pivot := step(first, "migrate", false, false)
+	pivot.Execute = func(ctx context.Context, st *State) error {
+		st.PassPointOfNoReturn(why)
+		return nil
+	}
+	stopped := step(first, "after", false, true)
+	stopped.Execute = func(ctx context.Context, st *State) error {
+		cancel()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	result, err := eng.Run(ctx, operation(
+		step(first, "before", false, true), pivot, stopped, step(first, "health", false, false),
+	), Options{})
+	require.Error(t, err)
+	require.Equal(t, domain.StatusInterrupted, result.Record.Status)
+	prior := store.last()
+	require.Equal(t, why, prior.Steps[1].NoReturn, "the journal does not carry where the way back closed")
+
+	// The resume's migration has nothing to report, and a later step fails.
+	second := &tracker{}
+	result, err = eng.Run(context.Background(), operation(
+		step(second, "before", false, true), step(second, "migrate", false, false),
+		step(second, "after", false, true), step(second, "health", true, false),
+	), Options{Resume: true, Prior: &prior})
+	require.Error(t, err)
+
+	assert.Equal(t, domain.StatusManualIntervention, result.Record.Status)
+	assert.Equal(t, []string{"after"}, second.compensated,
+		"the resume compensated across the point the first run passed")
+	assert.Contains(t, err.Error(), `after step "migrate"`)
+	assert.Contains(t, err.Error(), why)
+	assert.Equal(t, why, store.last().Steps[1].NoReturn, "a later resume would not know where the way back closed")
+}
+
+// A step stopped after it passed the point is resumed behind it too: a
+// restore's data step says so before it starts writing, and may be stopped
+// half way through.
+func TestAStepStoppedPastThePointOfNoReturnIsResumedBehindIt(t *testing.T) {
+	eng, store, _ := newEngine()
+	const why = "the restore has begun writing the data"
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	first := &tracker{}
+	writing := step(first, "restore-data", false, false)
+	writing.Execute = func(ctx context.Context, st *State) error {
+		st.PassPointOfNoReturn(why)
+		cancel()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	result, err := eng.Run(ctx, operation(step(first, "stop", false, true), writing,
+		step(first, "start", false, false)), Options{})
+	require.Error(t, err)
+	require.Equal(t, domain.StatusInterrupted, result.Record.Status)
+	prior := store.last()
+
+	second := &tracker{}
+	_, err = eng.Run(context.Background(), operation(step(second, "stop", false, true),
+		step(second, "restore-data", false, false), step(second, "start", true, false)),
+		Options{Resume: true, Prior: &prior})
+	require.Error(t, err)
+	assert.Empty(t, second.compensated, "the resume undid what came before the half-written data")
+	assert.Contains(t, err.Error(), why)
+}
+
 // The same point closes the way back for a step that aborts rather than
 // compensates. Record-state is one: an update whose release record could not be
 // written after migrating ended `failed`, which blocks nothing, and the next
