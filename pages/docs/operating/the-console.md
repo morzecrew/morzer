@@ -248,8 +248,10 @@ installation is in the system tree, the console is not root and cannot write
 its state, the command runs under `sudo`, shown in the review. When `sudo` has
 no password for this terminal yet, the console gives it the terminal for
 `sudo -v` alone, so `sudo` asks as it does typed; if that fails, nothing runs
-and the console says what `sudo` said. The command takes the lock, journals
-and refuses as it does typed.
+and the console says what `sudo` said. It never runs under `sudo` a morzer
+binary that anyone but root and you could replace, or one in a directory they
+could write: it says who could, and runs nothing. The command takes the lock,
+journals and refuses as it does typed.
 
 While it runs, a panel over the console shows its steps: the one it is on, of
 those the review planned, how long it has run and, where the journal holds the

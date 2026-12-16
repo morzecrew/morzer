@@ -116,3 +116,29 @@ entries:
   - |-
     every listed installation: one rule for what the console lists and whose consent it reads
   lean: every listed installation
+- n: 12
+  at: "2026-12-16T02:56:51Z"
+  note: |-
+    Fix #801's second review: the console never runs with sudo a binary anyone but root and its user could replace (its dry run and run refuse, saying who could), the rule checkManagerBinary keeps for the units; an update another self-update finished first offers Restart into what is in place; self-update's warnings are drawn beside its steps; a check asked for replaces the last one's failure; q while sudo asks before a review quits.
+- n: 13
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:56:51Z"
+  attempt: 1
+  claim: |-
+    every command the console runs with sudo still runs only as offered and after a passed review; it now also refuses before its dry run or run where the binary could be replaced by anyone but root and the console's user
+  evidence: |-
+    `go test -run 'TestAReplaceableBinary|TestMorzersUpdate' ./internal/cli/` ok   github.com/morzecrew/morzer/internal/cli 0.019s
+  action: decided
+- n: 14
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:56:51Z"
+  attempt: 1
+  claim: |-
+    q while sudo -v asks before a review now quits instead of resuming the review; sudo still asks on the terminal and nothing secret is typed into the console
+  evidence: |-
+    `go test -run 'TestQuitWhileSudo|TestAReviewThatNeedsRootAsksSudoFirst' ./internal/ui/tty/` ok   github.com/morzecrew/morzer/internal/ui/tty 0.005s
+  action: decided

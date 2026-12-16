@@ -57,7 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it again. One runs at a time, the review's buttons run, copy or cancel it,
   and `q` while it runs asks whether to wait. The command goes on if the
   console quits or its terminal closes. Where it needs `sudo` and no password
-  is cached, `sudo -v` alone is given the terminal to ask for it.
+  is cached, `sudo -v` alone is given the terminal to ask for it. It never
+  runs under `sudo` a binary anyone but root and you could replace.
 
 - The console lists the installations in a rail on its left: choosing one, or
   All installations, sets what every tab shows. One installation has six tabs,
