@@ -5725,7 +5725,7 @@ anything.</p>
 <tr>
 <td><code>database_schema_max</code></td>
 <td>int</td>
-<td>Newest schema this release can read.</td>
+<td>Newest schema this release can read. A release that declares none, and not <code>database: none</code>, is taken to read no known schema: returning to it needs a restore.</td>
 </tr>
 <tr>
 <td><code>database_schema_produces</code></td>

@@ -3003,7 +3003,8 @@ only if the release that was running can still read the database the migrations
 left. That is the same question <a href="../rolling-back/"><code>rollback</code></a> asks: the new
 release must declare <code>rollback_safe: true</code>, and the schema it reported, or
 declares in <code>database_schema_produces</code>, must be within the old release's
-<code>database_schema_max</code>.</p>
+<code>database_schema_max</code>. An old release that declares none cannot read it,
+unless it declares <code>database: none</code> and reads no database.</p>
 <p>When it cannot, the update stops at
 <a href="../../reference/exit-codes/">exit 12</a> without rolling anything back. The new
 release's configuration and containers stay in place, because they are the ones
@@ -3138,10 +3139,12 @@ can inspect a plan while something else is running.</p>
   It reads the new release's <code>rollback_safe</code>, and compares the schema its
   <code>database_schema_produces</code> declares with the installed release's
   <code>database_schema_max</code>. A release declaring <code>rollback_safe: false</code> needs a
-  restore whatever the schema. One declaring <code>true</code> without both schema values
-  is reported with the schema not checked. The answer rests on what the
-  releases declare; <code>morzer rollback</code> itself checks the schema recorded when
-  the release was installed. It also names each parameter the installed
+  restore whatever the schema, and so does one producing a schema when the
+  installed release declares neither <code>database_schema_max</code> nor
+  <code>database: none</code>. One declaring <code>true</code> without <code>database_schema_produces</code> is
+  reported with the schema not checked.
+  The answer rests on what the releases declare; <code>morzer rollback</code> itself
+  checks the schema recorded when the release was installed. It also names each parameter the installed
   release requires and the new one does not declare: the update drops that
   value, <code>morzer config set</code> takes only parameters the running release
   declares, and so <code>morzer rollback</code> would refuse.</li>

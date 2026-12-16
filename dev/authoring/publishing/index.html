@@ -3232,6 +3232,14 @@ build.</p>
 <p><strong>Bump <code>database_schema_max</code> when a release can read a newer schema</strong>, and set
 <code>rollback_safe: false</code> when its migrations are one-way. These are what let the
 manager refuse an unsafe rollback instead of corrupting a database quietly.</p>
+<p><strong>A release without <code>database_schema_max</code> reads no known schema</strong>, unless it
+declares <code>database: none</code>. Releases from before you declared schema fields
+declare none, so the first update that
+declares <code>database_schema_produces</code> over one is not installed unattended, and
+rolling back to one needs a restore. Ship a release that declares
+<code>database_schema_max</code> before the one that first declares
+<code>database_schema_produces</code>: an update from it can then install unattended, as
+long as the schema produced is within that max.</p>
 <p><code>rollback_safe: true</code> now decides more than it used to, and this is the most
 important thing on this page to re-read. It has always gated <code>rollback</code>. It also
 decides whether a release may install itself on a customer's machine with nobody

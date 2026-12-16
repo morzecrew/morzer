@@ -3315,7 +3315,12 @@ morzer<span class="w"> </span>restore<span class="w"> </span>--force<span class=
 release over the restored data, its migrations and then its services, and run
 the smoke test. The migrations bring a backup taken at an older schema forward
 to the installed release's, which is why a backup from an older release is
-restored with a warning rather than refused. A product stopped with
+restored with a warning rather than refused. A backup at a schema newer than
+the installed release's <code>database_schema_max</code> is refused. So is the database
+of a backup taken on a newer release when the installed release declares no
+<code>database_schema_max</code>, since nothing says it can read that schema. Its volumes
+alone are still restored; its files are not, since the restore hook that puts
+them back is handed the database dump too. A product stopped with
 <code>morzer stop</code> stays stopped: the restore ends with the restore hook, and
 <code>morzer start</code> runs the migrations and starts it.</p>
 <p>Stopping first is the part that matters. Restored data underneath containers
