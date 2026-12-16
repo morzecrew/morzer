@@ -376,6 +376,24 @@ func TestAReturnIsResumedOnlyWhereItLeftOff(t *testing.T) {
 			domain.AsError(err).Hint)
 		assert.Empty(t, h.Runtime.Calls)
 	})
+	// Back on the older release, a fresh return to it would be refused as a
+	// rollback to the installed release: the backup is restored under it.
+	t.Run("after an apply, once back on the release returned to", func(t *testing.T) {
+		h, inst, rebind := returnHarness(t)
+		interruptReturnAt(t, h, inst, rebind, "Up")
+		require.Equal(t, "1.2.0", installedVersion(context.Background(), t, h))
+		_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+		require.NoError(t, err)
+		h.Runtime.Calls = nil
+
+		_, err = resumeReturn(h, inst)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "ran after it began")
+		hint := domain.AsError(err).Hint
+		assert.NotContains(t, hint, "rollback --to")
+		assert.Regexp(t, "`morzer restore --backup [^ ]+ --force --confirm "+inst.ID+"`", hint)
+		assert.Empty(t, h.Runtime.Calls)
+	})
 	// Out of band: no operation ran, and a release neither end of the return
 	// is installed.
 	t.Run("onto a release it was not between", func(t *testing.T) {
@@ -453,6 +471,8 @@ func TestAPlannedReturnChangesNothing(t *testing.T) {
 		assert.Contains(t, planned, id)
 	}
 
+	assert.Equal(t, "would return demo from 1.3.0 to 1.2.0 with backup "+result.Record.Flags["backup_id"],
+		strings.SplitN(result.Summary, "\n", 2)[0])
 	assert.Equal(t, "1.3.0", installedVersion(ctx, t, h))
 	assert.Equal(t, "14", readSchemaMarker(t, h))
 	assert.Empty(t, h.Runtime.DownConfigs)
@@ -609,6 +629,31 @@ func TestAResumedReturnKeepsTheSchemaItRecordedWhenTheBackupHasGone(t *testing.T
 	assert.Equal(t, 12, current.SchemaAtInstall)
 }
 
+// Once returned, the previous release is the newer one left. A rollback to it
+// that is refused does not point at a return with a backup taken on it: a
+// return goes only to an older release.
+func TestARefusedRollbackToANewerReleaseNamesNoReturn(t *testing.T) {
+	h, inst, rebind := returnHarness(t)
+	ctx := context.Background()
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	_, err = returnWith(ctx, h, inst, "")
+	require.NoError(t, err)
+	rebind()
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	current.SchemaAtInstall = 99
+	require.NoError(t, h.Deps.State.SetCurrentRelease(ctx, current))
+
+	result, err := ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+	require.Error(t, err)
+	report, ok := result.Data.(ops.RollbackReport)
+	require.True(t, ok)
+	require.Equal(t, "1.3.0", report.To.String())
+	assert.Empty(t, report.ReturnBackup)
+	assert.NotContains(t, domain.AsError(err).Hint, "--restore=")
+}
+
 // What the backup engine would refuse only once the release being left is
 // down is refused before anything stops, so that release keeps serving.
 func TestAReturnRefusesBeforeTheStopWhatTheRestoreWouldRefuseAfter(t *testing.T) {
@@ -624,6 +669,13 @@ func TestAReturnRefusesBeforeTheStopWhatTheRestoreWouldRefuseAfter(t *testing.T)
 		"a backup that names no installation": {
 			func(m *ports.BackupManifest) { m.InstallationID = "" },
 			domain.ExitBackup, "names no installation, but this machine is",
+		},
+		"a backup whose volume record names no volume": {
+			func(m *ports.BackupManifest) {
+				m.Components = append(m.Components,
+					ports.ComponentRecord{Component: ports.ComponentVolumes, Path: "volumes/data.tar.age"})
+			},
+			domain.ExitBackup, "does not say which volume it holds",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

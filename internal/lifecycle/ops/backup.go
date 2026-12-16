@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -1062,7 +1063,14 @@ func resumedRestore(opts RestoreOptions, prior domain.OperationRecord) (RestoreO
 func (d *Deps) refuseStaleRestore(
 	ctx context.Context, prior domain.OperationRecord, current domain.ReleaseRecord, installationID string,
 ) error {
-	fresh := "restore again from the start with " + freshRestoreCommand(prior, installationID)
+	// Back on the release a return went to, a fresh return to it is refused
+	// as a rollback to the installed release: the backup goes back under it.
+	again := prior
+	if prior.Flags[flagReturnTo] != "" && current.Version.Equal(prior.To) {
+		again.Flags = maps.Clone(prior.Flags)
+		delete(again.Flags, flagReturnTo)
+	}
+	fresh := "restore again from the start with " + freshRestoreCommand(again, installationID)
 	all, err := d.State.Operations(ctx, ports.Filter{LastRun: true})
 	if err != nil {
 		return err

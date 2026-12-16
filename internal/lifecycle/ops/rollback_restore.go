@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -121,6 +122,11 @@ func returnWithBackup(
 		if err := manifest.CheckRestoreHook(opts.Components, target.Version, declared); err != nil {
 			return Result{}, err
 		}
+		if len(opts.Components) == 0 || slices.Contains(opts.Components, ports.ComponentVolumes) {
+			if err := manifest.CheckVolumeRecords(); err != nil {
+				return Result{}, err
+			}
+		}
 	}
 
 	opID := d.newOpID()
@@ -200,8 +206,12 @@ func returnWithBackup(
 	if runErr != nil {
 		return out, restoreLeftBehind(result.Record, runErr, inst.ID, false)
 	}
-	out.Summary = fmt.Sprintf("returned %s from %s to %s with backup %s",
-		targetRel.Name(), leaving.Version, target.Version, ref.ID) + d.keptCopiesNote(targetRel)
+	verb := "returned"
+	if opts.DryRun {
+		verb = "would return"
+	}
+	out.Summary = fmt.Sprintf("%s %s from %s to %s with backup %s",
+		verb, targetRel.Name(), leaving.Version, target.Version, ref.ID) + d.keptCopiesNote(targetRel)
 	return out, nil
 }
 

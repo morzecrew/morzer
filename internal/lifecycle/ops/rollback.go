@@ -135,8 +135,12 @@ func Rollback(ctx context.Context, d *Deps, opts RollbackOptions) (Result, error
 		),
 	}
 	report.SuggestedBackup = d.latestBackupID(ctx)
-	if ref, ok := d.backupTakenOn(ctx, previous.Version, inst.ID); ok {
-		report.ReturnBackup = ref.ID
+	// A return goes only back: to a newer previous release, as after one,
+	// `rollback --to` refuses.
+	if previous.Version.LessThan(current.Version) {
+		if ref, ok := d.backupTakenOn(ctx, previous.Version, inst.ID); ok {
+			report.ReturnBackup = ref.ID
+		}
 	}
 
 	// The assessment runs before the engine rather than as a step.
