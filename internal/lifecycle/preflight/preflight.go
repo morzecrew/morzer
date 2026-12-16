@@ -420,13 +420,16 @@ func Ports(required []domain.PortRequirement) Check {
 	}
 }
 
-// reuseAddr sets SO_REUSEADDR before a UDP bind, as Docker's own bind does, so
-// a socket that allows sharing, systemd-resolved's stub on 127.0.0.53 say,
-// leaves the port free for both (RFC 0059 decision 11).
-var reuseAddr = net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+// probeConfig sets the probe's socket option before it binds. On Unix that is
+// SO_REUSEADDR, as Docker's own bind sets it, so a socket that allows sharing,
+// systemd-resolved's stub on 127.0.0.53 say, leaves the port free for both
+// (RFC 0059 decision 11); Go sets it on a TCP listener anyway. On Windows it is
+// SO_EXCLUSIVEADDRUSE, where SO_REUSEADDR would let the probe take a port
+// another socket holds (RFC 0079 §5.10).
+var probeConfig = net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
 	var serr error
 	if err := c.Control(func(fd uintptr) {
-		serr = setReuseAddr(fd)
+		serr = setProbeOption(fd)
 	}); err != nil {
 		return err
 	}
@@ -447,13 +450,13 @@ func probePort(ctx context.Context, r domain.PortRequirement) error {
 		address = netip.AddrPortFrom(r.Address, r.Port).String()
 	}
 	if r.Protocol == domain.PortUDP {
-		conn, err := reuseAddr.ListenPacket(ctx, network, address)
+		conn, err := probeConfig.ListenPacket(ctx, network, address)
 		if err == nil {
 			_ = conn.Close()
 		}
 		return err
 	}
-	ln, err := net.Listen(network, address)
+	ln, err := probeConfig.Listen(ctx, network, address)
 	if err == nil {
 		_ = ln.Close()
 	}

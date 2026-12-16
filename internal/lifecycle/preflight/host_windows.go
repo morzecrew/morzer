@@ -9,9 +9,15 @@ import (
 
 const osListElsewhere = "the release's OS list names Linux distributions, and this host is Windows"
 
-// setReuseAddr sets nothing: on Windows SO_REUSEADDR lets a bind take a port
-// another socket holds, so the probe would find every port free.
-func setReuseAddr(uintptr) error { return nil }
+// soExclusiveAddrUse is SO_EXCLUSIVEADDRUSE, ~SO_REUSEADDR, which x/sys/windows
+// does not declare.
+const soExclusiveAddrUse = ^windows.SO_REUSEADDR
+
+// setProbeOption sets SO_EXCLUSIVEADDRUSE, so the probe's bind fails on a port
+// any socket holds, one bound to every address or sharing it included.
+func setProbeOption(fd uintptr) error {
+	return windows.SetsockoptInt(windows.Handle(fd), windows.SOL_SOCKET, soExclusiveAddrUse, 1)
+}
 
 // memoryStatusEx is MEMORYSTATUSEX, which x/sys/windows does not declare.
 type memoryStatusEx struct {
