@@ -629,6 +629,50 @@ func TestAResumedReturnKeepsTheSchemaItRecordedWhenTheBackupHasGone(t *testing.T
 	assert.Equal(t, 12, current.SchemaAtInstall)
 }
 
+// Once a return has moved the pointer, what is recorded there since stands on a
+// resume: the migrations the cut-off run went on to may have moved the schema
+// past the backup's, and a second run of them need not report it again.
+func TestAResumedReturnKeepsTheSchemaRecordedSinceItMovedThePointer(t *testing.T) {
+	h, inst, rebind := returnHarness(t)
+	interruptReturnAt(t, h, inst, rebind, "Up")
+	ctx := context.Background()
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	require.Equal(t, 12, current.SchemaAtInstall)
+	// As the converge's last step leaves it when 1.2.0's migrations
+	// reported 13 and the journal's last write was lost.
+	current.SchemaAtInstall = 13
+	require.NoError(t, h.Deps.State.SetCurrentRelease(ctx, current))
+	require.NoError(t, os.WriteFile(filepath.Join(current.Root, "hooks", "migrate"),
+		[]byte("#!/bin/sh\nexit 2\n"), 0o755))
+	rebind()
+
+	result, err := resumeReturn(h, inst)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+	current, err = h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 13, current.SchemaAtInstall)
+}
+
+// A resume past the stop does not stop the release left again. The run cut off
+// stopped it before the restore began, nothing has run since, and the
+// parameters only it declares are retired by then: stopping it again resolved
+// its Compose files without them.
+func TestAResumedReturnDoesNotStopTheReleaseItLeftAgain(t *testing.T) {
+	h, inst, rebind := returnHarness(t)
+	interruptReturnAt(t, h, inst, rebind, "Up")
+	h.Runtime.DownConfigs = nil
+
+	result, err := resumeReturn(h, inst)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+	for _, cfg := range h.Runtime.DownConfigs {
+		assert.NotEqual(t, filepath.Join(h.Paths.ReleasesDir(), "1.3.0"), cfg.WorkingDir,
+			"the resume stopped 1.3.0 again")
+	}
+}
+
 // Once returned, the previous release is the newer one left. A rollback to it
 // that is refused does not point at a return with a backup taken on it: a
 // return goes only to an older release.

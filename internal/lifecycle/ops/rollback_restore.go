@@ -392,6 +392,13 @@ func stepIndex(steps []engine.Step, id string) int {
 // start has begun.
 func stepStopLeaving(d *Deps, inst domain.Installation, leavingRel domain.Release) engine.Step {
 	step := stepStopServices(d, inst, leavingRel)
+	// Past the point, the run this resumes stopped it before the restore
+	// began, and a resume refuses whatever ran since. Stopping it again
+	// would resolve its Compose files with the parameters only it declares
+	// retired by then.
+	step.Check = func(_ context.Context, st *engine.State) (bool, error) {
+		return st.PointOfNoReturn() != "", nil
+	}
 	step.Execute = func(ctx context.Context, st *engine.State) error {
 		cfg, err := d.runtimeConfig(leavingRel, inst, nil)
 		if err != nil {
@@ -416,12 +423,13 @@ func stepPointWithBackupSchema(
 	step.Execute = func(ctx context.Context, st *engine.State) error {
 		from := leaving
 		from.SchemaAtInstall = 0
-		if m, err := d.Backup.Inspect(ctx, ref); err == nil {
-			from.SchemaAtInstall = m.SchemaAtBackup
-		} else if current, cerr := d.State.CurrentRelease(ctx); cerr == nil && current.Root == targetRel.Root {
-			// A resume, the pointer moved by the run cut off: what that run
-			// read from the backup stands, though the backup has since gone.
+		if current, err := d.State.CurrentRelease(ctx); err == nil && current.Root == targetRel.Root {
+			// A resume, the pointer moved by the run cut off: what is
+			// recorded there stands, the backup's schema or what the
+			// migrations after it reported, and the backup may have gone.
 			from.SchemaAtInstall = current.SchemaAtInstall
+		} else if m, err := d.Backup.Inspect(ctx, ref); err == nil {
+			from.SchemaAtInstall = m.SchemaAtBackup
 		} else {
 			st.Warn("the backup's schema cannot be read (%v), so none is recorded until the migrations report one", err)
 		}
