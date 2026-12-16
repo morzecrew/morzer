@@ -168,7 +168,7 @@ func SyncDir(path string) {
 // reach. An artifact whose entire purpose is surviving a crash is worth the
 // explicit flush.
 func SyncFile(path string) error {
-	f, err := os.Open(path)
+	f, err := openToSync(path)
 	if err != nil {
 		return domain.Internal(err, "cannot open %s to flush it", path)
 	}
@@ -470,7 +470,9 @@ func cleanRel(rel string) (string, error) {
 	if rel == "" {
 		return "", domain.ValidationError(domain.ErrPathEscape, "empty path")
 	}
-	if filepath.IsAbs(rel) {
+	// A rooted path, \etc say, is not absolute on Windows without a drive,
+	// and still names nothing under the root.
+	if filepath.IsAbs(rel) || filepath.VolumeName(rel) != "" || strings.HasPrefix(filepath.ToSlash(rel), "/") {
 		return "", domain.ValidationError(domain.ErrPathEscape,
 			"path %q must be relative to the root", rel)
 	}

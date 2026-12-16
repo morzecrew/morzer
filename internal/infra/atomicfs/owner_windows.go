@@ -148,3 +148,6 @@ func Writable(dir string) error {
 	_ = f.Close()
 	return os.Remove(f.Name())
 }
+
+// openToSync opens path for FlushFileBuffers, which needs write access.
+func openToSync(path string) (*os.File, error) { return os.OpenFile(path, os.O_RDWR, 0) }

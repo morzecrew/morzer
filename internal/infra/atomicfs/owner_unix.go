@@ -73,3 +73,6 @@ func available(path string) (int64, error) {
 // Writable reports whether this process may create entries in dir, as
 // access(2) answers for its effective ids.
 func Writable(dir string) error { return unix.Access(dir, unix.W_OK) }
+
+// openToSync opens path for fsync, which reading is enough for.
+func openToSync(path string) (*os.File, error) { return os.Open(path) }
