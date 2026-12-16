@@ -447,8 +447,14 @@ func s3Walk(tree string, userSID *windows.SID, as func(func())) {
 // ntOpen opens path asking for access and nothing else. CreateFile adds
 // FILE_READ_ATTRIBUTES, which a grant of write data or WRITE_DAC alone
 // does not give, so it would refuse what an attacker calling NtCreateFile
-// gets.
+// gets. Synchronous I/O needs SYNCHRONIZE, which WRITE_DAC alone lacks, so
+// only an open that reads or writes asks for it.
 func ntOpen(path string, access uint32) (windows.Handle, error) {
+	options := uint32(windows.FILE_NON_DIRECTORY_FILE)
+	if access&(windows.FILE_WRITE_DATA|windows.FILE_READ_DATA) != 0 {
+		access |= windows.SYNCHRONIZE
+		options |= windows.FILE_SYNCHRONOUS_IO_NONALERT
+	}
 	name, err := windows.NewNTUnicodeString(`\??\` + path)
 	if err != nil {
 		return 0, err
@@ -457,9 +463,9 @@ func ntOpen(path string, access uint32) (windows.Handle, error) {
 	oa.Length = uint32(unsafe.Sizeof(oa))
 	var h windows.Handle
 	var iosb windows.IO_STATUS_BLOCK
-	err = windows.NtCreateFile(&h, access|windows.SYNCHRONIZE, &oa, &iosb, nil, 0,
+	err = windows.NtCreateFile(&h, access, &oa, &iosb, nil, 0,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
-		windows.FILE_OPEN, windows.FILE_NON_DIRECTORY_FILE|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+		windows.FILE_OPEN, options, 0, 0)
 	return h, err
 }
 
