@@ -1,0 +1,40 @@
+▬ ▬ morzer                                                                                                 ●  r refresh
+╭─ Installations ────────────────╮▸ demo                                                                         2 of 2
+│ ≡ All installations  1         │ Overview  [Services 2 ✗1]  Releases   Backups 2   Activity   Fleet 0
+│   1 needs you                  │[Restart web  R] [Full log  l] [⋯ More  ctrl+p]
+│────────────────────────────────│╭─ ▸ Services ───────────────────────────────────────────────────────────────────────╮
+│▌✗ demo                         ││   SERVICE  STATE             STATUS                                                │
+│▌  — · worker down              ││▌✓ web      running, healthy                                                        │
+│                                ││ ✗ worker   exited (0)                                                              │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+│                                ││                                                                                    │
+╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ row  R restart  enter open  tab next pane  / filter  1–6 tabs  esc all  ctrl+p commands  ? all keys

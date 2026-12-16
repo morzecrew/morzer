@@ -651,6 +651,14 @@ var runWords = map[domain.OperationType][3]string{
 	domain.OpTypeManagerUpdate: {"Updating morzer", "Updated morzer", "Morzer update failed"},
 }
 
+// where is what the run runs on: its installation, or morzer itself.
+func (r *running) where() string {
+	if r.product == "" {
+		return "morzer"
+	}
+	return r.product
+}
+
 func (r *running) words() [3]string {
 	if w, ok := runWords[domain.OperationType(runKind(r.action.Args))]; ok {
 		return w
@@ -696,7 +704,7 @@ func (m *consoleModel) runChip() string {
 	if n := r.counted(); n != "" && !r.ended {
 		what += " " + n
 	}
-	return m.runSymbol() + " " + p.Text(clean(r.product)+" "+g.dot+" "+what+" "+g.dot+" "+clock(took, false)) +
+	return m.runSymbol() + " " + p.Text(clean(r.where())+" "+g.dot+" "+what+" "+g.dot+" "+clock(took, false)) +
 		"  " + m.keyHint("o", "open")
 }
 
@@ -717,14 +725,14 @@ func (m *consoleModel) runRow() (row, bool) {
 		return row{}, false
 	}
 	p := m.palette
-	what := runKind(r.action.Args) + " " + clean(r.product)
+	what := runKind(r.action.Args) + " " + clean(r.where())
 	state := clock(m.now().Sub(r.started), false)
 	if n := r.counted(); n != "" {
 		state = "step " + n + " " + m.g().dot + " " + state
 	}
 	cells := []string{p.Text(what)}
 	if m.selected == "" {
-		cells = []string{p.Text(runKind(r.action.Args)), p.Text(clean(r.product))}
+		cells = []string{p.Text(runKind(r.action.Args)), p.Text(clean(r.where()))}
 	}
 	return row{key: runRowKey, product: r.product, label: what, level: levelRunning, when: r.started,
 		cells: append(cells, p.Accent(state), p.Secondary("now"))}, true
@@ -832,7 +840,11 @@ func (m *consoleModel) runBox() drawnBox {
 	case r.ended:
 		state, tone = words[2], p.Fail
 	}
-	title := m.runSymbol() + " " + tone(state) + p.Secondary(" "+g.dot+" "+clean(r.product))
+	title := m.runSymbol() + " " + tone(state)
+	if r.product != "" {
+		// morzer's own says so in its words already.
+		title += p.Secondary(" " + g.dot + " " + clean(r.product))
+	}
 	if r.asking {
 		title = p.Warn(p.Symbols.Warn) + " " + p.Text("Quit while it runs?")
 	}
@@ -840,11 +852,11 @@ func (m *consoleModel) runBox() drawnBox {
 	var body []string
 	switch {
 	case r.asking:
-		head = []string{p.Text(capital(r.action.Label) + " is running in " + clean(r.product) + "."),
+		head = []string{p.Text(capital(r.action.Label) + " is running in " + clean(r.where()) + "."),
 			p.Secondary("Left running, it goes on; Activity shows how it ended.")}
 	case r.reading:
 		head = nil
-		title = p.Text("Log") + p.Secondary(" "+g.dot+" "+clean(r.product))
+		title = p.Text("Log") + p.Secondary(" "+g.dot+" "+clean(r.where()))
 		for _, l := range r.log.all() {
 			body = append(body, ui.Wrap(clean(l), inner)...)
 		}

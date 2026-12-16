@@ -719,7 +719,10 @@ func (m *consoleModel) hints() string {
 		bind(km.focus, "next pane")
 	default:
 		bind(km.move, "row")
-		bind(km.open, "open")
+		if row, ok := m.currentRow(int(m.nav.view)); !ok || row.key != managerKey {
+			// morzer's row opens nothing.
+			bind(km.open, "open")
+		}
 		if m.nav.view == viewActivity && m.selected == "" {
 			bind(km.tabs, "chip")
 		}
