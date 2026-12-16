@@ -67,7 +67,14 @@ decisions:
 - id: 14
   grade: ASSUMED
   text: |-
-    **The `windows` platform.** **Lean:** `windows` joins `KnownPlatforms`, behind a `min_manager_version` floor naming the minor that ships P1, and `requirements.platforms` still defaults to `[linux]`. The manifest comment and the test asserting `windows` is refused (`manifest.go:866`, `platforms_test.go:117-118`) change with it. Was `OPEN`; ruled by the author 2026-12-05: as leaned.
+    **The `windows` platform.** **Lean:** `windows` joins `KnownPlatforms`, behind a `min_manager_version` floor naming the minor that ships P2, and `requirements.platforms` still defaults to `[linux]`. The manifest comment and the test asserting `windows` is refused (`manifest.go:866`, `platforms_test.go:117-118`) change with it. Was `OPEN`; ruled by the author 2026-12-05: as leaned.
+  history:
+  - at: "2026-12-16T17:05:57Z"
+    field: text
+    was: |-
+      **The `windows` platform.** **Lean:** `windows` joins `KnownPlatforms`, behind a `min_manager_version` floor naming the minor that ships P1, and `requirements.platforms` still defaults to `[linux]`. The manifest comment and the test asserting `windows` is refused (`manifest.go:866`, `platforms_test.go:117-118`) change with it. Was `OPEN`; ruled by the author 2026-12-05: as leaned.
+    why: |-
+      the owner split P1 into P1 (the build) and P2 (the tree), 2026-12-16; windows joins KnownPlatforms in P2
 - id: 15
   grade: ASSUMED
   text: |-
@@ -142,3 +149,11 @@ decisions:
   text: |-
     the walk, from the volume root to the entry, fails an entry owned by none of SYSTEM, Administrators and TrustedInstaller, or whose DACL, counting only ACEs that apply to the entry itself (not INHERIT_ONLY), grants anyone else DELETE, WRITE_DAC, WRITE_OWNER, GENERIC_ALL or GENERIC_WRITE, or FILE_WRITE_DATA or FILE_APPEND_DATA on a file, or FILE_DELETE_CHILD on a directory. The right to add a file or subdirectory to a directory on the path does not fail it. Decision 2's check of the manager's own tree, which refuses any other writer, adding included, is unchanged. Measured against seven ways to grant a standard user too much, each tried as that user: it fails the six where the user replaced or removed the file and passes the one where the user could not.
   from: p0#8
+- id: 31
+  grade: ASSUMED
+  text: |-
+    **Which commands check elevation** (decision 11). On Windows the check runs once, where the CLI first opens the machine's tree (`%ProgramData%\morzer`): every installation command, and every machine command that reads installations (`list`, `status`, `doctor` and `console` among them), is refused without an elevated or SYSTEM token, naming "Run as administrator". A command that never opens the tree (`version`, `help`, `completion`, and the release commands that work on a bundle on disk) runs unelevated. Every file under the tree is readable by SYSTEM and Administrators alone, so an unelevated read would fail anyway, with a bare "Access is denied". Ruled by the owner 2026-12-16, over marking each command that writes and over refusing every command.
+- id: 32
+  grade: ASSUMED
+  text: |-
+    **How deep decision 2's check of an existing tree goes.** `init` and `doctor` check the root (`%ProgramData%\morzer`) and the layout's folders: `etc`, `var`, `var\lib`, `run` and `opt` under it, and each installation's folder in each of them. Each must be owned by SYSTEM or Administrators, must not inherit its permissions, and must give no one else any right to write, add, delete or change permissions. Files and deeper folders are not walked: only an administrator can write inside a root that passes. A folder that fails is refused, never repaired in place, as decision 2 says. Ruled by the owner 2026-12-16, over walking the whole tree, which would be slow over large release trees.

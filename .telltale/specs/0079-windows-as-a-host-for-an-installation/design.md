@@ -1,8 +1,8 @@
 # RFC 0079 — Windows as a host for an installation
 
 - **Status:** 🚧 In progress. Spikes S1–S5 ran on windows-latest and on
-  Windows 11 Home and Pro under QEMU, merged in #808; P1 (builds and
-  primitives) is next. Proposed 2026-12-05 for #534 and ruled by the author
+  Windows 11 Home and Pro under QEMU, merged in #808; P1 (the Windows
+  build) is next. Proposed 2026-12-05 for #534 and ruled by the author
   the same day: decisions 1 and 3–14, each its lean. Decision 2 is `LOCKED`.
   Rows from 24 on were proposed by review of #554 and ruled as leaned. A
   Windows machine runs a release only once RFC 0074's P5, the SCM adapter, is
@@ -481,7 +481,7 @@ builds it with the host (decision 6):
   read as the number `Get-ScheduledTask` gives its state, not from
   `schtasks`' localised text (decision 25).
 - **Output.** Task Scheduler keeps no output. Where each task's output goes
-  is §10's question, settled in P3.
+  is §10's question, settled in P4.
 - **Enablement stays the operator's** (RFC 0030): a reconciliation enables
   only a task it creates.
 
@@ -657,7 +657,7 @@ None is skipped silently (decision 18):
   running (decision 25).
 - **Where a task's output goes.** Task Scheduler keeps none. Each command
   could write its own log under `VarDir\logs` when the supervisor asks it
-  to, rotated as launchd's logs are. P3 settles it.
+  to, rotated as launchd's logs are. P4 settles it.
 
 ## 11. Decisions
 
@@ -665,21 +665,26 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 
 ## 12. Phasing
 
-Each phase is one PR. RFC 0074's P5, the SCM adapter, follows P3.
+Each phase is one PR. RFC 0074's P5, the SCM adapter, follows P4. P1 and
+P2 were one phase until the owner split it, 2026-12-16.
 
 - **S1–S5 — spikes** on a Windows runner (§10), before P1. Each records the
   assertion its decision rests on.
-- **P1 — builds and primitives.** The windows/amd64 build and `just
-  windows-check`, `paths_windows.go`, locks and start time, the ACL templates
-  and the protected tree, the replaceability walk, no-follow opens,
-  placement without exchange, extraction's refusals, Job Objects, the
-  environment, the elevation check, `windows` in `KnownPlatforms` with its
-  floor, and the `windows-latest` lane. `init` on Windows still refuses, since
-  no runtime it can drive is wired.
-- **P2 — secrets, hooks and `doctor`.** sops on Windows, the rendered
+- **P1 — the Windows build.** Every package builds and vets for
+  windows/amd64, and `just windows-check` runs in `just ci`. `paths_windows.go`,
+  locks and start time, Job Objects and `CTRL_BREAK`, the environment, the
+  secret prompt, free space and memory, no-follow opens, and the rename by
+  handle with its retry (decision 29). A `windows-latest` lane runs the host
+  packages' tests that pass there. What P2 builds refuses on Windows, naming
+  what is missing.
+- **P2 — the tree.** The ACL templates and the protected tree, the
+  replaceability walk, placement without exchange, extraction's refusals, the
+  elevation check, and `windows` in `KnownPlatforms` with its floor. `init` on
+  Windows still refuses, since no runtime it can drive is wired.
+- **P3 — secrets, hooks and `doctor`.** sops on Windows, the rendered
   secrets' DACL, BitLocker, `owner`'s warning, the hook refusal and
   `platforms` on hook entries, and every check's Windows answer.
-- **P3 — the supervisor, the installer and `self-update`.** The Task
+- **P4 — the supervisor, the installer and `self-update`.** The Task
   Scheduler adapter, task output, `install.ps1`, the zip, and `self-update`.
 - **Then RFC 0074's P5**, and the acceptance run on Windows 11 that gates the
   archive.
