@@ -353,6 +353,11 @@ needs the same `--set` again. A value that differs, or one the run was not
 given, is refused by name; change it after the update with
 [`config set`](parameters.md#changing-one-after-install).
 
+A `--resume` also starts behind the point its run could no longer be rolled back
+over, such as migrations the release it replaced cannot read. The journal
+records it on the step that passed it, so a failure in the resumed run is not
+rolled back over it, even when the migration runs again and reports nothing.
+
 A release older than the one running is refused at [exit 9](exit-codes.md),
 whatever it came from, a local path included. `rollback` is how a machine goes
 back, and `--allow-older` installs an older release on purpose. See [never
