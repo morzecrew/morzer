@@ -56,28 +56,33 @@ type Paths struct {
 	OptDir string
 }
 
-// DefaultPaths returns the production layout for a product.
-func DefaultPaths(product string) Paths {
-	return Paths{
-		Product: product,
-		EtcDir:  filepath.Join("/etc", product),
-		VarDir:  filepath.Join("/var/lib", product),
-		RunDir:  filepath.Join(runRoot, product),
-		OptDir:  filepath.Join("/opt", product),
-	}
-}
+// DefaultPaths returns the production layout for a product: the layout under
+// the machine's root, which is "" on Linux and a Mac, and
+// `%ProgramData%\morzer` on Windows (RFC 0079 decision 1).
+func DefaultPaths(product string) Paths { return PathsUnder(machineRoot, product) }
 
 // PathsUnder returns the same layout rooted at an arbitrary prefix. This is
 // what makes every operation testable without root: the tests run the real
 // code against a temp directory, not against a mock filesystem.
 func PathsUnder(root, product string) Paths {
-	p := DefaultPaths(product)
-	p.EtcDir = filepath.Join(root, p.EtcDir)
-	p.VarDir = filepath.Join(root, p.VarDir)
-	p.RunDir = filepath.Join(root, p.RunDir)
-	p.OptDir = filepath.Join(root, p.OptDir)
-	return p
+	return Paths{
+		Product: product,
+		EtcDir:  filepath.Join(root, "/etc", product),
+		VarDir:  filepath.Join(root, "/var/lib", product),
+		RunDir:  filepath.Join(root, runRoot, product),
+		OptDir:  filepath.Join(root, "/opt", product),
+	}
 }
+
+// SystemLayout reports whether p is the machine's own layout, the one
+// DefaultPaths gives, rather than a tree under --root. Its Root is the
+// machine's root: "" on Linux and a Mac, and `%ProgramData%\morzer` on
+// Windows, whose layout lives under a root like any tree does.
+func (p Paths) SystemLayout() bool { return p.Root() == machineRoot }
+
+// MachineRoot is the root DefaultPaths puts every installation under: "" on
+// Linux and a Mac, and `%ProgramData%\morzer` on Windows.
+func MachineRoot() string { return machineRoot }
 
 // UserTree is the user layout's root under a data home, `$XDG_DATA_HOME/morzer`
 // (RFC 0023 row 30). Namespaced, because a product may be named after anything
@@ -110,7 +115,8 @@ func (p Paths) For(product string) Paths {
 	return q
 }
 
-// Root is the prefix PathsUnder was given, and "" for the production layout.
+// Root is the prefix PathsUnder was given: the machine's root for the
+// production layout, which is "" on Linux and a Mac.
 //
 // The inverse of the constructor above, and derived rather than stored so it
 // cannot disagree with the directories it describes -- a Paths built by either
