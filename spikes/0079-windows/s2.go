@@ -80,6 +80,11 @@ func s2Replace(dir string) {
 func s2Scanner(dir string) {
 	out, err := powershell(`Get-MpComputerStatus | Select-Object AMServiceEnabled,RealTimeProtectionEnabled,OnAccessProtectionEnabled | ConvertTo-Json -Compress`)
 	info("S2.2", "Defender on this runner: %s %v", strings.Join(strings.Fields(out), " "), errOrNil(err))
+	// The runner ships with real-time protection off. Turn it on, so a real
+	// scanner sees every file this spike writes.
+	out, err = powershell(`Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction Stop; Start-Sleep 5; ` +
+		`Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled,OnAccessProtectionEnabled | ConvertTo-Json -Compress`)
+	info("S2.2", "after turning real-time protection on: %s %v", strings.Join(strings.Fields(out), " "), errOrNil(err))
 	self, _ := os.Executable()
 	body, _ := os.ReadFile(self)
 	counts := map[string]int{}
@@ -114,9 +119,13 @@ func s2Scanner(dir string) {
 			blocked += v
 		}
 	}
-	if blocked == 0 {
-		unmeasured("S2.2", "nothing held a just-written file on this runner, so whether a real scanner blocks a rename stays unmeasured; S2.1 measures a holder that does")
-	} else {
+	rtp, _ := powershell(`(Get-MpComputerStatus).RealTimeProtectionEnabled`)
+	switch {
+	case blocked == 0 && strings.EqualFold(strings.TrimSpace(rtp), "True"):
+		info("S2.2", "with Defender's real-time protection on, no rename of a just-written file was blocked in %d tries", 2*n)
+	case blocked == 0:
+		unmeasured("S2.2", "real-time protection stayed off, so whether a real scanner blocks a rename stays unmeasured; S2.1 measures a holder that does")
+	default:
 		pass("S2.2", "a scanner held a just-written file %d times; see the retried lines for whether the retry got through", blocked)
 	}
 }

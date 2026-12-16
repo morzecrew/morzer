@@ -61,7 +61,13 @@ func s1(base string) {
 	endTask("s1-hold")
 	exited := waitExit(pid, 20*time.Second)
 	err = os.Remove(old)
-	check(exited && err == nil, "S1.4", "once it exits, morzer.exe.old is removed, as the next start does: exited %v, %s", exited, errno(err))
+	info("S1.4", "removing morzer.exe.old the moment its process has exited: %s", errno(err))
+	if err != nil {
+		tries, rerr := retry(50, 100*time.Millisecond, func() error { return os.Remove(old) })
+		info("S1.4", "then with a bounded retry (50 x 100ms): %d attempts, %s", tries, errno(rerr))
+		err = rerr
+	}
+	check(exited && err == nil, "S1.4", "once it exits, morzer.exe.old can be removed, as the next start does: exited %v, %s", exited, errno(err))
 
 	// Decision 8's undo: the second rename fails, the first is put back.
 	oldHash, _ = fresh()

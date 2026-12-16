@@ -369,20 +369,21 @@ func s3Walk(tree string, userSID *windows.SID, as func(func())) {
 		{"file grants WRITE_DAC", "", "D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;WD;;;" + bu + ")", false, func(f string) error {
 			// By handle: SetNamedSecurityInfo also reads the old DACL,
 			// which WRITE_DAC alone does not allow.
+			// SetKernelObjectSecurity writes the DACL as given, with no
+			// inheritance to compute, so it needs nothing but WRITE_DAC.
 			h, err := windows.CreateFile(utf16(f), windows.WRITE_DAC, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, 0, 0)
 			if err != nil {
-				return err
+				return fmt.Errorf("open for WRITE_DAC: %w", err)
 			}
-			sd, err := windows.SecurityDescriptorFromString("D:PAI(A;;FA;;;" + bu + ")")
+			sd, err := windows.SecurityDescriptorFromString("D:P(A;;FA;;;" + bu + ")")
 			if err != nil {
 				windows.CloseHandle(h)
 				return err
 			}
-			dacl, _, _ := sd.DACL()
-			err = windows.SetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+			r, _, e := procSetKernelObjectSecurity.Call(uintptr(h), uintptr(windows.DACL_SECURITY_INFORMATION), uintptr(unsafe.Pointer(sd)))
 			windows.CloseHandle(h)
-			if err != nil {
-				return err
+			if r == 0 {
+				return fmt.Errorf("SetKernelObjectSecurity: %w", e)
 			}
 			return overwrite(f)
 		}, true},
@@ -439,17 +440,22 @@ func s3Walk(tree string, userSID *windows.SID, as func(func())) {
 	}
 }
 
-// overwrite writes over a file's bytes in place, which is all write data
-// needs to grant: no truncation, no attributes.
+// overwrite writes over a file's bytes in place with FILE_WRITE_DATA alone,
+// which is all a write grant needs to give.
 func overwrite(f string) error {
-	h, err := os.OpenFile(f, os.O_WRONLY, 0)
+	h, err := windows.CreateFile(utf16(f), windows.FILE_WRITE_DATA, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, 0, 0)
 	if err != nil {
-		return err
+		return fmt.Errorf("open for FILE_WRITE_DATA: %w", err)
 	}
-	defer h.Close()
-	_, err = h.WriteAt([]byte("replaced"), 0)
-	return err
+	defer windows.CloseHandle(h)
+	var n uint32
+	if err := windows.WriteFile(h, []byte("replaced"), &n, nil); err != nil {
+		return fmt.Errorf("write: %w", err)
+	}
+	return nil
 }
+
+var procSetKernelObjectSecurity = windows.NewLazySystemDLL("advapi32.dll").NewProc("SetKernelObjectSecurity")
 
 func enablePrivilege(name string) {
 	var tok windows.Token
