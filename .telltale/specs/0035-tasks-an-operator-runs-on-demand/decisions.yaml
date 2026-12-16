@@ -98,8 +98,15 @@ decisions:
 - id: 24
   grade: ASSUMED
   text: |-
-    A task run that ends without exiting, out of time or interrupted, has no exit code of its own: task run --json gives exit_code as null, and a run that exits gives its code, 0 included.
+    A task run that ends without exiting, out of time or interrupted, has no exit code of its own: task run --json gives data.exit_code as null, the envelope's own exit_code being the CLI's status; a run that exits gives its code in data.exit_code, 0 included.
   from: p0#4
+  history:
+  - at: "2026-12-16T04:37:02Z"
+    field: text
+    was: |-
+      A task run that ends without exiting, out of time or interrupted, has no exit code of its own: task run --json gives exit_code as null, and a run that exits gives its code, 0 included.
+    why: |-
+      #803's review: the envelope's own exit_code is the CLI's status; the task's is data.exit_code
 declined:
 - from: p0#1
   at: "2026-12-13T01:36:54Z"

@@ -295,8 +295,15 @@ decisions:
 - id: 71
   grade: ASSUMED
   text: |-
-    Refines decision 16: install-units installs the units first and removes the step units and environment files no step declares only once the install has succeeded. A listing or removal that fails then is warned, naming the units left, and does not fail the operation; doctor's boot.steps names each unit no declared step wants, and init --repair --install-units removes it.
+    Refines decision 16: install-units installs the units first and removes the step units and environment files no step declares only once the install has succeeded. A removal that fails is warned, naming the units it was removing; a listing that fails is warned with its error, which units are left then unknown. Neither fails the operation; doctor's boot.steps names each unit no declared step wants, and init --repair --install-units removes it.
   from: p0#4
+  history:
+  - at: "2026-12-16T04:37:02Z"
+    field: text
+    was: |-
+      Refines decision 16: install-units installs the units first and removes the step units and environment files no step declares only once the install has succeeded. A listing or removal that fails then is warned, naming the units left, and does not fail the operation; doctor's boot.steps names each unit no declared step wants, and init --repair --install-units removes it.
+    why: |-
+      #803's review: a listing that fails cannot name the units it could not list
 declined:
 - from: p0#2
   at: "2026-12-13T01:36:54Z"
