@@ -1022,6 +1022,14 @@ func verifyComponents(ctx context.Context, dir string, manifest ports.BackupMani
 // Restore puts back the volumes of a verified backup and then runs the
 // release's restore hook against it, or the one part opts.Part names.
 func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	// The engine is bound to the installed release; a return to an older one
+	// asks for that one's hook, and everything the hook is told follows it.
+	if opts.Release != nil {
+		other := *e
+		other.release = *opts.Release
+		opts.Release = nil
+		return other.Restore(ctx, ref, opts)
+	}
 	if err := e.sweepStagedPlaintext(); err != nil {
 		return err
 	}

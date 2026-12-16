@@ -578,6 +578,11 @@ type RestoreOptions struct {
 
 	// Hook is what the restore hook is told that only the operation knows.
 	Hook HookContext
+
+	// Release, when set, is the release whose restore hook puts the backup
+	// back, in place of the one the engine was built for: a return to an
+	// older release restores with that release's hook (#806).
+	Release *domain.Release
 }
 
 // RestorePart names the part of a backup one restore call puts back.

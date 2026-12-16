@@ -1,0 +1,238 @@
+package suite
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/adapters/backup/hookbackup"
+	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/release"
+)
+
+// `morzer rollback --restore` (#806): where a rollback is refused because the
+// database has moved past what the older release reads, the way back is the
+// backup taken on that release, put back by its own restore hook, with the
+// older release brought up over it.
+
+// returnHarness is a 1.2.0 deployment updated to 1.3.0, whose migrations went
+// to schema 14, past what 1.2.0 reads. The backups are real, encrypted to this
+// machine's key and taken by each release's own hook, and 1.3.0's restore hook
+// fails: a return that used it instead of 1.2.0's is caught.
+//
+// rebind attaches a backup engine to the installed release, as every command
+// does when it starts.
+func returnHarness(t *testing.T) (h *harness, inst domain.Installation, rebind func()) {
+	t.Helper()
+	h = newHarness(t)
+	h.Deps.Now = steppingClock()
+	inst = h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+
+	key := h.Paths.AgeIdentityFile()
+	require.NoError(t, os.MkdirAll(filepath.Dir(key), 0o700))
+	public, err := sopsage.GenerateIdentity(key)
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(h.Paths.BackupsDir(), 0o700))
+	at := time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC)
+	rebind = func() {
+		ctx := context.Background()
+		current, err := h.Deps.State.CurrentRelease(ctx)
+		require.NoError(t, err)
+		rel, err := release.Load(current.Root)
+		require.NoError(t, err)
+		installed, err := h.Deps.State.LoadInstallation(ctx)
+		require.NoError(t, err)
+		h.Deps.Backup = hookbackup.New(hookbackup.Config{
+			Hooks: h.Deps.Hooks, Release: rel, Installation: installed, Paths: h.Paths,
+			ManagerVersion: "1.0.0",
+			// A minute apart, so two backups never share an id.
+			Now:        func() time.Time { at = at.Add(time.Minute); return at },
+			Recipients: func(context.Context) ([]string, error) { return []string{public}, nil },
+		})
+	}
+	rebind()
+
+	src := stageUpgradeSource(t, h)
+	require.NoError(t, os.WriteFile(filepath.Join(src, "hooks", "restore"),
+		[]byte("#!/bin/sh\necho 'the newer release restored this' >&2\nexit 1\n"), 0o755))
+	_, err = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+	require.NoError(t, err)
+	rebind()
+	require.Equal(t, "14", readSchemaMarker(t, h), "1.3.0 did not migrate past what 1.2.0 reads")
+	return h, inst, rebind
+}
+
+func readSchemaMarker(t *testing.T, h *harness) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(h.Paths.DataDir(), ".schema"))
+	require.NoError(t, err)
+	return strings.TrimSpace(string(raw))
+}
+
+func returnWith(ctx context.Context, h *harness, inst domain.Installation, backupID string) (ops.Result, error) {
+	return ops.Rollback(ctx, h.Deps, ops.RollbackOptions{
+		Options: ops.Options{Force: true}, Restore: true, BackupID: backupID,
+		ConfirmedInstallationID: inst.ID,
+	})
+}
+
+func installedVersion(t *testing.T, h *harness) string {
+	t.Helper()
+	current, err := h.Deps.State.CurrentRelease(context.Background())
+	require.NoError(t, err)
+	return current.Version.String()
+}
+
+func TestARefusedRollbackReturnsWithThePreUpdateBackup(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	ctx := context.Background()
+
+	result, err := ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitIncompatible, domain.ExitCode(err))
+	report, ok := result.Data.(ops.RollbackReport)
+	require.True(t, ok)
+	require.NotEmpty(t, report.ReturnBackup, "the refusal does not name a backup taken on 1.2.0")
+	assert.Contains(t, domain.AsError(err).Hint,
+		"`morzer rollback --to 1.2.0 --restore="+report.ReturnBackup+" --force --confirm <installation-id>`")
+
+	result, err = returnWith(ctx, h, inst, "")
+	require.NoError(t, err)
+	assert.Equal(t, domain.OpTypeRestore, result.Record.Type)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+	assert.Equal(t, "1.2.0", result.Record.Flags["return_to"])
+	assert.Equal(t, report.ReturnBackup, result.Record.Flags["backup_id"], "the default is not the pre-update backup")
+
+	assert.Equal(t, "1.2.0", installedVersion(t, h))
+	assert.Equal(t, "12", readSchemaMarker(t, h), "the data is not the pre-update backup's")
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 12, current.SchemaAtInstall, "the schema recorded is not the database's")
+	link, err := os.Readlink(h.Paths.CurrentLink())
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(h.Paths.ReleasesDir(), "1.2.0"), link)
+
+	// Back where an update can start from.
+	previous, err := h.Deps.State.PreviousRelease(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "1.3.0", previous.Version.String())
+}
+
+// The backup must be one the release returned to can read, and the return is
+// confirmed as a restore is: each refused before anything stops.
+func TestAReturnRefusesWhatItCannotReturnWith(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	ctx := context.Background()
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	newerID := refs[0].ID
+	h.Runtime.Calls = nil
+
+	for name, tc := range map[string]struct {
+		opts ops.RollbackOptions
+		code int
+		says string
+	}{
+		"without --force": {
+			ops.RollbackOptions{Restore: true, ConfirmedInstallationID: inst.ID},
+			domain.ExitUsage, "requires --force",
+		},
+		"without the installation id": {
+			ops.RollbackOptions{Options: ops.Options{Force: true}, Restore: true, ConfirmedInstallationID: "inst_other"},
+			domain.ExitUsage, "confirming the installation id",
+		},
+		"a backup taken on the newer release": {
+			ops.RollbackOptions{Options: ops.Options{Force: true}, Restore: true, BackupID: newerID,
+				ConfirmedInstallationID: inst.ID},
+			domain.ExitIncompatible, "taken on 1.3.0, newer than 1.2.0",
+		},
+		"as a resume": {
+			ops.RollbackOptions{Options: ops.Options{Force: true, Resume: true}, Restore: true,
+				ConfirmedInstallationID: inst.ID},
+			domain.ExitUsage, "resumed as the restore",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ops.Rollback(ctx, h.Deps, tc.opts)
+			require.Error(t, err)
+			assert.Equal(t, tc.code, domain.ExitCode(err))
+			assert.Contains(t, err.Error(), tc.says)
+			assert.Empty(t, h.Runtime.Calls, "a refused return touched the runtime")
+			assert.Equal(t, "1.3.0", installedVersion(t, h))
+			assert.Equal(t, "14", readSchemaMarker(t, h))
+		})
+	}
+}
+
+// Cut off before the pointer moves or after, `restore --resume` finishes the
+// return, from either release.
+func TestAnInterruptedReturnIsFinishedByRestoreResume(t *testing.T) {
+	for _, at := range []string{"Down", "Up"} {
+		t.Run("at "+at, func(t *testing.T) {
+			h, inst, rebind := returnHarness(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			h.Runtime.OnCall = func(method string) {
+				if method == at {
+					cancel()
+				}
+			}
+			h.Runtime.Fail[at] = context.Canceled
+			result, err := returnWith(ctx, h, inst, "")
+			require.Error(t, err)
+			require.Equal(t, domain.StatusInterrupted, result.Record.Status)
+			assert.Contains(t, domain.AsError(err).Hint, "morzer restore --resume")
+			h.Runtime.OnCall = nil
+			delete(h.Runtime.Fail, at)
+
+			// A new command, so a new engine, bound to wherever the
+			// pointer was left.
+			rebind()
+			result, err = ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+				Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+			assert.Equal(t, "1.2.0", installedVersion(t, h))
+			assert.Equal(t, "12", readSchemaMarker(t, h))
+		})
+	}
+}
+
+// A failure once the data is written needs a person: nothing puts the newer
+// release back over the older data, whose migrations would carry it forward
+// again.
+func TestAReturnThatFailsOverTheDataNeedsAPerson(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	h.Runtime.Fail["Up"] = errors.New("the daemon went away")
+	h.Runtime.Calls = nil
+
+	result, err := returnWith(context.Background(), h, inst, "")
+	require.Error(t, err)
+	assert.Equal(t, domain.StatusManualIntervention, result.Record.Status)
+	assert.Equal(t, domain.ExitManualIntervention, domain.ExitCode(err))
+	assert.Contains(t, domain.AsError(err).Hint, "`morzer restore --resume --force --confirm "+inst.ID+"`")
+
+	assert.Equal(t, "1.2.0", installedVersion(t, h), "the pointer was put back on the release left")
+	assert.Equal(t, "12", readSchemaMarker(t, h))
+	ups := 0
+	for _, call := range h.Runtime.Calls {
+		if call == "Up" {
+			ups++
+		}
+	}
+	assert.Equal(t, 1, ups, "the release left was started again over the older data")
+}

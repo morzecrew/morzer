@@ -682,6 +682,11 @@ type RestoreOptions struct {
 	// own identifier rather than a y/n: it cannot be answered by reflex.
 	ConfirmedInstallationID string
 
+	// ReturnTo is the older release a restore returns to, `rollback
+	// --restore`'s: its hook puts the backup back, and it runs over it
+	// (#806). Empty restores under the installed release.
+	ReturnTo string
+
 	// AllowCrossInstallation permits restoring a backup that belongs to a
 	// different installation.
 	//
@@ -740,15 +745,6 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 			WithHint("re-run with --confirm %s", inst.ID)
 	}
 
-	current, err := d.State.CurrentRelease(ctx)
-	if err != nil {
-		return Result{}, err
-	}
-	rel, err := d.resolveCurrentRelease(ctx, current)
-	if err != nil {
-		return Result{}, err
-	}
-
 	var (
 		prior *domain.OperationRecord
 		ref   ports.BackupRef
@@ -760,6 +756,21 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		if opts, err = resumedRestore(opts, *prior); err != nil {
 			return Result{}, err
 		}
+	}
+	if opts.ReturnTo != "" {
+		return returnWithBackup(ctx, d, inst, opts, prior)
+	}
+
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	rel, err := d.resolveCurrentRelease(ctx, current)
+	if err != nil {
+		return Result{}, err
+	}
+
+	if opts.Resume {
 		// The id alone, not looked up: a resume past the data steps does
 		// not read the backup, and one that does is refused at the step
 		// that reads it, as a fresh restore would be.
@@ -960,6 +971,10 @@ func restoreNeedsAPerson(rec domain.OperationRecord, err error, installationID s
 // freshRestoreCommand is the command that restores again from the start what a
 // restore record restored.
 func freshRestoreCommand(rec domain.OperationRecord, installationID string) string {
+	if to := rec.Flags[flagReturnTo]; to != "" {
+		return "`morzer rollback --to " + to + " --restore=" + rec.Flags[flagBackupID] +
+			" --force --confirm " + installationID + "`"
+	}
 	command := "morzer restore --backup " + rec.Flags[flagBackupID]
 	if components := rec.Flags[flagComponents]; components != "" {
 		command += " --component " + components
@@ -993,6 +1008,9 @@ func restoreFlags(backupID string, opts RestoreOptions) map[string]string {
 	}
 	if opts.AllowCrossInstallation {
 		flags[flagCrossInstallation] = "true"
+	}
+	if opts.ReturnTo != "" {
+		flags[flagReturnTo] = opts.ReturnTo
 	}
 	return flags
 }
@@ -1031,6 +1049,7 @@ func resumedRestore(opts RestoreOptions, prior domain.OperationRecord) (RestoreO
 		}
 	}
 	opts.AllowCrossInstallation = prior.Flags[flagCrossInstallation] == "true"
+	opts.ReturnTo = prior.Flags[flagReturnTo]
 	return opts, nil
 }
 
@@ -1061,7 +1080,10 @@ func (d *Deps) refuseStaleRestore(
 				prior.ID, rec.Type, rec.ID).WithHint("%s", fresh)
 		}
 	}
-	if !current.Version.Equal(prior.To) {
+	// A return moves the pointer part way through, so it may be found on
+	// either release.
+	returning := prior.Flags[flagReturnTo] != "" && current.Version.Equal(prior.From)
+	if !current.Version.Equal(prior.To) && !returning {
 		return domain.Usage("restore %s cannot be resumed: it restored onto %s, and %s is installed",
 			prior.ID, prior.To, describeRelease(current)).WithHint("%s", fresh)
 	}
@@ -1386,6 +1408,7 @@ func stepRunRestore(
 		Execute: func(ctx context.Context, st *engine.State) error {
 			part := restorePart(inst, opts, ports.RestoreHook)
 			part.Hook = d.backupHook(st, rel, inst)
+			part.Release = &rel
 			return d.Backup.Restore(ctx, ref, part)
 		},
 	}

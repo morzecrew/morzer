@@ -28,6 +28,18 @@ type RollbackOptions struct {
 	// each one promotes the release it displaced to previous. Reaching a
 	// release two steps back is only possible by naming it.
 	To string
+
+	// Restore returns with a backup taken on the release returned to, for
+	// when the database has moved past what that release reads (#806):
+	// a restore, so destructive, and confirmed as one.
+	Restore bool
+
+	// BackupID is the backup a return restores; empty means the newest
+	// taken on the release returned to.
+	BackupID string
+
+	// ConfirmedInstallationID is the id typed to confirm a return.
+	ConfirmedInstallationID string
 }
 
 // RollbackReport is what `rollback` answers before it acts, and what it
@@ -50,6 +62,10 @@ type RollbackReport struct {
 	// SuggestedBackup is the most recent backup, named in a refusal so the
 	// operator does not have to go looking for the alternative.
 	SuggestedBackup string `json:"suggested_backup,omitempty"`
+
+	// ReturnBackup is the newest backup taken on the release returned to,
+	// which `rollback --restore` returns with (#806).
+	ReturnBackup string `json:"return_backup,omitempty"`
 }
 
 // Rollback returns to the previous release.
@@ -59,6 +75,9 @@ type RollbackReport struct {
 // new schema corrupts data quietly, and the operator's real option -- a restore
 // from the pre-update backup -- is one command away and named in the refusal.
 func Rollback(ctx context.Context, d *Deps, opts RollbackOptions) (Result, error) {
+	if opts.Restore {
+		return rollbackWithBackup(ctx, d, opts)
+	}
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {
 		return Result{}, err
@@ -116,6 +135,9 @@ func Rollback(ctx context.Context, d *Deps, opts RollbackOptions) (Result, error
 		),
 	}
 	report.SuggestedBackup = d.latestBackupID(ctx)
+	if ref, ok := d.backupTakenOn(ctx, previous.Version); ok {
+		report.ReturnBackup = ref.ID
+	}
 
 	// The assessment runs before the engine rather than as a step.
 	//
@@ -372,7 +394,13 @@ func rollbackRefusal(r RollbackReport) error {
 	}
 
 	restore := "restore from a backup: `morzer restore --force --confirm <installation-id>`"
-	if r.SuggestedBackup != "" {
+	switch {
+	case r.ReturnBackup != "":
+		restore = fmt.Sprintf(
+			"return with the backup taken on %s, which puts its data back under %s: "+
+				"`morzer rollback --to %s --restore=%s --force --confirm <installation-id>`",
+			r.To, r.To, r.To, r.ReturnBackup)
+	case r.SuggestedBackup != "":
 		restore = fmt.Sprintf(
 			"restore from a backup instead, most recently %s: "+
 				"`morzer restore --backup %s --force --confirm <installation-id>`",

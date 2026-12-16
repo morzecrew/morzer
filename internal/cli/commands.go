@@ -807,7 +807,7 @@ func (a *App) printUpdatePreview(result ops.Result) {
 }
 
 func newRollbackCommand(app *App) *cobra.Command {
-	var to string
+	var to, restore, confirm string
 
 	cmd := &cobra.Command{
 		Use:   "rollback",
@@ -821,19 +821,42 @@ func newRollbackCommand(app *App) *cobra.Command {
 			"actions, not incorrect ones.\n\n" +
 			"Returns to the immediate previous release by default. Use --to to reach\n" +
 			"an older one: each rollback promotes the release it displaced, so a\n" +
-			"second rollback without --to returns to where the first started.",
+			"second rollback without --to returns to where the first started.\n\n" +
+			"Where a rollback is refused, --restore returns with a backup taken on the\n" +
+			"release returned to, the update's pre-update backup by default: it stops\n" +
+			"the release, puts the backup back with the older release's restore hook,\n" +
+			"and brings the older release up over it. Destructive, as a restore is:\n" +
+			"requires --force and --confirm <installation-id>, and an interrupted one\n" +
+			"is finished with `morzer restore --resume`.",
 		Example: "  morzer rollback --dry-run\n" +
-			"  morzer rollback --to 1.1.0",
+			"  morzer rollback --to 1.1.0\n" +
+			"  morzer rollback --restore --force --confirm inst_01…",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Wired so a refusal can name the most recent backup. Its
-			// absence only costs the operator a more specific hint.
-			_ = app.attachBackupEngine(cmd.Context())
+			returning := cmd.Flags().Changed("restore")
+			if returning {
+				// It reads a backup back, so a missing engine refuses it
+				// as it refuses `restore`.
+				app.returnsData = true
+				if err := app.attachBackupEngine(cmd.Context()); err != nil {
+					return err
+				}
+			} else {
+				// Wired so a refusal can name the most recent backup. Its
+				// absence only costs the operator a more specific hint.
+				_ = app.attachBackupEngine(cmd.Context())
+			}
 
 			return app.runOperation(cmd.Context(), func(ctx context.Context) (ops.Result, error) {
 				result, err := ops.Rollback(ctx, app.Deps, ops.RollbackOptions{
 					Options: app.operationOptions(),
 					To:      to,
+					Restore: returning,
+					// The bare form arrives as NoOptDefVal, a single
+					// space: the newest backup taken on the release
+					// returned to.
+					BackupID:                strings.TrimSpace(restore),
+					ConfirmedInstallationID: confirm,
 				})
 
 				// The assessment is the point of the command, so
@@ -849,6 +872,11 @@ func newRollbackCommand(app *App) *cobra.Command {
 
 	cmd.Flags().StringVar(&to, "to", "",
 		"roll back to this installed version rather than the immediate previous one")
+	cmd.Flags().StringVar(&restore, "restore", "",
+		"return with this backup, taken on the release returned to (the newest such when bare)")
+	cmd.Flags().Lookup("restore").NoOptDefVal = " "
+	_ = cmd.RegisterFlagCompletionFunc("restore", app.completeValues(backups))
+	cmd.Flags().StringVar(&confirm, "confirm", "", "the installation id, typed to confirm --restore")
 	_ = cmd.RegisterFlagCompletionFunc("to", app.completeValues(releasesWhere(
 		func(v, installed domain.Version) bool { return v.LessThan(installed) })))
 
