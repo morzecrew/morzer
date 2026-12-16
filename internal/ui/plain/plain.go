@@ -27,7 +27,6 @@ type Presenter struct {
 	// full output of every tool it ran.
 	verbose bool
 
-
 	// muted suppresses output while another renderer owns the terminal.
 	//
 	// This presenter stays subscribed for the whole process even in rich
