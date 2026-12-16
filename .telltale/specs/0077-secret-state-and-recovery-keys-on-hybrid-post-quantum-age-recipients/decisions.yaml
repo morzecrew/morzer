@@ -236,3 +236,13 @@ decisions:
   grade: ASSUMED
   text: |-
     *(2026-12-10, from #686 and its review; see `.telltale/specs/0077-secret-state-and-recovery-keys-on-hybrid-post-quantum-age-recipients/logs/rfc-0077.md`, decision 8, entry at 2026-12-10T17:40:40Z, and the note after review; recorded as proposed on the author's ruling, 2026-12-10)* **Refines decision 8: after an import lowers the floor over a migration's `.previous` files, `secrets.migration` warns while they remain and names their removal by hand; `--finish` finishes only a migration the installation records.** P3's lowering let an import replace a migrated record with one that records no migration, and the check then reported none with the files still kept, the silence decision 8 rules out. `--finish` refuses there, since it reads the record (`internal/lifecycle/ops/doctor_crypto.go:78`, `internal/lifecycle/ops/secret_migrate_finish.go:150`, `test/suite/import_lowering_test.go:120-123`). The check lists the kept files, reads the intent, then reads the installation again before that advice, the order a commit reverses.
+- id: 59
+  grade: ASSUMED
+  text: |-
+    A failed import puts back every file its steps replaced before the identity move: write-installation the installation file, its state, the channel marks and indexes and the push record; restore-secret-state the secret state and the recipients' roles beside it; install-units the boot directory's files. Each step reads them, bytes and mode, into the operation's state before it writes, never to disk, and its undo writes them back and removes a file that was not there. The machine identity and the signing keys are kept, never written over, and not undone, as decision 17 and init have it. Past the move nothing before it is undone (decision 22).
+  from: p0#2
+- id: 60
+  grade: ASSUMED
+  text: |-
+    An import stopped by a signal or its --timeout before the identity move is rolled back as a failed one is: the operation sets the engine's CompensateInterrupted, its steps put back what they replaced, the journal records it compensated, and it still exits 130. Past the move it ends interrupted and running it again finishes it, as decision 22 has it. A crash, SIGKILL or a power cut, rolls nothing back and leaves the record running, which holds every other operation, as for every operation the engine runs.
+  from: p0#3

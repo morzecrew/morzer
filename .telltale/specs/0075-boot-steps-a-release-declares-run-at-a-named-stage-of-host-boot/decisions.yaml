@@ -292,6 +292,11 @@ decisions:
   grade: ASSUMED
   text: |-
     *(2026-12-06, from #614's review; see `.telltale/specs/0075-boot-steps-a-release-declares-run-at-a-named-stage-of-host-boot/logs/rfc-0075.md`, the decision 65 departure at 2026-12-06T20:57:30Z)* **Refines decision 65: a reset systemd refuses for a unit that stays failed is reported,** once every unit's file is gone and systemd has reloaded, so the refusal never keeps another unit on disk. A refusal for a unit that is not failed, the one systemctl gives for a unit never loaded, is not. `installation remove` removes the step units whatever the manager's own units returned.
+- id: 71
+  grade: ASSUMED
+  text: |-
+    Refines decision 16: install-units installs the units first and removes the step units and environment files no step declares only once the install has succeeded. A listing or removal that fails then is warned, naming the units left, and does not fail the operation; doctor's boot.steps names each unit no declared step wants, and init --repair --install-units removes it.
+  from: p0#4
 declined:
 - from: p0#2
   at: "2026-12-13T01:36:54Z"
