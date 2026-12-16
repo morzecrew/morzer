@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	osexec "os/exec"
+	"strings"
 	"syscall"
 	"time"
 
@@ -107,4 +108,24 @@ func quietTerminal(fd int) (restore func() error, err error) {
 		return nil, domain.Internal(err, "cannot prepare the terminal")
 	}
 	return func() error { return windows.SetConsoleMode(h, saved) }, nil
+}
+
+// treeFree are the commands that never open the machine's tree, and run on
+// Windows as anywhere (RFC 0079 row 31).
+var treeFree = []string{"morzer version", "morzer help", "morzer completion", "morzer release", "morzer __complete"}
+
+// refuseUnprotectedTree refuses a command that would open %ProgramData%\morzer.
+// Nothing protects that tree on Windows until RFC 0079 P2, and decision 2
+// forbids writing to it before it is protected.
+func refuseUnprotectedTree(command string, paths domain.Paths) error {
+	if !paths.SystemLayout() || command == "morzer" {
+		return nil
+	}
+	for _, free := range treeFree {
+		if command == free || strings.HasPrefix(command, free+" ") {
+			return nil
+		}
+	}
+	return domain.Preflight(nil, "%s would use %s, which morzer does not protect on Windows yet", command, paths.Root()).
+		WithHint("this build installs nothing on Windows; pass --root to use a tree elsewhere")
 }

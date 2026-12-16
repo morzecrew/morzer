@@ -37,3 +37,7 @@ func quietTerminal(fd int) (restore func() error, err error) {
 	}
 	return func() error { return unix.IoctlSetTermios(fd, setTermios, saved) }, nil
 }
+
+// refuseUnprotectedTree refuses nothing: the system layout's directories are
+// protected by their modes as they are made.
+func refuseUnprotectedTree(string, domain.Paths) error { return nil }
