@@ -15,7 +15,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -145,11 +144,9 @@ func tryFlock(path string) (*fileLock, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	held, err := tryLockFile(f)
+	if err != nil || !held {
 		_ = f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, false, nil
-		}
 		return nil, false, err
 	}
 	return &fileLock{f: f}, true, nil
@@ -160,20 +157,30 @@ func tryFlock(path string) (*fileLock, bool, error) {
 // directory, inside which `self-update` swaps the binary with a rename. A lock
 // on the binary would be on the inode the rename replaces; the directory's
 // survives it. A held lock is domain.ErrLocked.
+//
+// On Windows a directory handle cannot be locked, so a lock file inside the
+// directory stands for it (RFC 0079 decision 12).
 func Directory(dir string) (func() error, error) {
-	f, err := os.Open(dir) //nolint:gosec // the directory the caller names
+	f, err := openDirectoryLock(dir)
 	if err != nil {
 		return nil, domain.Internal(err, "cannot open %s to lock it", dir)
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	held, err := tryLockFile(f)
+	if err != nil {
 		_ = f.Close()
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, domain.Locked("%s is locked by another process", dir)
-		}
 		return nil, domain.Internal(err, "cannot lock %s", dir)
+	}
+	if !held {
+		_ = f.Close()
+		return nil, domain.Locked("%s is locked by another process", dir)
 	}
 	return (&fileLock{f: f}).Unlock, nil
 }
+
+// Exclusive takes an exclusive lock on an open file, waiting for it, for the
+// files that are their own lock: a journal its appends and its compression
+// both take. It is released when the file is closed, or with Unlock.
+func Exclusive(f *os.File) error { return lockFileWait(f) }
 
 // Unlock releases the lock and closes the descriptor.
 //
@@ -181,7 +188,7 @@ func Directory(dir string) (func() error, error) {
 // a descriptor duplicated by a fork would keep the lock alive past this close,
 // and an operation that has released its lock must not still hold it.
 func (l *fileLock) Unlock() error {
-	err := syscall.Flock(int(l.f.Fd()), syscall.LOCK_UN)
+	err := unlockFile(l.f)
 	if cerr := l.f.Close(); err == nil {
 		err = cerr
 	}
@@ -354,7 +361,7 @@ func ownerAlive(o ports.LockOwner) bool {
 	if host, err := os.Hostname(); err == nil && o.Host != "" && o.Host != host {
 		return true
 	}
-	if err := syscall.Kill(o.PID, 0); err != nil && !errors.Is(err, syscall.EPERM) {
+	if !processAlive(o.PID) {
 		return false
 	}
 	// Something answers to that PID. Whether it is the process that took the

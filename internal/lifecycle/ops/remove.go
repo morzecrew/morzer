@@ -15,12 +15,12 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/coldlog"
+	"github.com/morzecrew/morzer/internal/infra/lock"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -977,12 +977,7 @@ func compressJournal(path string) (string, error) {
 		return "", err
 	}
 	defer func() { _ = f.Close() }()
-	for {
-		if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX); !errors.Is(err, syscall.EINTR) {
-			break
-		}
-	}
-	if err != nil {
+	if err := lock.Exclusive(f); err != nil {
 		return "", err
 	}
 	data, err := io.ReadAll(f)

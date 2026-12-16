@@ -11,12 +11,12 @@ import (
 	"reflect"
 	"slices"
 	"sort"
-	"syscall"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/coldlog"
+	"github.com/morzecrew/morzer/internal/infra/lock"
 )
 
 // TrimJournal keeps the operation journal bounded (#719). It rewrites the file
@@ -444,11 +444,4 @@ func lockJournal(path string, flag int) (*os.File, error) {
 	}
 }
 
-func flock(f *os.File) error {
-	for {
-		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-		if !errors.Is(err, syscall.EINTR) {
-			return err
-		}
-	}
-}
+func flock(f *os.File) error { return lock.Exclusive(f) }
