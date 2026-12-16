@@ -69,3 +69,6 @@ entries:
   at: "2026-12-15T21:43:40Z"
   note: |-
     #797's review: a check of every installation's whose offer fails, or names no check, is recorded as 'cannot check: <why>' and ends the round, as p4#14 has one that does not start; the button and the palette row are drawn only once a summary names an installation with a release to check.
+- n: 7
+  at: "2026-12-16T00:52:05Z"
+  audit: "2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict"

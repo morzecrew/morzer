@@ -731,6 +731,60 @@ decisions:
   text: |-
     an installation with an overdue backup and another problem counts once as 'to look at' and once as 'old backup', and STATE says status's first problem, whichever it is
   from: p3#20
+- id: 92
+  grade: ASSUMED
+  text: |-
+    c with All installations chosen runs update --check for each installation with a current release, in the inventory's order, one run after another; one that fails is recorded as 'cannot check' and the next is checked; one the console is not offered a check for ends the round, and the rest wait for the next c
+  from: p4#4
+- id: 93
+  grade: ASSUMED
+  text: |-
+    a check of every installation's that does not start is recorded as 'cannot check: <reason>' on its row, and the round ends there; the rest wait for the next c
+  from: p4#14
+- id: 94
+  grade: ASSUMED
+  text: |-
+    NEWEST FOUND is '—' before this console checked the installation, '→ <v>' when the check found a newer compatible release, 'up to date' when it found none, and 'cannot check' when the check failed; what a check found is kept in memory only, for this console
+  from: p4#5
+- id: 95
+  grade: ASSUMED
+  text: |-
+    with All installations chosen, a Backups row's Restore e and Verify v act on its installation's newest backup, and a Releases row with no newer release held offers '↓ Download <channel> u' where the installation follows a channel; one installation's Releases offers the download on the newest found row only (row 38)
+  from: p4#6
+- id: 96
+  grade: ASSUMED
+  text: |-
+    the restore field is drawn in the review's box before any review, with the command line as it will run and 'type <installation id> to restore over it'; every key but ctrl+c, esc, backspace, tab and enter is typed into it, q included; Enter with nothing typed does nothing, and esc closes it
+  from: p4#7
+- id: 97
+  grade: ASSUMED
+  text: |-
+    a command that runs without a review (update --check, backup verify) is re-read from the allowlist just before it starts and refused if the line that would run is not the one offered, but no installation identity is compared, as none was read for a review
+  from: p4#8
+- id: 98
+  grade: ASSUMED
+  text: |-
+    the allowlist offers a verify and a restore for each backup the installation's engine lists, newest first, read again before each review and run; an engine that cannot list offers neither, and a status with no installation id offers no restore
+  from: p4#10
+- id: 99
+  grade: ASSUMED
+  text: |-
+    an installation with no current release is offered restore only to copy, as before P4; the allowlist offers nothing runnable without a release
+  from: p4#13
+- id: 100
+  grade: ASSUMED
+  text: |-
+    for a check, a download and a verify the run panel also reads the envelope's data, and its ending says it first: a check's 'newest found: <v>', 'up to date' or 'cannot check: <error>'; a download's 'staged <v>', 'up to date' or 'refused: <reason>'; a verify's 'verified <backup id>'. No other command's data is read (row 14)
+  from: p4#12
+- id: 101
+  grade: ASSUMED
+  text: "the download mark is '↓', 'v' on an ASCII terminal, as '↑' is '^'"
+  from: p4#9
+- id: 102
+  grade: ASSUMED
+  text: |-
+    a review also records the channel the installation follows; a reviewed command does not run once the installation follows another channel, and says 'not run: the channel it follows changed since the review'
+  from: p0#5
 declined:
 - from: p2#4
   at: "2026-12-15T04:00:59Z"
