@@ -578,6 +578,17 @@ type RestoreOptions struct {
 
 	// Hook is what the restore hook is told that only the operation knows.
 	Hook HookContext
+
+	// Release, when set, is the release the backup is restored for, in place
+	// of the one the engine was built for: a return to an older release
+	// restores with that release's hook, and asks that release whether it
+	// has one (#806).
+	Release *domain.Release
+
+	// RuntimeConfig, when set, is Release's runtime configuration: the
+	// project whose volumes a return finds and writes, which is the older
+	// release's, since that is the release that will mount them.
+	RuntimeConfig *RuntimeConfig
 }
 
 // RestorePart names the part of a backup one restore call puts back.

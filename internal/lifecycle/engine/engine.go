@@ -280,9 +280,23 @@ func (e *Engine) runStep(ctx context.Context, step Step, st *State, idx, total i
 	started := time.Now()
 
 	rec.Steps[idx].Status = domain.StepRunning
+	// A step that passes the point by starting passes it here, so the
+	// journal write below carries it.
+	passes := step.NoReturn != "" && st.pointOfNoReturn() == ""
+	if passes {
+		rec.Steps[idx].NoReturn = step.NoReturn
+	}
 	// Journal the transition *before* the work, so a crash inside Execute
-	// leaves a record saying which step was in flight.
-	e.journal(ctx, st, *rec)
+	// leaves a record saying which step was in flight. For a step that
+	// passes the point that write is not optional: without the point on it,
+	// a resume after a crash inside the step compensates across what it half
+	// wrote, so the step does not start (#805).
+	var unjournaled error
+	if passes {
+		unjournaled = e.journalOrFail(ctx, *rec)
+	} else {
+		e.journal(ctx, st, *rec)
+	}
 	e.bus.Publish(events.StepStarted(st.OpID, step.ID, step.Description, idx, total))
 
 	finish := func(status domain.StepStatus, err error) (domain.StepStatus, error) {
@@ -295,6 +309,20 @@ func (e *Engine) runStep(ctx context.Context, step Step, st *State, idx, total i
 		}
 		e.bus.Publish(events.StepFinished(st.OpID, step.ID, status, d, domErr))
 		return status, err
+	}
+
+	if unjournaled != nil {
+		rec.Steps[idx].NoReturn = ""
+		_, err := finish(domain.StepFailed, domain.Internal(unjournaled,
+			"cannot journal step %q before it starts, so it was not started", step.ID).
+			WithHint("nothing past the point of no return was done; free room for the journal and run it again"))
+		// Recorded as still pending, which it is: it changed nothing, so it
+		// is neither undone nor a failure that needs a person, and a resume
+		// runs it.
+		return domain.StepPending, err
+	}
+	if passes {
+		st.PassPointOfNoReturn(step.NoReturn)
 	}
 
 	// Check first: a satisfied postcondition means the work is already
@@ -718,6 +746,14 @@ func (e *Engine) resumePoint(op Operation, opts Options, rec *domain.OperationRe
 // counts it.
 func finished(s domain.StepStatus) bool {
 	return s == domain.StepSucceeded || s == domain.StepSkipped
+}
+
+// journalOrFail writes a record a step cannot start without.
+func (e *Engine) journalOrFail(ctx context.Context, rec domain.OperationRecord) error {
+	if e.state == nil {
+		return nil
+	}
+	return e.state.AppendOperation(ctx, rec)
 }
 
 // journal writes a record, treating a write failure as non-fatal.

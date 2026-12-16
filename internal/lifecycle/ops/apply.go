@@ -350,10 +350,11 @@ func stepPreflight(d *Deps, inst domain.Installation, rel domain.Release, opts O
 				checks = append(checks, preflight.Ports(required))
 			}
 
-			// Boot, `start` and `rollback` bring back a release that
-			// already ran, so a fatal check of the vendor's only warns
-			// there (RFC 0045 decision 4).
-			refuse := !opts.Startup && st.OpType != domain.OpTypeStart && st.OpType != domain.OpTypeRollback
+			// Boot, `start`, `rollback` and a return bring back a
+			// release that already ran, so a fatal check of the
+			// vendor's only warns there (RFC 0045 decision 4).
+			refuse := !opts.Startup && !opts.BringsBack &&
+				st.OpType != domain.OpTypeStart && st.OpType != domain.OpTypeRollback
 			env := d.preflightEnv(inst, rel, opts.PreviousVersion, st.OpID, st.OpType)
 			checks = append(checks, d.vendorChecks(rel, env, refuse)...)
 

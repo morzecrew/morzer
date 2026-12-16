@@ -357,11 +357,32 @@ func TestAssessRollback(t *testing.T) {
 		assert.False(t, a.RestoreRequired)
 	})
 
-	t.Run("previous release declaring no maximum is not a constraint", func(t *testing.T) {
+	// A release from before the product declared schema fields says
+	// nothing about what it reads, so a known schema is one it is not
+	// known to read (#789).
+	t.Run("previous release declaring no maximum cannot read a known schema", func(t *testing.T) {
 		a := AssessRollback(
 			Compatibility{RollbackSafe: true},
 			Compatibility{RollbackSafe: true}, // no schema range at all
-			99,
+			3,
+		)
+		assert.True(t, a.ContainersReversible)
+		assert.False(t, a.SchemaCompatible)
+		assert.True(t, a.RestoreRequired)
+		assert.Contains(t, a.Reason, "declares no database_schema_max")
+	})
+
+	t.Run("previous release declaring no maximum and an unknown schema", func(t *testing.T) {
+		a := AssessRollback(Compatibility{RollbackSafe: true}, Compatibility{RollbackSafe: true}, 0)
+		assert.True(t, a.SchemaCompatible)
+		assert.False(t, a.RestoreRequired)
+	})
+
+	t.Run("previous release that keeps no database reads no schema", func(t *testing.T) {
+		a := AssessRollback(
+			Compatibility{RollbackSafe: true},
+			Compatibility{RollbackSafe: true, Database: DatabaseNone},
+			3,
 		)
 		assert.True(t, a.SchemaCompatible)
 		assert.False(t, a.RestoreRequired)

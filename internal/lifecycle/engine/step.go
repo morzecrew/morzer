@@ -78,6 +78,13 @@ type Step struct {
 	// desired state.
 	Verify func(context.Context, *State) error
 
+	// NoReturn, when set, is why starting this step passes the point of no
+	// return. It is passed before the step's work begins and journaled with
+	// its running status, so a process killed inside the step leaves it on
+	// record for `--resume` to restore (#805). A step that decides whether
+	// it passes the point as it runs calls State.PassPointOfNoReturn instead.
+	NoReturn string
+
 	// Compensate undoes the step. Nil means the step is not compensable.
 	Compensate func(context.Context, *State) error
 

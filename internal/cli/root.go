@@ -125,6 +125,11 @@ type App struct {
 	// command is the invoked path, recorded in the JSON envelope.
 	command string
 
+	// returnsData is set by `rollback --restore`, which reads a backup back
+	// as `restore` does (#806), where `rollback` alone does not: the one
+	// command whose answer to movesVolumeData is in a flag.
+	returnsData bool
+
 	// machineProducts is every product with installation state under the
 	// resolved root, as discovery found it, sorted. Held because "this
 	// machine has no installation", "it has three and you named none" and
@@ -1399,7 +1404,7 @@ func (a *App) attachBackupEngine(ctx context.Context, opts ...backupEngineOption
 	runtimeConfig, cfgErr := d.RuntimeConfigFor(rel, inst)
 	runtime := d.Runtime
 	if cfgErr != nil {
-		if movesVolumeData(a.command) {
+		if movesVolumeData(a.command) || a.returnsData {
 			return cfgErr
 		}
 		runtime = nil

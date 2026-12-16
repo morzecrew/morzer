@@ -272,6 +272,11 @@ type Options struct {
 	// schema is current.
 	Startup bool
 
+	// BringsBack marks a run that brings back a release that already ran,
+	// as `rollback --restore` does under a restore: a fatal check of the
+	// vendor's only warns there, as under `rollback` (RFC 0045 decision 4).
+	BringsBack bool
+
 	// Wait blocks on the deployment lock rather than failing when it is
 	// held.
 	Wait bool

@@ -1132,7 +1132,7 @@ Where a check that is `fatal` refuses:
 | --- | --- |
 | `apply`, a first install | Refuses with [exit 3](exit-codes.md), listed with any of the manager's own blockers. Nothing has changed. |
 | `update` | Refuses with exit 3. The checks are the new release's, and the current release keeps running. They run where the manager's own checks do, after the pre-update backup and staging. |
-| boot, `start`, `rollback` | Warns. Each brings back a release that already ran on this machine, and a check that refused there could keep the product down with no way back. |
+| boot, `start`, `rollback`, `rollback --restore` | Warns. Each brings back a release that already ran on this machine, and a check that refused there could keep the product down with no way back. |
 | `doctor` | Fails, as any failing check does. One that is not fatal warns, and `doctor` exits 0. |
 
 `config set` and `restore` do not run preflight checks, the manager's or the
@@ -1540,7 +1540,7 @@ anything.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `database_schema_min` | int | Oldest schema this release can read. |
-| `database_schema_max` | int | Newest schema this release can read. |
+| `database_schema_max` | int | Newest schema this release can read. A release that declares none, and not `database: none`, is taken to read no known schema: returning to it needs a restore. |
 | `database_schema_produces` | int | What this release's migrations leave the database at. Optional; see below. |
 | `database` | `none` | The release keeps no database. Optional; see [below](#a-release-with-no-database). Needs `min_manager_version` 0.13.0. |
 | `rollback_safe` | bool | Whether this release's migrations can be undone by returning to the previous one. |

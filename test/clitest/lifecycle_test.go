@@ -80,6 +80,36 @@ func TestRollbackWithNothingToRollBackTo(t *testing.T) {
 	out.Failed().OutputContains("previous")
 }
 
+// Bare `--restore` parses as the newest backup taken on the release returned to,
+// and reaches the rollback, which has nothing to return to here.
+//
+// And it reads a backup back, so a configuration that will not assemble refuses
+// it, as it refuses `restore`, where plain `rollback` only loses its hint: the
+// engine left without a runtime would put back no volume, with the product
+// already stopped (#806).
+func TestRollbackRestoreNeedsTheBackupEngineWhole(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	id, ok := r.Run("--json", "status").Field("data.installation_id").(string)
+	require.True(t, ok)
+
+	r.Run("rollback", "--restore", "--force", "--confirm", id).Failed().
+		StderrContains("no previous release to roll back to")
+
+	// The release loads, and its configuration no longer does: the profile
+	// the installation records is gone from it.
+	manifest := r.Path("opt", "demo", "releases", "1.2.0", "manifest.yaml")
+	raw, err := os.ReadFile(manifest)
+	require.NoError(t, err)
+	renamed := strings.Replace(string(raw), "      embedded: [", "      bundled: [", 1)
+	require.NotEqual(t, string(raw), renamed)
+	require.NoError(t, os.WriteFile(manifest, []byte(renamed), 0o644))
+
+	r.Run("rollback", "--force").Failed().StderrContains("no previous release to roll back to")
+	out := r.Run("rollback", "--restore", "--force", "--confirm", id).Failed()
+	out.StderrContains("embedded")
+	assert.NotContains(t, out.Stderr, "no previous release")
+}
+
 func TestRollbackToAVersionThatIsNotInstalled(t *testing.T) {
 	r := clitest.NewInstalled(t)
 

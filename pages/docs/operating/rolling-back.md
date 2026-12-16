@@ -19,7 +19,7 @@ them separately, and refuses when the answers do not permit a safe return.
 | Question | Answered by | If no |
 | --- | --- | --- |
 | Are the containers reversible? | `compatibility.rollback_safe` on the *installed* release | Restore required |
-| Can the previous release read this schema? | the running schema against the previous release's `database_schema_max` | Restore required |
+| Can the previous release read this schema? | the running schema against the previous release's `database_schema_max`; one that declares none cannot, unless it declares `database: none` | Restore required |
 | Is a restore required? | either of the above | The rollback is refused |
 
 They are reported separately because they fail independently and have different
@@ -44,12 +44,13 @@ So after an update that ran a migration, `rollback` says:
 ```text
 error: cannot roll back 1.3.0 to 1.2.0: the database schema is at 14,
        past what 1.2.0 can read
-hint:  restore from a backup instead, most recently 20260803T184218Z:
-       `morzer restore --backup 20260803T184218Z --force --confirm <installation-id>`
+hint:  return with the backup taken on 1.2.0, which puts its data back under 1.2.0:
+       `morzer rollback --to 1.2.0 --restore=20260803T184218Z --force --confirm <installation-id>`
 ```
 
 That is the tool working. The pre-update backup is the way back, and the refusal
-names it.
+names it. Where no backup was taken on the release you return to, it names the
+newest backup to restore under the installed release instead.
 
 !!! danger "`--force` does not override this"
 
@@ -110,13 +111,40 @@ dropped is written back, and runs at the next boot.
 
 ## When rollback is not the answer
 
-If the rollback is refused, the sequence is a restore:
+If the rollback is refused, return with the backup taken on the older release:
 
 ```sh
-morzer backup list
-morzer restore --backup <the pre-update one> --force --confirm <installation-id>
+morzer rollback --restore --force --confirm <installation-id>
 ```
 
-See [Backups and restore](backups.md). A restore returns the data and re-applies
-the *currently installed* release over it, so if you also want the older
-software, install it first and restore afterwards.
+Bare `--restore` takes the newest backup of this installation taken on the
+release you return to that holds its data, which after an update is its
+pre-update backup; `--restore=<id>` names another, and `morzer backup list`
+shows each one's release. Refused before anything stops: a backup taken on a
+newer release than the one you return to, and one that does not name this
+installation. Which part of a backup holds the database is the restore hook's
+to know, so any backup with the product's data is accepted. Where the database
+is past what the older release reads and the backup left storage out, as a
+`--no-downtime` backup can, the return names what was left out before
+anything stops: the older release runs over what the newer one left there. It
+is a restore, so it is destructive and confirmed as one:
+
+1. The backup is verified and checked against the older release, and the older
+   release's configuration and images are prepared, while the newer one still
+   serves. A refusal here changes nothing, and a failure puts back the newer
+   release's secrets and configuration and leaves it serving.
+2. The newer release stops, its one-off `run` containers with it, and the
+   backup goes back with the *older* release's restore hook, its volumes into
+   the older release's project.
+3. The older release is installed over that data, with the schema the backup
+   holds, and comes up.
+
+Once the backup starts going back, nothing is undone: starting the newer release over the older data
+would let its migrations carry it forward again. A failure there needs a person,
+as a restore's does, and an interrupted one is finished with `morzer restore
+--resume --force --confirm <installation-id>`. The journal records it as a
+`restore` that names the release it returned to.
+
+A plain `morzer restore` is the other way: it puts a backup back under the
+*currently installed* release and runs that release's migrations over it, so the
+software stays where it is. See [Backups and restore](backups.md).

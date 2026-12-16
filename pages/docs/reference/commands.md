@@ -393,6 +393,9 @@ restore from instead.
 | Flag | Meaning |
 | --- | --- |
 | `--to` | Roll back to this installed version rather than the immediate previous one. |
+| `--restore[=<backup-id>]` | Return with a backup taken on the release returned to: the newest such when bare, which after an update is its pre-update backup. |
+| `--confirm` | The installation id, typed to confirm `--restore`. |
+| `--identity` | An age identity that can decrypt the backup `--restore` uses, as `restore --identity` takes one; this machine's own key by default. |
 
 Each rollback promotes the release it displaced to *previous*, so a second
 rollback without `--to` returns to where the first started. Reaching a release
@@ -401,6 +404,17 @@ two steps back means naming it.
 `--force` does not override a refusal. Force authorises destructive actions, not
 incorrect ones, and the failure mode here is quiet data corruption rather than a
 visible break.
+
+`--restore` is the way back where a rollback is refused. It stops the installed
+release, puts the backup back with the older release's restore hook, and brings
+the older release up over it, recording the schema the backup holds. A backup
+taken on a newer release than the one returned to is refused. Destructive, as
+`restore` is: it requires `--force` and `--confirm <installation-id>`, and runs
+as a `restore` in the journal, with the release it returned to in its
+`return_to` flag. An interrupted one is finished with
+`morzer restore --resume --force --confirm <installation-id>`.
+[Rolling back](../operating/rolling-back.md#when-rollback-is-not-the-answer)
+has the order of its steps.
 
 ## stop
 

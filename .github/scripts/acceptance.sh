@@ -1066,7 +1066,7 @@ step "the refusal names the backup to restore from instead"
 # Captured rather than piped: the command exits 9 on purpose, and `pipefail`
 # would read that as the pipeline failing however well jq did.
 refusal=$("${MORZER}" --root "${ROOT}" --json rollback 2>/dev/null || true)
-echo "${refusal}" | jq -e '.error.hint | test("restore --backup")' >/dev/null ||
+echo "${refusal}" | jq -e '.error.hint | test("rollback --to [^ ]+ --restore=[^ ]+ ")' >/dev/null ||
 	fail "the refusal must name the remedy, not only the problem"
 echo "${refusal}" | jq -e '.exit_code == 9' >/dev/null ||
 	fail "a refused rollback must report the incompatible exit code"

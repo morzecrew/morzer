@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `morzer rollback --restore` returns to the older release where a rollback is
+  refused because the database moved past what it reads: it stops the
+  installed release, puts back the backup taken on the older one, the
+  update's pre-update backup by default, with the older release's own restore
+  hook, and brings the older release up over it. A refused rollback's hint now
+  names it, and `rollback --json` reports the backup as `return_backup`.
+  Before, a restore put the backup back under the newer release and ran its
+  migrations again, so no command led back (#806).
 - With all installations chosen, the console's Overview lists each
   installation's release, the release ready to install, its services, health
   checks, newest backup and when it was installed, read from each
@@ -107,6 +115,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A release that declares no `database_schema_max` is taken to read no schema
+  the manager knows, where the schema check was skipped for it (#789). Once a
+  schema is recorded, `morzer rollback` to such a release is refused, naming
+  the newest backup, a failed update does not roll back to one, and the first
+  update to declare `database_schema_produces` over one is not installed
+  unattended. `morzer restore` refuses to put back the database of a backup
+  taken on a newer release under one, and still restores one taken on that
+  release or an older one, and any backup's volumes alone. A
+  release declaring `database: none` reads no schema, and rollback and the
+  unattended gate let it through.
+  
 - A resumed update or restore no longer rolls back over the point its first
   run passed, such as migrations the previous release cannot read, or a
   restore that had begun writing data (#805). That point was known only to
