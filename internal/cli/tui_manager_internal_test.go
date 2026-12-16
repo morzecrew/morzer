@@ -204,7 +204,9 @@ func TestMorzersUpdateIsReviewedAndRunAsOffered(t *testing.T) {
 		b, _ := os.ReadFile(filepath.Join(dir, "calls")) //nolint:gosec // the stand-in's
 		return string(b)
 	}
-	root := "--root=" + c.app.Flags.root
+	// Opened with --config, whose tree the update locks.
+	c.app.Flags.configDir = domain.PathsUnder(c.app.Flags.root, "demo").InstallationFile()
+	root := "--root=" + c.app.Flags.root + " --config=" + c.app.Flags.configDir
 	act := c.act()
 
 	_, err = act.Review(ctx, "", tty.ConsoleAction{Args: []string{"self-update", "--to=0.28.0"}})
@@ -221,4 +223,57 @@ func TestMorzersUpdateIsReviewedAndRunAsOffered(t *testing.T) {
 	require.NoError(t, run.Wait())
 	t.Cleanup(func() { _ = os.Remove(run.Result); _ = os.Remove(run.Stream) })
 	assert.Contains(t, calls(), "-n "+exe+" "+root+" --json --verbose self-update --to=0.27.0\n", "the run is sudo -n")
+}
+
+// self-update locks every installation under the console's tree, so the
+// update is run in that tree, and under sudo where any of them is root's:
+// one --config does not name, or one this user cannot read. Never in a
+// user's tree, which root does not have.
+func TestMorzersUpdateRunsInTheConsolesTree(t *testing.T) {
+	uid, w := effectiveUID, writable
+	t.Cleanup(func() { effectiveUID, writable = uid, w })
+	ctx := context.Background()
+	effectiveUID = func() int { return 1000 }
+	checked := func(t *testing.T) *consoleScopes {
+		t.Helper()
+		c := managerScopes(t, false, &feed{newest: "0.27.0"})
+		_, err := c.checkManager(ctx, true)
+		require.NoError(t, err)
+		return c
+	}
+
+	t.Run("one --config names, beside one that is root's", func(t *testing.T) {
+		c := checked(t)
+		root := c.app.Flags.root
+		wiki := domain.PathsUnder(root, "wiki")
+		require.NoError(t, os.MkdirAll(wiki.EtcDir, 0o750))
+		require.NoError(t, os.WriteFile(wiki.InstallationFile(), []byte("product: wiki\n"), 0o600))
+		c.app.Flags.configDir = domain.PathsUnder(root, "demo").InstallationFile()
+		c.machine.Paths, c.only = domain.PathsUnder(root, "demo"), "demo"
+		writable = func(dir string) bool { return dir != wiki.VarDir }
+		a := c.managerActions(ctx)[0]
+		assert.True(t, a.Sudo, "wiki's locks are root's")
+		assert.False(t, a.SudoReview, "the dry run takes no lock")
+		assert.Contains(t, a.Line, " --config="+c.app.Flags.configDir+" self-update", "the tree --config names")
+	})
+	t.Run("one this user cannot read", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root reads every directory")
+		}
+		c := checked(t)
+		locked := domain.PathsUnder(c.app.Flags.root, "locked")
+		require.NoError(t, os.MkdirAll(locked.EtcDir, 0o750))
+		require.NoError(t, os.Chmod(locked.EtcDir, 0))
+		t.Cleanup(func() { _ = os.Chmod(locked.EtcDir, 0o750) })
+		writable = func(string) bool { return true }
+		assert.True(t, c.managerActions(ctx)[0].Sudo)
+	})
+	t.Run("a user's tree", func(t *testing.T) {
+		c := checked(t)
+		c.machine.Paths = domain.UserPaths(t.TempDir(), t.TempDir(), "morzer")
+		writable = func(string) bool { return false }
+		a := c.managerActions(ctx)[0]
+		assert.False(t, a.Sudo, "root would hold none of this user's locks")
+		assert.False(t, a.SudoReview)
+	})
 }

@@ -75,7 +75,7 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 				if err != nil {
 					return tty.ConsoleReview{}, err
 				}
-				review, err := dryRun(ctx, exe, c.rootArgs(), argsOf(offered), offered.SudoReview)
+				review, err := dryRun(ctx, exe, c.managerArgs(), argsOf(offered), offered.SudoReview)
 				review.Action = offered
 				return review, err
 			}
@@ -109,7 +109,7 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 				if err := voided(review, ops.Status{}, offered); err != nil {
 					return tty.ConsoleRun{}, err
 				}
-				return started(ctx, exe, c.rootArgs(), argsOf(offered), offered.Sudo)
+				return started(ctx, exe, c.managerArgs(), argsOf(offered), offered.Sudo)
 			}
 			status, offered, err := c.offered(ctx, product, scope(product), review.Action)
 			if err != nil {
@@ -282,7 +282,8 @@ func managing(a tty.ConsoleAction) bool { return len(a.Args) > 0 && a.Args[0] ==
 // found one (spec 0085 rows 32 and 34). --to names it, so the release
 // reviewed is the one installed. It needs root where the binary's directory
 // is not the console's user's to write, its dry run too (row 39), or where an
-// installation's locks are root's, which only the run takes.
+// installation's locks are root's, which only the run takes. Never in a
+// user's tree: root has another, and would hold none of this user's locks.
 func (c *consoleScopes) managerActions(ctx context.Context) []tty.ConsoleAction {
 	c.managerMu.Lock()
 	newer := c.newer
@@ -292,17 +293,47 @@ func (c *consoleScopes) managerActions(ctx context.Context) []tty.ConsoleAction 
 	}
 	args := []string{"self-update", "--to=" + newer}
 	path := c.machine.ManagerPath
-	a := tty.ConsoleAction{Label: "update morzer to " + newer, Args: args, Line: commandLine(c.rootArgs(), args),
+	a := tty.ConsoleAction{Label: "update morzer to " + newer, Args: args, Line: commandLine(c.managerArgs(), args),
 		Does: "replaces " + path + " with " + newer + ", holding every installation's lock"}
+	if c.machine.Paths.UserLayout() {
+		// It refuses a directory it cannot write itself, and says so.
+		return []tty.ConsoleAction{a}
+	}
 	a.SudoReview = effectiveUID() != 0 && !writable(filepath.Dir(path))
-	if a.SudoReview || slices.ContainsFunc(c.machinePaths(ctx), needsSudo) {
+	if a.SudoReview || c.lockedByRoot() {
 		a.Sudo, a.Line = true, "sudo "+a.Line
 	}
 	return []tty.ConsoleAction{a}
 }
 
+// managerArgs is the tree self-update locks, as the console resolved it:
+// --root, and --config where it has one, whose tree is the config's.
+func (c *consoleScopes) managerArgs() []string {
+	args := c.rootArgs()
+	if c.app.Flags.configDir != "" {
+		config, _ := filepath.Abs(c.app.Flags.configDir)
+		args = append(args, "--config="+config)
+	}
+	return args
+}
+
+// lockedByRoot says self-update would need root for an installation's
+// locks: it takes every one under the tree, not only the one --config
+// names, and one this user cannot even read is root's.
+func (c *consoleScopes) lockedByRoot() bool {
+	if effectiveUID() == 0 {
+		return false
+	}
+	inv, err := ops.DiscoverProducts(c.machine.Paths.Root())
+	if err != nil {
+		return false
+	}
+	return len(inv.Undecidable) > 0 ||
+		slices.ContainsFunc(inv.Products, func(p string) bool { return needsSudo(c.machine.Paths.For(p)) })
+}
+
 // machinePaths is every installation's paths on this machine, the one
-// --config names alone.
+// --config names alone: whose consent the console reads (row 111).
 func (c *consoleScopes) machinePaths(context.Context) []domain.Paths {
 	if c.only != "" {
 		return []domain.Paths{c.machine.Paths}
