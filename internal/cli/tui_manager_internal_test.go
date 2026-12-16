@@ -277,3 +277,22 @@ func TestMorzersUpdateRunsInTheConsolesTree(t *testing.T) {
 		assert.False(t, a.SudoReview)
 	})
 }
+
+// The console never runs, as root, a binary someone other than root and its
+// own user could replace: they would choose what runs as root.
+func TestAReplaceableBinaryIsNotRunWithSudo(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root owns what it checks against")
+	}
+	dir := t.TempDir()
+	require.NoError(t, os.Chmod(dir, 0o777)) //nolint:gosec // the layout under test
+	exe := filepath.Join(dir, "morzer")
+	require.NoError(t, os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // as above
+	ctx := context.Background()
+	_, err := dryRun(ctx, exe, nil, []string{"update"}, true)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not run with sudo, since")
+	_, err = started(ctx, exe, nil, []string{"update"}, true)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not run with sudo, since")
+}

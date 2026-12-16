@@ -20,6 +20,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui/plain"
@@ -143,6 +144,9 @@ func started(ctx context.Context, exe string, scope, args []string, sudo bool) (
 	argv := append(append(slices.Clip(scope), "--json", "--verbose"), args...)
 	name := exe
 	if sudo {
+		if err := elevatable(exe); err != nil {
+			return tty.ConsoleRun{}, err
+		}
 		name, argv = "sudo", append([]string{"-n", exe}, argv...)
 	}
 	result, err := os.CreateTemp("", "morzer-run-*.json")
@@ -355,6 +359,22 @@ var (
 	effectiveUID = os.Geteuid
 	writable     = func(dir string) bool { return unix.Access(dir, unix.W_OK) == nil }
 )
+
+// elevatable refuses to run exe as root where someone other than root and
+// the console's user could replace it: they would choose what runs as root,
+// the rule the units keep (checkManagerBinary). The console's user can
+// replace their own copy anyway, and runs it with their own sudo.
+func elevatable(exe string) error {
+	who, err := atomicfs.ReplaceableByOthers(exe, effectiveUID())
+	if err != nil {
+		return fmt.Errorf("not run with sudo: %s cannot be checked: %w", exe, err)
+	}
+	if who != "" {
+		return fmt.Errorf("not run with sudo, since %s: whoever can replace %s would choose what runs as root. "+
+			"Install the manager where only root can replace it, and run the console from there", who, exe)
+	}
+	return nil
+}
 
 // needsSudo says a command on an installation in these paths needs root the
 // console does not have (decision 12): one in the system tree, which on a Mac
@@ -620,6 +640,9 @@ func dryRun(ctx context.Context, exe string, scope, args []string, sudo bool) (t
 	argv := append(append(slices.Clip(scope), "--dry-run", "--json", "--verbose"), args...)
 	cmd := exec.CommandContext(ctx, exe, argv...) //nolint:gosec // as delegated
 	if sudo {
+		if err := elevatable(exe); err != nil {
+			return tty.ConsoleReview{}, err
+		}
 		// sudo -v has asked already (spec 0085 row 39).
 		cmd = exec.CommandContext(ctx, "sudo", append([]string{"-n", exe}, argv...)...) //nolint:gosec // as delegated
 	}
