@@ -4139,6 +4139,18 @@ restore from instead.</p>
 <td><code>--to</code></td>
 <td>Roll back to this installed version rather than the immediate previous one.</td>
 </tr>
+<tr>
+<td><code>--restore[=&lt;backup-id&gt;]</code></td>
+<td>Return with a backup taken on the release returned to: the newest such when bare, which after an update is its pre-update backup.</td>
+</tr>
+<tr>
+<td><code>--confirm</code></td>
+<td>The installation id, typed to confirm <code>--restore</code>.</td>
+</tr>
+<tr>
+<td><code>--identity</code></td>
+<td>An age identity that can decrypt the backup <code>--restore</code> uses, as <code>restore --identity</code> takes one; this machine's own key by default.</td>
+</tr>
 </tbody>
 </table>
 <p>Each rollback promotes the release it displaced to <em>previous</em>, so a second
@@ -4147,6 +4159,16 @@ two steps back means naming it.</p>
 <p><code>--force</code> does not override a refusal. Force authorises destructive actions, not
 incorrect ones, and the failure mode here is quiet data corruption rather than a
 visible break.</p>
+<p><code>--restore</code> is the way back where a rollback is refused. It stops the installed
+release, puts the backup back with the older release's restore hook, and brings
+the older release up over it, recording the schema the backup holds. A backup
+taken on a newer release than the one returned to is refused. Destructive, as
+<code>restore</code> is: it requires <code>--force</code> and <code>--confirm &lt;installation-id&gt;</code>, and runs
+as a <code>restore</code> in the journal, with the release it returned to in its
+<code>return_to</code> flag. An interrupted one is finished with
+<code>morzer restore --resume --force --confirm &lt;installation-id&gt;</code>.
+<a href="../../operating/rolling-back/#when-rollback-is-not-the-answer">Rolling back</a>
+has the order of its steps.</p>
 <h2 id="stop">stop<a class="headerlink" href="#stop" title="Permanent link">&para;</a></h2>
 <p>Stops every service and records the stop, so the product stays down across a
 reboot and an unattended update until <code>morzer start</code>. Containers, networks and

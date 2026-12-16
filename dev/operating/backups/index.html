@@ -3320,7 +3320,10 @@ the installed release's <code>database_schema_max</code> is refused. So is the d
 of a backup taken on a newer release when the installed release declares no
 <code>database_schema_max</code>, since nothing says it can read that schema. Its volumes
 alone are still restored; its files are not, since the restore hook that puts
-them back is handed the database dump too. A product stopped with
+them back is handed the database dump too. To go back to the older release as
+well, return with <code>morzer rollback --restore</code>, which restores with that
+release's hook and brings it up over the data (see
+<a href="../rolling-back/#when-rollback-is-not-the-answer">Rolling back</a>). A product stopped with
 <code>morzer stop</code> stays stopped: the restore ends with the restore hook, and
 <code>morzer start</code> runs the migrations and starts it.</p>
 <p>Stopping first is the part that matters. Restored data underneath containers

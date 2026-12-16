@@ -2648,11 +2648,12 @@ quietly, for as long as it takes someone to notice.</p>
 <p>So after an update that ran a migration, <code>rollback</code> says:</p>
 <div class="highlight"><pre><span></span><code>error: cannot roll back 1.3.0 to 1.2.0: the database schema is at 14,
        past what 1.2.0 can read
-hint:  restore from a backup instead, most recently 20260803T184218Z:
-       `morzer restore --backup 20260803T184218Z --force --confirm &lt;installation-id&gt;`
+hint:  return with the backup taken on 1.2.0, which puts its data back under 1.2.0:
+       `morzer rollback --to 1.2.0 --restore=20260803T184218Z --force --confirm &lt;installation-id&gt;`
 </code></pre></div>
 <p>That is the tool working. The pre-update backup is the way back, and the refusal
-names it.</p>
+names it. Where no backup was taken on the release you return to, it names the
+newest backup to restore under the installed release instead.</p>
 <div class="admonition danger">
 <p class="admonition-title"><code>--force</code> does not override this</p>
 <p>Force authorises destructive actions, not incorrect ones. The failure mode
@@ -2696,13 +2697,39 @@ runs; without one, what it did stays until the next boot. One that has not run
 yet did nothing, and one that failed was undone when it failed. One the older release declares and the newer
 dropped is written back, and runs at the next boot.</p>
 <h2 id="when-rollback-is-not-the-answer">When rollback is not the answer<a class="headerlink" href="#when-rollback-is-not-the-answer" title="Permanent link">&para;</a></h2>
-<p>If the rollback is refused, the sequence is a restore:</p>
-<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>backup<span class="w"> </span>list
-morzer<span class="w"> </span>restore<span class="w"> </span>--backup<span class="w"> </span>&lt;the<span class="w"> </span>pre-update<span class="w"> </span>one&gt;<span class="w"> </span>--force<span class="w"> </span>--confirm<span class="w"> </span>&lt;installation-id&gt;
+<p>If the rollback is refused, return with the backup taken on the older release:</p>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>rollback<span class="w"> </span>--restore<span class="w"> </span>--force<span class="w"> </span>--confirm<span class="w"> </span>&lt;installation-id&gt;
 </code></pre></div>
-<p>See <a href="../backups/">Backups and restore</a>. A restore returns the data and re-applies
-the <em>currently installed</em> release over it, so if you also want the older
-software, install it first and restore afterwards.</p>
+<p>Bare <code>--restore</code> takes the newest backup of this installation taken on the
+release you return to that holds its data, which after an update is its
+pre-update backup; <code>--restore=&lt;id&gt;</code> names another, and <code>morzer backup list</code>
+shows each one's release. Refused before anything stops: a backup taken on a
+newer release than the one you return to, and one that does not name this
+installation. Which part of a backup holds the database is the restore hook's
+to know, so any backup with the product's data is accepted. Where the database
+is past what the older release reads and the backup left storage out, as a
+<code>--no-downtime</code> backup can, the return names what was left out before
+anything stops: the older release runs over what the newer one left there. It
+is a restore, so it is destructive and confirmed as one:</p>
+<ol>
+<li>The backup is verified and checked against the older release, and the older
+   release's configuration and images are prepared, while the newer one still
+   serves. A refusal here changes nothing, and a failure puts back the newer
+   release's secrets and configuration and leaves it serving.</li>
+<li>The newer release stops, its one-off <code>run</code> containers with it, and the
+   backup goes back with the <em>older</em> release's restore hook, its volumes into
+   the older release's project.</li>
+<li>The older release is installed over that data, with the schema the backup
+   holds, and comes up.</li>
+</ol>
+<p>Once the backup starts going back, nothing is undone: starting the newer release over the older data
+would let its migrations carry it forward again. A failure there needs a person,
+as a restore's does, and an interrupted one is finished with <code>morzer restore
+--resume --force --confirm &lt;installation-id&gt;</code>. The journal records it as a
+<code>restore</code> that names the release it returned to.</p>
+<p>A plain <code>morzer restore</code> is the other way: it puts a backup back under the
+<em>currently installed</em> release and runs that release's migrations over it, so the
+software stays where it is. See <a href="../backups/">Backups and restore</a>.</p>
 
 
 
