@@ -387,6 +387,39 @@ func TestAStepStoppedPastThePointOfNoReturnIsResumedBehindIt(t *testing.T) {
 	everyWriteCarries(t, store.records[written:], 1, why)
 }
 
+// A step that passes the point by starting is on record with it from the
+// write that says it is running: a process killed inside it, which journals
+// nothing more, leaves the point for `--resume` to restore, and a resume whose
+// replayed preparation fails undoes none of it.
+func TestAStepThatPassesThePointByStartingIsJournaledWithItWhileRunning(t *testing.T) {
+	const why = "the restore has begun writing the data"
+	eng, store, _ := newEngine()
+	first := &tracker{}
+	var killedHere domain.OperationRecord
+	writing := step(first, "restore-data", false, false)
+	writing.NoReturn = why
+	writing.Execute = func(context.Context, *State) error {
+		// What the journal holds now is what a SIGKILL here leaves.
+		killedHere = store.last()
+		return nil
+	}
+	_, err := eng.Run(context.Background(), operation(step(first, "stop", false, true), writing,
+		step(first, "start", false, false)), Options{})
+	require.NoError(t, err)
+	require.Equal(t, domain.StepRunning, killedHere.Steps[1].Status)
+	require.Equal(t, why, killedHere.Steps[1].NoReturn, "the running step's write does not carry the point")
+
+	second := &tracker{}
+	replay := step(second, "stop", true, true)
+	replay.Idempotent = true
+	_, err = eng.Run(context.Background(), operation(replay,
+		step(second, "restore-data", false, false), step(second, "start", false, false)),
+		Options{Resume: true, Prior: &killedHere})
+	require.Error(t, err)
+	assert.Empty(t, second.compensated, "the resume undid what came before the half-written data")
+	assert.Contains(t, err.Error(), why)
+}
+
 // everyWriteCarries asserts that each journal write carries the point step idx
 // passed: a crash after any one of them leaves it as the record a resume reads.
 func everyWriteCarries(t *testing.T, records []domain.OperationRecord, idx int, why string) {

@@ -1156,12 +1156,8 @@ func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref por
 // resumes from the step that failed (RFC 0051 decision 11). Each such step
 // passes it, not only the first, because a resume skips the steps before it.
 func overTheData(step engine.Step) engine.Step {
-	execute := step.Execute
-	step.Execute = func(ctx context.Context, st *engine.State) error {
-		st.PassPointOfNoReturn("the restore has begun writing this installation's data, " +
-			"and starting the services again would run them over what it left")
-		return execute(ctx, st)
-	}
+	step.NoReturn = "the restore has begun writing this installation's data, " +
+		"and starting the services again would run them over what it left"
 	return step
 }
 

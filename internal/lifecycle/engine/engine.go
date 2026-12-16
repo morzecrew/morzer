@@ -280,6 +280,12 @@ func (e *Engine) runStep(ctx context.Context, step Step, st *State, idx, total i
 	started := time.Now()
 
 	rec.Steps[idx].Status = domain.StepRunning
+	// A step that passes the point by starting passes it here, so the
+	// journal write below carries it.
+	if step.NoReturn != "" && st.pointOfNoReturn() == "" {
+		st.PassPointOfNoReturn(step.NoReturn)
+		rec.Steps[idx].NoReturn = step.NoReturn
+	}
 	// Journal the transition *before* the work, so a crash inside Execute
 	// leaves a record saying which step was in flight.
 	e.journal(ctx, st, *rec)
