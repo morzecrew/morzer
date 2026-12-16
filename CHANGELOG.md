@@ -107,6 +107,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A release that declares no `database_schema_max` is taken to read no schema
+  the manager knows, where the schema check was skipped for it (#789). Once a
+  schema is recorded, `morzer rollback` to such a release is refused, naming
+  the newest backup, a failed update does not roll back to one, and the first
+  update to declare `database_schema_produces` over one is not installed
+  unattended. `morzer restore` refuses to put back the database of a backup
+  taken on a newer release under one, and still restores one taken on that
+  release or an older one, and any backup's volumes alone. A
+  release declaring `database: none` reads no schema, and rollback and the
+  unattended gate let it through.
+  
 - A resumed update or restore no longer rolls back over the point its first
   run passed, such as migrations the previous release cannot read, or a
   restore that had begun writing data (#805). That point was known only to

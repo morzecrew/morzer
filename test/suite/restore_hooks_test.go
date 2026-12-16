@@ -505,6 +505,45 @@ func TestARestoreRunsTheMigrationsItWarnsOfBeforeTheServicesStart(t *testing.T) 
 	require.Equal(t, "12", atStart, "the services started over the backup's schema: the migrations it warned of did not run first")
 }
 
+// A release that declares no database_schema_max says nothing about reading a
+// schema a newer release left, so a backup taken on one is refused (#789). A
+// backup it took itself, or an older one, is still restored: that is the way
+// back, and its own migrations bring an older schema forward.
+func TestARestoreRefusesANewerReleasesBackupUnderAReleaseWithNoSchemaMax(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, func(t *testing.T, dir string) {
+		path := filepath.Join(dir, "manifest.yaml")
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(path,
+			[]byte(replaceOnce(string(raw), "  database_schema_max: 12\n", "")), 0o644))
+	})
+	require.NoError(t, os.WriteFile(filepath.Join(h.Paths.DataDir(), ".schema"), []byte("7\n"), 0o600))
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+
+	takenOn(t, refs[0].Path, "1.3.0")
+	_, err = restoreAll(h, inst)
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitIncompatible, domain.ExitCode(err))
+	assert.Contains(t, domain.AsError(err).Message, "declares no database_schema_max")
+
+	// The files run the restore hook, which is handed the database dump too.
+	_, err = restoreAll(h, inst, ports.ComponentFiles)
+	require.Error(t, err, "a files restore reaches the database through the hook")
+	assert.Contains(t, domain.AsError(err).Message, "declares no database_schema_max")
+
+	// The volumes alone leave the schema as it is.
+	_, err = restoreAll(h, inst, ports.ComponentVolumes)
+	require.NoError(t, err, "a restore that puts back no database was refused over its schema")
+
+	takenOn(t, refs[0].Path, "1.2.0")
+	_, err = restoreAll(h, inst)
+	require.NoError(t, err, "a backup the release took itself must still restore")
+}
+
 // A migration that fails stops the re-apply before the services start: they
 // would run against a database half way between two schemas. The restore is
 // left for a person, its services down, as any failure past the data is.

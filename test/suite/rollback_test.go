@@ -111,6 +111,38 @@ func TestRollbackRefusesWhenTheSchemaHasMovedOn(t *testing.T) {
 	assert.Contains(t, domain.AsError(rollbackErr).Hint, "restore")
 }
 
+// A retained release from before the product declared schema fields reads a
+// schema nothing says it can (#789): the rollback is refused as for a max that
+// is too low, and names the backup to restore from.
+func TestRollbackRefusesAReleaseThatDeclaresNoSchemaMax(t *testing.T) {
+	h := updatedHarness(t)
+	ctx := context.Background()
+	setSchema(t, h, 12)
+
+	manifestPath := filepath.Join(h.Paths.ReleasesDir(), "1.2.0", "manifest.yaml")
+	data, err := os.ReadFile(manifestPath)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(manifestPath,
+		[]byte(replaceOnce(string(data), "  database_schema_max: 12\n", "")), 0o644))
+	h.Runtime.Calls = nil
+
+	result, err := ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitIncompatible, domain.ExitCode(err))
+	assert.Empty(t, h.Runtime.Calls, "a refused rollback must not touch the runtime")
+
+	report, ok := result.Data.(ops.RollbackReport)
+	require.True(t, ok, "the assessment must be returned even when refused")
+	assert.False(t, report.Assessment.SchemaCompatible)
+	assert.Contains(t, report.Assessment.Reason, "declares no database_schema_max")
+	require.NotEmpty(t, report.SuggestedBackup)
+	assert.Contains(t, domain.AsError(err).Hint, report.SuggestedBackup)
+
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "1.3.0", current.Version.String())
+}
+
 func TestRollbackRefusesAnIrreversibleRelease(t *testing.T) {
 	h := updatedHarness(t)
 	ctx := context.Background()

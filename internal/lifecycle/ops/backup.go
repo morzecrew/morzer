@@ -1112,7 +1112,7 @@ func servicesLeftStopped(rec domain.OperationRecord) bool {
 func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions) []engine.Step {
 	steps := []engine.Step{
 		stepVerifyBackupBeforeRestore(d, ref),
-		stepCheckRestoreCompatibility(d, inst, rel, ref),
+		stepCheckRestoreCompatibility(d, inst, rel, ref, opts.Components),
 		stepCheckStagingSpace(d, inst, rel, ref, opts),
 		stepStopServices(d, inst, rel),
 		overTheData(stepRestoreVolumes(d, inst, ref, opts)),
@@ -1167,7 +1167,8 @@ func stepVerifyBackupBeforeRestore(d *Deps, ref ports.BackupRef) engine.Step {
 
 // stepCheckRestoreCompatibility refuses a backup the installed release cannot
 // read. Restartable, as verifying the backup is.
-func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef) engine.Step {
+func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef,
+	components []ports.Component) engine.Step {
 	return engine.Step{
 		ID:          "check-compatibility",
 		Description: "check release compatibility",
@@ -1188,6 +1189,21 @@ func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain
 						manifest.SchemaAtBackup, rel.Version(), compat.DatabaseSchemaMax).
 						WithHint("install a release that can read this schema before restoring")
 				}
+				// A release that declares no max says nothing about
+				// reading a schema a newer release left (#789). One
+				// taken on this release or an older one is a schema it
+				// wrote or migrates forward from, so it is still
+				// restored: refusing it would refuse the way back. Only
+				// a restore that puts the database back is asked: the
+				// volumes alone leave the schema as it is.
+				if compat.DatabaseSchemaMax <= 0 && rel.Version().LessThan(manifest.ReleaseVersion) &&
+					putsBackDatabase(manifest, components) {
+					return domain.IncompatibleError(nil,
+						"the backup holds schema %d, taken on %s, but release %s declares no "+
+							"database_schema_max, so nothing says it can read that schema",
+						manifest.SchemaAtBackup, manifest.ReleaseVersion, rel.Version()).
+						WithHint("install a release that can read this schema before restoring")
+				}
 			}
 
 			if !manifest.ReleaseVersion.Equal(rel.Version()) {
@@ -1201,6 +1217,23 @@ func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain
 			return nil
 		},
 	}
+}
+
+// putsBackDatabase reports whether a restore of the selected components may put
+// back the database of a backup that reports a schema. Any selection that runs
+// the restore hook may, over any artifact the hook wrote: the hook is handed
+// every artifact of its part whatever the selection, since the hook ABI
+// predates scoping, so `--component files` reaches the database dump too. And
+// an artifact is labelled a database only by its name, so a dump named `dump`
+// is labelled files. Only the volumes alone run no hook, and a backup with no
+// hook artifact gives the hook nothing to put back.
+func putsBackDatabase(manifest ports.BackupManifest, selected []ports.Component) bool {
+	if !ports.SelectsHookData(selected) {
+		return false
+	}
+	return slices.ContainsFunc(manifest.Components, func(c ports.ComponentRecord) bool {
+		return c.Component == ports.ComponentDatabase || c.Component == ports.ComponentFiles
+	})
 }
 
 // stepCheckStagingSpace refuses a restore whose staging will not fit, while the
