@@ -627,10 +627,7 @@ func (m *consoleModel) runRollback() tea.Cmd {
 // in every installation's, the release before it kept.
 func (m *consoleModel) rollbackTo() (string, bool) {
 	r := m.run
-	if r.product == "" {
-		// morzer's own update keeps no release to roll back to.
-		return "", false
-	}
+	// morzer's own update has no installation's status, so no release kept.
 	st, ok := m.heldNow()
 	if !r.ended || !r.ok || r.reading || !ok || st.PreviousRelease == nil || m.selected != "" && m.selected != r.product {
 		return "", false
