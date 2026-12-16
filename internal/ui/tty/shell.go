@@ -322,15 +322,17 @@ func (m *consoleModel) hostStrip() string {
 // headerLeft is the brand and the host strip.
 func (m *consoleModel) headerLeft() string {
 	p, g := m.palette, m.g()
-	line := p.Brand()
+	line, mark := p.Brand(), m.versionMark()
+	if mark != "" {
+		mark = "  " + mark
+	}
 	if len(m.host) > 0 {
-		line += "  " + p.Border(g.sep) + "  " + p.Secondary(clean(m.hostStrip()))
+		// The host strip gives way to the mark, which says what to do.
+		room := m.width - 1 - ui.Width(line) - 5 - ui.Width(mark)
+		line += "  " + p.Border(g.sep) + "  " + p.Secondary(ui.Truncate(clean(m.hostStrip()), max(0, room), g.more))
 	}
-	if mark := m.versionMark(); mark != "" {
-		// Beside the version, the host strip's last (rows 34, 36).
-		line += "  " + mark
-	}
-	return line
+	// Beside the version, the host strip's last (rows 34, 36).
+	return line + mark
 }
 
 // chipAt is the column the hidden run's chip starts at, where the header has

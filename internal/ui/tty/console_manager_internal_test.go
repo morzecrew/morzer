@@ -336,3 +336,16 @@ func TestACheckAskedWhileTheStartsGoesIsAsked(t *testing.T) {
 	assert.Equal(t, []bool{false, true}, c.asked)
 	assert.Equal(t, "0.27.0", m.managerNewer())
 }
+
+// Rows 34 and 36: a long host strip gives way to the version mark, which
+// says what to do, at the narrowest console.
+func TestTheVersionMarkFitsANarrowHeader(t *testing.T) {
+	m := managerConsole(t, nil, &fakeManager{consent: true, newer: "0.27.0"})
+	m.host = []string{"prod-web-eu-west-1", "Red Hat Enterprise Linux 9.4 (Plow)", "v0.26.0"}
+	m.Update(tea.WindowSizeMsg{Width: consoleMinW, Height: consoleMinH})
+	head := strings.Split(shown(m), "\n")[0]
+	assert.Contains(t, head, "↑ 0.27.0")
+	assert.Contains(t, head, "prod-web", "the host still named")
+	m.manager.installed = "0.27.0"
+	assert.Contains(t, strings.Split(shown(m), "\n")[0], "restart for 0.27.0")
+}
