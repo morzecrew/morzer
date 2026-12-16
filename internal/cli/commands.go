@@ -827,7 +827,7 @@ func newRollbackCommand(app *App) *cobra.Command {
 			"the release, puts the backup back with the older release's restore hook,\n" +
 			"and brings the older release up over it. Destructive, as a restore is:\n" +
 			"requires --force and --confirm <installation-id>, and an interrupted one\n" +
-			"is finished with `morzer restore --resume`.",
+			"is finished with `morzer restore --resume --force --confirm <installation-id>`.",
 		Example: "  morzer rollback --dry-run\n" +
 			"  morzer rollback --to 1.1.0\n" +
 			"  morzer rollback --restore --force --confirm inst_01…",

@@ -410,7 +410,8 @@ the older release up over it, recording the schema the backup holds. A backup
 taken on a newer release than the one returned to is refused. Destructive, as
 `restore` is: it requires `--force` and `--confirm <installation-id>`, and runs
 as a `restore` in the journal, with the release it returned to in its
-`return_to` flag. An interrupted one is finished with `morzer restore --resume`.
+`return_to` flag. An interrupted one is finished with
+`morzer restore --resume --force --confirm <installation-id>`.
 [Rolling back](../operating/rolling-back.md#when-rollback-is-not-the-answer)
 has the order of its steps.
 
