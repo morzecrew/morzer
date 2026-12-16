@@ -670,3 +670,39 @@ func TestACorruptBlobIsRememberedAndNotFetchedAgain(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, fetched, registry.blobBytes.Load(), "a refused bundle was fetched again")
 }
+
+// failingFetch fetches the bundle and then fails, as a copy that met a limit
+// after writing the manifest does.
+type failingFetch struct{ ports.ReleaseSource }
+
+func (f failingFetch) Fetch(ctx context.Context, ref ports.Ref, dest string) (ports.BundlePath, error) {
+	if _, err := f.ReleaseSource.Fetch(ctx, ref, dest); err != nil {
+		return "", err
+	}
+	return "", domain.ValidationError(nil, "bundle file grew past the size limits while it was copied")
+}
+
+// A fetch that fails partway leaves nothing in the store: what it wrote would
+// otherwise be read by the next fetch as a bundle already there.
+func TestAFetchThatFailsPartwayLeavesNothingInTheStore(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.install()
+
+	ref, err := ports.ParseRef(filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"))
+	require.NoError(t, err)
+	resolved, err := h.Deps.Source.Resolve(ctx, ref)
+	require.NoError(t, err)
+
+	source := h.Deps.Source
+	h.Deps.Source = failingFetch{source}
+	_, _, err = ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.ErrorContains(t, err, "grew past the size limits")
+	_, err = os.Stat(h.Paths.ReleaseDir(resolved.Version.String()))
+	require.True(t, os.IsNotExist(err), "the failed fetch left its copy in the store")
+
+	h.Deps.Source = source
+	_, present, err := ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.NoError(t, err, "the retry found the failed fetch's copy")
+	assert.False(t, present)
+}

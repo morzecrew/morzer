@@ -2,6 +2,9 @@ package ops
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"os"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -81,7 +84,15 @@ func FetchIntoStore(
 		return existing, true, nil
 	}
 
+	// A fetch that fails partway leaves what it wrote: a copy that met a
+	// limit after writing the manifest would then be loaded by the retry as
+	// a bundle claiming this version. Nothing was there before, so nothing
+	// is.
+	_, statErr := os.Lstat(dest)
 	if _, err := d.Source.Fetch(ctx, ref, dest); err != nil {
+		if errors.Is(statErr, fs.ErrNotExist) {
+			_ = atomicfs.RemoveAll(dest)
+		}
 		return domain.Release{}, false, err
 	}
 
