@@ -540,3 +540,33 @@ entries:
     row 31 lets only release commands on a bundle on disk run without opening the tree, but the gate passed every release command, prune, fetch, ingest, list, show, diff, trust and source included, which read or change the installed release store; the gate now passes only new, verify, pack, build, sign, archive, push, index and key, as the row says
   evidence: internal/cli/host_windows.go:120-129
   action: departed
+- n: 39
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T21:39:04Z"
+  attempt: 1
+  claim: |-
+    p1#36's comparison rejected a root by its name before asking its identity, so a link to the machine's root itself under another name passed the gate; review of #812 found it
+  evidence: internal/domain/paths_windows.go:26-55
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows a root is the machine's root when it equals %ProgramData%\morzer without regard to case; or, when both exist, when it is the same directory by file identity, whatever its name; or, while the machine's root does not exist yet, when it is named morzer without regard to case and the folder it sits in is ProgramData by identity. Supersedes p1#36
+  options:
+  - "parent identity only (p1#36): a link to the root itself passes"
+  - |-
+    the root's identity when both exist, the parent's before: one more Stat pair
+  lean: |-
+    the root's identity when both exist, the parent's before: one more Stat pair
+- n: 40
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T21:39:04Z"
+  attempt: 1
+  claim: |-
+    Go's runtime makes every process long-path aware on Windows 10 1703 and later, and os passes a long path as it is; measured on Windows 11 with LongPathsEnabled 0, CreateFile, a rename by handle and GetDiskFreeSpaceEx with bare paths past 300 characters all work
+  evidence: internal/infra/atomicfs/replace_internal_windows_test.go:93-113
+  action: decided
+  proposal: |-
+    ASSUMED: Windows calls that take a path pass it bare, as os does on Windows 10 1703 and later, where Go's runtime makes the process long-path aware; no \\?\ prefix is added
