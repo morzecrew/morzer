@@ -228,20 +228,25 @@ func TestAReviewThatNeedsRootAsksSudoFirst(t *testing.T) {
 	assert.Equal(t, actReview, m.acting.stage)
 }
 
-// Row 35: a console that restarted itself opens where it was.
+// Row 35: a console that restarted itself opens where it was, every
+// installation included, whatever --product named and however many the
+// inventory lists.
 func TestARestartedConsoleOpensWhereItWas(t *testing.T) {
 	for _, tc := range []struct {
-		at      string
-		product string
-		view    viewKind
+		at, selectArg string
+		product       string
+		view          viewKind
 	}{
-		{"/rel", "", viewReleases},
-		{"demo/bak", "demo", viewBackups},
-		{"nonsense", "", viewOverview},
+		{"/rel", "", "", viewReleases},
+		{"/rel", "demo", "", viewReleases},
+		{"demo/bak", "", "demo", viewBackups},
+		{"nonsense", "", "demo", viewOverview},
 	} {
-		t.Run(tc.at, func(t *testing.T) {
-			m := newConsoleModel(context.Background(), ConsoleOptions{Reads: fakeReads(), Resume: tc.at})
+		t.Run(tc.at+" "+tc.selectArg, func(t *testing.T) {
+			m := newConsoleModel(context.Background(), ConsoleOptions{Reads: fakeReads(), Resume: tc.at, Select: tc.selectArg})
 			t.Cleanup(m.cancel)
+			m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+			listed(m, entries("demo"), nil)
 			assert.Equal(t, tc.product, m.selected)
 			assert.Equal(t, tc.view, m.nav.view)
 		})

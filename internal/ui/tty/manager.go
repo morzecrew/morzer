@@ -204,9 +204,9 @@ func (m *consoleModel) resume(at string) {
 	if !ok {
 		return
 	}
-	if product != "" {
-		m.selected, m.chosen = product, true
-	}
+	// Every installation ("" before the slash) is a choice too, kept over
+	// --product's and over an inventory of one.
+	m.selected, m.chosen = product, true
 	for v, alias := range jumpAliases {
 		if alias == tab {
 			m.setView(viewKind(v))
