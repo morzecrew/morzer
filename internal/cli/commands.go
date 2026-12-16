@@ -765,7 +765,7 @@ func (a *App) printUpdatePreview(result ops.Result) {
 				"`morzer rollback` returns to %s without a restore\n", to, rb.To)
 		default:
 			fmt.Fprintf(w, "\nrollback: %s declares rollback_safe: true; the database schema is not checked, "+
-				"since the releases do not declare the schema %s produces and %s reads\n", to, to, rb.To)
+				"since %s does not declare the schema its migrations produce\n", to, to)
 		}
 
 		if len(preview.Images) == 0 {

@@ -43,6 +43,11 @@ func TestTheWayBackClosesOnlyWhenTheFallbackCannotRead(t *testing.T) {
 		{"nothing reported or declared, release says rollback is safe", &oldRelease, newRelease(0, true), 0, false},
 		{"migrations declared one-way", &oldRelease, newRelease(12, false), 12, true},
 		{"fallback manifest unreadable", &fallbackRelease{Version: v("1.2.0")}, newRelease(12, true), 12, true},
+		// A fallback from before the product declared a schema says
+		// nothing about reading one (#789).
+		{"fallback declares no schema max", &fallbackRelease{
+			Version: v("1.2.0"), Known: true, Compatibility: domain.Compatibility{RollbackSafe: true},
+		}, newRelease(3, true), 3, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			st := &engine.State{}

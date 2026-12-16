@@ -467,13 +467,31 @@ func AssessRollback(current, previous Compatibility, currentSchema int) Rollback
 	// return. The three answers exist to fail separately; reporting the
 	// schema as compatible because an earlier blocker short-circuited would
 	// tell an operator it had been looked at when it had not.
-	if currentSchema > 0 && previous.DatabaseSchemaMax > 0 && currentSchema > previous.DatabaseSchemaMax {
-		a.SchemaCompatible = false
-		a.RestoreRequired = true
-		reasons = append(reasons, fmt.Sprintf(
-			"database schema is at %d but the previous release supports at most %d; "+
-				"rolling back containers alone would leave the application reading a schema it does not understand",
-			currentSchema, previous.DatabaseSchemaMax))
+	//
+	// A previous release that declares no max is taken as unable to read a
+	// known schema: it predates the product declaring schema fields, so
+	// nothing says it reads what the newer migrations left. Skipping the
+	// check for it let the first release to declare a schema install
+	// unattended, and let rollback return to it unchecked (#789). One
+	// declaring database: none reads no database at all.
+	if currentSchema > 0 && previous.Database != DatabaseNone {
+		switch {
+		case previous.DatabaseSchemaMax <= 0:
+			a.SchemaCompatible = false
+			a.RestoreRequired = true
+			reasons = append(reasons, fmt.Sprintf(
+				"database schema is at %d but the previous release declares no database_schema_max, "+
+					"so nothing says it can read that schema; "+
+					"rolling back containers alone could leave the application reading a schema it does not understand",
+				currentSchema))
+		case currentSchema > previous.DatabaseSchemaMax:
+			a.SchemaCompatible = false
+			a.RestoreRequired = true
+			reasons = append(reasons, fmt.Sprintf(
+				"database schema is at %d but the previous release supports at most %d; "+
+					"rolling back containers alone would leave the application reading a schema it does not understand",
+				currentSchema, previous.DatabaseSchemaMax))
+		}
 	}
 
 	a.Reason = strings.Join(reasons, "; ")
