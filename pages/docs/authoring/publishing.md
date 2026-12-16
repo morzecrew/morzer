@@ -523,8 +523,9 @@ build.
 `rollback_safe: false` when its migrations are one-way. These are what let the
 manager refuse an unsafe rollback instead of corrupting a database quietly.
 
-**A release without `database_schema_max` reads no known schema.** Releases
-from before you declared schema fields declare none, so the first update that
+**A release without `database_schema_max` reads no known schema**, unless it
+declares `database: none`. Releases from before you declared schema fields
+declare none, so the first update that
 declares `database_schema_produces` over one is not installed unattended, and
 rolling back to one needs a restore. Ship a release that declares
 `database_schema_max` before the one that first declares

@@ -196,7 +196,8 @@ only if the release that was running can still read the database the migrations
 left. That is the same question [`rollback`](rolling-back.md) asks: the new
 release must declare `rollback_safe: true`, and the schema it reported, or
 declares in `database_schema_produces`, must be within the old release's
-`database_schema_max`. An old release that declares none cannot read it.
+`database_schema_max`. An old release that declares none cannot read it,
+unless it declares `database: none` and reads no database.
 
 When it cannot, the update stops at
 [exit 12](../reference/exit-codes.md) without rolling anything back. The new
@@ -364,8 +365,9 @@ After the step list it says what the update risks:
   `database_schema_produces` declares with the installed release's
   `database_schema_max`. A release declaring `rollback_safe: false` needs a
   restore whatever the schema, and so does one producing a schema when the
-  installed release declares no `database_schema_max`. One declaring `true`
-  without `database_schema_produces` is reported with the schema not checked.
+  installed release declares neither `database_schema_max` nor
+  `database: none`. One declaring `true` without `database_schema_produces` is
+  reported with the schema not checked.
   The answer rests on what the releases declare; `morzer rollback` itself
   checks the schema recorded when the release was installed. It also names each parameter the installed
   release requires and the new one does not declare: the update drops that

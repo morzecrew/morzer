@@ -19,7 +19,7 @@ them separately, and refuses when the answers do not permit a safe return.
 | Question | Answered by | If no |
 | --- | --- | --- |
 | Are the containers reversible? | `compatibility.rollback_safe` on the *installed* release | Restore required |
-| Can the previous release read this schema? | the running schema against the previous release's `database_schema_max`; one that declares none cannot | Restore required |
+| Can the previous release read this schema? | the running schema against the previous release's `database_schema_max`; one that declares none cannot, unless it declares `database: none` | Restore required |
 | Is a restore required? | either of the above | The rollback is refused |
 
 They are reported separately because they fail independently and have different

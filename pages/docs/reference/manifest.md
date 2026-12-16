@@ -1540,7 +1540,7 @@ anything.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `database_schema_min` | int | Oldest schema this release can read. |
-| `database_schema_max` | int | Newest schema this release can read. A release that declares none is taken to read no known schema: returning to it needs a restore. |
+| `database_schema_max` | int | Newest schema this release can read. A release that declares none, and not `database: none`, is taken to read no known schema: returning to it needs a restore. |
 | `database_schema_produces` | int | What this release's migrations leave the database at. Optional; see below. |
 | `database` | `none` | The release keeps no database. Optional; see [below](#a-release-with-no-database). Needs `min_manager_version` 0.13.0. |
 | `rollback_safe` | bool | Whether this release's migrations can be undone by returning to the previous one. |
