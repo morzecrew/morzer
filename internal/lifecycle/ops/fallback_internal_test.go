@@ -7,6 +7,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // The suite drives the case it can stage -- a hook reporting a schema the old
@@ -58,4 +59,19 @@ func TestTheWayBackClosesOnlyWhenTheFallbackCannotRead(t *testing.T) {
 			assert.Equal(t, tc.closes, st.PointOfNoReturn() != "", "reason: %q", st.PointOfNoReturn())
 		})
 	}
+}
+
+// Only a restore that puts a database back is asked whether the release can
+// read its schema (#789): a selection without the database, or a backup that
+// holds none, leaves the schema as it is.
+func TestOnlyARestoreThatPutsADatabaseBackIsAskedAboutItsSchema(t *testing.T) {
+	withDB := ports.BackupManifest{Components: []ports.ComponentRecord{
+		{Component: ports.ComponentDatabase}, {Component: ports.ComponentVolumes},
+	}}
+	volumesOnly := ports.BackupManifest{Components: []ports.ComponentRecord{{Component: ports.ComponentVolumes}}}
+
+	assert.True(t, putsBackDatabase(withDB, nil), "everything includes the database")
+	assert.True(t, putsBackDatabase(withDB, []ports.Component{ports.ComponentDatabase}))
+	assert.False(t, putsBackDatabase(withDB, []ports.Component{ports.ComponentVolumes, ports.ComponentFiles}))
+	assert.False(t, putsBackDatabase(volumesOnly, nil), "the backup holds no database")
 }

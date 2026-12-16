@@ -530,6 +530,10 @@ func TestARestoreRefusesANewerReleasesBackupUnderAReleaseWithNoSchemaMax(t *test
 	assert.Equal(t, domain.ExitIncompatible, domain.ExitCode(err))
 	assert.Contains(t, domain.AsError(err).Message, "declares no database_schema_max")
 
+	// The volumes alone leave the schema as it is.
+	_, err = restoreAll(h, inst, ports.ComponentVolumes)
+	require.NoError(t, err, "a restore that puts back no database was refused over its schema")
+
 	takenOn(t, refs[0].Path, "1.2.0")
 	_, err = restoreAll(h, inst)
 	require.NoError(t, err, "a backup the release took itself must still restore")

@@ -1112,7 +1112,7 @@ func servicesLeftStopped(rec domain.OperationRecord) bool {
 func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions) []engine.Step {
 	steps := []engine.Step{
 		stepVerifyBackupBeforeRestore(d, ref),
-		stepCheckRestoreCompatibility(d, inst, rel, ref),
+		stepCheckRestoreCompatibility(d, inst, rel, ref, opts.Components),
 		stepCheckStagingSpace(d, inst, rel, ref, opts),
 		stepStopServices(d, inst, rel),
 		overTheData(stepRestoreVolumes(d, inst, ref, opts)),
@@ -1167,7 +1167,8 @@ func stepVerifyBackupBeforeRestore(d *Deps, ref ports.BackupRef) engine.Step {
 
 // stepCheckRestoreCompatibility refuses a backup the installed release cannot
 // read. Restartable, as verifying the backup is.
-func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef) engine.Step {
+func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef,
+	components []ports.Component) engine.Step {
 	return engine.Step{
 		ID:          "check-compatibility",
 		Description: "check release compatibility",
@@ -1192,8 +1193,11 @@ func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain
 				// reading a schema a newer release left (#789). One
 				// taken on this release or an older one is a schema it
 				// wrote or migrates forward from, so it is still
-				// restored: refusing it would refuse the way back.
-				if compat.DatabaseSchemaMax <= 0 && rel.Version().LessThan(manifest.ReleaseVersion) {
+				// restored: refusing it would refuse the way back. Only
+				// a restore that puts the database back is asked: the
+				// files or the volumes alone leave the schema as it is.
+				if compat.DatabaseSchemaMax <= 0 && rel.Version().LessThan(manifest.ReleaseVersion) &&
+					putsBackDatabase(manifest, components) {
 					return domain.IncompatibleError(nil,
 						"the backup holds schema %d, taken on %s, but release %s declares no "+
 							"database_schema_max, so nothing says it can read that schema",
@@ -1213,6 +1217,17 @@ func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain
 			return nil
 		},
 	}
+}
+
+// putsBackDatabase reports whether a restore of the selected components puts
+// back a database the backup holds. An empty selection is everything.
+func putsBackDatabase(manifest ports.BackupManifest, selected []ports.Component) bool {
+	if len(selected) > 0 && !slices.Contains(selected, ports.ComponentDatabase) {
+		return false
+	}
+	return slices.ContainsFunc(manifest.Components, func(c ports.ComponentRecord) bool {
+		return c.Component == ports.ComponentDatabase
+	})
 }
 
 // stepCheckStagingSpace refuses a restore whose staging will not fit, while the
