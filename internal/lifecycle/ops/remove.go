@@ -972,7 +972,7 @@ const compressedExt = ".zst"
 // read only once that append is done. One still waiting then finds the
 // journal gone from its name and opens what is there instead (#746).
 func compressJournal(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := lock.OpenFile(path, os.O_RDONLY, 0)
 	if err != nil {
 		return "", err
 	}

@@ -337,15 +337,6 @@ func TestReadingAJournalThatDoesNotExistYet(t *testing.T) {
 	}
 }
 
-func perm(t *testing.T, path string) os.FileMode {
-	t.Helper()
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return info.Mode().Perm()
-}
-
 // TestAnOversizeRecordIsTruncatedRatherThanDropped. A journal entry saying
 // "this happened, details elided" is far more useful than a missing one.
 func TestAnOversizeRecordIsTruncatedRatherThanDropped(t *testing.T) {

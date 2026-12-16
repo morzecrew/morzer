@@ -182,6 +182,15 @@ func Directory(dir string) (func() error, error) {
 // both take. It is released when the file is closed, or with Unlock.
 func Exclusive(f *os.File) error { return lockFileWait(f) }
 
+// OpenFile opens a file Exclusive is to lock, as os.OpenFile does. On Windows
+// it shares delete, so the file can be replaced or removed while it is held,
+// as on Unix, and it always has the read access LockFileEx needs, which an
+// append-only handle lacks. Writes to one opened with O_APPEND still only
+// append.
+func OpenFile(path string, flag int, perm os.FileMode) (*os.File, error) {
+	return openFile(path, flag, perm)
+}
+
 // Unlock releases the lock and closes the descriptor.
 //
 // The explicit LOCK_UN before the close is not redundant in the way it looks:

@@ -5,6 +5,7 @@ package lock_test
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -48,4 +49,13 @@ func TestTheFirstLockLeavesTheDirectoriesAboveTheLayoutListable(t *testing.T) {
 			}
 		})
 	}
+}
+
+func perm(t *testing.T, path string) os.FileMode {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Mode().Perm()
 }

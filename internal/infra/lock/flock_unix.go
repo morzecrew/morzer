@@ -28,6 +28,10 @@ func lockFileWait(f *os.File) error {
 	}
 }
 
+func openFile(path string, flag int, perm os.FileMode) (*os.File, error) {
+	return os.OpenFile(path, flag, perm) //nolint:gosec // the caller's file
+}
+
 func unlockFile(f *os.File) error { return syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }
 
 // openDirectoryLock opens the directory itself, which flock locks.

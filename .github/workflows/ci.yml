@@ -295,6 +295,13 @@ jobs:
           ./internal/adapters/verify/minisign/
           ./internal/cli/
 
+      # The journal: appends and the trim share its lock, and the trim and a
+      # removal replace or delete it while it is held.
+      - run: >-
+          go test -run "Trim|Append|JournalReplaced|RacingATrim|RemovedJournalIsCompressed"
+          ./internal/infra/state/
+          ./internal/lifecycle/ops/
+
   # The launchd runtime against real LaunchDaemons (RFC 0074 row 83): the
   # runtime contract battery, less what launchd lacks by decision, and the
   # cases only launchd itself can answer -- a crash restart, a stop that a

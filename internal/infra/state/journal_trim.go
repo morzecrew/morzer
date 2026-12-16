@@ -419,7 +419,7 @@ func removeLeftoverTrims(path string) {
 // replaced closes it, which lets its lock go, and opens what is there now.
 func lockJournal(path string, flag int) (*os.File, error) {
 	for {
-		f, err := os.OpenFile(path, flag, 0o640)
+		f, err := lock.OpenFile(path, flag, 0o640)
 		if err != nil {
 			return nil, err
 		}

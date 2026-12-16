@@ -111,15 +111,6 @@ func TestReleaseIsIdempotent(t *testing.T) {
 	}
 }
 
-func perm(t *testing.T, path string) os.FileMode {
-	t.Helper()
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return info.Mode().Perm()
-}
-
 // TestTheRefusalNamesWhoHoldsItAndForHowLong is the whole reason there is an
 // owner sidecar at all.
 func TestTheRefusalNamesWhoHoldsItAndForHowLong(t *testing.T) {
