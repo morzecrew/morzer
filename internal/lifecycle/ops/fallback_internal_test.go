@@ -61,9 +61,10 @@ func TestTheWayBackClosesOnlyWhenTheFallbackCannotRead(t *testing.T) {
 	}
 }
 
-// Only a restore that puts a database back is asked whether the release can
-// read its schema (#789): a selection without the database, or a backup that
-// holds none, leaves the schema as it is.
+// Only a restore that may put a database back is asked whether the release can
+// read its schema (#789). The files run the restore hook, which is handed the
+// database dump too; the volumes alone, or a backup that holds no database,
+// leave the schema as it is.
 func TestOnlyARestoreThatPutsADatabaseBackIsAskedAboutItsSchema(t *testing.T) {
 	withDB := ports.BackupManifest{Components: []ports.ComponentRecord{
 		{Component: ports.ComponentDatabase}, {Component: ports.ComponentVolumes},
@@ -72,6 +73,8 @@ func TestOnlyARestoreThatPutsADatabaseBackIsAskedAboutItsSchema(t *testing.T) {
 
 	assert.True(t, putsBackDatabase(withDB, nil), "everything includes the database")
 	assert.True(t, putsBackDatabase(withDB, []ports.Component{ports.ComponentDatabase}))
-	assert.False(t, putsBackDatabase(withDB, []ports.Component{ports.ComponentVolumes, ports.ComponentFiles}))
+	assert.True(t, putsBackDatabase(withDB, []ports.Component{ports.ComponentFiles}),
+		"the files run the restore hook, which reads the database dump too")
+	assert.False(t, putsBackDatabase(withDB, []ports.Component{ports.ComponentVolumes}))
 	assert.False(t, putsBackDatabase(volumesOnly, nil), "the backup holds no database")
 }

@@ -1195,7 +1195,7 @@ func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain
 				// wrote or migrates forward from, so it is still
 				// restored: refusing it would refuse the way back. Only
 				// a restore that puts the database back is asked: the
-				// files or the volumes alone leave the schema as it is.
+				// volumes alone leave the schema as it is.
 				if compat.DatabaseSchemaMax <= 0 && rel.Version().LessThan(manifest.ReleaseVersion) &&
 					putsBackDatabase(manifest, components) {
 					return domain.IncompatibleError(nil,
@@ -1219,10 +1219,13 @@ func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain
 	}
 }
 
-// putsBackDatabase reports whether a restore of the selected components puts
-// back a database the backup holds. An empty selection is everything.
+// putsBackDatabase reports whether a restore of the selected components may put
+// back a database the backup holds. Any selection that runs the restore hook
+// may: the hook is handed every artifact of its part whatever the selection,
+// since the hook ABI predates scoping, so `--component files` reaches the
+// database dump too. Only the volumes alone run no hook.
 func putsBackDatabase(manifest ports.BackupManifest, selected []ports.Component) bool {
-	if len(selected) > 0 && !slices.Contains(selected, ports.ComponentDatabase) {
+	if !ports.SelectsHookData(selected) {
 		return false
 	}
 	return slices.ContainsFunc(manifest.Components, func(c ports.ComponentRecord) bool {
