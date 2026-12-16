@@ -351,7 +351,7 @@ func replaceJournal(path string, held *os.File, out []byte, read journalRead, ke
 		return domain.Internal(err, "cannot write the trimmed operation journal")
 	}
 	beforeTrimRename()
-	if err := os.Rename(t.Name(), path); err != nil {
+	if err := atomicfs.Rename(t.Name(), path); err != nil {
 		return domain.Internal(err, "cannot replace the operation journal")
 	}
 	atomicfs.SyncDir(dir)

@@ -397,7 +397,7 @@ func writeMetricsFile(path, text string) error {
 	if err := tmp.Close(); err != nil {
 		return domain.Internal(err, "cannot write %s", tmp.Name())
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := atomicfs.Rename(tmp.Name(), path); err != nil {
 		return domain.Internal(err, "cannot replace %s", path)
 	}
 	done = true

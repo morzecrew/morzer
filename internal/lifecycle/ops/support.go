@@ -1403,7 +1403,7 @@ func encryptSupportArchive(plain, path string, recipients []string) error {
 	if err := out.Close(); err != nil {
 		return domain.Internal(err, "cannot finish writing %s", path)
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := atomicfs.Rename(tmp, path); err != nil {
 		return domain.Internal(err, "cannot move the archive into place at %s", path)
 	}
 

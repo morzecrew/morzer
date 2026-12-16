@@ -317,6 +317,11 @@ func MkdirAll(path string, mode fs.FileMode) error {
 	return nil
 }
 
+// Rename renames from over to, replacing what is there: rename(2) on Unix, and
+// on Windows a rename by handle that goes over a file another process holds
+// open, waiting out a sharing violation (RFC 0079 decision 29).
+func Rename(from, to string) error { return replaceFile(from, to) }
+
 // MkdirListable creates path and its missing parents at 0755 whatever the
 // umask, and leaves a directory that exists as it is: the directories above a
 // layout, which a Mac's Docker Desktop user lists on the way to a bind (RFC
