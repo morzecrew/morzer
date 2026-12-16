@@ -61,7 +61,9 @@ Final run: the files in `results/`, on Windows Server 2025 Datacenter
   under 3 ms in every run. The new binary starts and is the staged one; the
   old process runs on from `morzer.exe.old`.
 - `morzer.exe.old` cannot be removed while the old process runs.
-  S1_4_REMOVAL
+  Once it exits, it can be removed: at once in five of six runs. In one
+  (`results/run3-s1.txt`), the first removal right after the exit failed
+  with `ERROR_ACCESS_DENIED`; later runs retry, and never needed to.
 - With the staged file held without `FILE_SHARE_DELETE`, the second rename
   fails (`ERROR_SHARING_VIOLATION`) and the undo puts the old binary back,
   which then runs.
@@ -69,7 +71,9 @@ Final run: the files in `results/`, on Windows Server 2025 Datacenter
   no `morzer.exe`, as decision 26 says. A bounded retry (20 × 50 ms) puts it
   back once the holder lets go.
 
-Decisions 8 and 26 hold as written. SUMMARY_S1_4
+Decisions 8 and 26 hold as written. Removing `.old` at the next start can fail for a
+moment after the old process exits, so that removal must warn and leave it
+for the start after, not fail the start.
 
 ### S2 — renames under contention, `current`, long paths (decisions 13, 19, 27; §9)
 
@@ -81,7 +85,11 @@ Decisions 8 and 26 hold as written. SUMMARY_S1_4
   delete, and fails with `ERROR_SHARING_VIOLATION` when it does not, Go's
   own `os.Open` included. §9's bounded retry gets through once the holder
   lets go.
-- **A scanner.** S2_2_RESULT
+- **A scanner.** The runner ships with Defender's real-time protection off.
+  Turned on (`Set-MpPreference -DisableRealtimeMonitoring $false`), it
+  blocked none of 400 renames of a just-written `.env` or `.exe` over its
+  target. A busier or third-party scanner may; S2.1 measures a holder that
+  does, and the retry gets through once it lets go.
 - **`current`.** An elevated process makes `current` a relative directory
   symlink. `MoveFileEx(REPLACE_EXISTING)` cannot replace it
   (`ERROR_ACCESS_DENIED`); a POSIX rename by handle, opening the link itself
@@ -115,7 +123,33 @@ rename failing to find a running service: logged as a proposal (below).
   open a file for writing or reading, delete or rename it, rewrite the
   DACL or take ownership: each is `ERROR_ACCESS_DENIED`. Decision 2, the
   one LOCKED row, holds.
-- **The walk.** S3_3_RESULT
+- **The walk.** §5.3 as written fails an entry whose DACL grants write,
+  delete, `WRITE_DAC` or `WRITE_OWNER` to anyone else, `CREATOR OWNER` on a
+  directory included. Read that way it fails every path on a stock Windows:
+  `C:\` grants Authenticated Users the right to add a subdirectory, and
+  Modify to subfolders and files as an inherit-only template;
+  `C:\ProgramData` grants Users the right to add files and subdirectories,
+  and `CREATOR OWNER` full control as a template; `C:\Program Files` has
+  `CREATOR OWNER` as a template too. Both `%ProgramFiles%\morzer\morzer.exe`
+  and decision 2's own tree fail it, so morzer could never pass its own
+  check.
+  A walk counting only what lets someone else replace an entry already
+  there passes both. Per entry it skips inherit-only ACEs, which apply to
+  children the walk checks in their turn; counts `DELETE`, `WRITE_DAC`,
+  `WRITE_OWNER`, `GENERIC_ALL` and `GENERIC_WRITE` on every entry; and adds
+  `FILE_WRITE_DATA` and `FILE_APPEND_DATA` on a file, `FILE_DELETE_CHILD` on
+  a directory. Each of seven ways to grant a standard user too much was
+  tried for real as that user. The walk fails all six where the user did
+  replace or remove the file (the user owns it; write data; delete child on
+  its directory; delete; `WRITE_DAC`; `WRITE_OWNER`), and passes the one
+  where the user could not (`CREATOR OWNER` and add file on the directory,
+  as `C:\ProgramData` has). The ground truth opens with `NtCreateFile`:
+  `CreateFile` adds `FILE_READ_ATTRIBUTES`, and an open for `WRITE_DAC`
+  must not ask for `SYNCHRONIZE`, so a grant of write data or `WRITE_DAC`
+  alone looks harmless through `CreateFile` while an attacker uses it.
+  Decision 2's own check of the tree, which refuses any other writer, adding
+  a file included, is stricter and stays; the narrower rule is for the path
+  above and around it. Logged as a proposal (below).
 - A service under its virtual account (`NT SERVICE\MorzerSpikeSvc`) opens
   the secret granted to it through a private directory it cannot list,
   thanks to the bypass-traverse privilege every account holds, and cannot
@@ -168,8 +202,38 @@ Decisions 7, 10, 24, 25 and 28 hold as far as a runner can show.
 | A boot task runs before anyone logs on | a hosted runner cannot reboot | a VM, rebooted, with the task's `LastRunTime` read after |
 | BitLocker on Windows Home | the runner is Server | a Home machine |
 | BitLocker on the OS volume with a TPM | the runner has no TPM protector | a machine with one |
-| UNMEASURED_ROWS
+| A third-party scanner, or Defender under load, holding a just-written file | Defender with real-time protection on blocked none of 400 | a host with the scanner installed |
+
+## What it settles
+
+| Spike | Result | Decision |
+| --- | --- | --- |
+| S1 | holds; `.old`'s removal at the next start must tolerate a failure | 8, 26 |
+| S2 | `current` as a symlink holds with a rename by handle; `MoveFileEx` cannot replace a held file or a link; a running executable does not block a release's rename | 13; §9 and 27 contradicted |
+| S3 | the protected tree and the virtual account hold; the walk as written refuses every path | 2, 3, §5.6; §5.3 contradicted |
+| S4 | holds on Server; start `powershell.exe` without `PSModulePath` | 5 |
+| S5 | holds, short of a real boot | 7, 10, 24, 25, 28 |
+
+Three proposals are logged on spec 0079 for the owner to settle:
+
+- **p0#7, §9:** every rename that replaces something is a rename by handle
+  (`FileRenameInfoEx`, `REPLACE_IF_EXISTS | POSIX_SEMANTICS`), and §9's
+  retry is keyed on the `ERROR_SHARING_VIOLATION` it returns. `os.Rename`
+  fails over a held file with `ERROR_ACCESS_DENIED`, which no retry can tell
+  from a real refusal, and cannot replace `current` at all.
+- **p0#8, §5.3:** the walk counts only what lets someone else replace an
+  entry already there; decision 2's stricter check of the tree stays.
+- **p0#9, decision 27:** a repair asks the service manager which services
+  run before its first rename, since a service running only its executable
+  from the release does not fail that rename.
+
+Decision 2, the one LOCKED row, holds: nothing here halts P1.
 
 ## Runs
 
-RUNS_LINE
+Six runs of the workflow, each on a fresh `windows-latest`. The first five
+found faults in the probe itself (a rename by handle given a bare name, a
+password `net user` would not take without asking, and exploits that asked
+for more rights than the case granted); `results/` is the sixth, run
+[49828148065](https://github.com/morzecrew/morzer/actions/runs/49828148065),
+except `run3-s1.txt`, the one run whose removal of `.old` failed.

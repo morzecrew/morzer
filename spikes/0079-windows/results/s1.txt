@@ -1,0 +1,19 @@
+# s1 on Microsoft Windows Server 2025 Datacenter 10.0.26100, as S-1-5-21-305700462-3032579219-2959144209-500, at 2026-12-16T15:07:21Z
+INFO       S1     morzer.exe runs as pid 4348 from task \Morzer\spike-installation\s1-hold
+PASS       S1.1   renaming over the running morzer.exe (MoveFileEx REPLACE_EXISTING) is refused: errno 5 (Access is denied.)
+PASS       S1.2   the running morzer.exe, started by a SYSTEM task, renames to morzer.exe.old: ok
+PASS       S1.3   the staged binary renames into morzer.exe: ok; no morzer.exe for 1.0624ms
+PASS       S1.3   the new morzer.exe starts and is the staged one: hash bb6ade99a0333438, staged bb6ade99a0333438, old 670071eb0b9c0d0c (<nil>)
+PASS       S1.3   the old process (pid 4348) runs on from morzer.exe.old
+PASS       S1.4   morzer.exe.old cannot be removed while the old process runs: errno 5 (Access is denied.)
+INFO       S1.4   removing morzer.exe.old the moment its process has exited: ok
+PASS       S1.4   once it exits, morzer.exe.old can be removed, as the next start does: exited true, ok
+INFO       S1     morzer.exe runs as pid 2180 from task \Morzer\spike-installation\s1-hold
+PASS       S1.5   with the staged binary held without FILE_SHARE_DELETE, the second rename fails: errno 32 (The process cannot access the file because it is being used by another process.)
+PASS       S1.5   the undo puts the old binary back at its path, and it runs: undo ok, hash 670071eb0b9c0d0c, old 670071eb0b9c0d0c
+INFO       S1.6   opening the running morzer.exe.old for read without FILE_SHARE_DELETE, as a scanner might: ok
+INFO       S1.6   second rename, staged held: errno 32 (The process cannot access the file because it is being used by another process.)
+PASS       S1.6   with morzer.exe.old held without FILE_SHARE_DELETE, the undo fails too, which decision 26 reports: errno 32 (The process cannot access the file because it is being used by another process.)
+PASS       S1.6   and there is then no morzer.exe, as decision 26 says: stat GetFileAttributesEx C:\morzer-spike-work\s1\morzer.exe: The system cannot find the file specified.
+PASS       S1.6   a bounded retry (20 x 50ms) puts it back once the holder lets go after 300ms: 7 attempts, ok
+# s1: 0 FAIL

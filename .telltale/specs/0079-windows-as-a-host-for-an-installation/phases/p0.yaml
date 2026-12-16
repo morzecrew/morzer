@@ -7,3 +7,78 @@ entries:
 - n: 1
   at: "2026-12-13T00:59:33Z"
   audit: "1 LOCKED row: 0 hold, 1 not built, 0 superseded, 0 contradict"
+- n: 2
+  at: "2026-12-16T15:11:15Z"
+  note: |-
+    S1, on windows-latest (Windows Server 2025), final run of six: decision 8 holds. Renaming over a running morzer.exe is refused (ERROR_ACCESS_DENIED); renaming it aside to morzer.exe.old is allowed while a SYSTEM task runs it; the staged binary renames in with a gap under 3 ms; the new one starts and the old runs on from .old, which cannot be removed until it exits. Decision 26 holds: with the staged file or .old held without sharing delete, the second rename or the undo fails with ERROR_SHARING_VIOLATION, the undo's failure leaves no morzer.exe, and a bounded retry puts it back once the holder lets go. Once in six runs, removing .old the moment its process had exited failed with ERROR_ACCESS_DENIED (spikes/0079-windows/results/run3-s1.txt:9), so the next start's removal must warn and leave it for the start after, not fail. spikes/0079-windows/results/s1.txt
+- n: 3
+  at: "2026-12-16T15:11:15Z"
+  note: |-
+    S2: decision 13 holds, given a rename by handle. MoveFileEx(REPLACE_EXISTING), which os.Rename is, cannot replace a directory symlink or a junction (ERROR_ACCESS_DENIED); SetFileInformationByHandle with FileRenameInfoEx and REPLACE_IF_EXISTS|POSIX_SEMANTICS, on the link opened with FILE_FLAG_OPEN_REPARSE_POINT, replaces current in one rename, also with a file under it open, so the junction fallback is not needed. Long paths: Go creates, renames, reads and starts files 335 characters deep with LongPathsEnabled 0 or 1; cmd.exe and Windows PowerShell 5.1 find them only with 1. Defender with real-time protection turned on blocked none of 400 renames of a just-written .env or .exe; a third-party scanner stays unmeasured. A release directory with a file in it held open, sharing delete or not, cannot be renamed aside, and nothing moves. spikes/0079-windows/results/s2.txt
+- n: 4
+  at: "2026-12-16T15:11:15Z"
+  note: |-
+    S3: decision 2 (LOCKED) holds. A standard user creates and owns C:\ProgramData\morzer-squat; under a tree made as decision 2 says, the same user cannot create a file or directory, open a file to write or read, delete or rename it, rewrite the DACL or take ownership (each ERROR_ACCESS_DENIED). §5.6 holds: a service under its virtual account opens the secret granted to it through a private directory it cannot list, and cannot open the other. spikes/0079-windows/results/s3.txt:1-13,42-48
+- n: 5
+  at: "2026-12-16T15:11:15Z"
+  note: |-
+    S4: decision 5 holds on Server. Win32_EncryptableVolume's ProtectionStatus reads as a number through Windows PowerShell's ConvertTo-Json: 0 on the runner's two unprotected volumes, 1 on a virtual disk with BitLocker turned on (recovery-password protector, no TPM). Windows PowerShell 5.1 started from a PowerShell 7 prompt keeps 7's PSModulePath and cannot load its own modules; with PSModulePath removed from its environment it does, so morzer should start powershell.exe without it. Unmeasured: Windows Home, and an OS volume protected by a TPM. spikes/0079-windows/results/s4.txt
+- n: 6
+  at: "2026-12-16T15:11:15Z"
+  note: |-
+    S5: decisions 7, 10, 24, 25 and 28 hold as far as a hosted runner shows. A boot-trigger task as SYSTEM at the highest run level registers from UTF-16 XML in \Morzer\<installation>\ and reads back, with StartWhenAvailable off; started on demand it runs as SYSTEM. Get-ScheduledTask's State is the number 3 when ready and 4 while running; waiting on it, an update started after a backup ended, both LastTaskResult 0. CTRL_BREAK reaches a CREATE_NEW_PROCESS_GROUP console child of a SYSTEM task. The task's PATH lacks morzer.exe's directory, and sops.exe beside it is found once that directory is first. Unmeasured: that a boot trigger fires before anyone logs on, since a hosted runner cannot reboot. spikes/0079-windows/results/s5.txt
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  kind: contradicted
+  at: "2026-12-16T15:11:29Z"
+  attempt: 1
+  claim: |-
+    §9 says os.Rename, which is MoveFileEx with MOVEFILE_REPLACE_EXISTING, replaces a file that no process holds open without sharing delete. It fails with ERROR_ACCESS_DENIED over a destination held open whatever the holder shares, FILE_SHARE_DELETE included, and over a directory symlink or a junction. ERROR_ACCESS_DENIED cannot be told from a real refusal, so §9's retry on a sharing violation never retries it. A POSIX rename by handle replaces a destination whose holder shares delete, and fails with ERROR_SHARING_VIOLATION when it does not.
+  evidence: spikes/0079-windows/results/s2.txt:2-27
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows every rename that replaces something (a rendered file, current, previous) is a rename by handle: open the source with DELETE and FILE_FLAG_OPEN_REPARSE_POINT, then SetFileInformationByHandle with FileRenameInfoEx and REPLACE_IF_EXISTS|POSIX_SEMANTICS, and §9's bounded retry is keyed on the ERROR_SHARING_VIOLATION it returns. A rename to a path that does not exist (decisions 8, 19 and 27) may stay MoveFileEx.
+  options:
+  - |-
+    keep os.Rename (MoveFileEx): a service holding a rendered file open, even sharing delete, blocks every replace with an error the retry cannot recognise, and current cannot be replaced at all, so it falls back to remove-then-create with a moment when current names nothing
+  - |-
+    junctions for current: MoveFileEx cannot replace a junction either, so it changes nothing
+  lean: the rename by handle
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  kind: contradicted
+  at: "2026-12-16T15:11:29Z"
+  attempt: 1
+  claim: |-
+    §5.3's walk fails an entry whose DACL grants write, delete, WRITE_DAC or WRITE_OWNER to anyone else, CREATOR OWNER on a directory included. Read that way it fails every path on a stock Windows: C:\ grants Authenticated Users the right to add a subdirectory and, inherit-only, Modify to subfolders and files; C:\ProgramData grants Users the right to add files and subdirectories, and CREATOR OWNER full control inherit-only; C:\Program Files has CREATOR OWNER inherit-only. %ProgramFiles%\morzer\morzer.exe and decision 2's own tree both fail it, so morzer would refuse its own binary.
+  evidence: spikes/0079-windows/results/s3.txt:14-41
+  action: decided
+  proposal: |-
+    ASSUMED: the walk, from the volume root to the entry, fails an entry owned by none of SYSTEM, Administrators and TrustedInstaller, or whose DACL, counting only ACEs that apply to the entry itself (not INHERIT_ONLY), grants anyone else DELETE, WRITE_DAC, WRITE_OWNER, GENERIC_ALL or GENERIC_WRITE, or FILE_WRITE_DATA or FILE_APPEND_DATA on a file, or FILE_DELETE_CHILD on a directory. The right to add a file or subdirectory to a directory on the path does not fail it. Decision 2's check of the manager's own tree, which refuses any other writer, adding included, is unchanged. Measured against seven ways to grant a standard user too much, each tried as that user: it fails the six where the user replaced or removed the file and passes the one where the user could not.
+  options:
+  - |-
+    the walk as written: fails C:\, C:\ProgramData and C:\Program Files on every Windows, so no task is ever written to run morzer.exe
+  - |-
+    start the walk at %ProgramFiles% and %ProgramData%: passes, but trusts whatever a local administrator loosened above them
+  lean: count only what replaces
+- n: 9
+  decision: 27
+  grade: ASSUMED
+  class: discovery
+  kind: contradicted
+  at: "2026-12-16T15:11:29Z"
+  attempt: 1
+  claim: |-
+    Row 27 refuses a repair, naming the services to stop, when the first rename fails because a running service holds a file in the tree. A process running from an executable in the release, holding nothing else open, does not fail that rename: the tree moves aside and the process runs on from the aside name. Only an open file handle, sharing delete or not, fails it, and then nothing has moved.
+  evidence: spikes/0079-windows/results/s2.txt:40-49
+  action: departed
+  proposal: |-
+    ASSUMED: before the first rename, a repair asks the service manager which of the installation's services run, and refuses naming them to stop first; a rename that fails on an open file stays the backstop, and still moves nothing.
+  options:
+  - |-
+    rely on the rename as written: a service running only its executable from the release is moved aside while it runs, kept under the kept name, and runs on from there until restarted, with no refusal and no warning
+  lean: ask the service manager first
