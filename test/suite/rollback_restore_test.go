@@ -89,9 +89,9 @@ func returnWith(ctx context.Context, h *harness, inst domain.Installation, backu
 	})
 }
 
-func installedVersion(t *testing.T, h *harness) string {
+func installedVersion(ctx context.Context, t *testing.T, h *harness) string {
 	t.Helper()
-	current, err := h.Deps.State.CurrentRelease(context.Background())
+	current, err := h.Deps.State.CurrentRelease(ctx)
 	require.NoError(t, err)
 	return current.Version.String()
 }
@@ -136,7 +136,7 @@ func TestARefusedRollbackReturnsWithThePreUpdateBackup(t *testing.T) {
 	assert.Equal(t, "1.2.0", result.Record.Flags["return_to"])
 	assert.Equal(t, report.ReturnBackup, result.Record.Flags["backup_id"], "the default is not the pre-update backup")
 
-	assert.Equal(t, "1.2.0", installedVersion(t, h))
+	assert.Equal(t, "1.2.0", installedVersion(ctx, t, h))
 	assert.Equal(t, "12", readSchemaMarker(t, h), "the data is not the pre-update backup's")
 	current, err := h.Deps.State.CurrentRelease(ctx)
 	require.NoError(t, err)
@@ -208,7 +208,7 @@ func TestAReturnRefusesWhatItCannotReturnWith(t *testing.T) {
 			assert.Equal(t, tc.code, domain.ExitCode(err))
 			assert.Contains(t, err.Error(), tc.says)
 			assert.Empty(t, h.Runtime.Calls, "a refused return touched the runtime")
-			assert.Equal(t, "1.3.0", installedVersion(t, h))
+			assert.Equal(t, "1.3.0", installedVersion(ctx, t, h))
 			assert.Equal(t, "14", readSchemaMarker(t, h))
 		})
 	}
@@ -243,7 +243,7 @@ func TestAnInterruptedReturnIsFinishedByRestoreResume(t *testing.T) {
 			})
 			require.NoError(t, err)
 			assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
-			assert.Equal(t, "1.2.0", installedVersion(t, h))
+			assert.Equal(t, "1.2.0", installedVersion(context.Background(), t, h))
 			assert.Equal(t, "12", readSchemaMarker(t, h))
 		})
 	}
@@ -263,7 +263,7 @@ func TestAReturnThatFailsOverTheDataNeedsAPerson(t *testing.T) {
 	assert.Equal(t, domain.ExitManualIntervention, domain.ExitCode(err))
 	assert.Contains(t, domain.AsError(err).Hint, "`morzer restore --resume --force --confirm "+inst.ID+"`")
 
-	assert.Equal(t, "1.2.0", installedVersion(t, h), "the pointer was put back on the release left")
+	assert.Equal(t, "1.2.0", installedVersion(context.Background(), t, h), "the pointer was put back on the release left")
 	assert.Equal(t, "12", readSchemaMarker(t, h))
 	current, err := h.Deps.State.CurrentRelease(context.Background())
 	require.NoError(t, err)
@@ -290,7 +290,7 @@ func TestAReturnIsRefusedWhileStopped(t *testing.T) {
 	assert.Equal(t, domain.ExitUsage, domain.ExitCode(err))
 	assert.Contains(t, err.Error(), "`morzer rollback --restore` would start it")
 	assert.Empty(t, h.Runtime.Calls)
-	assert.Equal(t, "1.3.0", installedVersion(t, h))
+	assert.Equal(t, "1.3.0", installedVersion(ctx, t, h))
 }
 
 // interruptReturnAt cuts a return off as it makes a runtime call, before
