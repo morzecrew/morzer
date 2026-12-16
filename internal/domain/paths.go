@@ -78,7 +78,7 @@ func PathsUnder(root, product string) Paths {
 // DefaultPaths gives, rather than a tree under --root. Its Root is the
 // machine's root: "" on Linux and a Mac, and `%ProgramData%\morzer` on
 // Windows, whose layout lives under a root like any tree does.
-func (p Paths) SystemLayout() bool { return p.Root() == machineRoot }
+func (p Paths) SystemLayout() bool { return sameRoot(p.Root(), machineRoot) }
 
 // MachineRoot is the root DefaultPaths puts every installation under: "" on
 // Linux and a Mac, and `%ProgramData%\morzer` on Windows.

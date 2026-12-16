@@ -3,6 +3,7 @@ package domain
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -21,6 +22,22 @@ const sharedDirMode = 0o750
 // (RFC 0079 decision 1). The shape under it is Linux's, so Root and
 // DiscoverProducts read it as any tree.
 var machineRoot = filepath.Join(programData(), "morzer")
+
+// sameRoot reports whether two roots name one directory, as Windows reads a
+// path: case aside, and the folder they sit in compared by identity, so a
+// short name or a junction for %ProgramData% is the machine's root too.
+func sameRoot(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if strings.EqualFold(a, b) {
+		return true
+	}
+	if !strings.EqualFold(filepath.Base(a), filepath.Base(b)) {
+		return false
+	}
+	da, errA := os.Stat(filepath.Dir(a))
+	db, errB := os.Stat(filepath.Dir(b))
+	return errA == nil && errB == nil && os.SameFile(da, db)
+}
 
 // programData is the ProgramData folder, asked of the shell rather than read
 // from the environment a caller hands the process.
