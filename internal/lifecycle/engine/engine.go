@@ -313,9 +313,13 @@ func (e *Engine) runStep(ctx context.Context, step Step, st *State, idx, total i
 
 	if unjournaled != nil {
 		rec.Steps[idx].NoReturn = ""
-		return finish(domain.StepFailed, domain.Internal(unjournaled,
+		_, err := finish(domain.StepFailed, domain.Internal(unjournaled,
 			"cannot journal step %q before it starts, so it was not started", step.ID).
 			WithHint("nothing past the point of no return was done; free room for the journal and run it again"))
+		// Recorded as still pending, which it is: it changed nothing, so it
+		// is neither undone nor a failure that needs a person, and a resume
+		// runs it.
+		return domain.StepPending, err
 	}
 	if passes {
 		st.PassPointOfNoReturn(step.NoReturn)

@@ -441,6 +441,27 @@ func TestAStepThatPassesThePointDoesNotStartUnjournaled(t *testing.T) {
 	assert.Equal(t, []string{"stop"}, tr.compensated)
 }
 
+// A step that did not start because its journal write failed changed nothing:
+// it is neither undone nor reported as needing a person, though it is one a
+// failure would leave half done.
+func TestAStepStoppedBeforeItStartsNeedsNoIntervention(t *testing.T) {
+	eng, store, _ := newEngine()
+	store.failIf = func(rec domain.OperationRecord) bool {
+		return len(rec.Steps) > 1 && rec.Steps[1].Status == domain.StepRunning
+	}
+	tr := &tracker{}
+	writing := step(tr, "restore-volumes", false, true)
+	writing.NoReturn = "the restore has begun writing the volumes"
+	writing.RequiresInterventionOnFailure = true
+	result, err := eng.Run(context.Background(), operation(step(tr, "stop", false, true), writing,
+		step(tr, "start", false, false)), Options{})
+	require.Error(t, err)
+	assert.NotContains(t, tr.executed, "restore-volumes")
+	assert.Equal(t, []string{"stop"}, tr.compensated, "a step that never started was undone")
+	assert.NotEqual(t, domain.StatusManualIntervention, result.Record.Status)
+	assert.NotEqual(t, domain.ExitManualIntervention, domain.ExitCode(err))
+}
+
 // everyWriteCarries asserts that each journal write carries the point step idx
 // passed: a crash after any one of them leaves it as the record a resume reads.
 func everyWriteCarries(t *testing.T, records []domain.OperationRecord, idx int, why string) {
