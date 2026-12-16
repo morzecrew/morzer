@@ -135,7 +135,7 @@ func Rollback(ctx context.Context, d *Deps, opts RollbackOptions) (Result, error
 		),
 	}
 	report.SuggestedBackup = d.latestBackupID(ctx)
-	if ref, ok := d.backupTakenOn(ctx, previous.Version); ok {
+	if ref, ok := d.backupTakenOn(ctx, previous.Version, inst.ID); ok {
 		report.ReturnBackup = ref.ID
 	}
 

@@ -83,7 +83,7 @@ func returnWithBackup(
 		// The id alone, as a plain restore's resume takes it.
 		ref = ports.BackupRef{ID: opts.BackupID}
 	} else {
-		if ref, err = d.returnBackup(ctx, opts.BackupID, target.Version); err != nil {
+		if ref, err = d.returnBackup(ctx, opts.BackupID, target.Version, inst.ID); err != nil {
 			return Result{}, err
 		}
 		manifest, err := d.Backup.Inspect(ctx, ref)
@@ -220,23 +220,24 @@ func (d *Deps) returnEndpoints(
 
 // returnBackup picks the backup a return restores: the one named, or the newest
 // taken on the release returned to, which is the update's pre-update backup.
-func (d *Deps) returnBackup(ctx context.Context, id string, to domain.Version) (ports.BackupRef, error) {
+func (d *Deps) returnBackup(ctx context.Context, id string, to domain.Version, instID string) (ports.BackupRef, error) {
 	if id != "" {
 		return d.resolveBackupRef(ctx, id)
 	}
-	if ref, ok := d.backupTakenOn(ctx, to); ok {
+	if ref, ok := d.backupTakenOn(ctx, to, instID); ok {
 		return ref, nil
 	}
 	return ports.BackupRef{}, domain.BackupError(domain.ErrNotFound, "no backup was taken on %s", to).
 		WithHint("run `morzer backup list` and name one with `--restore=<id>`")
 }
 
-// backupTakenOn is the newest backup taken on a release, best effort: a backup
-// that cannot be read is passed over.
+// backupTakenOn is the newest backup of this installation taken on a release
+// that holds product data, best effort: a backup that cannot be read is passed
+// over, and so is one with nothing to return with or another installation's.
 //
 // ponytail: inspects backups newest first until one matches; the pre-update
 // backup is near the top, so the scan stops early.
-func (d *Deps) backupTakenOn(ctx context.Context, v domain.Version) (ports.BackupRef, bool) {
+func (d *Deps) backupTakenOn(ctx context.Context, v domain.Version, instID string) (ports.BackupRef, bool) {
 	if d.Backup == nil {
 		return ports.BackupRef{}, false
 	}
@@ -245,7 +246,8 @@ func (d *Deps) backupTakenOn(ctx context.Context, v domain.Version) (ports.Backu
 		return ports.BackupRef{}, false
 	}
 	for _, b := range backups {
-		if m, err := d.Backup.Inspect(ctx, b); err == nil && m.ReleaseVersion.Equal(v) {
+		if m, err := d.Backup.Inspect(ctx, b); err == nil && m.ReleaseVersion.Equal(v) &&
+			m.HoldsProductData() && (m.InstallationID == "" || m.InstallationID == instID) {
 			return b, true
 		}
 	}

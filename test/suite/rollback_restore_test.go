@@ -646,6 +646,29 @@ func TestAReturnRefusesBeforeTheStopWhatTheRestoreWouldRefuseAfter(t *testing.T)
 	}
 }
 
+// Left to choose, a return passes over newer backups of the release it returns
+// to that it cannot return with: one with nothing of the product's, and
+// another installation's.
+func TestAReturnChoosesTheNewestBackupItCanReturnWith(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	ctx := context.Background()
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	preUpdate := refs[0].ID
+	v120 := domain.MustParseVersion("1.2.0")
+	h.Deps.Backup = listedFirst{h.Deps.Backup, []ports.BackupManifest{
+		{ID: "bk_no_data", ReleaseVersion: v120, InstallationID: inst.ID,
+			Components: []ports.ComponentRecord{{Component: ports.ComponentConfig}}},
+		{ID: "bk_elsewhere", ReleaseVersion: v120, InstallationID: "inst_other",
+			Components: []ports.ComponentRecord{{Component: ports.ComponentDatabase}}},
+	}}
+
+	result, err := returnWith(ctx, h, inst, "")
+	require.NoError(t, err)
+	assert.Contains(t, result.Summary, "with backup "+preUpdate)
+	assert.Equal(t, "1.2.0", installedVersion(ctx, t, h))
+}
+
 // rewritten is a backup engine on which one backup's manifest reads otherwise.
 type rewritten struct {
 	ports.BackupEngine
@@ -659,4 +682,28 @@ func (w rewritten) Inspect(ctx context.Context, ref ports.BackupRef) (ports.Back
 		w.edit(&m)
 	}
 	return m, err
+}
+
+// listedFirst is a backup engine that lists these backups as its newest.
+type listedFirst struct {
+	ports.BackupEngine
+	extra []ports.BackupManifest
+}
+
+func (w listedFirst) List(ctx context.Context) ([]ports.BackupRef, error) {
+	refs, err := w.BackupEngine.List(ctx)
+	head := make([]ports.BackupRef, 0, len(w.extra)+len(refs))
+	for _, m := range w.extra {
+		head = append(head, ports.BackupRef{ID: m.ID})
+	}
+	return append(head, refs...), err
+}
+
+func (w listedFirst) Inspect(ctx context.Context, ref ports.BackupRef) (ports.BackupManifest, error) {
+	for _, m := range w.extra {
+		if m.ID == ref.ID {
+			return m, nil
+		}
+	}
+	return w.BackupEngine.Inspect(ctx, ref)
 }
