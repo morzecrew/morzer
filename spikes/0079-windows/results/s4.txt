@@ -1,4 +1,4 @@
-# s4 on Microsoft Windows Server 2025 Datacenter 10.0.26100, as S-1-5-21-305700462-3032579219-2959144209-500, at 2026-12-16T15:07:47Z
+# s4 on Microsoft Windows Server 2025 Datacenter 10.0.26100, as S-1-5-21-305700462-3032579219-2959144209-500, at 2026-12-16T15:49:57Z
 INFO       S4     edition: Microsoft Windows Server 2025 Datacenter
 INFO       S4     BitLocker feature (Server only): Installed 
 INFO       S4     Win32_EncryptableVolume: [{"DriveLetter":"C:","ProtectionStatus":0},{"DriveLetter":"D:","ProtectionStatus":0}]

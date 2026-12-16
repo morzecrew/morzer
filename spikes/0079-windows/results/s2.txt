@@ -1,4 +1,4 @@
-# s2 on Microsoft Windows Server 2025 Datacenter 10.0.26100, as S-1-5-21-305700462-3032579219-2959144209-500, at 2026-12-16T15:07:23Z
+# s2 on Microsoft Windows Server 2025 Datacenter 10.0.26100, as S-1-5-21-305700462-3032579219-2959144209-500, at 2026-12-16T15:49:27Z
 INFO       S2.1   MoveFileEx(REPLACE_EXISTING) over a file held open, share r  : errno 5 (Access is denied.); the path now holds "old"
 INFO       S2.1   POSIX rename by handle (FileRenameInfoEx, REPLACE_IF_EXISTS|POSIX_SEMANTICS), share r  : errno 32 (The process cannot access the file because it is being used by another process.); the path now holds "old"
 INFO       S2.1   MoveFileEx(REPLACE_EXISTING) over a file held open, share rw : errno 5 (Access is denied.); the path now holds "old"
@@ -9,12 +9,13 @@ INFO       S2.1   POSIX rename by handle (FileRenameInfoEx, REPLACE_IF_EXISTS|PO
 PASS       S2.1   a holder that shares delete does not block a POSIX rename by handle: ok
 INFO       S2.1   MoveFileEx(REPLACE_EXISTING) over a file held open, share go : errno 5 (Access is denied.); the path now holds "old"
 INFO       S2.1   POSIX rename by handle (FileRenameInfoEx, REPLACE_IF_EXISTS|POSIX_SEMANTICS), share go : errno 32 (The process cannot access the file because it is being used by another process.); the path now holds "old"
-PASS       S2.1   with the holder letting go after 300ms, a bounded retry (20 x 50ms) replaces it: 7 attempts, ok
+PASS       S2.1   with the holder letting go after 300ms, a bounded retry (20 x 50ms) replaces it: 8 attempts, ok
+PASS       S2.1   with the holder letting go after 300ms, a POSIX rename retried only on ERROR_SHARING_VIOLATION (20 x 50ms) replaces it: 7 attempts, ok; the path holds "new"
 INFO       S2.2   Defender on this runner: {"AMServiceEnabled":true,"RealTimeProtectionEnabled":false,"OnAccessProtectionEnabled":false} 
 INFO       S2.2   after turning real-time protection on: {"RealTimeProtectionEnabled":true,"OnAccessProtectionEnabled":true} 
 INFO       S2.2   200 of 200: .env ok
 INFO       S2.2   200 of 200: .exe ok
-INFO       S2.2   with Defender's real-time protection on, no rename of a just-written file was blocked in 400 tries
+INFO       S2.2   with Defender's real-time protection on, no rename of a just-written file was blocked in 400 renames
 PASS       S2.3   an elevated process makes `current` a relative directory symlink: <nil>; it reads release 1
 INFO       S2.3   making current.new: <nil>
 INFO       S2.3   MoveFileEx(REPLACE_EXISTING) of a directory symlink over `current`: errno 5 (Access is denied.); current reads 1
@@ -32,11 +33,11 @@ PASS       S2.4   Go renames the staged release into place: <nil>
 PASS       S2.4   and reads it back at 335 characters: <nil>
 INFO       S2.4   cmd.exe `type` of that path: <nil> deep: true
 INFO       S2.4   Windows PowerShell Get-Content of it: <nil> deep: true
-INFO       S2.4   starting an executable 335 characters deep: <nil> 670071eb0b9c0d0c
+INFO       S2.4   starting an executable 335 characters deep: <nil> b2b5e28429b5d19a
 PASS       S2.4   with LongPathsEnabled 0, a new Go process still creates, renames and reads 335 characters deep: <nil> go=ok
 INFO       S2.4   with LongPathsEnabled 0, cmd.exe `type`: exit status 1 The system cannot find the path specified.
 INFO       S2.4   with LongPathsEnabled 0, Windows PowerShell Get-Content: exit status 1 Get-Content : Cannot find path 'C:\morzer-spike-work\s2\long\releases-1.2.0\a-directory-name-of-forty-characters-xx\a-d
-INFO       S2.4   with LongPathsEnabled 0, starting the executable 335 characters deep: <nil> 670071eb0b9c0d0c
+INFO       S2.4   with LongPathsEnabled 0, starting the executable 335 characters deep: <nil> b2b5e28429b5d19a
 INFO       S2.5   renaming a release aside, nothing open: ok; still in place false, aside exists true
 PASS       S2.5   nothing open: it renames: ok
 INFO       S2.5   renaming a release aside, a running service.exe: ok; still in place false, aside exists true

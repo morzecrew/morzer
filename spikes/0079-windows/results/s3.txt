@@ -1,4 +1,4 @@
-# s3 on Microsoft Windows Server 2025 Datacenter 10.0.26100, as S-1-5-21-305700462-3032579219-2959144209-500, at 2026-12-16T15:07:34Z
+# s3 on Microsoft Windows Server 2025 Datacenter 10.0.26100, as S-1-5-21-305700462-3032579219-2959144209-500, at 2026-12-16T15:49:39Z
 INFO       S3     standard user morzer-spike (S-1-5-21-305700462-3032579219-2959144209-1003), groups: *Users
 PASS       S3     impersonation takes: the thread runs as S-1-5-21-305700462-3032579219-2959144209-1003
 PASS       S3.1   a standard user creates C:\ProgramData\morzer-squat and owns it: <nil>, owner S-1-5-21-305700462-3032579219-2959144209-1003

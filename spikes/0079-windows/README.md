@@ -62,7 +62,7 @@ Final run: the files in `results/`, on Windows Server 2025 Datacenter
   under 3 ms in every run. The new binary starts and is the staged one; the
   old process runs on from `morzer.exe.old`.
 - `morzer.exe.old` cannot be removed while the old process runs.
-  Once it exits, it can be removed: at once in five of six runs. In one
+  Once it exits, it can be removed: at once in seven of eight runs. In one
   (`results/run3-s1.txt`), the first removal right after the exit failed
   with `ERROR_ACCESS_DENIED`; later runs retry, and never needed to.
 - With the staged file held without `FILE_SHARE_DELETE`, the second rename
@@ -85,7 +85,9 @@ for the start after, not fail the start.
   `REPLACE_IF_EXISTS | POSIX_SEMANTICS`) gets through when the holder shares
   delete, and fails with `ERROR_SHARING_VIOLATION` when it does not, Go's
   own `os.Open` included. §9's bounded retry gets through once the holder
-  lets go.
+  lets go, both as `MoveFileEx` and as the rename by handle retried only on
+  `ERROR_SHARING_VIOLATION` (7 attempts of 20 × 50 ms, the holder letting go
+  after 300 ms).
 - **A scanner.** The runner ships with Defender's real-time protection off.
   Turned on (`Set-MpPreference -DisableRealtimeMonitoring $false`), it
   blocked none of 400 renames of a just-written `.env` or `.exe` over its
@@ -232,9 +234,12 @@ Decision 2, the one LOCKED row, holds: nothing here halts P1.
 
 ## Runs
 
-Six runs of the workflow, each on a fresh `windows-latest`. The first five
+Eight runs of the workflow, each on a fresh `windows-latest`. The first five
 found faults in the probe itself (a rename by handle given a bare name, a
 password `net user` would not take without asking, and exploits that asked
-for more rights than the case granted); `results/` is the sixth, run
+for more rights than the case granted). The sixth,
 [49828148065](https://github.com/morzecrew/morzer/actions/runs/49828148065),
-except `run3-s1.txt`, the one run whose removal of `.old` failed.
+and the seventh found no fault. `results/` is the eighth, run
+[49837544472](https://github.com/morzecrew/morzer/actions/runs/49837544472),
+the first to measure the retry p0#7 proposes and to fail on a `FAIL`, except
+`run3-s1.txt`, the one run whose removal of `.old` failed.
