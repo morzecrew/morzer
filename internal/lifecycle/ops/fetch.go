@@ -83,17 +83,20 @@ func FetchIntoStore(
 		return existing, true, nil
 	}
 
-	// Fetched into a directory of its own inside the store, checked there,
+	// Fetched into a directory of its own beside the store, checked there,
 	// and moved into place whole. `release fetch` takes no deployment lock,
 	// so another fetch of this version may be running: a failure removes
 	// only what this one wrote, and the store never holds a version half
-	// written. The bundle sits one level down in that directory, so the
-	// store's listings, which read a manifest at the top, pass over one a
-	// crash left.
+	// written. Beside the store rather than in it, which every reader of the
+	// store takes to hold only releases, and on its file system, so the move
+	// is a rename. One a killed fetch left is removed as staging's are.
 	if err := atomicfs.MkdirAll(d.Paths.ReleasesDir(), 0o755); err != nil {
 		return domain.Release{}, false, err
 	}
-	work, err := os.MkdirTemp(d.Paths.ReleasesDir(), ".fetch-")
+	for _, dir := range d.staleFetchStaging() {
+		_ = atomicfs.RemoveAll(dir)
+	}
+	work, err := os.MkdirTemp(d.Paths.OptDir, storeFetchPrefix)
 	if err != nil {
 		return domain.Release{}, false, domain.Internal(err, "cannot make a directory to fetch release %s into", resolved.Version)
 	}

@@ -430,12 +430,18 @@ func (d *Deps) materialiseSource(ctx context.Context, ref ports.Ref) (root strin
 // still in progress: the age is what tells a killed one apart.
 const fetchStagingMaxAge = 24 * time.Hour
 
+// storeFetchPrefix names the directory a fetch into the release store writes
+// in, beside the store (FetchIntoStore).
+const storeFetchPrefix = ".fetch-"
+
 // staleFetchStaging lists the fetch directories nothing under which changed for
-// fetchStagingMaxAge, which only an update killed before its cleanup ran leaves
-// behind.
+// fetchStagingMaxAge, which only an update or a fetch into the store killed
+// before its cleanup ran leaves behind.
 func (d *Deps) staleFetchStaging() []string {
 	cutoff := d.now().Add(-fetchStagingMaxAge)
 	dirs, _ := filepath.Glob(filepath.Join(d.Paths.StagingDir(), "fetch-*"))
+	store, _ := filepath.Glob(filepath.Join(d.Paths.OptDir, storeFetchPrefix+"*"))
+	dirs = append(dirs, store...)
 	var stale []string
 	for _, dir := range dirs {
 		if info, err := os.Lstat(dir); err == nil && info.IsDir() && !touchedSince(dir, cutoff) {

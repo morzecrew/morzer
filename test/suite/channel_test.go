@@ -20,6 +20,7 @@ import (
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/release"
 )
 
 // A channel is a mutable tag polled on a timer, so the two things these tests
@@ -700,7 +701,7 @@ func TestAFetchThatFailsPartwayLeavesNothingInTheStore(t *testing.T) {
 	require.ErrorContains(t, err, "grew past the size limits")
 	_, err = os.Stat(h.Paths.ReleaseDir(resolved.Version.String()))
 	require.True(t, os.IsNotExist(err), "the failed fetch left its copy in the store")
-	left, err := filepath.Glob(filepath.Join(h.Paths.ReleasesDir(), ".fetch-*"))
+	left, err := filepath.Glob(filepath.Join(h.Paths.OptDir, ".fetch-*"))
 	require.NoError(t, err)
 	assert.Empty(t, left, "the failed fetch left its working directory")
 
@@ -714,8 +715,8 @@ func TestAFetchThatFailsPartwayLeavesNothingInTheStore(t *testing.T) {
 // this one copies, and this one then failing.
 type racingFetch struct {
 	ports.ReleaseSource
-	other    func()
-	succeeds bool
+	during, other func()
+	succeeds      bool
 }
 
 func (f racingFetch) Fetch(ctx context.Context, ref ports.Ref, dest string) (ports.BundlePath, error) {
@@ -723,6 +724,7 @@ func (f racingFetch) Fetch(ctx context.Context, ref ports.Ref, dest string) (por
 	if err != nil {
 		return "", err
 	}
+	f.during()
 	f.other()
 	if f.succeeds {
 		return path, nil
@@ -744,6 +746,17 @@ func TestAFailedFetchLeavesTheReleaseAnotherFetched(t *testing.T) {
 
 	source := h.Deps.Source
 	racing := racingFetch{ReleaseSource: source}
+	// Every reader of the store, the image and payload cleanups among them,
+	// takes each directory in it for a release: a fetch running beside it
+	// must leave it holding only those.
+	racing.during = func() {
+		entries, err := os.ReadDir(h.Paths.ReleasesDir())
+		require.NoError(t, err)
+		for _, e := range entries {
+			assert.FileExists(t, filepath.Join(h.Paths.ReleasesDir(), e.Name(), release.ManifestFileName),
+				"a fetch put a directory that is not a release in the store")
+		}
+	}
 	racing.other = func() {
 		h.Deps.Source = source
 		defer func() { h.Deps.Source = racing }()
@@ -770,7 +783,7 @@ func TestAFailedFetchLeavesTheReleaseAnotherFetched(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, present, "the other fetch's copy is the one in the store")
 	assert.Equal(t, h.Paths.ReleaseDir(resolved.Version.String()), rel.Root)
-	left, err := filepath.Glob(filepath.Join(h.Paths.ReleasesDir(), ".fetch-*"))
+	left, err := filepath.Glob(filepath.Join(h.Paths.OptDir, ".fetch-*"))
 	require.NoError(t, err)
 	assert.Empty(t, left)
 }

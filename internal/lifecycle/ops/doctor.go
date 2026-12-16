@@ -1649,7 +1649,7 @@ func (d *Deps) checkFetchStaging() preflight.Check {
 		Run: func(context.Context) events.CheckResult {
 			stale := d.staleFetchStaging()
 			if len(stale) == 0 {
-				return preflight.OK("nothing left in %s", d.Paths.StagingDir())
+				return preflight.OK("nothing left in %s or beside %s", d.Paths.StagingDir(), d.Paths.ReleasesDir())
 			}
 			parts := make([]string, 0, len(stale))
 			for _, dir := range stale {
