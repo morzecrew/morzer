@@ -209,6 +209,19 @@ darwin-check:
         echo 'builds and vets'
     done
 
+# The tree still type-checks for Windows (RFC 0079 decision 21), as
+# darwin-check does for macOS: vet, so test files are type-checked too, and
+# once per build tag, since a tagged file is invisible to the other passes.
+windows-check:
+    #!/usr/bin/env sh
+    set -e
+    for tags in '' docker podman; do
+        printf 'windows/amd64 tags=%s: ' "$tags"
+        GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags "$tags" ./...
+        GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet -tags "$tags" ./...
+        echo 'builds and vets'
+    done
+
 # golangci-lint, including the depguard layering rules.
 lint:
     #!/usr/bin/env sh
@@ -282,7 +295,7 @@ check: fmt-check vet runtime-check test
 # if it passes, CI passes.
 
 # Run exactly what CI runs. Needs golangci-lint and sops.
-ci: fmt-check vet darwin-check lint shellcheck runtime-check docs-check contract-strict test-race coverage-gate
+ci: fmt-check vet darwin-check windows-check lint shellcheck runtime-check docs-check contract-strict test-race coverage-gate
 
 # Exercises the real binary against the example bundle without touching /etc,
 # which is what the hidden --root flag exists for.
