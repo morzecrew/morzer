@@ -40,8 +40,8 @@ import (
 // rollback to a retained one, a backup, and a restart of one service; and
 // setup's init and installation import (spec 0083 row 11, tui_setup.go).
 // Spec 0085 row 32 adds update --check, update --stage, backup verify and
-// restore of a listed backup. Removal, secrets, self-update and sync are not
-// on it.
+// restore of a listed backup, and rows 32 and 34 self-update to the release
+// a check found (managerActions). Removal, secrets and sync are not on it.
 
 // consolePlanLimit bounds the dry run's output the console keeps.
 const consolePlanLimit = 64 << 10

@@ -3,8 +3,10 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,6 +19,21 @@ import (
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui/tty"
 )
+
+// standinEnv makes this test binary the console's child: the console runs
+// os.Executable, which under test is this binary.
+const standinEnv = "MORZER_TEST_STANDIN"
+
+func TestMain(m *testing.M) {
+	if os.Getenv(standinEnv) != "" {
+		// What it was given, on stderr as a command's narration, and an
+		// envelope that passes.
+		fmt.Fprintln(os.Stderr, strings.Join(os.Args[1:], " "))
+		fmt.Println(`{"ok":true}`)
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
 
 // feed is a release feed that answers Newest and counts the asking.
 type feed struct {
@@ -159,4 +176,49 @@ func TestTheResumeIsReadOnceAndUnset(t *testing.T) {
 	_ = app.console(context.Background(), domain.FleetRoster{})
 	_, set := os.LookupEnv(restart.Env)
 	assert.False(t, set)
+}
+
+// Rows 1, 12 and 39: morzer's update is reviewed by its own dry run and run
+// as the console's child, both as this executable with --root alone, under
+// sudo -n where the binary's directory is root's; an update the allowlist
+// does not offer is neither.
+func TestMorzersUpdateIsReviewedAndRunAsOffered(t *testing.T) {
+	uid, w := effectiveUID, writable
+	t.Cleanup(func() { effectiveUID, writable = uid, w })
+	ctx := context.Background()
+	c := managerScopes(t, false, &feed{newest: "0.27.0"})
+	_, err := c.checkManager(ctx, true)
+	require.NoError(t, err)
+	effectiveUID = func() int { return 1000 }
+	writable = func(dir string) bool { return dir != filepath.Dir(c.machine.ManagerPath) }
+
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sudo"), []byte(fakeSudo), 0o700)) //nolint:gosec // a stand-in
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "cached"), nil, 0o600))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FAKE_SUDO", dir)
+	t.Setenv(standinEnv, "1")
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	calls := func() string {
+		b, _ := os.ReadFile(filepath.Join(dir, "calls")) //nolint:gosec // the stand-in's
+		return string(b)
+	}
+	root := "--root=" + c.app.Flags.root
+	act := c.act()
+
+	_, err = act.Review(ctx, "", tty.ConsoleAction{Args: []string{"self-update", "--to=0.28.0"}})
+	require.ErrorContains(t, err, "not an action the console offers")
+	assert.Empty(t, calls(), "nothing ran")
+
+	review, err := act.Review(ctx, "", tty.ConsoleAction{Args: []string{"self-update", "--to=0.27.0"}})
+	require.NoError(t, err)
+	assert.True(t, review.Passed, review.Plan)
+	assert.Equal(t, "-n "+exe+" "+root+" --dry-run --json --verbose self-update --to=0.27.0\n", calls(), "the dry run is sudo -n too")
+
+	run, err := act.Run(ctx, "", review)
+	require.NoError(t, err)
+	require.NoError(t, run.Wait())
+	t.Cleanup(func() { _ = os.Remove(run.Result); _ = os.Remove(run.Stream) })
+	assert.Contains(t, calls(), "-n "+exe+" "+root+" --json --verbose self-update --to=0.27.0\n", "the run is sudo -n")
 }
