@@ -139,7 +139,7 @@ func TestMorzersUpdateIsOfferedOnceACheckFoundIt(t *testing.T) {
 		{"an installation's state the user cannot write", true, false, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			effectiveUID = func() int { return 1000 }
+			effectiveUID = func() int { return fakeUser }
 			writable = func(dir string) bool {
 				if dir == filepath.Dir(c.machine.ManagerPath) {
 					return tc.bin
@@ -189,7 +189,7 @@ func TestMorzersUpdateIsReviewedAndRunAsOffered(t *testing.T) {
 	c := managerScopes(t, false, &feed{newest: "0.27.0"})
 	_, err := c.checkManager(ctx, true)
 	require.NoError(t, err)
-	effectiveUID = func() int { return 1000 }
+	effectiveUID = func() int { return fakeUser }
 	writable = func(dir string) bool { return dir != filepath.Dir(c.machine.ManagerPath) }
 
 	dir := t.TempDir()
@@ -233,7 +233,7 @@ func TestMorzersUpdateRunsInTheConsolesTree(t *testing.T) {
 	uid, w := effectiveUID, writable
 	t.Cleanup(func() { effectiveUID, writable = uid, w })
 	ctx := context.Background()
-	effectiveUID = func() int { return 1000 }
+	effectiveUID = func() int { return fakeUser }
 	checked := func(t *testing.T) *consoleScopes {
 		t.Helper()
 		c := managerScopes(t, false, &feed{newest: "0.27.0"})

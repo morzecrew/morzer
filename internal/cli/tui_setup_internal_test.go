@@ -101,7 +101,7 @@ func TestSetupAddsSudoWhereTheNewInstallationNeedsRoot(t *testing.T) {
 	var asked []string
 	writable = func(dir string) bool { asked = append(asked, dir); return false }
 
-	effectiveUID = func() int { return 1000 }
+	effectiveUID = func() int { return fakeUser }
 	assert.True(t, setupNeedsSudo(system))
 	assert.Equal(t, []string{root}, asked, "the nearest directory that exists is the one asked about")
 
@@ -117,7 +117,7 @@ func TestSetupAddsSudoWhereTheNewInstallationNeedsRoot(t *testing.T) {
 	writable = func(string) bool { return false }
 	assert.False(t, setupNeedsSudo(system), "root needs none")
 
-	effectiveUID = func() int { return 1000 }
+	effectiveUID = func() int { return fakeUser }
 	action, err := setupAction(tty.SetupAnswers{Kind: tty.SetupNew, Init: ops.InitOptions{Product: "demo", NoRecoveryKey: true}},
 		[]string{"--root=" + root}, domain.PathsUnder(root, "morzer"))
 	require.NoError(t, err)
@@ -205,7 +205,7 @@ func TestAnImportsSudoIsHeldToTheProductItsReviewNames(t *testing.T) {
 	c := &consoleScopes{app: app, machine: machine}
 	left := machine.Paths.For("wiki").VarDir
 	require.NoError(t, os.MkdirAll(left, 0o750))
-	effectiveUID = func() int { return 1000 }
+	effectiveUID = func() int { return fakeUser }
 	writable = func(dir string) bool { return dir != left }
 
 	action, err := setupAction(tty.SetupAnswers{Kind: tty.SetupExport, Export: "/srv/wiki.export", Identity: "/root/recovery.key"},
@@ -274,3 +274,8 @@ func TestAProfileNameWithACommaIsOneProfile(t *testing.T) {
 	assert.Equal(t, opts.Profiles, profiles)
 	assert.Contains(t, initArgs(opts), "--profile=embedded", "a plain name as it is")
 }
+
+// fakeUser is a console's user that is not root, and not the uid the tests
+// run as: a check of real files that asked the seam would fail on every
+// machine, not only on one whose uid differs from the one written here.
+const fakeUser = 4242

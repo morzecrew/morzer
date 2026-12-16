@@ -363,9 +363,10 @@ var (
 // elevatable refuses to run exe as root where someone other than root and
 // the console's user could replace it: they would choose what runs as root,
 // the rule the units keep (checkManagerBinary). The console's user can
-// replace their own copy anyway, and runs it with their own sudo.
+// replace their own copy anyway, and runs it with their own sudo. The files'
+// owners are real, so this asks the process's own uid, never the seam.
 func elevatable(exe string) error {
-	who, err := atomicfs.ReplaceableByOthers(exe, effectiveUID())
+	who, err := atomicfs.ReplaceableByOthers(exe, os.Geteuid())
 	if err != nil {
 		return fmt.Errorf("not run with sudo: %s cannot be checked: %w", exe, err)
 	}
