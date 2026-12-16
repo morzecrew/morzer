@@ -323,14 +323,15 @@ func (c *consoleScopes) managerArgs() []string {
 
 // lockedByRoot says self-update would need root for an installation's
 // locks: it takes every one under the tree, not only the one --config
-// names, and one this user cannot even read is root's.
+// names, and one this user cannot even read is root's, as is a tree this
+// user cannot list.
 func (c *consoleScopes) lockedByRoot() bool {
 	if effectiveUID() == 0 {
 		return false
 	}
 	inv, err := ops.DiscoverProducts(c.machine.Paths.Root())
 	if err != nil {
-		return false
+		return true
 	}
 	return len(inv.Undecidable) > 0 ||
 		slices.ContainsFunc(inv.Products, func(p string) bool { return needsSudo(c.machine.Paths.For(p)) })

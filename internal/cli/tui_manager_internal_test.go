@@ -268,6 +268,17 @@ func TestMorzersUpdateRunsInTheConsolesTree(t *testing.T) {
 		writable = func(string) bool { return true }
 		assert.True(t, c.managerActions(ctx)[0].Sudo)
 	})
+	t.Run("a tree this user cannot list", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root reads every directory")
+		}
+		c := checked(t)
+		etc := filepath.Join(c.app.Flags.root, "etc")
+		require.NoError(t, os.Chmod(etc, 0))
+		t.Cleanup(func() { _ = os.Chmod(etc, 0o750) })
+		writable = func(string) bool { return true }
+		assert.True(t, c.managerActions(ctx)[0].Sudo, "root can list what this user cannot")
+	})
 	t.Run("a user's tree", func(t *testing.T) {
 		c := checked(t)
 		c.machine.Paths = domain.UserPaths(t.TempDir(), t.TempDir(), "morzer")
