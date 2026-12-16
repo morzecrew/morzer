@@ -1,8 +1,9 @@
 //go:build windows
 
 // Command probe measures RFC 0079's §10 assumptions, S1 to S5, on a Windows
-// host. Each line it prints starts PASS, FAIL, INFO or UNMEASURED and names the
-// assertion a decision rests on; README.md says which.
+// host. Between a `#` header and a `#` summary, each line it prints starts PASS,
+// FAIL, INFO or UNMEASURED and names the assertion a decision rests on;
+// README.md says which. It exits 1 when any assertion failed.
 //
 // It changes the machine it runs on (a local user, a service, scheduled tasks,
 // directories under C:\ and C:\ProgramData), so run it on a throwaway runner.
@@ -101,6 +102,9 @@ func main() {
 		usage()
 	}
 	fmt.Printf("# %s: %d FAIL\n", os.Args[1], failures)
+	if failures > 0 {
+		os.Exit(1)
+	}
 }
 
 // helper runs the small roles the spikes start as other processes. It
@@ -308,6 +312,19 @@ func retry(tries int, wait time.Duration, op func() error) (int, error) {
 	for i := 1; i <= tries; i++ {
 		if err = op(); err == nil {
 			return i, nil
+		}
+		time.Sleep(wait)
+	}
+	return tries, err
+}
+
+// retryOn is retry that repeats only the one refusal a holder letting go
+// clears, as §9's retry is proposed to; any other error ends it.
+func retryOn(want windows.Errno, tries int, wait time.Duration, op func() error) (int, error) {
+	var err error
+	for i := 1; i <= tries; i++ {
+		if err = op(); err == nil || !isErrno(err, want) {
+			return i, err
 		}
 		time.Sleep(wait)
 	}

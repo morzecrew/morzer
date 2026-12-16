@@ -73,6 +73,27 @@ func s2Replace(dir string) {
 		tries, err := retry(20, 50*time.Millisecond, func() error { return moveReplace(next, target) })
 		check(err == nil, "S2.1", "with the holder letting go after 300ms, a bounded retry (20 x 50ms) replaces it: %d attempts, %s", tries, errno(err))
 	}
+	// The retry p0#7 proposes: a POSIX rename by handle, repeated only on the
+	// sharing violation it returns while a holder does not share delete.
+	writeFile(target, "old")
+	release, err = holder(dir, target, "rw")
+	if err != nil {
+		fail("S2.1", "hold with rw: %v", err)
+		return
+	}
+	next := filepath.Join(dir, "rendered.env.posix")
+	writeFile(next, "new")
+	go func() { time.Sleep(300 * time.Millisecond); release() }()
+	tries, err := retryOn(windows.ERROR_SHARING_VIOLATION, 20, 50*time.Millisecond,
+		func() error { return posixRename(next, target) })
+	raw, _ := os.ReadFile(target)
+	if err == nil && tries == 1 {
+		unmeasured("S2.1", "the holder did not block the first POSIX rename, so the retry on a sharing violation was not exercised")
+		return
+	}
+	check(err == nil && string(raw) == "new", "S2.1",
+		"with the holder letting go after 300ms, a POSIX rename retried only on ERROR_SHARING_VIOLATION (20 x 50ms) replaces it: %d attempts, %s; the path holds %q",
+		tries, errno(err), raw)
 }
 
 // s2Scanner writes and renames as rendering does, as fast as it can, with
@@ -88,6 +109,7 @@ func s2Scanner(dir string) {
 	self, _ := os.Executable()
 	body, _ := os.ReadFile(self)
 	counts := map[string]int{}
+	attempts := 0
 	const n = 200
 	for _, ext := range []string{".env", ".exe"} {
 		target := filepath.Join(dir, "scanned"+ext)
@@ -101,6 +123,7 @@ func s2Scanner(dir string) {
 				counts[ext+" write "+errno(err)]++
 				continue
 			}
+			attempts++
 			if err := moveReplace(tmp, target); err != nil {
 				counts[ext+" rename "+errno(err)]++
 				tries, rerr := retry(20, 50*time.Millisecond, func() error { return moveReplace(tmp, target) })
@@ -119,10 +142,14 @@ func s2Scanner(dir string) {
 			blocked += v
 		}
 	}
+	if attempts < 2*n {
+		unmeasured("S2.2", "%d of %d writes failed, so only %d renames ran: the sample is short of the %d planned",
+			2*n-attempts, 2*n, attempts, 2*n)
+	}
 	rtp, _ := powershell(`(Get-MpComputerStatus).RealTimeProtectionEnabled`)
 	switch {
 	case blocked == 0 && strings.EqualFold(strings.TrimSpace(rtp), "True"):
-		info("S2.2", "with Defender's real-time protection on, no rename of a just-written file was blocked in %d tries", 2*n)
+		info("S2.2", "with Defender's real-time protection on, no rename of a just-written file was blocked in %d renames", attempts)
 	case blocked == 0:
 		unmeasured("S2.2", "real-time protection stayed off, so whether a real scanner blocks a rename stays unmeasured; S2.1 measures a holder that does")
 	default:

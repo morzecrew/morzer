@@ -18,8 +18,9 @@ It changes the machine it runs on: a local user `morzer-spike`, a service
 under `C:\`, `C:\ProgramData` and `C:\Program Files`. Run it only on a
 throwaway runner.
 
-Every line is `PASS`, `FAIL`, `INFO` or `UNMEASURED`, then the spike and the
-assertion. A hosted runner is Windows Server, elevated, with no reboot, so some
+Between a `#` header line and a `#` summary line, every line is `PASS`, `FAIL`,
+`INFO` or `UNMEASURED`, then the spike and the assertion. `probe` exits 1 when
+any assertion failed, and the workflow fails once all five have run. A hosted runner is Windows Server, elevated, with no reboot, so some
 assertions cannot be measured there; those lines say why.
 
 ## What each spike asserts

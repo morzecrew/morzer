@@ -44,13 +44,23 @@ jobs:
           $work = 'C:\morzer-spike-work'
           $results = Join-Path $env:RUNNER_TEMP 'results'
           New-Item -ItemType Directory -Force -Path $results | Out-Null
+          # Every spike runs, whatever the one before it found; the step
+          # fails at the end if any of them did.
+          $PSNativeCommandUseErrorActionPreference = $false
+          $failed = @()
           foreach ($s in 's1', 's2', 's3', 's4', 's5') {
             Write-Host "::group::$s"
             & "$env:RUNNER_TEMP\probe.exe" $s $work 2>&1 | Tee-Object -FilePath (Join-Path $results "$s.txt")
-            Write-Host "exit $LASTEXITCODE"
+            $code = $LASTEXITCODE
+            Write-Host "exit $code"
+            if ($code -ne 0) { $failed += "$s (exit $code)" }
             Write-Host '::endgroup::'
           }
           Get-Content (Join-Path $results '*.txt') | Select-String -Pattern '^(FAIL|UNMEASURED)'
+          if ($failed.Count -gt 0) {
+            Write-Host "::error::failed: $($failed -join ', ')"
+            exit 1
+          }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
