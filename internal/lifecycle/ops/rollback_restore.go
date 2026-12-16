@@ -3,7 +3,6 @@ package ops
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -101,18 +100,6 @@ func returnWithBackup(
 		// past the stop, and the release being left would stay down.
 		if err := refuseOtherInstallationsBackup(manifest, inst.ID, opts.AllowCrossInstallation); err != nil {
 			return Result{}, err
-		}
-		assessment := domain.AssessRollback(
-			leavingRel.Manifest.EffectiveCompatibility(inst.RuntimeName()),
-			targetRel.Manifest.EffectiveCompatibility(inst.RuntimeName()),
-			current.SchemaAtInstall,
-		)
-		if assessment.RestoreRequired && !mayPutBackTheDatabase(manifest, opts.Components) {
-			return Result{}, domain.IncompatibleError(nil,
-				"backup %s puts back neither a database nor a volume, and %s cannot run on the database %s left",
-				ref.ID, target.Version, leaving.Version).
-				WithHint("return with a backup that holds the database, or the volume it lives in; " +
-					"`morzer backup inspect <id>` lists a backup's components")
 		}
 		_, declared := targetRel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore)
 		if err := manifest.CheckRestoreHook(opts.Components, target.Version, declared); err != nil {
@@ -247,7 +234,7 @@ func (d *Deps) backupTakenOn(ctx context.Context, v domain.Version, instID strin
 	}
 	for _, b := range backups {
 		if m, err := d.Backup.Inspect(ctx, b); err == nil && m.ReleaseVersion.Equal(v) &&
-			m.HoldsProductData() && (m.InstallationID == "" || m.InstallationID == instID) {
+			m.HoldsProductData() && (instID == "" || m.InstallationID == instID) {
 			return b, true
 		}
 	}
@@ -265,28 +252,22 @@ func refuseNewerBackup(m ports.BackupManifest, ref ports.BackupRef, to domain.Ve
 		WithHint("return with a backup taken on %s or earlier; `morzer backup list` shows each one's release", to)
 }
 
-// refuseOtherInstallationsBackup refuses another installation's backup unless
-// the operator allowed it, as the backup engine does where it writes.
+// refuseOtherInstallationsBackup refuses a backup that does not name this
+// installation unless the operator allowed it, as the backup engine does where
+// it writes: one that names none included.
 func refuseOtherInstallationsBackup(m ports.BackupManifest, instID string, allowed bool) error {
-	if allowed || m.InstallationID == "" || m.InstallationID == instID {
+	if allowed || instID == "" || m.InstallationID == instID {
 		return nil
 	}
-	return domain.BackupError(nil, "backup %s belongs to installation %s, but this machine is %s",
-		m.ID, m.InstallationID, instID).
+	owner := "belongs to installation " + m.InstallationID
+	if m.InstallationID == "" {
+		owner = "names no installation"
+	}
+	return domain.BackupError(nil, "backup %s %s, but this machine is %s", m.ID, owner, instID).
 		WithHint("if this machine is a rebuild of that one, run " +
 			"`morzer installation import <export> --identity <key>` first, which " +
 			"restores the original id. Otherwise pass --allow-cross-installation " +
 			"to restore another deployment's data on purpose.")
-}
-
-// mayPutBackTheDatabase reports whether restoring these components of the
-// backup can put a database back: the hook's database, or a volume, which may
-// be where the database lives. Files alone cannot.
-func mayPutBackTheDatabase(m ports.BackupManifest, selected []ports.Component) bool {
-	return slices.ContainsFunc(m.Components, func(c ports.ComponentRecord) bool {
-		return (c.Component == ports.ComponentDatabase || c.Component == ports.ComponentVolumes) &&
-			(len(selected) == 0 || slices.Contains(selected, c.Component))
-	})
 }
 
 // returning is the installation as the release returned to sees it: without

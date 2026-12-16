@@ -620,11 +620,9 @@ func TestAReturnRefusesBeforeTheStopWhatTheRestoreWouldRefuseAfter(t *testing.T)
 			func(m *ports.BackupManifest) { m.InstallationID = "inst_other" },
 			domain.ExitBackup, "belongs to installation inst_other",
 		},
-		"files without the database or a volume": {
-			func(m *ports.BackupManifest) {
-				m.Components = []ports.ComponentRecord{{Component: ports.ComponentFiles}}
-			},
-			domain.ExitIncompatible, "puts back neither a database nor a volume",
+		"a backup that names no installation": {
+			func(m *ports.BackupManifest) { m.InstallationID = "" },
+			domain.ExitBackup, "names no installation, but this machine is",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -647,8 +645,8 @@ func TestAReturnRefusesBeforeTheStopWhatTheRestoreWouldRefuseAfter(t *testing.T)
 }
 
 // Left to choose, a return passes over newer backups of the release it returns
-// to that it cannot return with: one with nothing of the product's, and
-// another installation's.
+// to that it cannot return with: one with nothing of the product's, another
+// installation's, and one that names no installation.
 func TestAReturnChoosesTheNewestBackupItCanReturnWith(t *testing.T) {
 	h, inst, _ := returnHarness(t)
 	ctx := context.Background()
@@ -660,6 +658,8 @@ func TestAReturnChoosesTheNewestBackupItCanReturnWith(t *testing.T) {
 		{ID: "bk_no_data", ReleaseVersion: v120, InstallationID: inst.ID,
 			Components: []ports.ComponentRecord{{Component: ports.ComponentConfig}}},
 		{ID: "bk_elsewhere", ReleaseVersion: v120, InstallationID: "inst_other",
+			Components: []ports.ComponentRecord{{Component: ports.ComponentDatabase}}},
+		{ID: "bk_unnamed", ReleaseVersion: v120,
 			Components: []ports.ComponentRecord{{Component: ports.ComponentDatabase}}},
 	}}
 

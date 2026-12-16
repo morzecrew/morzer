@@ -121,10 +121,8 @@ Bare `--restore` takes the newest backup of this installation taken on the
 release you return to that holds its data, which after an update is its
 pre-update backup; `--restore=<id>` names another, and `morzer backup list`
 shows each one's release. Refused before anything stops: a backup taken on a
-newer release than the one you return to, another installation's backup, and,
-where the newer release's database is past what the older one reads, a backup
-that puts back neither a database nor a volume. It is a restore, so it is
-destructive and confirmed as one:
+newer release than the one you return to, and one that does not name this
+installation. It is a restore, so it is destructive and confirmed as one:
 
 1. The backup is verified and checked against the older release, and the older
    release's configuration and images are prepared, while the newer one still
