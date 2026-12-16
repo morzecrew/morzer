@@ -38,16 +38,19 @@ prereleases. Asking is the consent, so no setting gates it. It needs no
 installation. Under `--json` the answer is `data.check`, and its `outdated`
 says whether to act on it.
 
-To have `doctor` ask as well, an installation has to consent, because the
-scheduled `doctor` would otherwise contact GitHub unprompted:
+To have `doctor` and the console ask as well, an installation has to consent,
+because the scheduled `doctor`, and the console as it starts, would otherwise
+contact GitHub unprompted:
 
 ```sh
 morzer config set manager.check=true
 ```
 
 From then on `doctor` runs `manager.version`. It warns while a newer manager is
-published, and the scheduled run notifies any target that takes warnings.
-Without the setting, the check reports "not checked" and asks nobody.
+published, and the scheduled run notifies any target that takes warnings. The
+[console](the-console.md#updating-morzer-itself) checks once as it starts where
+any installation on the machine has the setting. Without it, the check reports
+"not checked" and asks nobody.
 
 ## Upgrading
 

@@ -331,7 +331,7 @@ morzer config unset update.channel           # back to absent, which is always t
 | Setting | Meaning |
 | --- | --- |
 | `update.check` | Contact the vendor's registry unprompted, for `doctor` and `status`. Absent means off. |
-| `manager.check` | Ask GitHub unprompted whether a newer manager is published, for `doctor`. Absent means off. See [upgrading the manager](../operating/upgrading-the-manager.md). |
+| `manager.check` | Ask GitHub unprompted whether a newer manager is published, for `doctor` and when the console starts. Absent means off. See [upgrading the manager](../operating/upgrading-the-manager.md). |
 | `update.channel` | A mutable reference to follow. See [following a channel](../operating/updating.md#following-a-channel). |
 | `update.auto_apply` | Install what the channel offers, when the release declares a failure cannot end needing a database restore. |
 | `update.prune_releases` | End every update that succeeds by pruning releases past `retention.releases`, and their images, as a dev-mode machine does. The current, previous and staged releases are never pruned, and a prune that fails does not fail the update. Absent means off. |

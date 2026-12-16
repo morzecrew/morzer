@@ -143,6 +143,8 @@ func TestTheConsolesGoldenScreens(t *testing.T) {
 		for _, size := range goldenSizes {
 			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
 				m := board(t)
+				// The header's host strip as the CLI gives it.
+				m.host, m.version = []string{"web-1", "Debian 13", "v0.26.0"}, "0.26.0"
 				m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 				got := strings.Join(trimmed(shown(m)), "\n") + "\n"
 				path := filepath.Join("testdata", "console", fmt.Sprintf("%s-%dx%d.golden", name, size[0], size[1]))
