@@ -82,3 +82,44 @@ entries:
   - |-
     rely on the rename as written: a service running only its executable from the release is moved aside while it runs, kept under the kept name, and runs on from there until restarted, with no refusal and no warning
   lean: ask the service manager first
+- n: 10
+  at: "2026-12-16T16:05:09Z"
+  note: |-
+    S2.1 now measures the retry p0#7 proposes: a POSIX rename by handle retried only on ERROR_SHARING_VIOLATION replaces a file whose holder did not share delete once it lets go, in 7 attempts of 20 x 50 ms (results/s2.txt:13, run 49837544472). p0#7's retry is measured, not inferred.
+- n: 11
+  at: "2026-12-16T16:05:09Z"
+  note: |-
+    S5.1 before logon, measured under QEMU on Windows 11 Home 10.0.26300 with autologon off and a real reboot: decision 7's boot task holds. The boot-trigger task ran as SYSTEM (S-1-5-18) in session 0, its own output dated 15:49:16Z (Task Scheduler LastRunTime 15:49:13Z, LastTaskResult 0), 5 s after LastBootUpTime 15:49:11.5Z. From that boot (Security record 922) to the readings nobody logged on interactively: the only type-2 logons are the lock screen's Font Driver Host\UMFD and Window Manager\DWM virtual accounts, Win32_ComputerSystem.UserName is empty, no explorer.exe runs, and the screen showed the lock screen. The first logon by a user is the SSH that read it, at 15:49:31Z, a network logon (type 3), not an interactive one. quser does not ship on Home. spikes/0079-windows/results/qemu-s5-boot.txt:82-110,217-223
+- n: 12
+  at: "2026-12-16T16:05:09Z"
+  note: |-
+    S4 on Windows 11 Home 10.0.26300 under QEMU (Secure Boot, swtpm TPM 2.0): Win32_EncryptableVolume answers, and C:'s ProtectionStatus reads as the number 0; Get-WindowsFeature does not exist (as on any client), while the BitLocker module (Get-BitLockerVolume, Enable-BitLocker) and manage-bde answer. S4.2's data VHDX, turned on with a recovery password, reads 1. Setup itself encrypted C: (automatic device encryption, XTS-AES 128) and left it with no key protector: ProtectionStatus 0 while converting and once fully encrypted. Enable-BitLocker -TpmProtector, then Resume-BitLocker, made it 1, also after a reboot. Home has BitLocker; logged against decision 5 (below). spikes/0079-windows/results/qemu-s4-home.txt
+- n: 13
+  at: "2026-12-16T16:05:09Z"
+  note: |-
+    S4 on Windows 11 Pro 10.0.26300 with a TPM, under QEMU (Secure Boot, swtpm TPM 2.0): decision 5's reading holds on a TPM-protected OS volume. Setup encrypted C: by itself (Device Encryption initialized automatically) with no key protector, ProtectionStatus 0 throughout. Enable-BitLocker -MountPoint C: -TpmProtector refused while the install ISO was in a drive (0x80310030, bootable media); with the drives ejected it added a TPM protector (PCR 7, 11: Secure Boot) and C: still read 0, also with a recovery password added and after a reboot the TPM unsealed. Resume-BitLocker made it 1, and the probe read 1 before and after the next reboot. ProtectionStatus is 0 exactly while the volume's key sits in clear on the disk. spikes/0079-windows/results/qemu-s4-pro-tpm.txt:63-111,175-191,209,242
+- n: 14
+  at: "2026-12-16T16:05:09Z"
+  note: |-
+    A third-party scanner is not measured, by the owner's decision: Windows Defender is enough, and it was measured on windows-latest with real-time protection turned on, blocking none of 400 renames of a just-written .env or .exe (spikes/0079-windows/results/s2.txt:15-18).
+- n: 15
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  kind: contradicted
+  at: "2026-12-16T16:05:19Z"
+  attempt: 1
+  claim: |-
+    §5.6 says decision 5 is measured on Windows Home, which has no BitLocker. Home has it: on Windows 11 Home 10.0.26300 with a TPM and Secure Boot, Win32_EncryptableVolume, the BitLocker module and manage-bde all answer, and ProtectionStatus reads as a number. Setup encrypts C: by itself (automatic device encryption) and leaves it with no key protector, so a stock Home or Pro reads 0 and decision 5 refuses it. Enable-BitLocker -TpmProtector alone leaves C: at 0, also after a reboot; Resume-BitLocker then makes it 1, on Home as on Pro.
+  evidence: spikes/0079-windows/results/qemu-s4-home.txt:79-135
+  action: departed
+  proposal: |-
+    ASSUMED: decision 5 applies to Home as to Pro, unchanged: ProtectionStatus 1 passes, 0 refuses. init's refusal and doctor's failure name the remedy that works on the volume a stock Windows 11 leaves (encrypted, no key protector): add a TPM protector and a recovery password (Enable-BitLocker -MountPoint C: -TpmProtector; Add-BitLockerKeyProtector -RecoveryPasswordProtector, the password kept elsewhere), then Resume-BitLocker -MountPoint C:, with any install media out of the drives, since Enable-BitLocker refuses while it is in (0x80310030). §5.6's 'which has no BitLocker' is struck.
+  options:
+  - |-
+    Home as having no BitLocker, refused outright or passed only with --allow-unencrypted-disk: wrong, Home reaches ProtectionStatus 1 with two cmdlets
+  - |-
+    count a fully encrypted volume (ConversionStatus 1) as protected: device encryption with no protector keeps the key in clear on the disk, so anyone holding the disk reads it; ProtectionStatus 0 is the right answer
+  - |-
+    the refusal names only Enable-BitLocker: the operator runs it, C: stays at 0, and init still refuses with no reason the operator can see
+  lean: decision 5 unchanged on Home, with the remedy named

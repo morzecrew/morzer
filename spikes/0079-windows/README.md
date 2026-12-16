@@ -170,12 +170,27 @@ rename failing to find a running service: logged as a proposal (below).
   load); with `PSModulePath` removed from its environment it loads them.
   `Get-CimInstance` loaded either way. morzer should start `powershell.exe`
   without `PSModulePath`.
-- **Unmeasured:** Windows Home. The runner is Server; whether Home exposes
-  `Win32_EncryptableVolume` (it has device encryption, not BitLocker
-  management) needs a Home machine. The OS volume protected by a TPM is
-  unmeasured too; the virtual disk is a data volume.
+- **Windows Home**, measured under QEMU (below,
+  `results/qemu-s4-home.txt`): Home has BitLocker. `Win32_EncryptableVolume`,
+  the BitLocker module and `manage-bde` all answer, and `ProtectionStatus`
+  reads as a number. Only `Get-WindowsFeature` is missing, as on any client.
+  S4.2's data disk turns on and reads 1, as on Server.
+- **A stock Windows 11 encrypts C: by itself.** On Home and Pro, with a
+  TPM and Secure Boot, setup started automatic device encryption. It left C:
+  with no key protector: `ProtectionStatus` 0 while converting and once fully
+  encrypted. The key sits in clear on the disk, so 0 is the right answer,
+  and decision 5 refuses a stock machine.
+- **The OS volume protected by a TPM**, on Pro (`results/qemu-s4-pro-tpm.txt`):
+  `Enable-BitLocker -MountPoint C: -TpmProtector` refuses while install media
+  is in a drive (`0x80310030`). With the drives empty it adds a TPM protector
+  (PCR 7, 11), and C: still reads 0. It also reads 0 with a recovery password
+  added, and after a reboot the TPM unsealed. `Resume-BitLocker` makes it 1,
+  and it reads 1 to the probe before and after the next reboot. Home takes
+  the same two cmdlets to 1.
 
-Decision 5 holds as far as a Server can show.
+Decision 5's reading holds on Server, Home and Pro with a TPM. What
+contradicts it is §5.6 saying Home has no BitLocker, and the remedy that
+`init`'s refusal must name: logged as a proposal (below).
 
 ### S5 — tasks (decisions 7, 10, 24, 25, 28)
 
@@ -193,19 +208,27 @@ Decision 5 holds as far as a Server can show.
 - The task's `PATH` does not hold `morzer.exe`'s directory, so `sops.exe`
   beside it is not found; with that directory first on `PATH` it is, and
   runs.
-- **Unmeasured:** that the boot trigger fires before anyone logs on. A
-  hosted runner cannot reboot, so the task was started on demand.
+- **Before anyone logs on**, measured under QEMU on Home with autologon off
+  and a real reboot (`results/qemu-s5-boot.txt`). The boot task's own output
+  is dated 5 s after `LastBootUpTime`, as SYSTEM in session 0. From that
+  boot until it was read, nobody logged on interactively. The only type-2
+  logons are the lock screen's `UMFD` and `DWM` virtual accounts,
+  `Win32_ComputerSystem.UserName` is empty, no `explorer.exe` runs, and the
+  screen shows the lock screen. The SSH session that read all this is a
+  network logon (type 3), not an interactive one. The probe's own
+  `UNMEASURED S5.1` line is fixed text for the runner. `quser` does not ship
+  on Home.
 
-Decisions 7, 10, 24, 25 and 28 hold as far as a runner can show.
+Decisions 7, 10, 24, 25 and 28 hold.
 
 ## What stays unmeasured
 
 | Assertion | Why | Where to measure it |
 | --- | --- | --- |
-| A boot task runs before anyone logs on | a hosted runner cannot reboot | a VM, rebooted, with the task's `LastRunTime` read after |
-| BitLocker on Windows Home | the runner is Server | a Home machine |
-| BitLocker on the OS volume with a TPM | the runner has no TPM protector | a machine with one |
-| A third-party scanner, or Defender under load, holding a just-written file | Defender with real-time protection on blocked none of 400 | a host with the scanner installed |
+| A third-party scanner holding a just-written file | not to be measured, by the owner's decision: Defender is enough, and with real-time protection on it blocked none of 400 | — |
+
+A boot task before logon, BitLocker on Home and BitLocker on a TPM-protected
+OS volume were measured under QEMU (below).
 
 ## What it settles
 
@@ -214,10 +237,10 @@ Decisions 7, 10, 24, 25 and 28 hold as far as a runner can show.
 | S1 | holds; `.old`'s removal at the next start must tolerate a failure | 8, 26 |
 | S2 | `current` as a symlink holds with a rename by handle; `MoveFileEx` cannot replace a held file or a link; a running executable does not block a release's rename | 13; §9 and 27 contradicted |
 | S3 | the protected tree and the virtual account hold; the walk as written refuses every path | 2, 3, §5.6; §5.3 contradicted |
-| S4 | holds on Server; start `powershell.exe` without `PSModulePath` | 5 |
-| S5 | holds, short of a real boot | 7, 10, 24, 25, 28 |
+| S4 | holds on Server, Home and a TPM-protected OS volume; start `powershell.exe` without `PSModulePath`; a stock Windows 11 reads 0 until `Resume-BitLocker` | 5; §5.6's "Home has no BitLocker" contradicted |
+| S5 | holds, the boot task before logon included | 7, 10, 24, 25, 28 |
 
-Three proposals are logged on spec 0079 for the owner to settle:
+Four proposals are logged on spec 0079 for the owner to settle:
 
 - **p0#7, §9:** every rename that replaces something is a rename by handle
   (`FileRenameInfoEx`, `REPLACE_IF_EXISTS | POSIX_SEMANTICS`), and §9's
@@ -229,6 +252,10 @@ Three proposals are logged on spec 0079 for the owner to settle:
 - **p0#9, decision 27:** a repair asks the service manager which services
   run before its first rename, since a service running only its executable
   from the release does not fail that rename.
+- **p0#15, decision 5:** applies to Home unchanged. `init`'s refusal names
+  the remedy for the volume a stock Windows 11 leaves: a TPM protector and a
+  recovery password, then `Resume-BitLocker`, with no install media in a
+  drive.
 
 Decision 2, the one LOCKED row, holds: nothing here halts P1.
 
@@ -243,3 +270,49 @@ and the seventh found no fault. `results/` is the eighth, run
 [49837544472](https://github.com/morzecrew/morzer/actions/runs/49837544472),
 the first to measure the retry p0#7 proposes and to fail on a `FAIL`, except
 `run3-s1.txt`, the one run whose removal of `.old` failed.
+
+## Measured locally under QEMU
+
+A runner cannot reboot, run Home or hold a TPM, so S4 and S5.1 were run
+again on two local VMs, on 2026-12-16. Both are Windows 11 10.0.26300 from
+`Windows11_Client_x64_en-us_26300_9457.iso`: one Home, one Pro. Each runs
+under QEMU 11.1 with KVM, with UEFI and Secure Boot (OVMF, Microsoft keys
+enrolled with `virt-fw-vars`) and a TPM 2.0 (swtpm 0.10).
+
+Setup was unattended. An `autounattend.xml` on a second CD-ROM chose the
+edition (`/IMAGE/NAME`) and made a local administrator, with one autologon
+whose first-logon command installed OpenSSH from that CD. The guests have no
+network but SSH (`restrict=on`), so no Windows Update ran. The probe was
+cross-compiled from this directory (`GOOS=windows GOARCH=amd64 go build`),
+copied in with `scp`, and run over SSH, elevated. The results files name
+each command and hold its output.
+
+For the Pro VM (Home is the same with `home`, port 22201 and VNC `:91`):
+
+```sh
+swtpm socket --tpm2 --tpmstate dir=pro/tpm --ctrl type=unixio,path=pro/tpm/swtpm.sock \
+  --log file=pro/tpm/swtpm.log --daemon
+qemu-system-x86_64 -name morzer-0079-pro \
+  -machine q35,smm=on -enable-kvm -cpu host -smp 4 -m 8192 \
+  -global driver=cfi.pflash01,property=secure,value=on \
+  -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/edk2-ovmf/x64/OVMF_CODE.secboot.4m.fd \
+  -drive if=pflash,format=raw,unit=1,file=pro/OVMF_VARS.fd \
+  -chardev socket,id=chrtpm,path=pro/tpm/swtpm.sock -tpmdev emulator,id=tpm0,chardev=chrtpm -device tpm-tis,tpmdev=tpm0 \
+  -drive if=none,id=disk0,format=qcow2,file=pro/disk.qcow2 -device ide-hd,drive=disk0,bus=ide.0,bootindex=1 \
+  -drive if=none,id=cd0,media=cdrom,readonly=on,file=Windows11_Client_x64_en-us_26300_9457.iso -device ide-cd,drive=cd0,bus=ide.1,bootindex=2 \
+  -drive if=none,id=cd1,media=cdrom,readonly=on,file=pro/answer.iso -device ide-cd,drive=cd1,bus=ide.2 \
+  -nic user,model=e1000e,restrict=on,hostfwd=tcp:127.0.0.1:22202-:22 \
+  -display none -vnc 127.0.0.1:92 -qmp unix:pro/qmp.sock,server=on,wait=off \
+  -pidfile pro/qemu.pid -daemonize
+```
+
+Setup also needed:
+
+- `pro/OVMF_VARS.fd`: `virt-fw-vars --input OVMF_VARS.4m.fd --output pro/OVMF_VARS.fd --enroll-microsoft --microsoft-db all --microsoft-kek all --sb`.
+- `pro/disk.qcow2`: `qemu-img create -f qcow2 pro/disk.qcow2 64G`.
+- `answer.iso`: built with `pycdlib` (ISO 9660 level 4, Joliet and UDF).
+  WinPE reads only the ISO 9660 names, so they must be the real ones.
+- A key press over QMP (`send-key`), to answer the CD's "Press any key".
+- The two `-drive ... cdrom` lines only for setup. Both drives were
+  ejected over QMP before `Enable-BitLocker`, which refuses while install
+  media is in one.
