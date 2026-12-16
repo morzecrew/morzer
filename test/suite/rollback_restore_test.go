@@ -607,3 +607,56 @@ func TestAResumedReturnKeepsTheSchemaItRecordedWhenTheBackupHasGone(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, 12, current.SchemaAtInstall)
 }
+
+// What the backup engine would refuse only once the release being left is
+// down is refused before anything stops, so that release keeps serving.
+func TestAReturnRefusesBeforeTheStopWhatTheRestoreWouldRefuseAfter(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit func(*ports.BackupManifest)
+		code int
+		says string
+	}{
+		"another installation's backup": {
+			func(m *ports.BackupManifest) { m.InstallationID = "inst_other" },
+			domain.ExitBackup, "belongs to installation inst_other",
+		},
+		"files without the database or a volume": {
+			func(m *ports.BackupManifest) {
+				m.Components = []ports.ComponentRecord{{Component: ports.ComponentFiles}}
+			},
+			domain.ExitIncompatible, "puts back neither a database nor a volume",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, inst, _ := returnHarness(t)
+			ctx := context.Background()
+			refs, err := h.Deps.Backup.List(ctx)
+			require.NoError(t, err)
+			preUpdate := refs[0].ID
+			h.Deps.Backup = rewritten{h.Deps.Backup, preUpdate, tc.edit}
+			h.Runtime.Calls = nil
+
+			_, err = returnWith(ctx, h, inst, preUpdate)
+			require.Error(t, err)
+			assert.Equal(t, tc.code, domain.ExitCode(err))
+			assert.Contains(t, err.Error(), tc.says)
+			assert.Empty(t, h.Runtime.Calls, "the release being left was stopped first")
+			assert.Equal(t, "1.3.0", installedVersion(ctx, t, h))
+		})
+	}
+}
+
+// rewritten is a backup engine on which one backup's manifest reads otherwise.
+type rewritten struct {
+	ports.BackupEngine
+	id   string
+	edit func(*ports.BackupManifest)
+}
+
+func (w rewritten) Inspect(ctx context.Context, ref ports.BackupRef) (ports.BackupManifest, error) {
+	m, err := w.BackupEngine.Inspect(ctx, ref)
+	if ref.ID == w.id {
+		w.edit(&m)
+	}
+	return m, err
+}
