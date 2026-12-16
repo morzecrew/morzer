@@ -376,6 +376,7 @@ func TestAStepStoppedPastThePointOfNoReturnIsResumedBehindIt(t *testing.T) {
 	require.Error(t, err)
 	assert.Empty(t, second.compensated, "the resume undid what came before the half-written data")
 	assert.Contains(t, err.Error(), why)
+	assert.Equal(t, why, store.last().Steps[1].NoReturn, "a later resume would not know where the way back closed")
 }
 
 // The same point closes the way back for a step that aborts rather than
