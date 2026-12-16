@@ -865,8 +865,16 @@ decisions:
 - id: 111
   grade: ASSUMED
   text: |-
-    consent is read from the installations the console lists: with --config or --product that one alone; an installation whose state this user cannot read gives no consent.
+    Consent is read from the installations the console lists: with --config, that one alone; with --product, every one, since --product only chooses which is shown first; an installation whose state this user cannot read gives no consent.
   from: p5#15
+  history:
+  - at: "2026-12-16T03:45:09Z"
+    field: text
+    was: |-
+      consent is read from the installations the console lists: with --config or --product that one alone; an installation whose state this user cannot read gives no consent.
+    why: |-
+      the owner, 2026-12-16: whose consent is read is what the console lists; --product only chooses which installation is shown first
+    from: p0#11
 - id: 112
   grade: ASSUMED
   text: |-
