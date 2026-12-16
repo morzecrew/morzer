@@ -17,6 +17,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/managerfeed/signed"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/infra/lock"
@@ -491,4 +492,95 @@ func TestEveryPublishedRootFingerprintIsTheCompiledIns(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, string(raw), want, "%s does not publish the compiled-in root's fingerprint", path)
 	}
+}
+
+// A self-update publishes its six steps as it takes them, under one
+// operation id, and a dry run the plan of them (spec 0085 row 40): a console
+// running it in place draws them as it draws an update's.
+func TestSelfUpdatePublishesItsSteps(t *testing.T) {
+	record := func(s *selfUpdateHost) *[]events.Event {
+		var seen []events.Event
+		s.Deps.Bus.SubscribeFunc(func(e events.Event) {
+			switch e.Kind {
+			case events.KindStepStarted, events.KindStepFinished, events.KindPlan:
+				seen = append(seen, e)
+			}
+		})
+		return &seen
+	}
+	// steps is each step event as "<kind> <id> <status>".
+	steps := func(seen []events.Event) []string {
+		out := make([]string, 0, len(seen))
+		ids := map[string]bool{}
+		for _, e := range seen {
+			ids[e.OpID] = true
+			if e.Kind != events.KindPlan {
+				out = append(out, strings.TrimSpace(fmt.Sprintf("%s %s %s", e.Kind, e.StepID, e.Status)))
+			}
+		}
+		assert.Len(t, ids, 1, "the steps are not one operation's")
+		return out
+	}
+	all := []string{"download", "verify", "run", "lock", "swap", "record"}
+	ran := func(ids ...string) []string {
+		out := []string{}
+		for _, id := range ids {
+			out = append(out, "step.started "+id, "step.finished "+id+" succeeded")
+		}
+		return out
+	}
+
+	t.Run("a run", func(t *testing.T) {
+		s := newSelfUpdateHost(t, "0.12.0")
+		s.Deps.Bus = events.NewBus()
+		seen := record(s)
+		_, err := ops.SelfUpdate(context.Background(), s.Deps, ops.SelfUpdateOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, ran(all...), steps(*seen))
+	})
+
+	t.Run("a dry run", func(t *testing.T) {
+		s := newSelfUpdateHost(t, "0.12.0")
+		s.Deps.Bus = events.NewBus()
+		seen := record(s)
+		_, err := ops.SelfUpdate(context.Background(), s.Deps, ops.SelfUpdateOptions{DryRun: true})
+		require.NoError(t, err)
+		assert.Equal(t, ran("download", "verify", "run"), steps(*seen))
+		require.NotEmpty(t, *seen)
+		plan := (*seen)[len(*seen)-1]
+		require.Equal(t, events.KindPlan, plan.Kind, "a dry run published no plan")
+		ids := []string{}
+		for _, p := range plan.Plan {
+			ids = append(ids, p.ID)
+			assert.True(t, p.WillRun, p.ID)
+		}
+		assert.Equal(t, all, ids)
+		assert.Equal(t, domain.OpTypeManagerUpdate, plan.OpType)
+	})
+
+	t.Run("from a directory", func(t *testing.T) {
+		s := newSelfUpdateHost(t, "0.12.0")
+		s.Deps.Bus = events.NewBus()
+		seen := record(s)
+		_, err := ops.SelfUpdate(context.Background(), s.Deps, ops.SelfUpdateOptions{From: s.feed.dir, DryRun: true})
+		require.NoError(t, err)
+		assert.Equal(t, ran("verify", "run"), steps(*seen), "--from downloads nothing")
+		plan := (*seen)[len(*seen)-1]
+		require.Equal(t, events.KindPlan, plan.Kind)
+		assert.False(t, plan.Plan[0].WillRun, "the plan downloads what --from names")
+	})
+
+	t.Run("a signature that does not verify", func(t *testing.T) {
+		s := newSelfUpdateHost(t, "0.12.0")
+		s.Deps.Bus = events.NewBus()
+		other, _ := minisignKeypair(t)
+		s.feed.dir = publishManager(t, other, "0.13.0", "0.13.0")
+		seen := record(s)
+		_, err := ops.SelfUpdate(context.Background(), s.Deps, ops.SelfUpdateOptions{})
+		require.Error(t, err)
+		assert.Equal(t, append(ran("download"), "step.started verify", "step.finished verify failed"), steps(*seen))
+		last := (*seen)[len(*seen)-1]
+		require.NotNil(t, last.Err)
+		assert.Equal(t, "verify", last.Err.StepID, "the failure does not name its step")
+	})
 }
