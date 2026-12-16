@@ -9,7 +9,10 @@ import (
 )
 
 // setGroup puts the child in a process group whose id is its pid.
-func setGroup(cmd *osexec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} }
+func setGroup(cmd *osexec.Cmd) error {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return nil
+}
 
 // signalGroup signals the process group pgid leads.
 func signalGroup(pgid int, sig syscall.Signal) error { return syscall.Kill(-pgid, sig) }

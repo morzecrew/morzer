@@ -4,12 +4,17 @@ import (
 	"os"
 	osexec "os/exec"
 	"syscall"
+
+	"github.com/morzecrew/morzer/internal/domain"
 )
 
-// Compose is never driven on Windows (RFC 0079 decision 15): these keep the
-// package building there, and act on the leader alone.
+// Compose is never driven on Windows (RFC 0079 decision 15). A stream is
+// refused before it starts: nothing here could end what Compose starts under
+// it, and the rest keep the package building.
 
-func setGroup(*osexec.Cmd) {}
+func setGroup(*osexec.Cmd) error {
+	return domain.Internal(nil, "Compose is not driven on Windows (RFC 0079 decision 15)")
+}
 
 func signalGroup(pid int, _ syscall.Signal) error {
 	p, err := os.FindProcess(pid)

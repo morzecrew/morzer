@@ -288,11 +288,13 @@ jobs:
 
       # The Windows halves of packages whose other tests are POSIX's until
       # their phases port them: the port probe, memory and file system, the
-      # key file open, and the command gate on the unprotected tree.
+      # key file open, Compose's refusal, and the command gate on the
+      # unprotected tree.
       - run: >-
           go test -run Windows
           ./internal/lifecycle/preflight/
           ./internal/adapters/verify/minisign/
+          ./internal/adapters/runtime/compose/
           ./internal/cli/
 
       # The journal: appends and the trim share its lock, and the trim and a

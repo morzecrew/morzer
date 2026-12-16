@@ -172,7 +172,9 @@ func startStream(ctx context.Context, argv []string, cfg ports.RuntimeConfig, re
 	cmd := osexec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = cfg.WorkingDir
 	cmd.Env = exec.BaseEnv(cfg.Env)
-	setGroup(cmd)
+	if err := setGroup(cmd); err != nil {
+		return nil, err
+	}
 
 	// Group-wide TERM with a group-wide KILL escalation, mirroring the
 	// shared runner's signalGroup: the TERM falls back to the leader when
