@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `morzer rollback --restore` returns to the older release where a rollback is
+  refused because the database moved past what it reads: it stops the
+  installed release, puts back the backup taken on the older one, the
+  update's pre-update backup by default, with the older release's own restore
+  hook, and brings the older release up over it. A refused rollback's hint now
+  names it, and `rollback --json` reports the backup as `return_backup`.
+  Before, a restore put the backup back under the newer release and ran its
+  migrations again, so no command led back (#806).
 - With all installations chosen, the console's Overview lists each
   installation's release, the release ready to install, its services, health
   checks, newest backup and when it was installed, read from each

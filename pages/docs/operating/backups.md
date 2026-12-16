@@ -458,7 +458,10 @@ What it does, in order: verify the backup, check there is room to stage it,
 release over the restored data, its migrations and then its services, and run
 the smoke test. The migrations bring a backup taken at an older schema forward
 to the installed release's, which is why a backup from an older release is
-restored with a warning rather than refused. A product stopped with
+restored with a warning rather than refused. To go back to the older release as
+well, return with `morzer rollback --restore`, which restores with that
+release's hook and brings it up over the data (see
+[Rolling back](rolling-back.md#when-rollback-is-not-the-answer)). A product stopped with
 `morzer stop` stays stopped: the restore ends with the restore hook, and
 `morzer start` runs the migrations and starts it.
 
