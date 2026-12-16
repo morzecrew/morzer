@@ -412,3 +412,34 @@ type noRoom struct{ ports.BackupEngine }
 func (noRoom) CheckStagingSpace(context.Context, ports.BackupRef, ports.RestoreOptions) error {
 	return domain.BackupError(nil, "no room to stage the backup")
 }
+
+// A planned return lists its steps and changes nothing: not the release, not
+// the data, not the runtime, and not the journal.
+func TestAPlannedReturnChangesNothing(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	ctx := context.Background()
+	before, err := h.Deps.State.Operations(ctx, ops.OperationFilterAll())
+	require.NoError(t, err)
+	h.Runtime.DownConfigs, h.Runtime.UpConfigs = nil, nil
+
+	result, err := ops.Rollback(ctx, h.Deps, ops.RollbackOptions{
+		Options: ops.Options{Force: true, DryRun: true}, Restore: true,
+		ConfirmedInstallationID: inst.ID,
+	})
+	require.NoError(t, err)
+	var planned []string
+	for _, step := range result.Record.Steps {
+		planned = append(planned, step.ID)
+	}
+	for _, id := range []string{"stop-services", "restore-volumes", "restore-data", "point-to-previous", "migrate"} {
+		assert.Contains(t, planned, id)
+	}
+
+	assert.Equal(t, "1.3.0", installedVersion(ctx, t, h))
+	assert.Equal(t, "14", readSchemaMarker(t, h))
+	assert.Empty(t, h.Runtime.DownConfigs)
+	assert.Empty(t, h.Runtime.UpConfigs)
+	after, err := h.Deps.State.Operations(ctx, ops.OperationFilterAll())
+	require.NoError(t, err)
+	assert.Len(t, after, len(before), "a plan was journaled")
+}
