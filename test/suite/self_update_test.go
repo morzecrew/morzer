@@ -502,7 +502,8 @@ func TestSelfUpdatePublishesItsSteps(t *testing.T) {
 		var seen []events.Event
 		s.Deps.Bus.SubscribeFunc(func(e events.Event) {
 			switch e.Kind {
-			case events.KindStepStarted, events.KindStepFinished, events.KindPlan:
+			case events.KindStepStarted, events.KindStepFinished, events.KindPlan,
+				events.KindOperationStarted, events.KindOperationFinished:
 				seen = append(seen, e)
 			}
 		})
@@ -514,7 +515,12 @@ func TestSelfUpdatePublishesItsSteps(t *testing.T) {
 		ids := map[string]bool{}
 		for _, e := range seen {
 			ids[e.OpID] = true
-			if e.Kind != events.KindPlan {
+			switch e.Kind {
+			case events.KindPlan:
+			case events.KindOperationStarted:
+				// The step list a reader draws before any step starts.
+				out = append(out, fmt.Sprintf("%s %s", e.Kind, strings.Join(e.Steps, ", ")))
+			default:
 				out = append(out, strings.TrimSpace(fmt.Sprintf("%s %s %s", e.Kind, e.StepID, e.Status)))
 			}
 		}
@@ -522,6 +528,10 @@ func TestSelfUpdatePublishesItsSteps(t *testing.T) {
 		return out
 	}
 	all := []string{"download", "verify", "run", "lock", "swap", "record"}
+	// A run opens as every operation does, with its six steps; a dry run
+	// publishes its plan instead.
+	opened := "operation.started download the release, check the signed checksums, run it once, " +
+		"hold every installation's lock, put it in place, record it on each installation"
 	ran := func(ids ...string) []string {
 		out := []string{}
 		for _, id := range ids {
@@ -536,7 +546,10 @@ func TestSelfUpdatePublishesItsSteps(t *testing.T) {
 		seen := record(s)
 		_, err := ops.SelfUpdate(context.Background(), s.Deps, ops.SelfUpdateOptions{})
 		require.NoError(t, err)
-		assert.Equal(t, ran(all...), steps(*seen))
+		want := append([]string{opened}, ran(all...)...)
+		assert.Equal(t, append(want, "operation.finished  succeeded"), steps(*seen))
+		assert.Equal(t, domain.OpTypeManagerUpdate, (*seen)[0].OpType)
+		assert.Equal(t, "update morzer to 0.13.0", (*seen)[0].Description)
 	})
 
 	t.Run("a dry run", func(t *testing.T) {
@@ -578,8 +591,9 @@ func TestSelfUpdatePublishesItsSteps(t *testing.T) {
 		seen := record(s)
 		_, err := ops.SelfUpdate(context.Background(), s.Deps, ops.SelfUpdateOptions{})
 		require.Error(t, err)
-		assert.Equal(t, append(ran("download"), "step.started verify", "step.finished verify failed"), steps(*seen))
-		last := (*seen)[len(*seen)-1]
+		want := append([]string{opened}, ran("download")...)
+		assert.Equal(t, append(want, "step.started verify", "step.finished verify failed", "operation.finished  failed"), steps(*seen))
+		last := (*seen)[len(*seen)-2]
 		require.NotNil(t, last.Err)
 		assert.Equal(t, "verify", last.Err.StepID, "the failure does not name its step")
 	})

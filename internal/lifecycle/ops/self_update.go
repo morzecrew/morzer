@@ -77,12 +77,14 @@ type ManagerUpdate struct {
 // flight anywhere on the machine (decision 7).
 //
 // Each of its steps is published as it starts and ends (spec 0085 row 40),
-// and a dry run publishes the plan of them, so a console running it in place
-// draws them as it draws an update's.
+// a run opened and closed as every operation is, and a dry run publishes the
+// plan of them, so a console running it in place draws them as it draws an
+// update's.
 func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUpdate, error) {
-	st := &selfUpdateSteps{d: d, opID: d.newOpID()}
+	st := &selfUpdateSteps{d: d, opID: d.newOpID(), dryRun: opts.DryRun}
 	out, err := selfUpdate(ctx, d, opts, st)
 	st.end(err)
+	st.close(err)
 	return out, err
 }
 
@@ -139,6 +141,7 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 	if err != nil {
 		return out, err
 	}
+	st.desc = "update morzer to " + target.String()
 	if !out.DevBuild {
 		named := opts.To != "" || opts.From != ""
 		switch {
@@ -322,6 +325,12 @@ type selfUpdateSteps struct {
 	opID    string
 	open    int // the step running, plus one; 0 for none
 	started time.Time
+	// dryRun publishes a plan, not a run; desc names the run, and opened is
+	// when it was opened, at its first step: one that finds nothing newer
+	// runs no step and opens nothing.
+	dryRun bool
+	desc   string
+	opened time.Time
 }
 
 // begin ends the step running, as succeeded, and starts step i.
@@ -330,9 +339,30 @@ func (s *selfUpdateSteps) begin(i int) {
 	if s.d.Bus == nil {
 		return
 	}
+	if !s.dryRun && s.opened.IsZero() {
+		// The list a reader draws before any step starts, as an update's.
+		descs := make([]string, len(selfUpdateStepList))
+		for j, step := range selfUpdateStepList {
+			descs[j] = step.Description
+		}
+		s.opened = s.d.now()
+		s.d.Bus.Publish(events.OperationStarted(s.opID, domain.OpTypeManagerUpdate, s.desc, descs, false))
+	}
 	step := selfUpdateStepList[i]
 	s.open, s.started = i+1, s.d.now()
 	s.d.Bus.Publish(events.StepStarted(s.opID, step.ID, step.Description, i, len(selfUpdateStepList)))
+}
+
+// close closes the run begin opened, failed with err when there is one.
+func (s *selfUpdateSteps) close(err error) {
+	if s.d.Bus == nil || s.opened.IsZero() {
+		return
+	}
+	status, failure := domain.StatusSucceeded, (*domain.Error)(nil)
+	if err != nil {
+		status, failure = domain.StatusFailed, domain.AsError(err)
+	}
+	s.d.Bus.Publish(events.OperationFinished(s.opID, domain.OpTypeManagerUpdate, status, s.d.now().Sub(s.opened), failure))
 }
 
 // end ends the step running, failed with err when there is one.

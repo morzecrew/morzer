@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -12,10 +13,28 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 )
 
 // Spec 0085 P5: morzer's own update (§5.8).
+
+// selfUpdating is what self-update's stream carries: its run opened with
+// its six steps, then each step, the last one running.
+func selfUpdating() []string {
+	descs := []string{"download the release", "check the signed checksums", "run it once",
+		"hold every installation's lock", "put it in place", "record it on each installation"}
+	ids := []string{"download", "verify", "run", "lock", "swap", "record"}
+	out := []string{event(events.Event{Kind: events.KindOperationStarted, OpID: "op_1", OpType: domain.OpTypeManagerUpdate,
+		Description: "update morzer to 0.27.0", StepCount: len(descs), Steps: descs})}
+	for i, id := range ids {
+		out = append(out, startedAs(id, i, len(ids), descs[i]))
+		if i < len(ids)-1 {
+			out = append(out, finished(id, time.Second, nil))
+		}
+	}
+	return out
+}
 
 var selfAct = ConsoleAction{Label: "update morzer to 0.27.0", Args: []string{"self-update", "--to=0.27.0"},
 	Line: "morzer self-update --to=0.27.0"}
@@ -135,6 +154,11 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		require.NotNil(t, m.run)
 		assert.Empty(t, m.run.product)
 		assert.Contains(t, shown(m), "Updating morzer")
+		emit(t, m, selfUpdating()...)
+		out = shown(m)
+		assert.Contains(t, out, "✓ download the release", "each step as it ran")
+		assert.Contains(t, out, "record it on each installation")
+		assert.NotContains(t, out, "Update morzer to 0.27.0  ", "the steps, not the run as one")
 		press(m, "h")
 		assert.Contains(t, strings.Split(shown(m), "\n")[0], "morzer · manager-update", "the header names what runs")
 		press(m, "o")

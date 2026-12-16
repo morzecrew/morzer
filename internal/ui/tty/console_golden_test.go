@@ -75,6 +75,7 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 			drain(m, m.key("u"))
 			landRun(m, m.key("y"))
 			require.NotNil(t, m.run)
+			emit(t, m, append(selfUpdating(), finished("record", time.Second, nil))...)
 			ended(t, m, `{"ok":true,"data":{"from":"0.26.0","to":"0.27.0","updated":true}}`, nil)
 			return m
 		},
