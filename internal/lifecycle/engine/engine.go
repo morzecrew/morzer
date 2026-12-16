@@ -149,13 +149,6 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 		}
 	}
 
-	e.journal(ctx, st, rec)
-	e.bus.Publish(events.OperationStarted(op.ID, op.Type, op.Description,
-		stepDescriptions(op.Steps), false))
-
-	completed := make([]int, 0, len(op.Steps))
-	var failure error
-	var failedIdx = -1
 	// The step after which nothing may be compensated over; -1 until a
 	// step passes the point of no return.
 	noReturnIdx := -1
@@ -163,7 +156,8 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 	// It lived in that process's memory, and the step that passed it may
 	// run again and find nothing to report -- a migration already at its
 	// schema -- which left a later failure free to compensate across it
-	// (#805).
+	// (#805). Restored before the run's first write, which would otherwise
+	// journal a record without it.
 	if opts.Resume && opts.Prior != nil {
 		for i, s := range opts.Prior.Steps {
 			if s.NoReturn != "" && i < len(rec.Steps) {
@@ -174,6 +168,14 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 			}
 		}
 	}
+
+	e.journal(ctx, st, rec)
+	e.bus.Publish(events.OperationStarted(op.ID, op.Type, op.Description,
+		stepDescriptions(op.Steps), false))
+
+	completed := make([]int, 0, len(op.Steps))
+	var failure error
+	var failedIdx = -1
 
 	for i := 0; i < len(op.Steps); i++ {
 		step := op.Steps[i]
@@ -220,17 +222,22 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 			maps.Copy(merged, flags)
 			rec.Flags = merged
 		}
+		// Journaled in the same write as the step's status: a crash
+		// between two writes left a finished step on record without the
+		// point it passed (#805). A step that failed past it is the
+		// point too, as handleFailure has it.
+		if noReturnIdx < 0 && st.pointOfNoReturn() != "" {
+			noReturnIdx = i
+			rec.Steps[i].NoReturn = st.pointOfNoReturn()
+			if stepErr == nil {
+				rec.Steps[i].Message = st.pointOfNoReturn()
+			}
+		}
 		e.journal(ctx, st, rec)
 
 		if stepErr == nil {
 			if status == domain.StepSucceeded || status == domain.StepSkipped {
 				completed = append(completed, i)
-			}
-			if noReturnIdx < 0 && st.pointOfNoReturn() != "" {
-				noReturnIdx = i
-				rec.Steps[i].Message = st.pointOfNoReturn()
-				rec.Steps[i].NoReturn = st.pointOfNoReturn()
-				e.journal(ctx, st, rec)
 			}
 			continue
 		}
