@@ -191,7 +191,7 @@ func (m *consoleModel) reviewTitle() string {
 	if v, ok := spelled[verb]; ok {
 		verb = v
 	}
-	return strings.TrimSpace(capital(verb) + " " + clean(a.product) + " " + rest)
+	return strings.Join(strings.Fields(capital(verb)+" "+clean(a.product)+" "+rest), " ")
 }
 
 // reviewCost is the review's one line of cost (§5.3, 0083 row 47), where the

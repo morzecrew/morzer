@@ -3,6 +3,7 @@ package tty
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -295,4 +296,23 @@ func TestMorzersUpdateIsAnUpdate(t *testing.T) {
 	m.nav.chip = 2
 	require.Equal(t, "updates", activityChips[m.nav.chip])
 	assert.True(t, m.inChip(domain.OpTypeManagerUpdate, levelOK))
+}
+
+// Row 105: from one installation's palette, morzer's update is morzer's own,
+// reviewed and run in no installation's name.
+func TestMorzersUpdateFromOneInstallationIsNotItsOwn(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{selfAct}, review: ConsoleReview{Passed: true}}
+	m := managerConsole(t, f, &fakeManager{consent: true, newer: "0.27.0"})
+	drain(m, m.choose("alpha"))
+	drain(m, m.openAct())
+	at := slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.label == "update morzer to 0.27.0" })
+	require.GreaterOrEqual(t, at, 0)
+	m.acting.cursor = at
+	press(m, "enter")
+	require.Len(t, f.reviewed, 1)
+	assert.Equal(t, "Update morzer to 0.27.0", m.reviewTitle())
+	landRun(m, m.key("y"))
+	require.NotNil(t, m.run)
+	assert.Contains(t, shown(m), "Updating morzer")
+	assert.NotContains(t, shown(m), "Updating morzer · alpha")
 }

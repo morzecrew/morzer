@@ -270,6 +270,11 @@ func (m *consoleModel) startReview(i int) tea.Cmd {
 func (m *consoleModel) reviewAction(action ConsoleAction) tea.Cmd {
 	a := m.acting
 	a.stop()
+	if isSelfUpdate(action) {
+		// Morzer's own, whichever installation's palette offered it
+		// (row 105): reviewed and run in no installation's name.
+		a.product = ""
+	}
 	if action.Direct {
 		a.stage, a.review = actReview, ConsoleReview{Action: action, Passed: true}
 		return m.confirm()
