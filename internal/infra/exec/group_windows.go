@@ -3,6 +3,7 @@ package exec
 import (
 	osexec "os/exec"
 	"strings"
+	"sync"
 	"syscall"
 	"unsafe"
 
@@ -12,8 +13,13 @@ import (
 // group is the tree a child runs in: a Job Object that ends every process in
 // it when it is closed (RFC 0079 decision 10). The child starts suspended and
 // is resumed only once it is in the job, so nothing it starts escapes.
+//
+// mu guards job: the escalation can fire as Run releases the job, and a
+// closed handle's value is handed to the next one opened, so a kill after
+// release would end somebody else's job.
 type group struct {
 	c   *osexec.Cmd
+	mu  sync.Mutex
 	job windows.Handle
 }
 
@@ -57,7 +63,14 @@ func (g *group) attach() error {
 }
 
 // release closes the job, which ends whatever the child left running.
-func (g *group) release() { _ = windows.CloseHandle(g.job) }
+func (g *group) release() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.job != 0 {
+		_ = windows.CloseHandle(g.job)
+		g.job = 0
+	}
+}
 
 // stop sends CTRL_BREAK to the child's process group, which a console
 // program can handle to end cleanly. A child with no console to send it
@@ -73,7 +86,13 @@ func (g *group) stop() error {
 }
 
 // kill ends every process in the job.
-func (g *group) kill() { _ = windows.TerminateJobObject(g.job, 1) }
+func (g *group) kill() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.job != 0 {
+		_ = windows.TerminateJobObject(g.job, 1)
+	}
+}
 
 // envName is an environment variable's name as Windows compares it: PATH and
 // Path are one variable.
