@@ -52,13 +52,21 @@ func TestARunOutlivesItsConsoleOnWindows(t *testing.T) {
 	require.NoError(t, windows.CreateProcess(nil, line, nil, nil, false, windows.EXTENDED_STARTUPINFO_PRESENT, nil, nil, &si.StartupInfo, &pi))
 	defer func() { _ = windows.CloseHandle(pi.Process); _ = windows.CloseHandle(pi.Thread) }()
 
-	require.Eventually(t, func() bool { return exists(filepath.Join(dir, "started")) }, 10*time.Second, 20*time.Millisecond,
+	// Waited for from the run itself: Go drops a console's events that come
+	// while a process is still in package init, so a run closed on before it
+	// got that far would outlive its console whatever it was started with.
+	require.Eventually(t, func() bool { return exists(filepath.Join(dir, "running")) }, 10*time.Second, 20*time.Millisecond,
 		"the console never started its run")
 	windows.ClosePseudoConsole(console)
 	ev, err := windows.WaitForSingleObject(pi.Process, 5000)
 	require.NoError(t, err)
 	require.Equal(t, uint32(windows.WAIT_OBJECT_0), ev, "the console outlived its window: the case closed nothing")
-	require.False(t, exists(filepath.Join(dir, "done")), "the run had finished before its console closed: the case proves nothing")
+	// The run waits for this before it finishes, so it cannot have finished
+	// before its console closed, however slowly this test ran. Written once a
+	// run still attached to the console has had time to be ended with it: a
+	// pause that only makes the test slower, never wrong.
+	time.Sleep(2 * time.Second)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "release"), nil, 0o600))
 	require.Eventually(t, func() bool { return exists(filepath.Join(dir, "done")) }, 10*time.Second, 50*time.Millisecond,
 		"the run ended with its console")
 }
@@ -73,10 +81,12 @@ func TestWindowsRunStandIn(t *testing.T) {
 		run.Env = append(os.Environ(), standInRole+"=run")
 		detach(run)
 		require.NoError(t, run.Start())
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "started"), nil, 0o600))
 		time.Sleep(time.Hour)
 	case "run":
-		time.Sleep(2 * time.Second)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "running"), nil, 0o600))
+		for !exists(filepath.Join(dir, "release")) {
+			time.Sleep(20 * time.Millisecond)
+		}
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "done"), nil, 0o600))
 	}
 }
