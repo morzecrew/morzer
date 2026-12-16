@@ -356,9 +356,7 @@ func s3Walk(tree string, userSID *windows.SID, as func(func())) {
 			}
 			return os.WriteFile(f, []byte("replaced"), 0o644)
 		}, true},
-		{"file grants write data", "", "D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FW;;;" + bu + ")", false, func(f string) error {
-			return os.WriteFile(f, []byte("replaced"), 0o644)
-		}, true},
+		{"file grants write data", "", "D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FW;;;" + bu + ")", false, overwrite, true},
 		{"directory grants delete child and add file", "(A;;0x46;;;" + bu + ")", "", false, func(f string) error {
 			if err := os.Remove(f); err != nil {
 				return err
@@ -369,10 +367,24 @@ func s3Walk(tree string, userSID *windows.SID, as func(func())) {
 			return os.Remove(f)
 		}, true},
 		{"file grants WRITE_DAC", "", "D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;WD;;;" + bu + ")", false, func(f string) error {
-			if err := setDACL(f, "D:PAI(A;;FA;;;"+bu+")"); err != nil {
+			// By handle: SetNamedSecurityInfo also reads the old DACL,
+			// which WRITE_DAC alone does not allow.
+			h, err := windows.CreateFile(utf16(f), windows.WRITE_DAC, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, 0, 0)
+			if err != nil {
 				return err
 			}
-			return os.WriteFile(f, []byte("replaced"), 0o644)
+			sd, err := windows.SecurityDescriptorFromString("D:PAI(A;;FA;;;" + bu + ")")
+			if err != nil {
+				windows.CloseHandle(h)
+				return err
+			}
+			dacl, _, _ := sd.DACL()
+			err = windows.SetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil)
+			windows.CloseHandle(h)
+			if err != nil {
+				return err
+			}
+			return overwrite(f)
 		}, true},
 		{"file grants WRITE_OWNER", "", "D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;WO;;;" + bu + ")", false, func(f string) error {
 			sid, _ := windows.StringToSid(bu)
@@ -425,6 +437,18 @@ func s3Walk(tree string, userSID *windows.SID, as func(func())) {
 		check((len(ref) > 0) == won, "S3.3", "%s: the walk counting only what replaces %s: %v", c.name, map[bool]string{true: "refuses", false: "passes"}[len(ref) > 0], ref)
 		info("S3.3", "%s: the walk as written %s: %v", c.name, map[bool]string{true: "refuses", false: "passes"}[len(lit) > 0], lit)
 	}
+}
+
+// overwrite writes over a file's bytes in place, which is all write data
+// needs to grant: no truncation, no attributes.
+func overwrite(f string) error {
+	h, err := os.OpenFile(f, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer h.Close()
+	_, err = h.WriteAt([]byte("replaced"), 0)
+	return err
 }
 
 func enablePrivilege(name string) {

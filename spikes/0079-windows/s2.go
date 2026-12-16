@@ -343,7 +343,7 @@ func s2ReleaseRename(dir string) {
 		case err != nil:
 			check(stillThere == nil && moved != nil, "S2.5", "%s: the first rename fails and nothing has moved, so the repair can be refused naming the services: %s", label, errno(err))
 		default:
-			info("S2.5", "%s: the rename went through with the file open, so the holder now has it under the aside name", label)
+			info("S2.5", "%s: the rename went through while it ran, so the rename alone does not find a running service (decision 27); it runs on from the aside name", label)
 		}
 		release()
 		if err != nil {

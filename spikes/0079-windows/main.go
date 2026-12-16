@@ -173,8 +173,17 @@ func run(name string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
+// powershell runs Windows PowerShell 5.1 without the PSModulePath a
+// PowerShell 7 parent leaves, which stops 5.1 loading its own modules (S4).
 func powershell(script string) (string, error) {
-	return run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(strings.ToUpper(kv), "PSMODULEPATH=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
 }
 
 func osCaption() string {

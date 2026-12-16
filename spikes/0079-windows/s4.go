@@ -41,6 +41,13 @@ func s4() {
 			check(err == nil && numeric, "S4.1", "%s ProtectionStatus reads as the number %s (0 off, 1 on, 2 unknown)", v.DriveLetter, v.ProtectionStatus)
 		}
 	}
+	// The run step is PowerShell 7, as an operator's prompt may be. A child
+	// powershell.exe that keeps its PSModulePath cannot load 5.1's modules.
+	inherited, err := run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+		`$null = ConvertTo-SecureString 'x' -AsPlainText -Force; Get-Command Get-CimInstance | Out-Null; 'loaded'`)
+	info("S4.4", "Windows PowerShell 5.1 started from PowerShell 7, PSModulePath kept: %v %s", errOrNil(err), firstLine(inherited))
+	cleared, err := powershell(`$null = ConvertTo-SecureString 'x' -AsPlainText -Force; 'loaded'`)
+	info("S4.4", "the same, PSModulePath removed: %v %s", errOrNil(err), firstLine(cleared))
 	// The same query as manage-bde would answer, for comparison only.
 	text, err := run("manage-bde.exe", "-status", "C:")
 	info("S4", "manage-bde -status C: (localised text, not read by the design): %v %s", err, strings.Join(strings.Fields(text), " "))
@@ -61,8 +68,7 @@ func s4Protected() {
 		unmeasured("S4.2", "a protected volume: diskpart could not make one: %v %s", err, strings.Join(strings.Fields(out), " "))
 		return
 	}
-	out, err = powershell(`$p = ConvertTo-SecureString ('Spike-' + [guid]::NewGuid()) -AsPlainText -Force; ` +
-		`Enable-BitLocker -MountPoint 'W:' -PasswordProtector -Password $p -UsedSpaceOnly -ErrorAction Stop | Out-Null; 'enabled'`)
+	out, err = powershell(`Enable-BitLocker -MountPoint 'W:' -RecoveryPasswordProtector -UsedSpaceOnly -ErrorAction Stop | Out-Null; 'enabled'`)
 	if err != nil {
 		unmeasured("S4.2", "a protected volume: Enable-BitLocker refused on this runner: %v %s", err, strings.Join(strings.Fields(out), " "))
 		return
