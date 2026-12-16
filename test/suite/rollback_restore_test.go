@@ -338,6 +338,23 @@ func TestAReturnIsResumedOnlyWhereItLeftOff(t *testing.T) {
 			domain.AsError(err).Hint)
 		assert.Empty(t, h.Runtime.Calls)
 	})
+	// Out of band: no operation ran, and a release neither end of the return
+	// is installed.
+	t.Run("onto a release it was not between", func(t *testing.T) {
+		h, inst, rebind := returnHarness(t)
+		interruptReturnAt(t, h, inst, rebind, "Pull")
+		ctx := context.Background()
+		current, err := h.Deps.State.CurrentRelease(ctx)
+		require.NoError(t, err)
+		current.Version = domain.MustParseVersion("1.4.0")
+		require.NoError(t, h.Deps.State.SetCurrentRelease(ctx, current))
+		h.Runtime.Calls = nil
+
+		_, err = resumeReturn(h, inst)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "it restored onto 1.2.0, and")
+		assert.Empty(t, h.Runtime.Calls)
+	})
 	t.Run("with no room to stage it", func(t *testing.T) {
 		h, inst, rebind := returnHarness(t)
 		// Before the stop: a resume past it has stopped the product,

@@ -95,10 +95,18 @@ func TestRollbackRestoreNeedsTheBackupEngineWhole(t *testing.T) {
 	r.Run("rollback", "--restore", "--force", "--confirm", id).Failed().
 		StderrContains("no previous release to roll back to")
 
-	require.NoError(t, os.Remove(r.Path("opt", "demo", "releases", "1.2.0", "compose", "compose.embedded.yaml")))
+	// The release loads, and its configuration no longer does: the profile
+	// the installation records is gone from it.
+	manifest := r.Path("opt", "demo", "releases", "1.2.0", "manifest.yaml")
+	raw, err := os.ReadFile(manifest)
+	require.NoError(t, err)
+	renamed := strings.Replace(string(raw), "      embedded: [", "      bundled: [", 1)
+	require.NotEqual(t, string(raw), renamed)
+	require.NoError(t, os.WriteFile(manifest, []byte(renamed), 0o644))
+
 	r.Run("rollback", "--force").Failed().StderrContains("no previous release to roll back to")
 	out := r.Run("rollback", "--restore", "--force", "--confirm", id).Failed()
-	out.StderrContains("compose.embedded.yaml")
+	out.StderrContains("embedded")
 	assert.NotContains(t, out.Stderr, "no previous release")
 }
 
