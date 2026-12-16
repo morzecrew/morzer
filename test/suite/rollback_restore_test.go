@@ -16,6 +16,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/backup/hookbackup"
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
@@ -678,6 +679,40 @@ func TestAReturnTakesDownTheOneOffsOfTheReleaseItLeaves(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, h.Runtime.DownOptions)
 	assert.True(t, h.Runtime.DownOptions[0].RemoveOrphans, "the one-offs were left running")
+}
+
+// A backup that left storage out is used, but where the database is past what
+// the older release reads, what it left out is named before anything stops:
+// the older release runs over what the newer one left there.
+func TestAReturnNamesWhatTheBackupLeftOut(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	ctx := context.Background()
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	preUpdate := refs[0].ID
+	h.Deps.Backup = rewritten{h.Deps.Backup, preUpdate, func(m *ports.BackupManifest) {
+		m.Uncaptured = []ports.UncapturedVolume{{Volume: "pgdata", Kind: "volume"}}
+	}}
+	warned := messages(h, events.LevelWarn)
+	var stopped bool
+	h.Runtime.OnCall = func(method string) {
+		if method == "Down" && !stopped {
+			stopped = true
+			assert.NotEmpty(t, containing(*warned, "did not capture pgdata"), "the left-out volume was named only after the stop")
+		}
+	}
+
+	_, err = returnWith(ctx, h, inst, "")
+	require.NoError(t, err)
+	assert.Equal(t, "1.2.0", installedVersion(ctx, t, h))
+	var named string
+	for _, m := range *warned {
+		if strings.Contains(m, "did not capture pgdata") {
+			named = m
+		}
+	}
+	require.NotEmpty(t, named, "the left-out volume was not named")
+	assert.Contains(t, named, "1.2.0 runs over what 1.3.0 left there")
 }
 
 // rewritten is a backup engine on which one backup's manifest reads otherwise.

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
@@ -100,6 +101,21 @@ func returnWithBackup(
 		// past the stop, and the release being left would stay down.
 		if err := refuseOtherInstallationsBackup(manifest, inst.ID, opts.AllowCrossInstallation); err != nil {
 			return Result{}, err
+		}
+		// Which part of a backup holds the database is the hook's to know,
+		// not morzer's, but what the backup left out is on record. Said
+		// before anything stops, where the database is past what the older
+		// release reads: if it lives in what was left out, the older release
+		// runs over the newer one's.
+		if skipped := uncapturedNames(manifest.Uncaptured); skipped != "" && domain.AssessRollback(
+			leavingRel.Manifest.EffectiveCompatibility(inst.RuntimeName()),
+			targetRel.Manifest.EffectiveCompatibility(inst.RuntimeName()),
+			current.SchemaAtInstall,
+		).RestoreRequired {
+			d.Bus.Publish(events.Message(events.LevelWarn,
+				"backup %s did not capture %s, so %s runs over what %s left there; "+
+					"if the database is kept there, return with a backup that captured it",
+				ref.ID, skipped, target.Version, leaving.Version))
 		}
 		_, declared := targetRel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore)
 		if err := manifest.CheckRestoreHook(opts.Components, target.Version, declared); err != nil {

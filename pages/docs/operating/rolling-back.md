@@ -122,7 +122,12 @@ release you return to that holds its data, which after an update is its
 pre-update backup; `--restore=<id>` names another, and `morzer backup list`
 shows each one's release. Refused before anything stops: a backup taken on a
 newer release than the one you return to, and one that does not name this
-installation. It is a restore, so it is destructive and confirmed as one:
+installation. Which part of a backup holds the database is the restore hook's
+to know, so any backup with the product's data is accepted. Where the database
+is past what the older release reads and the backup left storage out, as a
+`--no-downtime` backup can, the return names what was left out before
+anything stops: the older release runs over what the newer one left there. It
+is a restore, so it is destructive and confirmed as one:
 
 1. The backup is verified and checked against the older release, and the older
    release's configuration and images are prepared, while the newer one still
