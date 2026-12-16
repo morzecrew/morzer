@@ -1022,6 +1022,10 @@ func verifyComponents(ctx context.Context, dir string, manifest ports.BackupMani
 // Restore puts back the volumes of a verified backup and then runs the
 // release's restore hook against it, or the one part opts.Part names.
 func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	if opts.Release != nil {
+		other, opts := e.restoringFor(opts)
+		return other.Restore(ctx, ref, opts)
+	}
 	if err := e.sweepStagedPlaintext(); err != nil {
 		return err
 	}
@@ -1143,6 +1147,21 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 	return nil
 }
 
+// restoringFor is the engine bound to the release a restore is for, where opts
+// names one other than the installed release it was built for: a return to an
+// older release (#806). Its hook, whether it has one, and the project whose
+// volumes are written all follow that release, so a volume the two releases
+// name differently is written where the older release will mount it.
+func (e *Engine) restoringFor(opts ports.RestoreOptions) (*Engine, ports.RestoreOptions) {
+	other := *e
+	other.release = *opts.Release
+	if opts.RuntimeConfig != nil {
+		other.runtimeConfig = *opts.RuntimeConfig
+	}
+	opts.Release, opts.RuntimeConfig = nil, nil
+	return &other, opts
+}
+
 // restoredBy selects the components a restore with opts restores: those of its
 // part, and the volumes only when they are selected. Everything else of the
 // part is read whatever the scope says, since the hook ABI predates scoping.
@@ -1169,6 +1188,10 @@ func (e *Engine) runsHook(opts ports.RestoreOptions) bool {
 // restore left staged is swept first, as Restore sweeps it, or the check would
 // count it as taken and refuse every restore after the one that died.
 func (e *Engine) CheckStagingSpace(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	if opts.Release != nil {
+		other, opts := e.restoringFor(opts)
+		return other.CheckStagingSpace(ctx, ref, opts)
+	}
 	if err := e.sweepStagedPlaintext(); err != nil {
 		return err
 	}

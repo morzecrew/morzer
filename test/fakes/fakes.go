@@ -102,6 +102,12 @@ type Runtime struct {
 	// DownConfigs is what each Down was handed, so a test can tell a project
 	// taken down with its release's files from one taken down by name.
 	DownConfigs []ports.RuntimeConfig
+	// DownOptions is the options each Down was handed, in order.
+	DownOptions []ports.DownOptions
+
+	// VolumeConfigs is what each volume read and write was handed, so a test
+	// can tell whose project a volume was found and written in.
+	VolumeConfigs []ports.RuntimeConfig
 
 	// ValidateResult is what Validate returns. Its Environment, when nil,
 	// is resolved from cfg.EnvFiles and EnvOverrides, as a runtime resolves
@@ -440,6 +446,7 @@ func (r *Runtime) Down(ctx context.Context, cfg ports.RuntimeConfig, opts ports.
 		r.Calls = append(r.Calls, "Down(volumes)")
 	}
 	r.DownConfigs = append(r.DownConfigs, cfg)
+	r.DownOptions = append(r.DownOptions, opts)
 	for name := range r.Services {
 		r.Services[name] = ports.ServiceState{Name: name, State: "exited"}
 	}
@@ -527,6 +534,9 @@ func (r *Runtime) Volumes(ctx context.Context, cfg ports.RuntimeConfig) (ports.P
 	if err := r.record("Volumes"); err != nil {
 		return ports.ProjectStorage{}, err
 	}
+	r.mu.Lock()
+	r.VolumeConfigs = append(r.VolumeConfigs, cfg)
+	r.mu.Unlock()
 
 	out := ports.ProjectStorage{
 		Volumes:   append([]ports.NamedVolume(nil), r.Storage.Volumes...),
@@ -610,6 +620,7 @@ func (r *Runtime) RestoreVolume(ctx context.Context, cfg ports.RuntimeConfig, vo
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.VolumeConfigs = append(r.VolumeConfigs, cfg)
 	r.Calls = append(r.Calls, "RestoreVolume:"+volume)
 	r.VolumeContents[volume] = string(data)
 	return nil

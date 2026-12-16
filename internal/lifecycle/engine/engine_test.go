@@ -23,12 +23,13 @@ import (
 type journalStore struct {
 	records []domain.OperationRecord
 	failOn  int // append call number that fails; 0 disables
+	failIf  func(domain.OperationRecord) bool
 	calls   int
 }
 
 func (s *journalStore) AppendOperation(ctx context.Context, rec domain.OperationRecord) error {
 	s.calls++
-	if s.failOn > 0 && s.calls == s.failOn {
+	if (s.failOn > 0 && s.calls == s.failOn) || (s.failIf != nil && s.failIf(rec)) {
 		return errors.New("simulated journal write failure")
 	}
 	// A copy, as the real store's write is: the engine goes on editing its
@@ -385,6 +386,80 @@ func TestAStepStoppedPastThePointOfNoReturnIsResumedBehindIt(t *testing.T) {
 	assert.Contains(t, err.Error(), why)
 	assert.Equal(t, why, store.last().Steps[1].NoReturn, "a later resume would not know where the way back closed")
 	everyWriteCarries(t, store.records[written:], 1, why)
+}
+
+// A step that passes the point by starting is on record with it from the
+// write that says it is running: a process killed inside it, which journals
+// nothing more, leaves the point for `--resume` to restore, and a resume whose
+// replayed preparation fails undoes none of it.
+func TestAStepThatPassesThePointByStartingIsJournaledWithItWhileRunning(t *testing.T) {
+	const why = "the restore has begun writing the data"
+	eng, store, _ := newEngine()
+	first := &tracker{}
+	var killedHere domain.OperationRecord
+	writing := step(first, "restore-data", false, false)
+	writing.NoReturn = why
+	writing.Execute = func(context.Context, *State) error {
+		// What the journal holds now is what a SIGKILL here leaves.
+		killedHere = store.last()
+		return nil
+	}
+	_, err := eng.Run(context.Background(), operation(step(first, "stop", false, true), writing,
+		step(first, "start", false, false)), Options{})
+	require.NoError(t, err)
+	require.Equal(t, domain.StepRunning, killedHere.Steps[1].Status)
+	require.Equal(t, why, killedHere.Steps[1].NoReturn, "the running step's write does not carry the point")
+
+	second := &tracker{}
+	replay := step(second, "stop", true, true)
+	replay.Idempotent = true
+	_, err = eng.Run(context.Background(), operation(replay,
+		step(second, "restore-data", false, false), step(second, "start", false, false)),
+		Options{Resume: true, Prior: &killedHere})
+	require.Error(t, err)
+	assert.Empty(t, second.compensated, "the resume undid what came before the half-written data")
+	assert.Contains(t, err.Error(), why)
+}
+
+// A step that would pass the point by starting does not start when the journal
+// cannot say so: a crash inside it would leave a record a resume compensates
+// across. Nothing past the point is done yet, so what came before is undone as
+// for any failure.
+func TestAStepThatPassesThePointDoesNotStartUnjournaled(t *testing.T) {
+	eng, store, _ := newEngine()
+	store.failIf = func(rec domain.OperationRecord) bool {
+		return len(rec.Steps) > 1 && rec.Steps[1].Status == domain.StepRunning
+	}
+	tr := &tracker{}
+	writing := step(tr, "restore-data", false, false)
+	writing.NoReturn = "the restore has begun writing the data"
+	_, err := eng.Run(context.Background(), operation(step(tr, "stop", false, true), writing,
+		step(tr, "start", false, false)), Options{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "restore-data")
+	assert.NotContains(t, tr.executed, "restore-data", "the step started with the journal saying nothing of the point")
+	assert.Equal(t, []string{"stop"}, tr.compensated)
+}
+
+// A step that did not start because its journal write failed changed nothing:
+// it is neither undone nor reported as needing a person, though it is one a
+// failure would leave half done.
+func TestAStepStoppedBeforeItStartsNeedsNoIntervention(t *testing.T) {
+	eng, store, _ := newEngine()
+	store.failIf = func(rec domain.OperationRecord) bool {
+		return len(rec.Steps) > 1 && rec.Steps[1].Status == domain.StepRunning
+	}
+	tr := &tracker{}
+	writing := step(tr, "restore-volumes", false, true)
+	writing.NoReturn = "the restore has begun writing the volumes"
+	writing.RequiresInterventionOnFailure = true
+	result, err := eng.Run(context.Background(), operation(step(tr, "stop", false, true), writing,
+		step(tr, "start", false, false)), Options{})
+	require.Error(t, err)
+	assert.NotContains(t, tr.executed, "restore-volumes")
+	assert.Equal(t, []string{"stop"}, tr.compensated, "a step that never started was undone")
+	assert.NotEqual(t, domain.StatusManualIntervention, result.Record.Status)
+	assert.NotEqual(t, domain.ExitManualIntervention, domain.ExitCode(err))
 }
 
 // everyWriteCarries asserts that each journal write carries the point step idx

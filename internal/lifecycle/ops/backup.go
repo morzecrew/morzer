@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -682,6 +683,16 @@ type RestoreOptions struct {
 	// own identifier rather than a y/n: it cannot be answered by reflex.
 	ConfirmedInstallationID string
 
+	// ReturnTo is the older release a restore returns to, `rollback
+	// --restore`'s: its hook puts the backup back, and it runs over it
+	// (#806). Empty restores under the installed release.
+	ReturnTo string
+
+	// returnSchema is the schema the backup a return uses was taken at, read
+	// before the stop and journaled, so the pointer records it even when the
+	// backup cannot be read again by then.
+	returnSchema string
+
 	// AllowCrossInstallation permits restoring a backup that belongs to a
 	// different installation.
 	//
@@ -740,15 +751,6 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 			WithHint("re-run with --confirm %s", inst.ID)
 	}
 
-	current, err := d.State.CurrentRelease(ctx)
-	if err != nil {
-		return Result{}, err
-	}
-	rel, err := d.resolveCurrentRelease(ctx, current)
-	if err != nil {
-		return Result{}, err
-	}
-
 	var (
 		prior *domain.OperationRecord
 		ref   ports.BackupRef
@@ -760,6 +762,21 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		if opts, err = resumedRestore(opts, *prior); err != nil {
 			return Result{}, err
 		}
+	}
+	if opts.ReturnTo != "" {
+		return returnWithBackup(ctx, d, inst, opts, prior)
+	}
+
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	rel, err := d.resolveCurrentRelease(ctx, current)
+	if err != nil {
+		return Result{}, err
+	}
+
+	if opts.Resume {
 		// The id alone, not looked up: a resume past the data steps does
 		// not read the backup, and one that does is refused at the step
 		// that reads it, as a fresh restore would be.
@@ -833,7 +850,7 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// it that could be the staging of a restore still running (RFC 0081
 		// decision 36). Not in a dry run, which runs no step's check either.
 		if prior != nil && stoppedNothing(*prior) && !opts.DryRun {
-			if err := checkStagingSpace(ctx, d, inst, ref, opts); err != nil {
+			if err := checkStagingSpace(ctx, d, inst, rel, ref, opts); err != nil {
 				return err
 			}
 		}
@@ -960,6 +977,10 @@ func restoreNeedsAPerson(rec domain.OperationRecord, err error, installationID s
 // freshRestoreCommand is the command that restores again from the start what a
 // restore record restored.
 func freshRestoreCommand(rec domain.OperationRecord, installationID string) string {
+	if to := rec.Flags[flagReturnTo]; to != "" {
+		return "`morzer rollback --to " + to + " --restore=" + rec.Flags[flagBackupID] +
+			" --force --confirm " + installationID + "`"
+	}
 	command := "morzer restore --backup " + rec.Flags[flagBackupID]
 	if components := rec.Flags[flagComponents]; components != "" {
 		command += " --component " + components
@@ -993,6 +1014,12 @@ func restoreFlags(backupID string, opts RestoreOptions) map[string]string {
 	}
 	if opts.AllowCrossInstallation {
 		flags[flagCrossInstallation] = "true"
+	}
+	if opts.ReturnTo != "" {
+		flags[flagReturnTo] = opts.ReturnTo
+	}
+	if opts.returnSchema != "" {
+		flags[flagReturnSchema] = opts.returnSchema
 	}
 	return flags
 }
@@ -1031,6 +1058,8 @@ func resumedRestore(opts RestoreOptions, prior domain.OperationRecord) (RestoreO
 		}
 	}
 	opts.AllowCrossInstallation = prior.Flags[flagCrossInstallation] == "true"
+	opts.ReturnTo = prior.Flags[flagReturnTo]
+	opts.returnSchema = prior.Flags[flagReturnSchema]
 	return opts, nil
 }
 
@@ -1043,7 +1072,14 @@ func resumedRestore(opts RestoreOptions, prior domain.OperationRecord) (RestoreO
 func (d *Deps) refuseStaleRestore(
 	ctx context.Context, prior domain.OperationRecord, current domain.ReleaseRecord, installationID string,
 ) error {
-	fresh := "restore again from the start with " + freshRestoreCommand(prior, installationID)
+	// Back on the release a return went to, a fresh return to it is refused
+	// as a rollback to the installed release: the backup goes back under it.
+	again := prior
+	if prior.Flags[flagReturnTo] != "" && current.Version.Equal(prior.To) {
+		again.Flags = maps.Clone(prior.Flags)
+		delete(again.Flags, flagReturnTo)
+	}
+	fresh := "restore again from the start with " + freshRestoreCommand(again, installationID)
 	all, err := d.State.Operations(ctx, ports.Filter{LastRun: true})
 	if err != nil {
 		return err
@@ -1061,7 +1097,10 @@ func (d *Deps) refuseStaleRestore(
 				prior.ID, rec.Type, rec.ID).WithHint("%s", fresh)
 		}
 	}
-	if !current.Version.Equal(prior.To) {
+	// A return moves the pointer part way through, so it may be found on
+	// either release.
+	returning := prior.Flags[flagReturnTo] != "" && current.Version.Equal(prior.From)
+	if !current.Version.Equal(prior.To) && !returning {
 		return domain.Usage("restore %s cannot be resumed: it restored onto %s, and %s is installed",
 			prior.ID, prior.To, describeRelease(current)).WithHint("%s", fresh)
 	}
@@ -1115,7 +1154,7 @@ func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref por
 		stepCheckRestoreCompatibility(d, inst, rel, ref, opts.Components),
 		stepCheckStagingSpace(d, inst, rel, ref, opts),
 		stepStopServices(d, inst, rel),
-		overTheData(stepRestoreVolumes(d, inst, ref, opts)),
+		overTheData(stepRestoreVolumes(d, inst, rel, ref, opts)),
 		overTheData(stepRunRestore(d, inst, rel, ref, opts)),
 	}
 	// Restoring during a maintenance window is the natural use, and the
@@ -1134,12 +1173,8 @@ func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref por
 // resumes from the step that failed (RFC 0051 decision 11). Each such step
 // passes it, not only the first, because a resume skips the steps before it.
 func overTheData(step engine.Step) engine.Step {
-	execute := step.Execute
-	step.Execute = func(ctx context.Context, st *engine.State) error {
-		st.PassPointOfNoReturn("the restore has begun writing this installation's data, " +
-			"and starting the services again would run them over what it left")
-		return execute(ctx, st)
-	}
+	step.NoReturn = "the restore has begun writing this installation's data, " +
+		"and starting the services again would run them over what it left"
 	return step
 }
 
@@ -1270,7 +1305,7 @@ func stepCheckStagingSpace(d *Deps, inst domain.Installation, rel domain.Release
 					return err
 				}
 			}
-			return checkStagingSpace(ctx, d, inst, ref, opts)
+			return checkStagingSpace(ctx, d, inst, rel, ref, opts)
 		},
 	}
 }
@@ -1320,9 +1355,15 @@ func (d *Deps) restoresAVolume(ctx context.Context, ref ports.BackupRef, opts Re
 
 // checkStagingSpace asks the engine whether each part a restore stages fits, on
 // its own, since each part's staging is removed before the next begins.
-func checkStagingSpace(ctx context.Context, d *Deps, inst domain.Installation, ref ports.BackupRef, opts RestoreOptions) error {
+func checkStagingSpace(
+	ctx context.Context, d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions,
+) error {
 	for _, part := range []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook} {
-		if err := d.Backup.CheckStagingSpace(ctx, ref, restorePart(inst, opts, part)); err != nil {
+		bound, err := d.restorePartFor(rel, inst, opts, part)
+		if err != nil {
+			return err
+		}
+		if err := d.Backup.CheckStagingSpace(ctx, ref, bound); err != nil {
 			return err
 		}
 	}
@@ -1371,7 +1412,7 @@ func stepStopServices(d *Deps, inst domain.Installation, rel domain.Release) eng
 // resume does not write them twice (RFC 0051 decision 6). A failure needs a
 // person all the same, as the hook's does: a volume half-written is in the
 // state a database half-written is.
-func stepRestoreVolumes(d *Deps, inst domain.Installation, ref ports.BackupRef, opts RestoreOptions) engine.Step {
+func stepRestoreVolumes(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions) engine.Step {
 	return engine.Step{
 		ID:                            "restore-volumes",
 		Description:                   "restore volumes",
@@ -1380,7 +1421,11 @@ func stepRestoreVolumes(d *Deps, inst domain.Installation, ref ports.BackupRef, 
 		RequiresInterventionOnFailure: true,
 		Timeout:                       3 * time.Hour,
 		Execute: func(ctx context.Context, st *engine.State) error {
-			return d.Backup.Restore(ctx, ref, restorePart(inst, opts, ports.RestoreVolumes))
+			part, err := d.restorePartFor(rel, inst, opts, ports.RestoreVolumes)
+			if err != nil {
+				return err
+			}
+			return d.Backup.Restore(ctx, ref, part)
 		},
 	}
 }
@@ -1417,7 +1462,10 @@ func stepRunRestore(
 			return !ports.SelectsHookData(opts.Components), nil
 		},
 		Execute: func(ctx context.Context, st *engine.State) error {
-			part := restorePart(inst, opts, ports.RestoreHook)
+			part, err := d.restorePartFor(rel, inst, opts, ports.RestoreHook)
+			if err != nil {
+				return err
+			}
 			part.Hook = d.backupHook(st, rel, inst)
 			return d.Backup.Restore(ctx, ref, part)
 		},
@@ -1435,6 +1483,23 @@ func (d *Deps) backupHook(st *engine.State, rel domain.Release, inst domain.Inst
 		LogLevel:      "info",
 		Host:          d.host(),
 	}
+}
+
+// restorePartFor is what one restore step asks the backup engine for, bound to
+// rel, the release the data is restored for. That is the installed release,
+// except in a return to an older one (#806), where its hook restores the
+// backup and its project is where the volumes are found and written: the
+// release about to mount them.
+func (d *Deps) restorePartFor(
+	rel domain.Release, inst domain.Installation, opts RestoreOptions, part ports.RestorePart,
+) (ports.RestoreOptions, error) {
+	cfg, err := d.runtimeConfig(rel, inst, nil)
+	if err != nil {
+		return ports.RestoreOptions{}, err
+	}
+	out := restorePart(inst, opts, part)
+	out.Release, out.RuntimeConfig = &rel, &cfg
+	return out, nil
 }
 
 // restorePart is what one restore step asks the backup engine for.
