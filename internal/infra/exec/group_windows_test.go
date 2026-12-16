@@ -55,16 +55,18 @@ func TestATimeoutEndsTheWholeWindowsJob(t *testing.T) {
 // sent CTRL_BREAK, which Go delivers as os.Interrupt.
 const breakHelper = "MORZER_EXEC_BREAK_HELPER"
 
-func init() {
-	file := os.Getenv(breakHelper)
-	if file == "" {
-		return
+// TestMain plays the helper. It waits here rather than in an init function:
+// Go on Windows delivers no console control event until package init is
+// done, so a helper waiting in init is never told.
+func TestMain(m *testing.M) {
+	if file := os.Getenv(breakHelper); file != "" {
+		got := make(chan os.Signal, 1)
+		signal.Notify(got, os.Interrupt)
+		<-got
+		_ = os.WriteFile(file, []byte("break"), 0o600)
+		os.Exit(0)
 	}
-	got := make(chan os.Signal, 1)
-	signal.Notify(got, os.Interrupt)
-	<-got
-	_ = os.WriteFile(file, []byte("break"), 0o600)
-	os.Exit(0)
+	os.Exit(m.Run())
 }
 
 // A cancelled command is sent CTRL_BREAK first and has the grace period to
