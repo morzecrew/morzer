@@ -112,8 +112,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   schema is recorded, `morzer rollback` to such a release is refused, naming
   the newest backup, a failed update does not roll back to one, and the first
   update to declare `database_schema_produces` over one is not installed
-  unattended. A release declaring `database: none` reads no schema and is not
-  affected.
+  unattended. `morzer restore` refuses a backup taken on a newer release under
+  one, and still restores one taken on that release or an older one. A
+  release declaring `database: none` reads no schema, and rollback and the
+  unattended gate let it through.
 
 - `Ctrl+P`, `?` and the mouse work on the console's setup screen, which now
   opens beside the installations (#790).
