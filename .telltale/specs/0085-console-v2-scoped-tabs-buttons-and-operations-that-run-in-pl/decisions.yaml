@@ -356,10 +356,17 @@ decisions:
 - id: 34
   grade: ASSUMED
   text: |-
-    At start, in the background, the console runs 'version --check --json' once, never on a timer. A newer manager shows as '↑ <version>' beside the header's version, as a morzer row first in All installations' Releases, and as a Needs you item. A failed check draws nothing.
+    At start, in the background, the console checks once whether a newer manager is published, as 'version --check --json' does, never on a timer, and only when an installation on this machine has manager.check=true (spec 0046 decision 2). A newer manager shows as '↑ <version>' beside the header's version, as a morzer row first in All installations' Releases, and as a Needs you item. A failed check draws nothing. Without that consent nothing asks at start: the morzer row says 'not checked', and c on that row, or the palette's 'Check for a newer morzer', asks once, the asking being the consent.
   paths:
   - internal/cli/tui.go
   - internal/ui/tty/shell.go
+  history:
+  - at: "2026-12-16T01:02:48Z"
+    field: text
+    was: |-
+      At start, in the background, the console runs 'version --check --json' once, never on a timer. A newer manager shows as '↑ <version>' beside the header's version, as a morzer row first in All installations' Releases, and as a Needs you item. A failed check draws nothing.
+    why: |-
+      the owner, 2026-12-16: unprompted contact with GitHub stays behind manager.check, as spec 0046 ruled; asking from the console is consent, as typing version --check is
 - id: 35
   grade: ASSUMED
   text: |-
@@ -542,7 +549,7 @@ decisions:
 - id: 57
   grade: ASSUMED
   text: |-
-    golden screens are taken in P5, of the boards as they ship; P1 to P4 test the screens by their parts.
+    golden screens are taken in P5, of the boards as they ship, colour off, rewritten with -update: each tab with one installation chosen (6) and with All installations chosen (5), the review, a run going, a run ended with Restart into, and setup; each at 80x24 and 120x40. P1 to P4 test the screens by their parts.
   from: p1#20
   history:
   - at: "2026-12-15T20:13:22Z"
@@ -551,6 +558,12 @@ decisions:
       golden screens are taken in P4, of the boards as they ship; P1 to P3 test the screens by their parts.
     why: |-
       the author split P4 into P4 (downloads and checks) and P5 (morzer's own update, golden screens) to keep each phase one review
+  - at: "2026-12-16T01:02:48Z"
+    field: text
+    was: |-
+      golden screens are taken in P5, of the boards as they ship; P1 to P4 test the screens by their parts.
+    why: |-
+      the owner, 2026-12-16: every tab at two sizes pins the layout without a diff on every narrow-screen change
 - id: 58
   grade: ASSUMED
   text: |-
