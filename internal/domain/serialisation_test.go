@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -452,7 +453,7 @@ func TestPathsAreDerivedFromOneRoot(t *testing.T) {
 		p.JournalFile():          "/srv/test/var/lib/demo/manager/operations.jsonl",
 	}
 	for got, want := range cases {
-		if got != want {
+		if want = filepath.FromSlash(want); got != want {
 			t.Errorf("path = %q, want %q", got, want)
 		}
 	}

@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -20,12 +21,12 @@ import (
 func TestRootIsTheInverseOfTheConstructors(t *testing.T) {
 	for _, product := range []string{"demo", "a", "web-ui", "etc", "var-lib"} {
 		t.Run(product, func(t *testing.T) {
-			assert.Empty(t, domain.DefaultPaths(product).Root(),
-				"the production layout has no prefix, and any other answer sends "+
-					"`morzer ls` looking under it")
+			assert.Equal(t, domain.MachineRoot(), domain.DefaultPaths(product).Root(),
+				"the production layout's prefix is the machine's root, \"\" on Unix, "+
+					"and any other answer sends `morzer ls` looking under it")
 
 			for _, root := range []string{"/tmp/x", "/tmp/x/etc", "/srv/hosts/one"} {
-				assert.Equal(t, root, domain.PathsUnder(root, product).Root())
+				assert.Equal(t, filepath.FromSlash(root), domain.PathsUnder(root, product).Root())
 			}
 		})
 	}
@@ -41,8 +42,8 @@ func TestARelocatedLayoutRoundTrips(t *testing.T) {
 	sandbox := domain.PathsUnder(demo.Root(), "sandbox")
 
 	require.Equal(t, domain.PathsUnder(root, "sandbox"), sandbox)
-	assert.Equal(t, "/srv/machine/etc/sandbox", sandbox.EtcDir)
-	assert.Equal(t, "/srv/machine/var/lib/sandbox", sandbox.VarDir)
+	assert.Equal(t, filepath.FromSlash("/srv/machine/etc/sandbox"), sandbox.EtcDir)
+	assert.Equal(t, filepath.FromSlash("/srv/machine/var/lib/sandbox"), sandbox.VarDir)
 }
 
 // TestTheProductionLayoutRoundTripsToo is the same journey with no prefix,
@@ -53,7 +54,7 @@ func TestTheProductionLayoutRoundTripsToo(t *testing.T) {
 	sandbox := domain.PathsUnder(demo.Root(), "sandbox")
 
 	assert.Equal(t, domain.DefaultPaths("sandbox"), sandbox)
-	assert.Equal(t, "/etc/sandbox", sandbox.EtcDir)
+	assert.Equal(t, filepath.Join(domain.MachineRoot(), filepath.FromSlash("/etc/sandbox")), sandbox.EtcDir)
 }
 
 // TestEachLayoutKnowsItsKindAndItsSiblings holds the two derived answers to the
@@ -81,10 +82,10 @@ func TestEachLayoutKnowsItsKindAndItsSiblings(t *testing.T) {
 	}
 
 	user := domain.UserPaths("/home/u/.local/share", "/run/user/1000", "demo")
-	assert.Equal(t, "/home/u/.local/share/morzer", user.Root())
-	assert.Equal(t, "/home/u/.local/share/morzer/etc/demo", user.EtcDir)
-	assert.Equal(t, "/home/u/.local/share/morzer/var/lib/demo", user.VarDir)
-	assert.Equal(t, "/home/u/.local/share/morzer/opt/demo", user.OptDir)
-	assert.Equal(t, "/run/user/1000/morzer/demo", user.RunDir)
+	assert.Equal(t, filepath.FromSlash("/home/u/.local/share/morzer"), user.Root())
+	assert.Equal(t, filepath.FromSlash("/home/u/.local/share/morzer/etc/demo"), user.EtcDir)
+	assert.Equal(t, filepath.FromSlash("/home/u/.local/share/morzer/var/lib/demo"), user.VarDir)
+	assert.Equal(t, filepath.FromSlash("/home/u/.local/share/morzer/opt/demo"), user.OptDir)
+	assert.Equal(t, filepath.FromSlash("/run/user/1000/morzer/demo"), user.RunDir)
 	assert.False(t, domain.Paths{}.UserLayout(), "a zero layout is nobody's")
 }
