@@ -391,7 +391,9 @@ func stepStopLeaving(d *Deps, inst domain.Installation, leavingRel domain.Releas
 			return err
 		}
 		st.Set(keyServicesTouched, true)
-		return d.Runtime.Down(ctx, cfg, ports.DownOptions{Timeout: 2 * time.Minute})
+		// With the orphans: `down` alone leaves a one-off `compose run`
+		// container running, holding the volumes the restore writes.
+		return d.Runtime.Down(ctx, cfg, ports.DownOptions{RemoveOrphans: true, Timeout: 2 * time.Minute})
 	}
 	step.Compensate = nil
 	return step

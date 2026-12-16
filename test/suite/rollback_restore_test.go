@@ -669,6 +669,17 @@ func TestAReturnChoosesTheNewestBackupItCanReturnWith(t *testing.T) {
 	assert.Equal(t, "1.2.0", installedVersion(ctx, t, h))
 }
 
+// The release being left is taken down with its one-off containers: `down`
+// alone leaves a `compose run` running, holding the volumes the restore writes.
+func TestAReturnTakesDownTheOneOffsOfTheReleaseItLeaves(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	h.Runtime.DownOptions = nil
+	_, err := returnWith(context.Background(), h, inst, "")
+	require.NoError(t, err)
+	require.NotEmpty(t, h.Runtime.DownOptions)
+	assert.True(t, h.Runtime.DownOptions[0].RemoveOrphans, "the one-offs were left running")
+}
+
 // rewritten is a backup engine on which one backup's manifest reads otherwise.
 type rewritten struct {
 	ports.BackupEngine

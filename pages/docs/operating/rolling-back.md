@@ -117,18 +117,22 @@ If the rollback is refused, return with the backup taken on the older release:
 morzer rollback --restore --force --confirm <installation-id>
 ```
 
-Bare `--restore` takes the newest backup taken on the release you return to,
-which after an update is its pre-update backup; `--restore=<id>` names another,
-and `morzer backup list` shows each one's release. A backup taken on a newer
-release than the one you return to is refused. It is a restore, so it is
+Bare `--restore` takes the newest backup of this installation taken on the
+release you return to that holds its data, which after an update is its
+pre-update backup; `--restore=<id>` names another, and `morzer backup list`
+shows each one's release. Refused before anything stops: a backup taken on a
+newer release than the one you return to, another installation's backup, and,
+where the newer release's database is past what the older one reads, a backup
+that puts back neither a database nor a volume. It is a restore, so it is
 destructive and confirmed as one:
 
 1. The backup is verified and checked against the older release, and the older
    release's configuration and images are prepared, while the newer one still
    serves. A refusal here changes nothing, and a failure puts back the newer
    release's secrets and configuration and leaves it serving.
-2. The newer release stops, and the backup goes back with the *older* release's
-   restore hook, its volumes into the older release's project.
+2. The newer release stops, its one-off `run` containers with it, and the
+   backup goes back with the *older* release's restore hook, its volumes into
+   the older release's project.
 3. The older release is installed over that data, with the schema the backup
    holds, and comes up.
 
