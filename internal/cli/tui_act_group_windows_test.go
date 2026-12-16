@@ -84,9 +84,10 @@ func TestWindowsRunStandIn(t *testing.T) {
 		time.Sleep(time.Hour)
 	case "run":
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "running"), nil, 0o600))
-		for !exists(filepath.Join(dir, "release")) {
-			time.Sleep(20 * time.Millisecond)
-		}
+		// Bounded: a test that failed before it released the run must not
+		// leave it waiting for good.
+		require.Eventually(t, func() bool { return exists(filepath.Join(dir, "release")) },
+			time.Minute, 20*time.Millisecond, "the test never released the run")
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "done"), nil, 0o600))
 	}
 }

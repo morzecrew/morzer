@@ -29,9 +29,17 @@ func TestACopyStopsAtWhatTheLimitsLeft(t *testing.T) {
 	assert.Contains(t, err.Error(), "grew past the size limits")
 	assert.LessOrEqual(t, n, int64(501))
 
-	for _, limit := range []int64{-1, math.MaxInt64} {
-		n, err = copyFileIn(dir, root, "grown", 0o600, limit)
-		require.NoError(t, err, limit)
-		assert.Equal(t, int64(2000), n, limit)
+	for _, tc := range []struct {
+		name  string
+		limit int64
+	}{
+		{"no limit", -1},
+		{"the largest limit", math.MaxInt64},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n, err := copyFileIn(dir, root, "grown", 0o600, tc.limit)
+			require.NoError(t, err)
+			assert.Equal(t, int64(2000), n)
+		})
 	}
 }
