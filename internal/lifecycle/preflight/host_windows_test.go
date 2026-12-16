@@ -75,3 +75,26 @@ func TestWindowsMemoryAndFilesystem(t *testing.T) {
 	assert.Positive(t, total)
 	assert.NotEmpty(t, FilesystemType(t.TempDir()))
 }
+
+// The port check tells a port in use from an address the machine lacks on
+// Windows too, where the bind fails with Winsock's own errors.
+func TestTheWindowsPortCheckNamesWhyAPortCannotBeBound(t *testing.T) {
+	check := func(r domain.PortRequirement) string {
+		res := Ports([]domain.PortRequirement{r}).Run(context.Background())
+		return res.Message
+	}
+	absent := domain.PortRequirement{Protocol: domain.PortTCP, Address: netip.MustParseAddr("192.0.2.1"), Port: 443}
+	assert.Equal(t, "192.0.2.1 is not an address of this machine", check(absent))
+
+	for _, on := range []string{"127.0.0.1:0", "0.0.0.0:0"} {
+		ln, err := net.Listen("tcp4", on)
+		require.NoError(t, err)
+		addr, ok := ln.Addr().(*net.TCPAddr)
+		require.True(t, ok)
+		held := domain.PortRequirement{
+			Protocol: domain.PortTCP, Address: netip.MustParseAddr("127.0.0.1"), Port: uint16(addr.Port), //nolint:gosec // a port
+		}
+		assert.Equal(t, "port "+held.String()+" already in use", check(held), on)
+		_ = ln.Close()
+	}
+}

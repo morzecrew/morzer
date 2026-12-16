@@ -390,9 +390,9 @@ func Ports(required []domain.PortRequirement) Check {
 				err := probePort(ctx, r)
 				switch {
 				case err == nil:
-				case errors.Is(err, syscall.EADDRINUSE):
+				case errors.Is(err, errAddrInUse):
 					occupied = append(occupied, r.String())
-				case errors.Is(err, syscall.EADDRNOTAVAIL):
+				case errors.Is(err, errAddrAbsent):
 					absent = append(absent, r.Address.String())
 					params = append(params, r.Parameters...)
 				default:
@@ -462,7 +462,7 @@ func probePort(ctx context.Context, r domain.PortRequirement) error {
 	}
 	_ = ln.Close()
 	if listening(ctx, r) {
-		return fmt.Errorf("something is listening on port %d", r.Port)
+		return fmt.Errorf("something is listening on port %d: %w", r.Port, errAddrInUse)
 	}
 	return nil
 }

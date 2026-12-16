@@ -25,6 +25,13 @@ func setProbeOption(fd uintptr) error {
 	return windows.SetsockoptInt(windows.Handle(fd), windows.SOL_SOCKET, soExclusiveAddrUse, 1)
 }
 
+// The bind errors the port check tells apart: Winsock's own, which Go
+// passes on rather than mapping to syscall's.
+var (
+	errAddrInUse  error = windows.WSAEADDRINUSE
+	errAddrAbsent error = windows.WSAEADDRNOTAVAIL
+)
+
 // listening reports whether something accepts TCP connections on r's port.
 // On Windows a bind to one address succeeds beside a listener on every
 // address, and an IPv4 bind beside one on both stacks (measured on Windows
