@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
@@ -13,10 +14,6 @@ import (
 // flagReturnTo journals the release a restore returns to, so a resume returns
 // to the same one (#806).
 const flagReturnTo = "return_to"
-
-// keyLeavingConfig is the runtime configuration of the release a return
-// stops, kept apart from the one it brings up.
-const keyLeavingConfig = "leaving_runtime_config"
 
 // rollbackWithBackup is `rollback --restore`: the way back once a rollback is
 // refused because the database has moved past what the release returned to
@@ -263,17 +260,22 @@ func returning(inst domain.Installation, targetRel domain.Release) domain.Instal
 //
 // Everything that may fail before the data is touched runs first, while the
 // newer release still serves: the backup's checks, then the older release's
-// secrets, configuration and images, each undone on a failure as an apply's
-// are. From the first step that writes the data on, a step passes the point
-// of no return and has no undo: putting the pointer back, or the newer
-// release's configuration, would start the newer release over the older data,
-// which its migrations would carry forward again. A failure there needs a
-// person, and `restore --resume` finishes it.
+// secrets, configuration and images. A failure there is undone as an
+// update's is: the configuration's own undo puts back the files it replaced,
+// and the restore point, undone last, renders the newer release's secrets
+// again and, once the stop has begun, brings that release back up over them.
+// From the first step that writes the data on, a step passes the point of no
+// return and has no undo: putting the pointer back, or the newer release's
+// configuration, would start the newer release over the older data, which its
+// migrations would carry forward again. A failure there needs a person, and
+// `restore --resume` finishes it.
+
 func returnSteps(
 	d *Deps, inst domain.Installation,
 	leaving, target domain.ReleaseRecord, leavingRel, targetRel domain.Release,
 	ref ports.BackupRef, opts RestoreOptions,
 ) []engine.Step {
+	leavingInst := inst
 	inst = returning(inst, targetRel)
 	converge := opts.Options
 	converge.PreviousVersion = leaving.Version
@@ -287,8 +289,9 @@ func returnSteps(
 		stepCheckRestoreCompatibility(d, inst, targetRel, ref),
 		stepCheckStagingSpace(d, inst, targetRel, ref, opts),
 	}
+	steps = append(steps, stepRestorePoint(d, d.State.LoadInstallation, leaving, false))
 	steps = append(steps, apply[1:migrate]...)
-	steps = append(steps, stepStopLeaving(d, inst, leavingRel))
+	steps = append(steps, stepStopLeaving(d, leavingInst, leavingRel))
 
 	past := []engine.Step{
 		stepRestoreVolumes(d, inst, targetRel, ref, opts),
@@ -328,38 +331,22 @@ func stepIndex(steps []engine.Step, id string) int {
 	panic("no step " + id)
 }
 
-// stepStopLeaving stops the release being left. Restore's stop keeps the
-// configuration it stopped as the one to start again, which here is the
-// newer release's: the older one's, which the steps before set, is put back
-// for the steps after, and the stop's own undo starts the release it stopped.
+// stepStopLeaving stops the release being left. Its undo is the restore
+// point's, which runs after the configuration and secrets are put back: the
+// stop records that the services were touched, and the restore point brings
+// the newer release back up over its own files, as an update's does once its
+// start has begun.
 func stepStopLeaving(d *Deps, inst domain.Installation, leavingRel domain.Release) engine.Step {
 	step := stepStopServices(d, inst, leavingRel)
-	stop, undo := step.Execute, step.Compensate
 	step.Execute = func(ctx context.Context, st *engine.State) error {
-		kept, keptErr := engine.GetTyped[ports.RuntimeConfig](st, engine.KeyRuntimeConfig)
-		err := stop(ctx, st)
-		if cfg, cerr := engine.GetTyped[ports.RuntimeConfig](st, engine.KeyRuntimeConfig); cerr == nil {
-			st.Set(keyLeavingConfig, cfg)
-		}
-		if keptErr == nil {
-			st.Set(engine.KeyRuntimeConfig, kept)
-		}
-		return err
-	}
-	step.Compensate = func(ctx context.Context, st *engine.State) error {
-		// What a plain restore's undo does when its stop read no
-		// configuration: starts nothing, rather than the older release.
-		leavingCfg, err := engine.GetTyped[ports.RuntimeConfig](st, keyLeavingConfig)
+		cfg, err := d.runtimeConfig(leavingRel, inst, nil)
 		if err != nil {
-			return nil
+			return err
 		}
-		kept, keptErr := engine.GetTyped[ports.RuntimeConfig](st, engine.KeyRuntimeConfig)
-		st.Set(engine.KeyRuntimeConfig, leavingCfg)
-		if keptErr == nil {
-			defer st.Set(engine.KeyRuntimeConfig, kept)
-		}
-		return undo(ctx, st)
+		st.Set(keyServicesTouched, true)
+		return d.Runtime.Down(ctx, cfg, ports.DownOptions{Timeout: 2 * time.Minute})
 	}
+	step.Compensate = nil
 	return step
 }
 

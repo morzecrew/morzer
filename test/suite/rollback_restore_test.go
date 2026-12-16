@@ -466,6 +466,42 @@ func editFile(t *testing.T, path, old, replacement string) {
 	require.NoError(t, os.WriteFile(path, []byte(patched), 0o644))
 }
 
+// Rendering the older release's secrets prunes what only the newer declares,
+// while the newer still runs or is about to run again. A return that fails
+// before the data is touched renders the newer release's again, and once its
+// stop has begun brings it back up over them, as a failed update does.
+func TestAFailedReturnPutsBackTheSecretsOfTheReleaseItLeaves(t *testing.T) {
+	for _, at := range []string{"Pull", "Down"} {
+		t.Run("at "+at, func(t *testing.T) {
+			h, inst, _ := returnHarnessWith(t, func(src string) {
+				editFile(t, filepath.Join(src, "secrets.schema.yaml"), "secrets:\n",
+					"secrets:\n  - name: api_token\n    description: only 1.3.0 reads it\n"+
+						"    required: false\n    services: [app]\n\n")
+			}, nil)
+			h.Secrets.Seed(map[string]string{"api_token": "a-real-api-token"})
+			_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+			require.NoError(t, err)
+			token := filepath.Join(h.Paths.SecretsRenderDir(), "api_token")
+			require.FileExists(t, token, "1.3.0 declares api_token, so applying it renders one")
+			ctx := context.Background()
+			current, err := h.Deps.State.CurrentRelease(ctx)
+			require.NoError(t, err)
+
+			h.Runtime.Fail[at] = domain.RuntimeError(nil, "injected: %s", at)
+			h.Runtime.UpConfigs = nil
+			result, err := returnWith(ctx, h, inst, "")
+			require.Error(t, err)
+			assert.Equal(t, domain.StatusCompensated, result.Record.Status)
+			assert.Equal(t, "1.3.0", installedVersion(ctx, t, h))
+			assert.FileExists(t, token, "1.3.0 is left without a secret only it declares")
+			if at == "Down" {
+				require.NotEmpty(t, h.Runtime.UpConfigs, "the release left was not brought back up")
+				assert.Equal(t, current.Root, h.Runtime.UpConfigs[len(h.Runtime.UpConfigs)-1].WorkingDir)
+			}
+		})
+	}
+}
+
 // The newer release need not declare a restore hook for a return to put back
 // what the older one's took: the older release is asked, before anything
 // stops and as the data goes back.
