@@ -371,7 +371,7 @@ func s3Walk(tree string, userSID *windows.SID, as func(func())) {
 			// which WRITE_DAC alone does not allow.
 			// SetKernelObjectSecurity writes the DACL as given, with no
 			// inheritance to compute, so it needs nothing but WRITE_DAC.
-			h, err := windows.CreateFile(utf16(f), windows.WRITE_DAC, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, 0, 0)
+			h, err := ntOpen(f, windows.WRITE_DAC)
 			if err != nil {
 				return fmt.Errorf("open for WRITE_DAC: %w", err)
 			}
@@ -434,16 +434,39 @@ func s3Walk(tree string, userSID *windows.SID, as func(func())) {
 		var err error
 		as(func() { err = c.exploit(f) })
 		won := err == nil
-		check(won == c.canWin, "S3.3", "%s: the standard user %s the file: %s", c.name, map[bool]string{true: "replaces or removes", false: "cannot replace"}[won], errno(err))
+		why := "ok"
+		if err != nil {
+			why = err.Error()
+		}
+		check(won == c.canWin, "S3.3", "%s: the standard user %s the file: %s", c.name, map[bool]string{true: "replaces or removes", false: "cannot replace"}[won], why)
 		check((len(ref) > 0) == won, "S3.3", "%s: the walk counting only what replaces %s: %v", c.name, map[bool]string{true: "refuses", false: "passes"}[len(ref) > 0], ref)
 		info("S3.3", "%s: the walk as written %s: %v", c.name, map[bool]string{true: "refuses", false: "passes"}[len(lit) > 0], lit)
 	}
 }
 
+// ntOpen opens path asking for access and nothing else. CreateFile adds
+// FILE_READ_ATTRIBUTES, which a grant of write data or WRITE_DAC alone
+// does not give, so it would refuse what an attacker calling NtCreateFile
+// gets.
+func ntOpen(path string, access uint32) (windows.Handle, error) {
+	name, err := windows.NewNTUnicodeString(`\??\` + path)
+	if err != nil {
+		return 0, err
+	}
+	oa := windows.OBJECT_ATTRIBUTES{ObjectName: name, Attributes: windows.OBJ_CASE_INSENSITIVE}
+	oa.Length = uint32(unsafe.Sizeof(oa))
+	var h windows.Handle
+	var iosb windows.IO_STATUS_BLOCK
+	err = windows.NtCreateFile(&h, access|windows.SYNCHRONIZE, &oa, &iosb, nil, 0,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		windows.FILE_OPEN, windows.FILE_NON_DIRECTORY_FILE|windows.FILE_SYNCHRONOUS_IO_NONALERT, 0, 0)
+	return h, err
+}
+
 // overwrite writes over a file's bytes in place with FILE_WRITE_DATA alone,
 // which is all a write grant needs to give.
 func overwrite(f string) error {
-	h, err := windows.CreateFile(utf16(f), windows.FILE_WRITE_DATA, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING, 0, 0)
+	h, err := ntOpen(f, windows.FILE_WRITE_DATA)
 	if err != nil {
 		return fmt.Errorf("open for FILE_WRITE_DATA: %w", err)
 	}
