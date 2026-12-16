@@ -1188,6 +1188,18 @@ func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain
 						manifest.SchemaAtBackup, rel.Version(), compat.DatabaseSchemaMax).
 						WithHint("install a release that can read this schema before restoring")
 				}
+				// A release that declares no max says nothing about
+				// reading a schema a newer release left (#789). One
+				// taken on this release or an older one is a schema it
+				// wrote or migrates forward from, so it is still
+				// restored: refusing it would refuse the way back.
+				if compat.DatabaseSchemaMax <= 0 && rel.Version().LessThan(manifest.ReleaseVersion) {
+					return domain.IncompatibleError(nil,
+						"the backup holds schema %d, taken on %s, but release %s declares no "+
+							"database_schema_max, so nothing says it can read that schema",
+						manifest.SchemaAtBackup, manifest.ReleaseVersion, rel.Version()).
+						WithHint("install a release that can read this schema before restoring")
+				}
 			}
 
 			if !manifest.ReleaseVersion.Equal(rel.Version()) {
