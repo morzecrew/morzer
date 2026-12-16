@@ -142,3 +142,7 @@ entries:
   evidence: |-
     `go test -run 'TestQuitWhileSudo|TestAReviewThatNeedsRootAsksSudoFirst' ./internal/ui/tty/` ok   github.com/morzecrew/morzer/internal/ui/tty 0.005s
   action: decided
+- n: 15
+  at: "2026-12-16T03:17:47Z"
+  note: |-
+    Fix #801's third review and CI: the sudo guard asks the process's own uid, not the console-user seam the tests set (it failed on CI, whose runner is not uid 1000); a tree this user cannot list counts as root's, so morzer's update goes under sudo there.
