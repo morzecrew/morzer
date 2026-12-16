@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -30,6 +31,9 @@ func (s *journalStore) AppendOperation(ctx context.Context, rec domain.Operation
 	if s.failOn > 0 && s.calls == s.failOn {
 		return errors.New("simulated journal write failure")
 	}
+	// A copy, as the real store's write is: the engine goes on editing its
+	// record's steps, and an alias would rewrite what was journaled.
+	rec.Steps = slices.Clone(rec.Steps)
 	s.records = append(s.records, rec)
 	return nil
 }
@@ -296,6 +300,131 @@ func TestAFailurePastThePointOfNoReturnIsNotRolledBack(t *testing.T) {
 	assert.NotContains(t, err.Error(), "a later reason")
 	assert.Equal(t, "the schema moved past what the old release reads",
 		store.last().Steps[1].Message, "the journal does not say where the way back closed")
+}
+
+// A run stopped past the point of no return is resumed behind it (#805). The
+// point lived in the stopped process's memory, and the step that passed it
+// runs again on resume and may find nothing to say -- a migration already at
+// its schema -- so a later failure compensated across it, starting the old
+// release over the migrated database.
+func TestAResumedRunStaysBehindThePointOfNoReturn(t *testing.T) {
+	eng, store, _ := newEngine()
+	const why = "the schema moved past what the old release reads"
+
+	// The first run passes the point at migrate and is stopped after it.
+	first := &tracker{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	pivot := step(first, "migrate", false, false)
+	pivot.Execute = func(ctx context.Context, st *State) error {
+		st.PassPointOfNoReturn(why)
+		return nil
+	}
+	stopped := step(first, "after", false, true)
+	stopped.Execute = func(ctx context.Context, st *State) error {
+		cancel()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	result, err := eng.Run(ctx, operation(
+		step(first, "before", false, true), pivot, stopped, step(first, "health", false, false),
+	), Options{})
+	require.Error(t, err)
+	require.Equal(t, domain.StatusInterrupted, result.Record.Status)
+	prior := store.last()
+	require.Equal(t, why, prior.Steps[1].NoReturn, "the journal does not carry where the way back closed")
+
+	// The resume's migration has nothing to report, and a later step fails.
+	second := &tracker{}
+	written := len(store.records)
+	result, err = eng.Run(context.Background(), operation(
+		step(second, "before", false, true), step(second, "migrate", false, false),
+		step(second, "after", false, true), step(second, "health", true, false),
+	), Options{Resume: true, Prior: &prior})
+	require.Error(t, err)
+
+	assert.Equal(t, domain.StatusManualIntervention, result.Record.Status)
+	assert.Equal(t, []string{"after"}, second.compensated,
+		"the resume compensated across the point the first run passed")
+	assert.Contains(t, err.Error(), `after step "migrate"`)
+	assert.Contains(t, err.Error(), why)
+	assert.Equal(t, why, store.last().Steps[1].NoReturn, "a later resume would not know where the way back closed")
+	everyWriteCarries(t, store.records[written:], 1, why)
+}
+
+// A step stopped after it passed the point is resumed behind it too: a
+// restore's data step says so before it starts writing, and may be stopped
+// half way through.
+func TestAStepStoppedPastThePointOfNoReturnIsResumedBehindIt(t *testing.T) {
+	eng, store, _ := newEngine()
+	const why = "the restore has begun writing the data"
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	first := &tracker{}
+	writing := step(first, "restore-data", false, false)
+	writing.Execute = func(ctx context.Context, st *State) error {
+		st.PassPointOfNoReturn(why)
+		cancel()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	result, err := eng.Run(ctx, operation(step(first, "stop", false, true), writing,
+		step(first, "start", false, false)), Options{})
+	require.Error(t, err)
+	require.Equal(t, domain.StatusInterrupted, result.Record.Status)
+	prior := store.last()
+
+	second := &tracker{}
+	written := len(store.records)
+	_, err = eng.Run(context.Background(), operation(step(second, "stop", false, true),
+		step(second, "restore-data", false, false), step(second, "start", true, false)),
+		Options{Resume: true, Prior: &prior})
+	require.Error(t, err)
+	assert.Empty(t, second.compensated, "the resume undid what came before the half-written data")
+	assert.Contains(t, err.Error(), why)
+	assert.Equal(t, why, store.last().Steps[1].NoReturn, "a later resume would not know where the way back closed")
+	everyWriteCarries(t, store.records[written:], 1, why)
+}
+
+// everyWriteCarries asserts that each journal write carries the point step idx
+// passed: a crash after any one of them leaves it as the record a resume reads.
+func everyWriteCarries(t *testing.T, records []domain.OperationRecord, idx int, why string) {
+	t.Helper()
+	require.NotEmpty(t, records)
+	for n, rec := range records {
+		assert.Equal(t, why, rec.Steps[idx].NoReturn, "journal write %d of %d does not carry the point", n+1, len(records))
+	}
+}
+
+// The write that records a step's outcome carries the point the step passed.
+// A crash after it, before any other, leaves that record for a resume.
+func TestTheStepThatPassesThePointIsJournaledWithIt(t *testing.T) {
+	const why = "the schema moved past what the old release reads"
+	for _, fails := range []bool{false, true} {
+		t.Run(map[bool]string{false: "finishing", true: "failing"}[fails], func(t *testing.T) {
+			eng, store, _ := newEngine()
+			tr := &tracker{}
+			pivot := step(tr, "migrate", false, false)
+			pivot.Execute = func(ctx context.Context, st *State) error {
+				st.PassPointOfNoReturn(why)
+				if fails {
+					return errors.New("the migration failed after it began")
+				}
+				return nil
+			}
+			_, _ = eng.Run(context.Background(),
+				operation(step(tr, "before", false, true), pivot, step(tr, "after", false, false)), Options{})
+
+			var outcome []domain.OperationRecord
+			for _, rec := range store.records {
+				if s := rec.Steps[1].Status; s != domain.StepPending && s != domain.StepRunning {
+					outcome = append(outcome, rec)
+				}
+			}
+			everyWriteCarries(t, outcome, 1, why)
+		})
+	}
 }
 
 // The same point closes the way back for a step that aborts rather than

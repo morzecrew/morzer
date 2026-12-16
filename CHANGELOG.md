@@ -117,6 +117,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release or an older one, and any backup's volumes alone. A
   release declaring `database: none` reads no schema, and rollback and the
   unattended gate let it through.
+  
+- A resumed update or restore no longer rolls back over the point its first
+  run passed, such as migrations the previous release cannot read, or a
+  restore that had begun writing data (#805). That point was known only to
+  the process that passed it, so a migration run again on `--resume` that
+  reported nothing let a later failure start the old release over the
+  migrated database. Each step's journal record now carries it as
+  `no_return`.
 
 - `Ctrl+P`, `?` and the mouse work on the console's setup screen, which now
   opens beside the installations (#790).
