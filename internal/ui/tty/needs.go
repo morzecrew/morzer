@@ -23,6 +23,17 @@ type need struct {
 // thing, in the matrix's order (row 74).
 func (m *consoleModel) needs() []need {
 	var out []need
+	if v := m.managerNewer(); v != "" {
+		// morzer's own first (row 34): its update holds every
+		// installation's lock.
+		var press func() tea.Cmd
+		if m.act.Offer != nil {
+			press = m.updateMorzer
+		}
+		out = append(out, need{row: row{key: managerKey, label: "morzer", level: levelUpdate,
+			cells: []string{m.palette.Text("morzer"), m.tone(levelUpdate)(clean(v) + " is published")}},
+			button: "Update morzer", press: press})
+	}
 	ins := m.installations()
 	order := map[string]int{}
 	for i, r := range m.allRows(int(viewOverview)) {

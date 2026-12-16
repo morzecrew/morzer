@@ -100,6 +100,18 @@ func (m *consoleModel) buttons() []button {
 			copyOf("Copy image", svc.Image)
 		}
 	case viewReleases:
+		if chosen && row.key == managerKey {
+			// morzer's own (row 34, §5.8).
+			if m.managerNewer() != "" && m.act.Offer != nil {
+				b := button{label: sym.Update + " Update morzer", key: "u", verb: "update", want: isSelfUpdate, press: m.updateMorzer}
+				_, b.faint = m.going()
+				out = append(out, b)
+			}
+			if m.reads.Manager != nil {
+				other("Check for a newer morzer", "c", "check", func() tea.Cmd { return m.checkManager(true) })
+			}
+			break
+		}
 		download := func() {
 			if ch := m.channelOf(product); ch != "" {
 				review(sym.Download+" Download "+ch, "u", "download", "download "+ch, argsAre("update", "--stage"))

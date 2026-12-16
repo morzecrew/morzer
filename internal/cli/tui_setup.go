@@ -179,7 +179,7 @@ func (c *consoleScopes) reviewSetup(ctx context.Context, exe string, action tty.
 	if err != nil {
 		return tty.ConsoleReview{}, err
 	}
-	review, err := dryRun(ctx, exe, c.rootArgs(), action.Args)
+	review, err := dryRun(ctx, exe, c.rootArgs(), action.Args, false)
 	if err != nil {
 		return tty.ConsoleReview{}, err
 	}

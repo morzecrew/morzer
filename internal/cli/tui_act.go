@@ -59,12 +59,25 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 	scope := c.scopeArgs()
 	return tty.ConsoleAct{
 		Offer: func(ctx context.Context, product string) ([]tty.ConsoleAction, error) {
+			if product == "" {
+				// Every installation's: morzer's own, alone.
+				return c.managerActions(ctx), nil
+			}
 			_, actions, err := c.offer(ctx, product, scope(product), true)
-			return actions, err
+			return append(actions, c.managerActions(ctx)...), err
 		},
 		Review: func(ctx context.Context, product string, action tty.ConsoleAction) (tty.ConsoleReview, error) {
 			if action.Setup {
 				return c.reviewSetup(ctx, exe, action)
+			}
+			if managing(action) {
+				offered, err := offeredAction(c.managerActions(ctx), "morzer", action)
+				if err != nil {
+					return tty.ConsoleReview{}, err
+				}
+				review, err := dryRun(ctx, exe, c.rootArgs(), argsOf(offered), offered.SudoReview)
+				review.Action = offered
+				return review, err
 			}
 			status, offered, err := c.offered(ctx, product, scope(product), action)
 			if err != nil {
@@ -73,7 +86,7 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 			offered = typedInto(offered, action.Typed, scope(product))
 			// As the console's user, even where the hand-over needs root:
 			// the dry run has no terminal for sudo to ask on.
-			review, err := dryRun(ctx, exe, scope(product), argsOf(offered))
+			review, err := dryRun(ctx, exe, scope(product), argsOf(offered), false)
 			if err != nil {
 				return tty.ConsoleReview{}, err
 			}
@@ -86,6 +99,18 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 			return c.handOverSetup(ctx, exe, review)
 		},
 		Run: func(ctx context.Context, product string, review tty.ConsoleReview) (tty.ConsoleRun, error) {
+			if managing(review.Action) {
+				// self-update refuses a binary that moved since it
+				// started; what the review stands on is the line.
+				offered, err := offeredAction(c.managerActions(ctx), "morzer", review.Action)
+				if err != nil {
+					return tty.ConsoleRun{}, err
+				}
+				if err := voided(review, ops.Status{}, offered); err != nil {
+					return tty.ConsoleRun{}, err
+				}
+				return started(ctx, exe, c.rootArgs(), argsOf(offered), offered.Sudo)
+			}
 			status, offered, err := c.offered(ctx, product, scope(product), review.Action)
 			if err != nil {
 				return tty.ConsoleRun{}, err
@@ -247,6 +272,50 @@ func (c *consoleScopes) offer(ctx context.Context, product string, scope []strin
 		}
 	}
 	return status, actions, nil
+}
+
+// managing says an action is on morzer itself rather than an installation.
+func managing(a tty.ConsoleAction) bool { return len(a.Args) > 0 && a.Args[0] == "self-update" }
+
+// managerActions is the allowlist for morzer itself: self-update to the
+// release this console's check found newer, and nothing before a check
+// found one (spec 0085 rows 32 and 34). --to names it, so the release
+// reviewed is the one installed. It needs root where the binary's directory
+// is not the console's user's to write, its dry run too (row 39), or where an
+// installation's locks are root's, which only the run takes.
+func (c *consoleScopes) managerActions(ctx context.Context) []tty.ConsoleAction {
+	c.managerMu.Lock()
+	newer := c.newer
+	c.managerMu.Unlock()
+	if newer == "" {
+		return nil
+	}
+	args := []string{"self-update", "--to=" + newer}
+	path := c.machine.ManagerPath
+	a := tty.ConsoleAction{Label: "update morzer to " + newer, Args: args, Line: commandLine(c.rootArgs(), args),
+		Does: "replaces " + path + " with " + newer + ", holding every installation's lock"}
+	a.SudoReview = effectiveUID() != 0 && !writable(filepath.Dir(path))
+	if a.SudoReview || slices.ContainsFunc(c.machinePaths(ctx), needsSudo) {
+		a.Sudo, a.Line = true, "sudo "+a.Line
+	}
+	return []tty.ConsoleAction{a}
+}
+
+// machinePaths is every installation's paths on this machine, the one
+// --config names alone.
+func (c *consoleScopes) machinePaths(context.Context) []domain.Paths {
+	if c.only != "" {
+		return []domain.Paths{c.machine.Paths}
+	}
+	inv, err := ops.DiscoverProducts(c.machine.Paths.Root())
+	if err != nil {
+		return nil
+	}
+	out := make([]domain.Paths, 0, len(inv.Products))
+	for _, p := range inv.Products {
+		out = append(out, c.machine.Paths.For(p))
+	}
+	return out
 }
 
 // effectiveUID and writable are the console's user and what it may write,
@@ -472,7 +541,7 @@ var identityFields = []string{"the installation", "its current release", "its st
 func voided(review tty.ConsoleReview, status ops.Status, offered tty.ConsoleAction) error {
 	// A command that changes nothing had no review to have read the
 	// installation (row 32).
-	if what := changed(review.Identity, identityOf(status)); what != "" && !offered.Direct {
+	if what := changed(review.Identity, identityOf(status)); what != "" && !offered.Direct && !managing(offered) {
 		return fmt.Errorf("not run: %s since the review", what)
 	}
 	if offered.Line != review.Action.Line {
@@ -516,9 +585,13 @@ func delegated(exe string, scope, args []string, sudo bool) *exec.Cmd {
 // so it reads as the dry run typed (RFC 0073 decision 41); the step ids are
 // what the console times and places. Output that is not an envelope is shown
 // as it was printed.
-func dryRun(ctx context.Context, exe string, scope, args []string) (tty.ConsoleReview, error) {
+func dryRun(ctx context.Context, exe string, scope, args []string, sudo bool) (tty.ConsoleReview, error) {
 	argv := append(append(slices.Clip(scope), "--dry-run", "--json", "--verbose"), args...)
 	cmd := exec.CommandContext(ctx, exe, argv...) //nolint:gosec // as delegated
+	if sudo {
+		// sudo -v has asked already (spec 0085 row 39).
+		cmd = exec.CommandContext(ctx, "sudo", append([]string{"-n", exe}, argv...)...) //nolint:gosec // as delegated
+	}
 	out, errs := &capped{limit: consoleEnvelopeLimit}, &capped{limit: consolePlanLimit}
 	cmd.Stdout, cmd.Stderr = out, errs
 	cmd.WaitDelay = time.Second

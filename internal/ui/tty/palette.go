@@ -47,10 +47,18 @@ type paletteRow struct {
 // groups.
 func (m *consoleModel) paletteRows() []paletteRow {
 	var rows []paletteRow
-	if a := m.acting; a != nil && a.product != "" {
+	if a := m.acting; a != nil && (a.product != "" || len(a.actions) > 0) {
 		// The scope's commands, or a row's of every installation's after
-		// its review failed.
+		// its review failed; every installation's are morzer's alone.
 		rows = append(rows, m.actionRows(a, clean(a.product))...)
+	}
+	if m.reads.Manager != nil {
+		r := paletteRow{group: "morzer", kind: paletteRead, label: "check for a newer morzer",
+			does: "asks GitHub for the newest morzer; installs nothing", run: func() tea.Cmd { return m.checkManager(true) }}
+		if row, ok := m.currentRow(int(viewReleases)); ok && m.nav.view == viewReleases && row.key == managerKey {
+			r.key = "c"
+		}
+		rows = append(rows, r)
 	}
 	if scope := clean(m.selected); m.selected != "" {
 		rows = append(rows,
@@ -115,6 +123,9 @@ func (m *consoleModel) actionRows(a *acting, group string) []paletteRow {
 	buttons := m.buttons()
 	for i, action := range a.actions {
 		r := paletteRow{group: group, kind: paletteRun, label: clean(action.Label), line: clean(action.Line), does: clean(action.Does), action: i}
+		if isSelfUpdate(action) {
+			r.group = "morzer"
+		}
 		if action.CopyOnly {
 			r.kind = paletteCopy
 		}

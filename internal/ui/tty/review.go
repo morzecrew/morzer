@@ -100,8 +100,12 @@ func phases(steps []ReviewStep) ([]int, bool) {
 
 // opTypeOf is the operation an action's command journals.
 func opTypeOf(args []string) domain.OperationType {
-	if len(args) == 0 || unjournaled(args) != "" {
+	switch {
+	case len(args) == 0 || unjournaled(args) != "":
 		return ""
+	case args[0] == "self-update":
+		// Journalled on every installation as the manager's update.
+		return domain.OpTypeManagerUpdate
 	}
 	return domain.OperationType(args[0])
 }

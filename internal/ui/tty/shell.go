@@ -326,6 +326,10 @@ func (m *consoleModel) headerLeft() string {
 	if len(m.host) > 0 {
 		line += "  " + p.Border(g.sep) + "  " + p.Secondary(clean(m.hostStrip()))
 	}
+	if mark := m.versionMark(); mark != "" {
+		// Beside the version, the host strip's last (rows 34, 36).
+		line += "  " + mark
+	}
 	return line
 }
 

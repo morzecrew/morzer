@@ -320,7 +320,8 @@ func (m *consoleModel) emptyLines() []string {
 func (m *consoleModel) openRow() tea.Cmd {
 	v := m.nav.view
 	row, ok := m.currentRow(int(v))
-	if !ok {
+	if !ok || row.key == managerKey {
+		// morzer's row is no installation's to open.
 		return nil
 	}
 	svc, isService := m.cursorService()
