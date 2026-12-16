@@ -849,13 +849,10 @@ func newRollbackCommand(app *App) *cobra.Command {
 
 			return app.runOperation(cmd.Context(), func(ctx context.Context) (ops.Result, error) {
 				result, err := ops.Rollback(ctx, app.Deps, ops.RollbackOptions{
-					Options: app.operationOptions(),
-					To:      to,
-					Restore: returning,
-					// The bare form arrives as NoOptDefVal, a single
-					// space: the newest backup taken on the release
-					// returned to.
-					BackupID:                strings.TrimSpace(restore),
+					Options:                 app.operationOptions(),
+					To:                      to,
+					Restore:                 returning,
+					BackupID:                returnBackupID(restore),
 					ConfirmedInstallationID: confirm,
 				})
 
@@ -1650,4 +1647,14 @@ func profileFlag(values []string) []string {
 		values[i] = strings.TrimSpace(values[i])
 	}
 	return values
+}
+
+// returnBackupID is the backup --restore names. The bare form arrives as
+// NoOptDefVal, a single space: the newest backup taken on the release returned
+// to.
+func returnBackupID(flag string) string {
+	if flag == " " {
+		return ""
+	}
+	return flag
 }
