@@ -13,10 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -161,7 +158,7 @@ func started(ctx context.Context, exe string, scope, args []string, sudo bool) (
 	}
 	cmd := exec.Command(name, argv...) //nolint:gosec // an allowlisted argv for this executable, under sudo -n where it needs root
 	cmd.Stdout, cmd.Stderr = result, stream
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	detach(cmd)
 	err = cmd.Start()
 	// The child holds its own descriptors from here.
 	_ = result.Close()
@@ -358,7 +355,7 @@ func (c *consoleScopes) machinePaths(context.Context) []domain.Paths {
 // seams for the tests.
 var (
 	effectiveUID = os.Geteuid
-	writable     = func(dir string) bool { return unix.Access(dir, unix.W_OK) == nil }
+	writable     = func(dir string) bool { return atomicfs.Writable(dir) == nil }
 )
 
 // elevatable refuses to run exe as root where someone other than root and

@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
@@ -773,21 +772,10 @@ func readPassword(ctx context.Context, in io.Reader, out io.Writer, prompt strin
 	}
 	fd := int(f.Fd())
 
-	saved, err := unix.IoctlGetTermios(fd, getTermios)
+	restore, err := quietTerminal(fd)
 	if err != nil {
-		return "", domain.Internal(err, "cannot read the terminal state")
+		return "", err
 	}
-	// The same mode x/term.ReadPassword sets: no echo, canonical line
-	// assembly in the kernel, signals still delivered -- a Ctrl-C at the
-	// prompt raises the SIGINT that cancels the context handed in.
-	noEcho := *saved
-	noEcho.Lflag &^= unix.ECHO
-	noEcho.Lflag |= unix.ICANON | unix.ISIG
-	noEcho.Iflag |= unix.ICRNL
-	if err := unix.IoctlSetTermios(fd, setTermios, &noEcho); err != nil {
-		return "", domain.Internal(err, "cannot prepare the terminal")
-	}
-	restore := func() error { return unix.IoctlSetTermios(fd, setTermios, saved) }
 
 	fmt.Fprint(out, prompt)
 	type outcome struct {

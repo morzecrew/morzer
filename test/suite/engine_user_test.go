@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
@@ -130,9 +130,9 @@ func ownerOf(t *testing.T, path string) [2]int {
 	t.Helper()
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	st, ok := info.Sys().(*syscall.Stat_t)
-	require.True(t, ok, "this platform reports no owner")
-	return [2]int{int(st.Uid), int(st.Gid)}
+	uid, gid := atomicfs.Owner(info)
+	require.GreaterOrEqual(t, uid, 0, "this platform reports no owner")
+	return [2]int{uid, gid}
 }
 
 // That user gets the rendered secrets, their directory and DataDir, the
