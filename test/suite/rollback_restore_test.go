@@ -558,3 +558,40 @@ func TestAnInterruptedReturnCanBeFinishedWithAParameterOnlyTheNewerDeclares(t *t
 	require.NoError(t, err)
 	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
 }
+
+// What the cut-off run read from the backup stands when the backup has gone
+// by the time the return is finished: the older release is not recorded as
+// running on no known schema.
+func TestAResumedReturnKeepsTheSchemaItRecordedWhenTheBackupHasGone(t *testing.T) {
+	h, inst, rebind := returnHarness(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.Runtime.OnCall = func(method string) {
+		if method == "Up" {
+			cancel()
+		}
+	}
+	h.Runtime.Fail["Up"] = context.Canceled
+	_, err := returnWith(ctx, h, inst, "")
+	require.Error(t, err)
+	h.Runtime.OnCall = nil
+	delete(h.Runtime.Fail, "Up")
+	current, err := h.Deps.State.CurrentRelease(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, 12, current.SchemaAtInstall, "the cut-off run did not record the backup's schema")
+
+	entries, err := os.ReadDir(h.Paths.BackupsDir())
+	require.NoError(t, err)
+	for _, e := range entries {
+		require.NoError(t, os.RemoveAll(filepath.Join(h.Paths.BackupsDir(), e.Name())))
+	}
+	rebind()
+	result, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+	current, err = h.Deps.State.CurrentRelease(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 12, current.SchemaAtInstall)
+}
