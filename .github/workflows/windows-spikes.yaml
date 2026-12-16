@@ -1,0 +1,69 @@
+# RFC 0079's spikes, S1 to S5 (§10), on a hosted Windows runner.
+#
+# Manual: they register scheduled tasks and a service, create a local user and
+# write under C:\ and C:\ProgramData, which only a throwaway runner should
+# have done to it. A push to the spike branch runs them too, because
+# workflow_dispatch can only start a workflow that is on the default branch.
+name: Windows spikes
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [spike/0079-windows]
+    paths:
+      - spikes/0079-windows/**
+      - .github/workflows/windows-spikes.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  spikes:
+    name: RFC 0079 S1-S5
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build the probe
+        working-directory: spikes/0079-windows
+        run: go build -o "$env:RUNNER_TEMP\probe.exe" .
+
+      - name: Run S1 to S5
+        run: |
+          $work = 'C:\morzer-spike-work'
+          $results = Join-Path $env:RUNNER_TEMP 'results'
+          New-Item -ItemType Directory -Force -Path $results | Out-Null
+          # Every spike runs, whatever the one before it found; the step
+          # fails at the end if any of them did.
+          $PSNativeCommandUseErrorActionPreference = $false
+          $failed = @()
+          foreach ($s in 's1', 's2', 's3', 's4', 's5') {
+            Write-Host "::group::$s"
+            & "$env:RUNNER_TEMP\probe.exe" $s $work 2>&1 | Tee-Object -FilePath (Join-Path $results "$s.txt")
+            $code = $LASTEXITCODE
+            Write-Host "exit $code"
+            if ($code -ne 0) { $failed += "$s (exit $code)" }
+            Write-Host '::endgroup::'
+          }
+          Get-Content (Join-Path $results '*.txt') | Select-String -Pattern '^(FAIL|UNMEASURED)'
+          if ($failed.Count -gt 0) {
+            Write-Host "::error::failed: $($failed -join ', ')"
+            exit 1
+          }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: rfc-0079-spike-results
+          path: ${{ runner.temp }}/results

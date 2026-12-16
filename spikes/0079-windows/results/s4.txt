@@ -1,0 +1,13 @@
+# s4 on Microsoft Windows Server 2025 Datacenter 10.0.26100, as S-1-5-21-305700462-3032579219-2959144209-500, at 2026-12-16T15:49:57Z
+INFO       S4     edition: Microsoft Windows Server 2025 Datacenter
+INFO       S4     BitLocker feature (Server only): Installed 
+INFO       S4     Win32_EncryptableVolume: [{"DriveLetter":"C:","ProtectionStatus":0},{"DriveLetter":"D:","ProtectionStatus":0}]
+PASS       S4.1   C: ProtectionStatus reads as the number 0 (0 off, 1 on, 2 unknown)
+PASS       S4.1   D: ProtectionStatus reads as the number 0 (0 off, 1 on, 2 unknown)
+INFO       S4.4   Windows PowerShell 5.1 started from PowerShell 7, PSModulePath kept:  ConvertTo-SecureString : The 'ConvertTo-SecureString' command was found in the module 'Microsoft.PowerShell.Security', 
+INFO       S4.4   the same, PSModulePath removed:  loaded
+INFO       S4     manage-bde -status C: (localised text, not read by the design): <nil> BitLocker Drive Encryption: Configuration Tool version 10.0.26100 Copyright (C) 2013 Microsoft Corporation. All rights reserved. Volume C: [Windows] [OS Volume] Size: 149.89 GB BitLocker Version: None Conversion Status: Fully Decrypted Percentage Encrypted: 0.0% Encryption Method: None Protection Status: Protection Off Lock Status: Unlocked Identification Field: None Key Protectors: None Found
+INFO       S4.2   W: ProtectionStatus as BitLocker came on, in order: [1]
+PASS       S4.2   a BitLocker-protected volume reads as the number 1: 1
+UNMEASURED S4.3   Windows Home: the hosted runner is Microsoft Windows Server 2025 Datacenter; whether Home exposes Win32_EncryptableVolume, and what it returns, needs a Home machine
+# s4: 0 FAIL
