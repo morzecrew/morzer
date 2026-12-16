@@ -49,8 +49,9 @@ func s4() {
 	info("S4", "Get-Tpm: %s %s", errOrNil(err), strings.Join(strings.Fields(tpm), " "))
 	blv, err := powershell(`Get-BitLockerVolume -MountPoint C: -ErrorAction Stop | Select-Object MountPoint,VolumeStatus,ProtectionStatus,EncryptionPercentage,@{n='KeyProtector';e={$_.KeyProtector.KeyProtectorType -join ','}} | ConvertTo-Json -Compress`)
 	info("S4", "Get-BitLockerVolume C: (the BitLocker module): %s %s", errOrNil(err), strings.Join(strings.Fields(blv), " "))
-	prot, err := run("manage-bde.exe", "-protectors", "-get", "C:")
-	info("S4", "manage-bde -protectors -get C:: %s %s", errOrNil(err), strings.Join(strings.Fields(prot), " "))
+	// TPM protectors only: listing them all prints a recovery password.
+	prot, err := run("manage-bde.exe", "-protectors", "-get", "C:", "-Type", "TPM")
+	info("S4", "manage-bde -protectors -get C: -Type TPM: %s %s", errOrNil(err), strings.Join(strings.Fields(prot), " "))
 	// The run step is PowerShell 7, as an operator's prompt may be. A child
 	// powershell.exe that keeps its PSModulePath cannot load 5.1's modules.
 	inherited, err := run("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
