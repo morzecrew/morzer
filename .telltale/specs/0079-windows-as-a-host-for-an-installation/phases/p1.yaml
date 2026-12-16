@@ -432,3 +432,23 @@ entries:
   at: "2026-12-16T18:11:54Z"
   review: |-
     24 findings: 9 fixed (the unprotected tree gated, discovery at the machine root, replacing renames, the required gate, PATH, SO_EXCLUSIVEADDRUSE, the key file open, CTRL_BREAK and cross-process lock tests), 11 logged (p1#14-18, p1#20, p1#22-28), 4 already logged (p1#3, p1#5, p1#8, p1#9)
+- n: 31
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T18:22:52Z"
+  attempt: 1
+  claim: |-
+    a directory bundle's digest records each file's executable bit, which Windows does not keep, so a directory bundle digested on Windows does not match the digest Linux gives it when a hook is executable; an archive's digest is its bytes and matches
+  evidence: internal/infra/atomicfs/copy.go:362-366
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows, release commands verify archive bundles by their bytes; a directory bundle's digest is host-specific until a phase that publishes or verifies on Windows records the executable bit from the archive instead
+  options:
+  - |-
+    drop the executable bit from the digest everywhere: a hook that gains the right to run would verify against the old digest
+  lean: host-specific until then
+- n: 32
+  at: "2026-12-16T18:22:52Z"
+  note: |-
+    The first Windows run (CI run 49865052003) found, besides tests that assumed Unix: SyncFile needed write access to flush, a rooted path without a drive passed the containment check, an exclusive create over a directory answered EISDIR, and a timed-out command whose descendant ignored the stop (ping ignores CTRL_BREAK) ran to its end, because only the direct child was killed after the grace period. That last one held on Unix too, for a descendant that traps SIGTERM; all four are fixed (7784b140, c10d3ec5).
