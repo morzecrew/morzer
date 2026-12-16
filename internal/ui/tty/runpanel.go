@@ -246,6 +246,11 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 // needs root waited for (row 39), else to the run.
 func (m *consoleModel) sudoed() tea.Cmd {
 	if a := m.acting; a.reviewNext {
+		if m.quitting {
+			// q while sudo asked: no review has started, nothing runs.
+			m.quitting = false
+			return tea.Quit
+		}
 		a.reviewNext, a.sudoed = false, true
 		return m.reviewAction(a.review.Action)
 	}

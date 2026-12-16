@@ -205,17 +205,78 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		assert.IsType(t, tea.QuitMsg{}, cmd(), "the console ends, for the CLI to start the new one")
 		assert.Equal(t, "/rel", m.restartInto, "every installation's Releases")
 	})
-	t.Run("nothing newer by then", func(t *testing.T) {
+	// ran ends the update with what the child that ran it said.
+	ran := func(t *testing.T, data string) *consoleModel {
+		t.Helper()
 		f := &fakeAct{actions: []ConsoleAction{selfAct}, review: ConsoleReview{Passed: true}}
 		m := managerConsole(t, f, &fakeManager{consent: true, newer: "0.27.0"})
 		drain(m, m.key("u"))
 		landRun(m, m.key("y"))
 		require.NotNil(t, m.run)
-		ended(t, m, `{"ok":true,"data":{"from":"0.27.0","to":"0.27.0","updated":false}}`, nil)
+		ended(t, m, `{"ok":true,"data":`+data+`}`, nil)
+		return m
+	}
+	t.Run("what it could not lock or record", func(t *testing.T) {
+		m := ran(t, `{"from":"0.26.0","to":"0.27.0","updated":true,"warnings":[`+
+			`"/etc/locked cannot be read by this process, so the swap does not hold its locks",`+
+			`"alpha's journal does not record the update: disk full"]}`)
+		out := shown(m)
+		assert.Contains(t, out, "! /etc/locked cannot be read", "drawn wrapped, beside the steps")
+		assert.Contains(t, out, "! alpha's journal does not")
+		assert.Contains(t, out, "Restart into 0.27.0", "the swap is done")
+	})
+	t.Run("nothing newer by then", func(t *testing.T) {
+		m := ran(t, `{"from":"0.26.0","to":"0.26.0","updated":false}`)
 		out := shown(m)
 		assert.Contains(t, out, "Up to date")
 		assert.NotContains(t, out, "Restart into")
 	})
+	t.Run("put in place by another first", func(t *testing.T) {
+		// The binary at the path runs 0.27.0 already; this console 0.26.0.
+		m := ran(t, `{"from":"0.27.0","to":"0.27.0","updated":false}`)
+		out := shown(m)
+		assert.Contains(t, out, "0.27.0 is in place already")
+		assert.Contains(t, out, "↻ Restart into 0.27.0  enter")
+		press(m, "esc")
+		assert.Contains(t, strings.Split(shown(m), "\n")[0], "restart for 0.27.0")
+		assert.Empty(t, m.managerNewer(), "not offered again")
+	})
+}
+
+// A check asked for replaces what the last one asked for said.
+func TestACheckAskedForSaysWhatItFound(t *testing.T) {
+	c := &fakeManager{consent: true, err: errors.New("no route to host")}
+	m := managerConsole(t, nil, c)
+	check(t, m, m.key("c"))
+	assert.Contains(t, m.outcome, "cannot check for a newer morzer")
+	c.err, c.newer = nil, "0.27.0"
+	check(t, m, m.key("c"))
+	assert.Equal(t, "morzer 0.27.0 is published", m.outcome)
+	assert.True(t, m.outcomeOK)
+}
+
+// q while sudo asks before a review quits: no review has started.
+func TestQuitWhileSudoAsksBeforeAReview(t *testing.T) {
+	act := selfAct
+	act.Sudo, act.SudoReview = true, true
+	f := &fakeAct{actions: []ConsoleAction{act}, review: ConsoleReview{Passed: true}}
+	m := managerConsole(t, f, &fakeManager{consent: true, newer: "0.27.0"})
+	m.act.Elevate = func(context.Context) (HandOverCommand, error) { return nil, nil }
+	cmd := m.key("u")
+	var msg tea.Msg
+	for i := 0; ; i++ {
+		require.NotNil(t, cmd)
+		require.Less(t, i, 5, "sudo was never asked")
+		if msg = cmd(); isElevate(msg) {
+			break
+		}
+		_, cmd = m.Update(msg)
+	}
+	assert.Nil(t, press(m, "q"), "it waits for sudo")
+	_, cmd = m.Update(msg)
+	require.NotNil(t, cmd, "q was not honoured")
+	assert.IsType(t, tea.QuitMsg{}, cmd())
+	assert.Empty(t, f.reviewed, "no review after q")
 }
 
 // §5.8 and row 34: Needs you lists a newer morzer first, its button the
@@ -349,3 +410,5 @@ func TestTheVersionMarkFitsANarrowHeader(t *testing.T) {
 	m.manager.installed = "0.27.0"
 	assert.Contains(t, strings.Split(shown(m), "\n")[0], "restart for 0.27.0")
 }
+
+func isElevate(msg tea.Msg) bool { _, ok := msg.(elevateMsg); return ok }

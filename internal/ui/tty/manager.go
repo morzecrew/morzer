@@ -93,8 +93,12 @@ func (m *consoleModel) managerUpdate(msg managerMsg) tea.Cmd {
 		// Row 34: a failed check at start draws nothing.
 	default:
 		m.manager.checked, m.manager.newer, m.manager.err = true, msg.found.Newer, ""
-		if msg.asked && msg.found.Newer == "" {
+		switch {
+		case !msg.asked:
+		case msg.found.Newer == "":
 			m.outcome, m.outcomeOK = "morzer is up to date", true
+		default:
+			m.outcome, m.outcomeOK = "morzer "+clean(msg.found.Newer)+" is published", true
 		}
 	}
 	return nil
@@ -189,12 +193,25 @@ func (m *consoleModel) selfUpdated(r *running, data json.RawMessage) {
 	if json.Unmarshal(data, &res) != nil {
 		return
 	}
-	if !res.Updated {
+	// What it could not protect or record (§5.8): an installation whose
+	// locks it could not take, a journal that does not record it.
+	for _, w := range res.Warnings {
+		r.warned = lastOf(append(r.warned, w), runSaid)
+	}
+	in := res.To
+	switch {
+	case res.Updated:
+		r.found = "installed " + in
+	case res.From != "" && res.From != strings.TrimPrefix(m.version, "v"):
+		// Another self-update put it in place first: the binary that
+		// answered is not the one this console runs.
+		in = res.From
+		r.found = in + " is in place already"
+	default:
 		r.found = "up to date"
 		return
 	}
-	r.found, r.installed = "installed "+res.To, res.To
-	m.manager.installed = res.To
+	r.installed, m.manager.installed = in, in
 }
 
 // restartButtons are the panel's after a self-update that put a release in
