@@ -101,6 +101,17 @@ func TestEveryOperationOutcomeIsDistinguishable(t *testing.T) {
 	}
 }
 
+// A step is numbered out of its own count, which self-update's steps carry
+// with no operation.started before them.
+func TestAStepIsNumberedOutOfItsOwnCount(t *testing.T) {
+	out := present(t, false, func(p *plain.Presenter) {
+		p.Handle(events.StepStarted("op", "download", "download the release", 0, 6))
+	})
+	if !strings.Contains(out, "[1/6] download the release") {
+		t.Errorf("the step is not numbered out of 6:\n%s", out)
+	}
+}
+
 func TestAFailedStepPrintsItsHintEvenWhenNotVerbose(t *testing.T) {
 	failure := domain.HealthError(nil, "api did not become healthy").
 		WithHint("check `docker compose logs api`")
