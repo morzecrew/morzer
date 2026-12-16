@@ -75,6 +75,7 @@ func TestMorzerIsCheckedAtStartOnlyWithConsent(t *testing.T) {
 		assert.Equal(t, managerKey, row.key, "morzer first")
 		out := shown(m)
 		assert.Equal(t, "not checked", ansi.Strip(m.managerCell()), "not asked is not up to date")
+		assert.Contains(t, out, "not checked: no installation here has manager.check on")
 		assert.NotContains(t, out, "↑ 0.27.0", "nothing was asked")
 		assert.Contains(t, out, "Check for a newer morzer  c")
 		assert.NotContains(t, out, "enter open", "morzer's row opens nothing")
@@ -106,6 +107,7 @@ func TestAFailedMorzerCheckIsSaidOnlyWhenAsked(t *testing.T) {
 	m := managerConsole(t, nil, c)
 	assert.Equal(t, "not checked", ansi.Strip(m.managerCell()), "a failed check at start draws nothing")
 	assert.NotContains(t, shown(m), "cannot check")
+	assert.NotContains(t, shown(m), "manager.check on", "an installation did consent")
 
 	check(t, m, m.key("c"))
 	out := shown(m)
@@ -159,6 +161,15 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		assert.Contains(t, strings.Split(out, "\n")[0], "restart for 0.27.0", "row 36")
 		assert.NotContains(t, out, "Update morzer", "it is in place")
 		assert.Empty(t, m.restartInto)
+		// One installation's palette has morzer's group too (p5#5).
+		drain(m, m.choose("alpha"))
+		drain(m, m.openAct())
+		require.NotEmpty(t, m.paletteRows())
+		for _, r := range m.paletteRows() {
+			assert.NotContains(t, r.label, "update morzer", "the palette: nothing to install")
+		}
+		press(m, "esc")
+		drain(m, m.choose(""))
 		press(m, "1")
 		assert.NotContains(t, shown(m), "is published", "Needs you: nothing to install")
 	})

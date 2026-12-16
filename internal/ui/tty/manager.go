@@ -32,6 +32,8 @@ type manager struct {
 	// err is why the last check asked for failed; one at start that
 	// fails draws nothing (row 34).
 	err string
+	// notAsked is a start without manager.check's consent: nothing asked.
+	notAsked bool
 	// installed is the release a self-update put in place while this
 	// console runs the one before (row 36).
 	installed string
@@ -71,7 +73,9 @@ func (m *consoleModel) managerUpdate(msg managerMsg) {
 	case msg.err != nil && msg.asked:
 		m.manager.err = oneLine(msg.err.Error())
 		m.outcome, m.outcomeOK = "cannot check for a newer morzer: "+m.manager.err, false
-	case msg.err != nil, msg.found.NotAsked:
+	case msg.found.NotAsked:
+		m.manager.notAsked = true
+	case msg.err != nil:
 		// Row 34: a failed check at start draws nothing.
 	default:
 		m.manager.checked, m.manager.newer, m.manager.err = true, msg.found.Newer, ""
@@ -140,8 +144,12 @@ func (m *consoleModel) managerLines() []string {
 		lines = append(lines, p.Text(clean(m.manager.installed)+" is in place; this console runs "+clean(m.version)))
 	case m.manager.err != "":
 		lines = append(lines, p.Fail("cannot check: "+clean(m.manager.err)))
-	case !m.manager.checked:
+	case m.manager.checking:
+		lines = append(lines, p.Secondary("checking"+m.g().more))
+	case !m.manager.checked && m.manager.notAsked:
 		lines = append(lines, p.Secondary("not checked: no installation here has manager.check on"))
+	case !m.manager.checked:
+		lines = append(lines, p.Secondary("not checked"))
 	case m.manager.newer != "":
 		lines = append(lines, p.Accent(clean(m.manager.newer)+" is published"))
 	default:

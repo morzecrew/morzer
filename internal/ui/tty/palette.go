@@ -124,6 +124,10 @@ func (m *consoleModel) actionRows(a *acting, group string) []paletteRow {
 	for i, action := range a.actions {
 		r := paletteRow{group: group, kind: paletteRun, label: clean(action.Label), line: clean(action.Line), does: clean(action.Does), action: i}
 		if isSelfUpdate(action) {
+			if m.managerNewer() == "" {
+				// In place already (row 36): nothing left to install.
+				continue
+			}
 			r.group = "morzer"
 		}
 		if action.CopyOnly {
