@@ -1410,32 +1410,21 @@ func stepStageUpdate(d *Deps, from domain.ReleaseRecord, source, staged domain.R
 			// Check's release.Load failed -- usually a partial
 			// extraction, but a transient I/O or permission failure
 			// reads the same way, and deleting an operator's release
-			// on that evidence would be irreversible.
-			//
-			// When that unreadable tree is the *currently installed*
-			// release, nothing is touched: moving the live root aside
-			// on a transient read failure would leave `current`
-			// dangling, and a failed fetch would then have nothing to
-			// compensate back to. The refusal names the real problem.
-			//
-			// Otherwise it is moved aside for inspection -- replacing
-			// any older debris, so exactly one such tree is kept.
-			if _, statErr := os.Stat(staged.Root); statErr == nil {
-				// The live root can be known by record or only by the
-				// `current` symlink; either way it is never moved.
-				liveRoot := from.Root
-				if liveRoot == "" {
-					if link, lerr := os.Readlink(d.Paths.CurrentLink()); lerr == nil {
-						liveRoot = link
-					}
-				}
-				if liveRoot != "" && staged.Root == liveRoot {
-					return unreadableLiveRelease(staged.Root)
-				}
-				aside, err := moveAsDebris(staged.Root)
-				if err != nil {
-					return err
-				}
+			// on that evidence would be irreversible. It is moved aside
+			// for inspection, replacing any older debris, so exactly
+			// one such tree is kept; the installed release is never
+			// moved, since moving the live root aside on a transient
+			// read failure would leave `current` dangling.
+			found, aside, err := d.clearUnreadable(ctx, staged.Root, from.Root)
+			if err != nil {
+				return err
+			}
+			if found {
+				// A fetch of this version moved its copy in since
+				// Check: Verify compares it.
+				return nil
+			}
+			if aside != "" {
 				st.Warn("moved an unreadable tree at %s aside as %s; it is kept until "+
 					"the next tree needs moving aside", staged.Root, filepath.Base(aside))
 			}
@@ -1462,7 +1451,11 @@ func stepStageUpdate(d *Deps, from domain.ReleaseRecord, source, staged domain.R
 			// -- a tree the digest blessed, minus files.
 			atomicfs.SyncTree(tmp)
 			if err := os.Rename(tmp, staged.Root); err != nil {
-				return domain.Internal(err, "cannot move the staged release into place")
+				// A fetch of this version moved its copy in while this
+				// one fetched: Verify compares it.
+				if _, loadErr := release.Load(staged.Root); loadErr != nil {
+					return domain.Internal(err, "cannot move the staged release into place")
+				}
 			}
 			atomicfs.SyncDir(parent)
 			return nil

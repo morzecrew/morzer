@@ -2,6 +2,8 @@ package ops
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -128,12 +130,12 @@ func FetchIntoStore(
 }
 
 // placeOver is the move of a checked bundle into place when the rename found
-// something at dest. Another fetch's copy of this version, moved in first, is
+// something at dest. A release there, another fetch's copy of this version, is
 // returned if it is the same bundle. A tree that will not load, which a fetch
 // killed while it wrote straight into the store leaves, is moved aside as
 // stage-release moves one, and the bundle moved in: the version is fetched
-// again without anyone removing a directory by hand. The installed release is
-// never moved. A zero Release with no error means the bundle is at dest.
+// again without anyone removing a directory by hand. A zero Release with no
+// error means the bundle is at dest.
 func (d *Deps) placeOver(ctx context.Context, fetched, dest string, resolved ports.ResolvedRelease, renameErr error) (domain.Release, error) {
 	kept := func() (domain.Release, error) {
 		existing, err := release.Load(dest)
@@ -145,35 +147,59 @@ func (d *Deps) placeOver(ctx context.Context, fetched, dest string, resolved por
 		}
 		return existing, nil
 	}
-	if _, err := release.Load(dest); err == nil {
-		return kept()
-	}
-
 	current, err := d.State.CurrentRelease(ctx)
 	if err != nil {
 		return domain.Release{}, err
 	}
-	if current.Root == dest {
-		return domain.Release{}, unreadableLiveRelease(dest)
-	}
-	aside, err := moveAsDebris(dest)
+	found, aside, err := d.clearUnreadable(ctx, dest, current.Root)
 	if err != nil {
 		return domain.Release{}, err
 	}
-	// Loaded once moved: another fetch's copy, moved in after the load
-	// above, goes back where it was and is compared as one found there.
-	if _, err := release.Load(aside); err == nil {
-		if err := os.Rename(aside, dest); err != nil {
-			return domain.Release{}, domain.Internal(err, "cannot move release %s back into the store", resolved.Version)
-		}
+	if found {
 		return kept()
 	}
 	if err := os.Rename(fetched, dest); err != nil {
 		return kept()
 	}
-	d.warnf("moved an unreadable tree at %s aside as %s; it is kept until the next tree needs moving aside",
-		dest, filepath.Base(aside))
+	if aside != "" {
+		d.warnf("moved an unreadable tree at %s aside as %s; it is kept until the next tree needs moving aside",
+			dest, filepath.Base(aside))
+	}
 	return domain.Release{}, nil
+}
+
+// storeLock serialises what moves a tree aside from the release store, a
+// fetch and an update's stage step: `release fetch` takes no deployment lock.
+const storeLock = "release-store"
+
+// clearUnreadable moves the tree at root aside when it will not load, as
+// moveAsDebris does, and reports whether a release is there instead. Read
+// under the store lock, so a tree is never moved once another fetch or an
+// update has moved a release in. The installed release, by its record (live)
+// or by what `current` names, is never moved: a record a partial restore
+// left without a root still has the link.
+func (d *Deps) clearUnreadable(ctx context.Context, root, live string) (found bool, aside string, err error) {
+	if d.Locker != nil {
+		unlock, err := d.Locker.Acquire(ctx, storeLock, ports.LockOptions{
+			Wait:  true,
+			Owner: ports.LockOwner{PID: os.Getpid(), Type: storeLock, StartedAt: domain.NewTime(d.now())},
+		})
+		if err != nil {
+			return false, "", err
+		}
+		defer func() { _ = unlock() }()
+	}
+	if _, err := release.Load(root); err == nil {
+		return true, "", nil
+	}
+	if _, err := os.Lstat(root); errors.Is(err, fs.ErrNotExist) {
+		return false, "", nil
+	}
+	if link, _ := os.Readlink(d.Paths.CurrentLink()); root == live || root == link {
+		return false, "", unreadableLiveRelease(root)
+	}
+	aside, err = moveAsDebris(root)
+	return false, aside, err
 }
 
 // differentDigest is the refusal of a bundle claiming a version the store

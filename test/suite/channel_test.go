@@ -840,7 +840,58 @@ func TestAFetchNeverMovesTheInstalledRelease(t *testing.T) {
 	_, _, err = ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
 	require.ErrorContains(t, err, "the currently installed release at")
 	assert.FileExists(t, manifest+".unreadable", "the installed release was moved")
+
+	// Nor when the record has no root, as a partial restore leaves it:
+	// `current` still names it.
+	if _, err := os.Lstat(h.Paths.CurrentLink()); err != nil {
+		require.NoError(t, os.Symlink(current.Root, h.Paths.CurrentLink()))
+	}
+	require.NoError(t, os.Remove(h.Paths.CurrentReleaseFile()))
+	_, _, err = ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.ErrorContains(t, err, "the currently installed release at")
+	assert.FileExists(t, manifest+".unreadable", "the installed release `current` names was moved")
+
 	debris, err := filepath.Glob(filepath.Join(h.Paths.ReleasesDir(), ".staging-debris-*"))
 	require.NoError(t, err)
 	assert.Empty(t, debris)
+}
+
+// Two fetches of a version can both find a tree a killed fetch left. The one
+// that moves it aside second reads the store again under the lock, and keeps
+// the release the first moved in rather than moving it aside in turn.
+func TestAFetchKeepsWhatAnotherMovedInBeforeTheStoreLock(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.install()
+
+	ref, err := ports.ParseRef(filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"))
+	require.NoError(t, err)
+	resolved, err := h.Deps.Source.Resolve(ctx, ref)
+	require.NoError(t, err)
+	dest := h.Paths.ReleaseDir(resolved.Version.String())
+	require.NoError(t, os.MkdirAll(dest, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "compose.yaml"), []byte("serv"), 0o644))
+
+	// The other fetch finishes just as this one goes for the lock.
+	other := filepath.Join(t.TempDir(), "other")
+	ran := false
+	h.Locker.BeforeAcquire = func() {
+		if ran {
+			return
+		}
+		ran = true
+		require.NoError(t, os.Rename(dest, filepath.Join(t.TempDir(), "leftover")))
+		_, err := h.Deps.Source.Fetch(ctx, ref, other)
+		require.NoError(t, err)
+		require.NoError(t, os.Rename(other, dest))
+	}
+
+	rel, present, err := ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.NoError(t, err)
+	require.True(t, ran, "the fetch never took the store lock")
+	assert.True(t, present, "the fetch moved the other's release aside")
+	assert.Equal(t, dest, rel.Root)
+	debris, err := filepath.Glob(filepath.Join(h.Paths.ReleasesDir(), ".staging-debris-*"))
+	require.NoError(t, err)
+	assert.Empty(t, debris, "the other's release was moved aside")
 }
