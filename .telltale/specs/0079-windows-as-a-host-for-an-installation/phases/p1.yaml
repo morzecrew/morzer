@@ -470,3 +470,73 @@ entries:
   - |-
     read the TCP and UDP tables (GetExtendedTcpTable, GetExtendedUdpTable): exact for both, about 80 lines of Win32 row parsing
   lean: "dial for TCP; the UDP gap is rare and named"
+- n: 34
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T21:12:39Z"
+  attempt: 1
+  claim: |-
+    Go opens a file on Windows without delete sharing, and an O_APPEND handle without read access, which LockFileEx refuses; so every journal append failed to lock, the trim could not replace the journal it held, and a removal could not delete it
+  evidence: internal/infra/lock/flock_windows.go:42-74
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows a file its own lock is taken on (the operation journal) is opened by lock.OpenFile with read, write or append-data access and every share mode, delete included, so the trim replaces it and a removal deletes it while it is held, as on Unix
+  options:
+  - |-
+    release the lock before the rename: reopens the append race the lock exists to close
+  - |-
+    open with share-delete and read access: one opener, measured on Windows 11 (the journal tests hung before and pass now)
+  lean: |-
+    open with share-delete and read access: one opener, measured on Windows 11 (the journal tests hung before and pass now)
+- n: 35
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T21:12:39Z"
+  attempt: 1
+  claim: |-
+    a process group of its own keeps Ctrl+C from a console's run on Windows but leaves the run attached to the console, and closing the console's window ends every process attached to it; measured under a pseudoconsole, the run died with the group alone
+  evidence: internal/cli/host_windows.go:96-98
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows the console starts each run with CREATE_NEW_PROCESS_GROUP and CREATE_NO_WINDOW, so the run has a console of its own with no window, outlives the console's window, and what it starts opens no window either
+  options:
+  - |-
+    DETACHED_PROCESS: no console at all, so each console program the run starts opens a window of its own
+  - |-
+    CREATE_NO_WINDOW: a hidden console of its own that whatever the run starts shares
+  lean: |-
+    CREATE_NO_WINDOW: a hidden console of its own that whatever the run starts shares
+- n: 36
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T21:12:39Z"
+  attempt: 1
+  claim: |-
+    SystemLayout compared roots byte for byte, so the machine's root spelled in other case, or under a junction to ProgramData, was taken for a tree under --root and passed the gate on the unprotected tree
+  evidence: internal/domain/paths_windows.go:26-40
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows a root is the machine's root when it equals %ProgramData%\morzer without regard to case, or when its name is morzer without regard to case and the folder it sits in is ProgramData by file identity (a short name or a junction)
+  options:
+  - "case only: a junction or short name for ProgramData passes the gate"
+  - |-
+    case and the parent folder's identity: four lines, catches a junction and a short name
+  lean: |-
+    case and the parent folder's identity: four lines, catches a junction and a short name
+- n: 37
+  at: "2026-12-16T21:12:39Z"
+  note: |-
+    Review round 1 of #812 also: Compose's log stream is refused on Windows before it starts (row 15: no Compose driven there), since its cancel could end only the process it started; the port check matches Winsock's WSAEADDRINUSE and WSAEADDRNOTAVAIL; a tree copy reads at most what the size limits leave; a kill that comes after its Job Object was released does nothing, measured ending another job's process before. The UDP wildcard gap stays as p1#33 proposes.
+- n: 38
+  decision: 31
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-16T21:12:49Z"
+  attempt: 1
+  claim: |-
+    row 31 lets only release commands on a bundle on disk run without opening the tree, but the gate passed every release command, prune, fetch, ingest, list, show, diff, trust and source included, which read or change the installed release store; the gate now passes only new, verify, pack, build, sign, archive, push, index and key, as the row says
+  evidence: internal/cli/host_windows.go:120-129
+  action: departed
