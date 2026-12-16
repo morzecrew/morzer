@@ -300,7 +300,9 @@ any other command: its steps are downloading it, checking the signed checksums,
 running it once, holding every installation's lock, putting it in place and
 recording it on each installation. It runs under `sudo` where the console is
 not root and cannot write the binary's directory, its dry run too, or cannot
-write an installation's state, whose locks it takes. When it is done, the panel
+write or read the state of an installation on the machine, whose locks it
+takes; never for installations under your own user, whose locks root would
+not hold. When it is done, the panel
 offers `↻ Restart into 0.27.0` (`Enter`), which starts the console again from
 the same path, the same arguments, on the same installation and tab, and
 `Later` (`Esc`), which keeps this console on the version it started as, with
