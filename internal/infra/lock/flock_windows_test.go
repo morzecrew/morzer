@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -54,4 +55,17 @@ func TestAWindowsProcessIsAliveUntilItExits(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
 	require.NoError(t, cmd.Run())
 	assert.False(t, processAlive(cmd.Process.Pid))
+}
+
+// A file a lock is taken on opens however deep the tree is.
+func TestALockedFileOpensPastMaxPathOnWindows(t *testing.T) {
+	dir := t.TempDir()
+	for len(dir) < 300 {
+		dir = filepath.Join(dir, strings.Repeat("d", 40))
+	}
+	require.NoError(t, os.MkdirAll(dir, 0o750))
+	f, err := OpenFile(filepath.Join(dir, "operations.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o640)
+	require.NoError(t, err)
+	defer func() { _ = f.Close() }()
+	require.NoError(t, Exclusive(f))
 }

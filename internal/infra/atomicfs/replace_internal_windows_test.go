@@ -3,6 +3,7 @@ package atomicfs
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,4 +103,28 @@ func TestSpaceAndWritabilityOnWindows(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	assert.Empty(t, entries, "the probe was left behind")
+}
+
+// longDir is a directory whose path is past MAX_PATH.
+func longDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for len(dir) < 300 {
+		dir = filepath.Join(dir, strings.Repeat("d", 40))
+	}
+	require.NoError(t, os.MkdirAll(dir, 0o750))
+	return dir
+}
+
+// A path past MAX_PATH is opened, renamed over and measured as os does it.
+func TestALongPathOnWindows(t *testing.T) {
+	dir := longDir(t)
+	from, to := filepath.Join(dir, "new"), filepath.Join(dir, "current")
+	require.NoError(t, os.WriteFile(from, []byte("new"), 0o600))
+	require.NoError(t, os.WriteFile(to, []byte("old"), 0o600))
+	require.NoError(t, renameByHandle(from, to))
+	holds(t, to, "new")
+	free, err := available(dir)
+	require.NoError(t, err)
+	assert.Positive(t, free)
 }
