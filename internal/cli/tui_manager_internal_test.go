@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/cli/restart"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/state"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
@@ -152,10 +153,10 @@ func TestMorzersUpdateIsVoidedOnlyByItsLine(t *testing.T) {
 // Row 35: the console reads where it restarted from once, and unsets it, so
 // no command it starts sees it.
 func TestTheResumeIsReadOnceAndUnset(t *testing.T) {
-	t.Setenv(consoleResume, "demo/rel")
+	t.Setenv(restart.Env, "demo/rel")
 	app := &App{}
 	app.Flags.json = true
 	_ = app.console(context.Background(), domain.FleetRoster{})
-	_, set := os.LookupEnv(consoleResume)
+	_, set := os.LookupEnv(restart.Env)
 	assert.False(t, set)
 }

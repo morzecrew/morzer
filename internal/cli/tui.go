@@ -7,10 +7,10 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 
 	"github.com/spf13/cobra"
 
+	"github.com/morzecrew/morzer/internal/cli/restart"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -78,35 +78,13 @@ func (a *App) consoleApplies() bool {
 func (a *App) console(ctx context.Context, roster domain.FleetRoster) error {
 	// Read once, and unset, so a command the console starts never sees it
 	// (spec 0085 row 35).
-	resume, _ := os.LookupEnv(consoleResume)
-	_ = os.Unsetenv(consoleResume)
-	at, err := a.runConsole(ctx, roster, resume)
+	at, err := a.runConsole(ctx, roster, restart.Take())
 	if err != nil || at == "" {
 		return err
 	}
 	// What the command closes on its way out, which the exec skips.
 	a.closeSources()
-	return restartConsole(at)
-}
-
-// consoleResume says where a console that restarted itself was. Internal to
-// the console, and undocumented (spec 0085 row 35).
-const consoleResume = "MORZER_CONSOLE_RESUME"
-
-// restartConsole re-executes the console after a self-update put a newer
-// morzer at this path (spec 0085 row 35): the same argv, opening where it
-// was. os.Executable names the path, not the file this process runs from,
-// which the self-update replaced.
-func restartConsole(at string) error {
-	exe, err := os.Executable()
-	if err != nil {
-		return domain.Internal(err, "cannot tell which file morzer runs from, so cannot restart the console")
-	}
-	env := append(os.Environ(), consoleResume+"="+at)
-	if err := syscall.Exec(exe, os.Args, env); err != nil { //nolint:gosec // this executable, its own argv
-		return domain.Internal(err, "cannot restart the console from %s", exe).WithHint("run `%s tui` again", exe)
-	}
-	return nil
+	return restart.Into(at)
 }
 
 // runConsole is the console, ended: where to restart it, when the operator
