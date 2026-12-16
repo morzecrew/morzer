@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -253,7 +254,9 @@ func copyFileIn(srcDir dirHandle, root *os.Root, rel string, mode fs.FileMode, l
 		return 0, domain.Internal(err, "cannot create %s", rel)
 	}
 	var src io.Reader = in
-	if limit >= 0 {
+	// One byte past the limit tells a file that grew from one that fits;
+	// at the largest limit there is no byte past it to read.
+	if limit >= 0 && limit < math.MaxInt64 {
 		src = io.LimitReader(in, limit+1)
 	}
 	n, err := io.Copy(out, src)

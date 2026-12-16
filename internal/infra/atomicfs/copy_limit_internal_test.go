@@ -1,6 +1,7 @@
 package atomicfs
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +29,9 @@ func TestACopyStopsAtWhatTheLimitsLeft(t *testing.T) {
 	assert.Contains(t, err.Error(), "grew past the size limits")
 	assert.LessOrEqual(t, n, int64(501))
 
-	n, err = copyFileIn(dir, root, "grown", 0o600, -1)
-	require.NoError(t, err)
-	assert.Equal(t, int64(2000), n)
+	for _, limit := range []int64{-1, math.MaxInt64} {
+		n, err = copyFileIn(dir, root, "grown", 0o600, limit)
+		require.NoError(t, err, limit)
+		assert.Equal(t, int64(2000), n, limit)
+	}
 }
