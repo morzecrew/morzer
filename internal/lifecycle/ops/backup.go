@@ -1220,16 +1220,19 @@ func stepCheckRestoreCompatibility(d *Deps, inst domain.Installation, rel domain
 }
 
 // putsBackDatabase reports whether a restore of the selected components may put
-// back a database the backup holds. Any selection that runs the restore hook
-// may: the hook is handed every artifact of its part whatever the selection,
-// since the hook ABI predates scoping, so `--component files` reaches the
-// database dump too. Only the volumes alone run no hook.
+// back the database of a backup that reports a schema. Any selection that runs
+// the restore hook may, over any artifact the hook wrote: the hook is handed
+// every artifact of its part whatever the selection, since the hook ABI
+// predates scoping, so `--component files` reaches the database dump too. And
+// an artifact is labelled a database only by its name, so a dump named `dump`
+// is labelled files. Only the volumes alone run no hook, and a backup with no
+// hook artifact gives the hook nothing to put back.
 func putsBackDatabase(manifest ports.BackupManifest, selected []ports.Component) bool {
 	if !ports.SelectsHookData(selected) {
 		return false
 	}
 	return slices.ContainsFunc(manifest.Components, func(c ports.ComponentRecord) bool {
-		return c.Component == ports.ComponentDatabase
+		return c.Component == ports.ComponentDatabase || c.Component == ports.ComponentFiles
 	})
 }
 

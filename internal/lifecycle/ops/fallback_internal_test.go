@@ -77,4 +77,10 @@ func TestOnlyARestoreThatPutsADatabaseBackIsAskedAboutItsSchema(t *testing.T) {
 		"the files run the restore hook, which reads the database dump too")
 	assert.False(t, putsBackDatabase(withDB, []ports.Component{ports.ComponentVolumes}))
 	assert.False(t, putsBackDatabase(volumesOnly, nil), "the backup holds no database")
+
+	// A hook artifact is labelled a database by its name alone: a dump named
+	// `dump` is recorded as files, and the hook still loads it.
+	dumpNamedOtherwise := ports.BackupManifest{Components: []ports.ComponentRecord{{Component: ports.ComponentFiles}}}
+	assert.True(t, putsBackDatabase(dumpNamedOtherwise, nil))
+	assert.True(t, putsBackDatabase(dumpNamedOtherwise, []ports.Component{ports.ComponentDatabase}))
 }
