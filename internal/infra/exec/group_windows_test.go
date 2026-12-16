@@ -3,6 +3,7 @@ package exec_test
 import (
 	"context"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -48,4 +49,48 @@ func TestATimeoutEndsTheWholeWindowsJob(t *testing.T) {
 	before := size()
 	time.Sleep(3 * time.Second)
 	assert.Equal(t, before, size(), "the grandchild kept running after its job ended")
+}
+
+// breakHelper names the file a re-run of this test binary writes once it is
+// sent CTRL_BREAK, which Go delivers as os.Interrupt.
+const breakHelper = "MORZER_EXEC_BREAK_HELPER"
+
+func init() {
+	file := os.Getenv(breakHelper)
+	if file == "" {
+		return
+	}
+	got := make(chan os.Signal, 1)
+	signal.Notify(got, os.Interrupt)
+	<-got
+	_ = os.WriteFile(file, []byte("break"), 0o600)
+	os.Exit(0)
+}
+
+// A cancelled command is sent CTRL_BREAK first and has the grace period to
+// exit on it, before its job is ended (RFC 0079 decision 10).
+func TestATimedOutWindowsCommandIsSentCtrlBreakFirst(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "break")
+	started := time.Now()
+	_, err := exec.New().Run(context.Background(), exec.Command{
+		Argv:         []string{os.Args[0], "-test.run=^$"},
+		Env:          append(os.Environ(), breakHelper+"="+file),
+		Timeout:      3 * time.Second,
+		GraceTimeout: 30 * time.Second,
+	})
+	require.Error(t, err)
+	got, readErr := os.ReadFile(file)
+	require.NoError(t, readErr, "the command was ended without CTRL_BREAK")
+	assert.Equal(t, "break", string(got))
+	assert.Less(t, time.Since(started), 20*time.Second, "the command waited out its grace period")
+}
+
+// A child's environment keeps PATH, which Windows spells Path.
+func TestTheWindowsPathIsPassedThrough(t *testing.T) {
+	for _, kv := range exec.FilteredEnv(exec.PassthroughEnv, nil) {
+		if name, value, _ := strings.Cut(kv, "="); strings.EqualFold(name, "PATH") && value != "" {
+			return
+		}
+	}
+	t.Fatal("the filtered environment has no PATH")
 }

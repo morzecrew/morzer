@@ -569,18 +569,19 @@ var PassthroughEnv = []string{
 // deployment published on one port while preflight checked, and the health
 // probe asked for, another.
 //
-// Case-sensitive, and deliberately: HTTP_PROXY and http_proxy are both real
-// conventions and tools read them differently, so both are listed rather than
-// folded together.
+// Case-sensitive on Unix, and deliberately: HTTP_PROXY and http_proxy are both
+// real conventions and tools read them differently, so both are listed rather
+// than folded together. Windows has one variable for both, and spells PATH
+// Path, so there names match as Windows compares them.
 func FilteredEnv(passthrough []string, overrides map[string]string) []string {
 	allowed := make(map[string]bool, len(passthrough))
 	for _, key := range passthrough {
-		allowed[key] = true
+		allowed[envName(key)] = true
 	}
 
 	env := make([]string, 0, len(passthrough)+len(overrides))
 	for _, kv := range os.Environ() {
-		if k, _, ok := strings.Cut(kv, "="); ok && allowed[k] {
+		if k, _, ok := strings.Cut(kv, "="); ok && allowed[envName(k)] {
 			env = append(env, kv)
 		}
 	}

@@ -2,6 +2,7 @@ package exec
 
 import (
 	osexec "os/exec"
+	"strings"
 	"syscall"
 	"unsafe"
 
@@ -73,3 +74,7 @@ func (g *group) stop() error {
 
 // kill ends every process in the job.
 func (g *group) kill() { _ = windows.TerminateJobObject(g.job, 1) }
+
+// envName is an environment variable's name as Windows compares it: PATH and
+// Path are one variable.
+func envName(name string) string { return strings.ToUpper(name) }

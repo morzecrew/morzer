@@ -37,3 +37,6 @@ func (g *group) signal(sig syscall.Signal) error {
 	}
 	return nil
 }
+
+// envName is an environment variable's name as Unix compares it: exactly.
+func envName(name string) string { return name }
