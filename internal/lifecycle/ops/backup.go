@@ -844,7 +844,7 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// it that could be the staging of a restore still running (RFC 0081
 		// decision 36). Not in a dry run, which runs no step's check either.
 		if prior != nil && stoppedNothing(*prior) && !opts.DryRun {
-			if err := checkStagingSpace(ctx, d, inst, ref, opts); err != nil {
+			if err := checkStagingSpace(ctx, d, inst, rel, ref, opts); err != nil {
 				return err
 			}
 		}
@@ -1137,7 +1137,7 @@ func restoreSteps(d *Deps, inst domain.Installation, rel domain.Release, ref por
 		stepCheckRestoreCompatibility(d, inst, rel, ref),
 		stepCheckStagingSpace(d, inst, rel, ref, opts),
 		stepStopServices(d, inst, rel),
-		overTheData(stepRestoreVolumes(d, inst, ref, opts)),
+		overTheData(stepRestoreVolumes(d, inst, rel, ref, opts)),
 		overTheData(stepRunRestore(d, inst, rel, ref, opts)),
 	}
 	// Restoring during a maintenance window is the natural use, and the
@@ -1259,7 +1259,7 @@ func stepCheckStagingSpace(d *Deps, inst domain.Installation, rel domain.Release
 					return err
 				}
 			}
-			return checkStagingSpace(ctx, d, inst, ref, opts)
+			return checkStagingSpace(ctx, d, inst, rel, ref, opts)
 		},
 	}
 }
@@ -1309,9 +1309,15 @@ func (d *Deps) restoresAVolume(ctx context.Context, ref ports.BackupRef, opts Re
 
 // checkStagingSpace asks the engine whether each part a restore stages fits, on
 // its own, since each part's staging is removed before the next begins.
-func checkStagingSpace(ctx context.Context, d *Deps, inst domain.Installation, ref ports.BackupRef, opts RestoreOptions) error {
+func checkStagingSpace(
+	ctx context.Context, d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions,
+) error {
 	for _, part := range []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook} {
-		if err := d.Backup.CheckStagingSpace(ctx, ref, restorePart(inst, opts, part)); err != nil {
+		bound, err := d.restorePartFor(rel, inst, opts, part)
+		if err != nil {
+			return err
+		}
+		if err := d.Backup.CheckStagingSpace(ctx, ref, bound); err != nil {
 			return err
 		}
 	}
@@ -1360,7 +1366,7 @@ func stepStopServices(d *Deps, inst domain.Installation, rel domain.Release) eng
 // resume does not write them twice (RFC 0051 decision 6). A failure needs a
 // person all the same, as the hook's does: a volume half-written is in the
 // state a database half-written is.
-func stepRestoreVolumes(d *Deps, inst domain.Installation, ref ports.BackupRef, opts RestoreOptions) engine.Step {
+func stepRestoreVolumes(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions) engine.Step {
 	return engine.Step{
 		ID:                            "restore-volumes",
 		Description:                   "restore volumes",
@@ -1369,7 +1375,11 @@ func stepRestoreVolumes(d *Deps, inst domain.Installation, ref ports.BackupRef, 
 		RequiresInterventionOnFailure: true,
 		Timeout:                       3 * time.Hour,
 		Execute: func(ctx context.Context, st *engine.State) error {
-			return d.Backup.Restore(ctx, ref, restorePart(inst, opts, ports.RestoreVolumes))
+			part, err := d.restorePartFor(rel, inst, opts, ports.RestoreVolumes)
+			if err != nil {
+				return err
+			}
+			return d.Backup.Restore(ctx, ref, part)
 		},
 	}
 }
@@ -1406,9 +1416,11 @@ func stepRunRestore(
 			return !ports.SelectsHookData(opts.Components), nil
 		},
 		Execute: func(ctx context.Context, st *engine.State) error {
-			part := restorePart(inst, opts, ports.RestoreHook)
+			part, err := d.restorePartFor(rel, inst, opts, ports.RestoreHook)
+			if err != nil {
+				return err
+			}
 			part.Hook = d.backupHook(st, rel, inst)
-			part.Release = &rel
 			return d.Backup.Restore(ctx, ref, part)
 		},
 	}
@@ -1425,6 +1437,23 @@ func (d *Deps) backupHook(st *engine.State, rel domain.Release, inst domain.Inst
 		LogLevel:      "info",
 		Host:          d.host(),
 	}
+}
+
+// restorePartFor is what one restore step asks the backup engine for, bound to
+// rel, the release the data is restored for. That is the installed release,
+// except in a return to an older one (#806), where its hook restores the
+// backup and its project is where the volumes are found and written: the
+// release about to mount them.
+func (d *Deps) restorePartFor(
+	rel domain.Release, inst domain.Installation, opts RestoreOptions, part ports.RestorePart,
+) (ports.RestoreOptions, error) {
+	cfg, err := d.runtimeConfig(rel, inst, nil)
+	if err != nil {
+		return ports.RestoreOptions{}, err
+	}
+	out := restorePart(inst, opts, part)
+	out.Release, out.RuntimeConfig = &rel, &cfg
+	return out, nil
 }
 
 // restorePart is what one restore step asks the backup engine for.

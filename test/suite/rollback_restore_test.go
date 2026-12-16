@@ -35,6 +35,15 @@ import (
 // does when it starts.
 func returnHarness(t *testing.T) (h *harness, inst domain.Installation, rebind func()) {
 	t.Helper()
+	return returnHarnessWith(t, nil, nil)
+}
+
+// returnHarnessWith is returnHarness with 1.3.0 changed by edit before the
+// update installs it, with set as its parameters.
+func returnHarnessWith(
+	t *testing.T, edit func(src string), set map[string]string,
+) (h *harness, inst domain.Installation, rebind func()) {
+	t.Helper()
 	h = newHarness(t)
 	h.Deps.Now = steppingClock()
 	inst = h.install()
@@ -68,7 +77,10 @@ func returnHarness(t *testing.T) (h *harness, inst domain.Installation, rebind f
 	src := stageUpgradeSource(t, h)
 	require.NoError(t, os.WriteFile(filepath.Join(src, "hooks", "restore"),
 		[]byte("#!/bin/sh\necho 'the newer release restored this' >&2\nexit 1\n"), 0o755))
-	_, err = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+	if edit != nil {
+		edit(src)
+	}
+	_, err = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src, Parameters: set})
 	require.NoError(t, err)
 	rebind()
 	require.Equal(t, "14", readSchemaMarker(t, h), "1.3.0 did not migrate past what 1.2.0 reads")
@@ -442,4 +454,31 @@ func TestAPlannedReturnChangesNothing(t *testing.T) {
 	after, err := h.Deps.State.Operations(ctx, ops.OperationFilterAll())
 	require.NoError(t, err)
 	assert.Len(t, after, len(before), "a plan was journaled")
+}
+
+// editFile replaces one string in a file of a release being staged.
+func editFile(t *testing.T, path, old, replacement string) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	patched := strings.Replace(string(raw), old, replacement, 1)
+	require.NotEqual(t, string(raw), patched, "%s no longer says %q", path, old)
+	require.NoError(t, os.WriteFile(path, []byte(patched), 0o644))
+}
+
+// The newer release need not declare a restore hook for a return to put back
+// what the older one's took: the older release is asked, before anything
+// stops and as the data goes back.
+func TestAReturnAsksTheReleaseItReturnsToForItsRestoreHook(t *testing.T) {
+	h, inst, _ := returnHarnessWith(t, func(src string) {
+		editFile(t, filepath.Join(src, "manifest.yaml"),
+			"  restore:\n    kind: hook\n    command: [\"hooks/restore\"]\n    timeout: 120m\n", "")
+	}, nil)
+	ctx := context.Background()
+
+	result, err := returnWith(ctx, h, inst, "")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+	assert.Equal(t, "1.2.0", installedVersion(ctx, t, h))
+	assert.Equal(t, "12", readSchemaMarker(t, h))
 }

@@ -151,7 +151,7 @@ func returnWithBackup(
 		// As a restore's resume asks again: space and the helper can go
 		// while it waits.
 		if prior != nil && stillServes(*prior) && !opts.DryRun {
-			if err := checkStagingSpace(ctx, d, inst, ref, opts); err != nil {
+			if err := checkStagingSpace(ctx, d, returning(inst, targetRel), targetRel, ref, opts); err != nil {
 				return err
 			}
 		}
@@ -248,6 +248,16 @@ func refuseNewerBackup(m ports.BackupManifest, ref ports.BackupRef, to domain.Ve
 		WithHint("return with a backup taken on %s or earlier; `morzer backup list` shows each one's release", to)
 }
 
+// returning is the installation as the release returned to sees it: without
+// the parameters only the newer release declares, which that release's
+// configuration would refuse.
+func returning(inst domain.Installation, targetRel domain.Release) domain.Installation {
+	if retired := domain.Parameters(inst.Parameters).ValidateAgainst(targetRel.Manifest.Parameters); len(retired) > 0 {
+		return withoutParameters(inst, retired)
+	}
+	return inst
+}
+
 // returnSteps stops the release being left and brings the one returned to up
 // over the backup.
 //
@@ -264,9 +274,7 @@ func returnSteps(
 	leaving, target domain.ReleaseRecord, leavingRel, targetRel domain.Release,
 	ref ports.BackupRef, opts RestoreOptions,
 ) []engine.Step {
-	if retired := domain.Parameters(inst.Parameters).ValidateAgainst(targetRel.Manifest.Parameters); len(retired) > 0 {
-		inst = withoutParameters(inst, retired)
-	}
+	inst = returning(inst, targetRel)
 	converge := opts.Options
 	converge.PreviousVersion = leaving.Version
 	converge.Leaving = leaving
@@ -283,7 +291,7 @@ func returnSteps(
 	steps = append(steps, stepStopLeaving(d, inst, leavingRel))
 
 	past := []engine.Step{
-		stepRestoreVolumes(d, inst, ref, opts),
+		stepRestoreVolumes(d, inst, targetRel, ref, opts),
 		stepRunRestore(d, inst, targetRel, ref, opts),
 		stepPointWithBackupSchema(d, leaving, target, targetRel, ref),
 	}

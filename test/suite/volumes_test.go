@@ -603,6 +603,33 @@ func TestAVolumeIsRestoredOnceItsServicesAreStopped(t *testing.T) {
 			"changed nothing")
 }
 
+// A return to an older release (#806) writes the volumes where that release
+// will mount them: the engine was built for the installed release, whose
+// project may name the same volume differently.
+func TestARestoreForAnotherReleaseWritesInThatReleasesProject(t *testing.T) {
+	f := newVolumeFixture(t, domain.BackupSpec{}, true)
+	ctx := context.Background()
+
+	ref, err := f.engine.Create(ctx, ports.Scope{}, nil)
+	require.NoError(t, err)
+	require.NoError(t, f.runtime.Stop(ctx, ports.RuntimeConfig{}, nil, 0))
+	f.runtime.VolumeConfigs = nil
+
+	older := domain.Release{Root: t.TempDir(), Manifest: domain.Manifest{
+		Metadata: domain.Metadata{Name: "demo", Version: domain.MustParseVersion("1.1.0")},
+	}}
+	project := ports.RuntimeConfig{Product: "demo", WorkingDir: older.Root}
+	require.NoError(t, f.engine.Restore(ctx, ref, ports.RestoreOptions{
+		IdentityFile: f.identity, TargetInstallationID: "inst-volumes",
+		Part: ports.RestoreVolumes, Release: &older, RuntimeConfig: &project,
+	}))
+
+	require.NotEmpty(t, f.runtime.VolumeConfigs, "no volume was read or written")
+	for _, cfg := range f.runtime.VolumeConfigs {
+		assert.Equal(t, older.Root, cfg.WorkingDir, "a volume was found or written in the installed release's project")
+	}
+}
+
 // A restore runs its volumes and its hook as two steps, so that a resume can
 // start the volumes again without asking the same of the hook (RFC 0051
 // decision 7). Each call puts back its own part, and reads only its own: a
