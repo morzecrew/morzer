@@ -421,15 +421,31 @@ decisions:
 - id: 39
   grade: ASSUMED
   text: |-
-    self-update's review runs its dry run as 'sudo -n <exe> self-update --dry-run --json --verbose' when the console's user cannot write the binary's directory, after the sudo -n true and sudo -v steps of row 12. Its dry run checks that directory before it returns (internal/lifecycle/ops/self_update.go:145-148). Every other dry run stays without sudo (spec 0083 row 45).
+    self-update's review runs its dry run as 'sudo -n <exe> self-update --dry-run --json --verbose' when the console's user cannot write the binary's directory, after the sudo -n true and sudo -v steps of row 12; its run goes under sudo -n then too, and where an installation's state is not the console's user's to write (row 12's rule). Every other dry run stays without sudo (spec 0083 row 45).
   paths:
   - internal/cli/tui_act.go
+  history:
+  - at: "2026-12-16T01:48:49Z"
+    field: text
+    was: |-
+      self-update's review runs its dry run as 'sudo -n <exe> self-update --dry-run --json --verbose' when the console's user cannot write the binary's directory, after the sudo -n true and sudo -v steps of row 12. Its dry run checks that directory before it returns (internal/lifecycle/ops/self_update.go:145-148). Every other dry run stays without sudo (spec 0083 row 45).
+    why: |-
+      the owner, 2026-12-16: self-update takes every installation's locks, which are root's on a system installation
+    from: p5#4
 - id: 40
   grade: ASSUMED
   text: |-
-    self-update emits step.started and step.finished, kinds update already emits, for: download, check the signed checksums, run it once, hold every installation's lock, put it in place, record it on each installation. Its --json --verbose output gains those events; no event kind is added.
+    self-update emits step.started and step.finished for: download, check the signed checksums, run it once, hold every installation's lock, put it in place, record it on each installation, under one operation id; its dry run also emits the plan event of those six steps, the download not to run where --from names the files. No event kind is added.
   paths:
   - internal/lifecycle/ops/self_update.go
+  history:
+  - at: "2026-12-16T01:48:49Z"
+    field: text
+    was: |-
+      self-update emits step.started and step.finished, kinds update already emits, for: download, check the signed checksums, run it once, hold every installation's lock, put it in place, record it on each installation. Its --json --verbose output gains those events; no event kind is added.
+    why: |-
+      the owner, 2026-12-16: a review of Update morzer lists the plan's steps, and a run's time left counts them
+    from: p5#3
 - id: 41
   grade: ASSUMED
   text: |-
@@ -787,8 +803,16 @@ decisions:
 - id: 100
   grade: ASSUMED
   text: |-
-    for a check, a download and a verify the run panel also reads the envelope's data, and its ending says it first: a check's 'newest found: <v>', 'up to date' or 'cannot check: <error>'; a download's 'staged <v>', 'up to date' or 'refused: <reason>'; a verify's 'verified <backup id>'. No other command's data is read (row 14)
+    for a check, a download, a verify and morzer's own update the run panel also reads the envelope's data, and its ending says it first: a check's 'newest found: <v>', 'up to date' or 'cannot check: <error>'; a download's 'staged <v>', 'up to date' or 'refused: <reason>'; a verify's 'verified <backup id>'; morzer's update's 'installed <v>', with Restart into, or 'up to date' when another self-update finished first. No other command's data is read (row 14)
   from: p4#12
+  history:
+  - at: "2026-12-16T01:49:30Z"
+    field: text
+    was: |-
+      for a check, a download and a verify the run panel also reads the envelope's data, and its ending says it first: a check's 'newest found: <v>', 'up to date' or 'cannot check: <error>'; a download's 'staged <v>', 'up to date' or 'refused: <reason>'; a verify's 'verified <backup id>'. No other command's data is read (row 14)
+    why: |-
+      the owner, 2026-12-16: morzer's update needs its data to say what it put in place and to offer Restart into
+    from: p5#10
 - id: 101
   grade: ASSUMED
   text: "the download mark is '↓', 'v' on an ASCII terminal, as '↑' is '^'"
@@ -798,6 +822,61 @@ decisions:
   text: |-
     a review also records the channel the installation follows; a reviewed command does not run once the installation follows another channel, and says 'not run: the channel it follows changed since the review'
   from: p0#5
+- id: 103
+  grade: ASSUMED
+  text: |-
+    self-update's step events reach every presenter: typed, it prints '[1/6] download the release' to '[6/6] record it on each installation' on stderr, as an update prints its steps, and --dry-run its plan; --json --verbose carries them in the envelope.
+  from: p5#18
+- id: 104
+  grade: ASSUMED
+  text: |-
+    Update morzer runs 'self-update --to=<v>', <v> the release this console's check found newer, so the release reviewed is the one installed; the allowlist offers it only once a check found one, and its review stands on the command line alone, as self-update refuses a binary that moved since it started
+  from: p5#7
+- id: 105
+  grade: ASSUMED
+  text: |-
+    with one installation chosen, Update morzer is offered in the palette, under a morzer group, and shown by the header's '↑ <v>'; the morzer row and the Needs you line are All installations'. The morzer row's buttons are '↑ Update morzer u' once a check found a newer one and 'Check for a newer morzer c'; Enter on it opens nothing
+  from: p5#5
+- id: 106
+  grade: ASSUMED
+  text: |-
+    the restart mark is '↻', '@' on an ASCII terminal; Later closes the run's panel, and the header then says 'restart for <v>' (row 36)
+  from: p5#6
+- id: 107
+  grade: ASSUMED
+  text: |-
+    after a self-update that put a release in place, the panel's buttons are '↻ Restart into <v> enter' (primary), 'Later esc', 'Read the log l' and 'Copy log y'; Later takes Close's place and closes the panel.
+  from: p5#11
+- id: 108
+  grade: ASSUMED
+  text: |-
+    morzer's own run is titled 'Updating morzer', 'Updated morzer' or 'Morzer update failed', with no '· <installation>', and its header chip says 'morzer · manager-update'; done, beside its steps are 'Installed <v>' and 'this console runs <old> until it restarts', no installation read again.
+  from: p5#12
+- id: 109
+  grade: ASSUMED
+  text: |-
+    Needs you lists a newer morzer first, before every installation's lines; the rail's counts and the Releases tab's ↑N count installations only.
+  from: p5#13
+- id: 110
+  grade: ASSUMED
+  text: |-
+    a check at start that fails draws nothing; one asked for with c or the palette that fails says 'cannot check' in NEWEST FOUND and 'cannot check for a newer morzer: <error>' in the status bar.
+  from: p5#14
+- id: 111
+  grade: ASSUMED
+  text: |-
+    consent is read from the installations the console lists: with --config or --product that one alone; an installation whose state this user cannot read gives no consent.
+  from: p5#15
+- id: 112
+  grade: ASSUMED
+  text: |-
+    while morzer's own update runs, and once it ended, Activity lists its run row and each installation's manager-update record its record step wrote: each is that installation's own journal entry.
+  from: p5#16
+- id: 113
+  grade: ASSUMED
+  text: |-
+    the console's check calls ops.CheckManager, the code version --check runs, in-process as its other reads are; it starts no process.
+  from: p5#17
 declined:
 - from: p2#4
   at: "2026-12-15T04:00:59Z"
