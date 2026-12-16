@@ -343,6 +343,49 @@ func TestAReturnAdoptsTheBaselineOfTheReleaseItLeaves(t *testing.T) {
 	assert.Equal(t, "demo", after.RuntimeOptions["project"])
 }
 
+// forgetsAfterRestore cannot read a backup once it has restored one, as a store
+// that went away between the restore and the pointer leaves it.
+type forgetsAfterRestore struct {
+	ports.BackupEngine
+	restored bool
+}
+
+func (f *forgetsAfterRestore) Restore(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	err := f.BackupEngine.Restore(ctx, ref, opts)
+	f.restored = true
+	return err
+}
+
+func (f *forgetsAfterRestore) Inspect(ctx context.Context, ref ports.BackupRef) (ports.BackupManifest, error) {
+	if f.restored {
+		return ports.BackupManifest{}, errors.New("the backup store is gone")
+	}
+	return f.BackupEngine.Inspect(ctx, ref)
+}
+
+// The pointer records the schema the backup was read at before the stop, not
+// one read again after the restore: a backup that cannot be read by then does
+// not leave the older release on no known schema, which a later rollback
+// would take as nothing to check.
+func TestAReturnRecordsTheBackupsSchemaReadBeforeTheStop(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	ctx := context.Background()
+	previous, err := h.Deps.State.PreviousRelease(ctx)
+	require.NoError(t, err)
+	// Migrations that report no schema, so what is recorded is what the
+	// pointer step wrote.
+	require.NoError(t, os.WriteFile(filepath.Join(previous.Root, "hooks", "migrate"),
+		[]byte("#!/bin/sh\nexit 2\n"), 0o755))
+	h.Deps.Backup = &forgetsAfterRestore{BackupEngine: h.Deps.Backup}
+
+	_, err = returnWith(ctx, h, inst, "")
+	require.NoError(t, err)
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, "1.2.0", current.Version.String())
+	assert.Equal(t, 12, current.SchemaAtInstall)
+}
+
 // interruptReturnAt cuts a return off as it makes a runtime call, before
 // anything is written, and hands back a fresh engine as the next command
 // would have.

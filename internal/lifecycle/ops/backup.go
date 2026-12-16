@@ -688,6 +688,11 @@ type RestoreOptions struct {
 	// (#806). Empty restores under the installed release.
 	ReturnTo string
 
+	// returnSchema is the schema the backup a return uses was taken at, read
+	// before the stop and journaled, so the pointer records it even when the
+	// backup cannot be read again by then.
+	returnSchema string
+
 	// AllowCrossInstallation permits restoring a backup that belongs to a
 	// different installation.
 	//
@@ -1013,6 +1018,9 @@ func restoreFlags(backupID string, opts RestoreOptions) map[string]string {
 	if opts.ReturnTo != "" {
 		flags[flagReturnTo] = opts.ReturnTo
 	}
+	if opts.returnSchema != "" {
+		flags[flagReturnSchema] = opts.returnSchema
+	}
 	return flags
 }
 
@@ -1051,6 +1059,7 @@ func resumedRestore(opts RestoreOptions, prior domain.OperationRecord) (RestoreO
 	}
 	opts.AllowCrossInstallation = prior.Flags[flagCrossInstallation] == "true"
 	opts.ReturnTo = prior.Flags[flagReturnTo]
+	opts.returnSchema = prior.Flags[flagReturnSchema]
 	return opts, nil
 }
 

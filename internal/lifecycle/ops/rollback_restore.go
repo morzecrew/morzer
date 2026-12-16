@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -16,6 +17,9 @@ import (
 // flagReturnTo journals the release a restore returns to, so a resume returns
 // to the same one (#806).
 const flagReturnTo = "return_to"
+
+// flagReturnSchema journals the schema of the backup a return uses.
+const flagReturnSchema = "return_schema"
 
 // rollbackWithBackup is `rollback --restore`: the way back once a rollback is
 // refused because the database has moved past what the release returned to
@@ -98,6 +102,7 @@ func returnWithBackup(
 		if err := refuseNewerBackup(manifest, ref, target.Version); err != nil {
 			return Result{}, err
 		}
+		opts.returnSchema = strconv.Itoa(manifest.SchemaAtBackup)
 		// Asked here as well as where the backup is written: there it is
 		// past the stop, and the release being left would stay down.
 		if err := refuseOtherInstallationsBackup(manifest, inst.ID, opts.AllowCrossInstallation); err != nil {
@@ -352,7 +357,7 @@ func returnSteps(
 		stepRestoreVolumes(d, inst, targetRel, ref, opts),
 		stepRunRestore(d, inst, targetRel, ref, opts),
 		stepRetireParameters(d, targetRel),
-		stepPointWithBackupSchema(d, leaving, target, targetRel, ref),
+		stepPointWithBackupSchema(d, leaving, target, targetRel, ref, opts.returnSchema),
 	}
 	past = append(past, apply[migrate:]...)
 	for _, step := range past {
@@ -418,7 +423,7 @@ func stepStopLeaving(d *Deps, inst domain.Installation, leavingRel domain.Releas
 // recording the schema the backup holds rather than the one the newer release
 // migrated to: that is the database the older release now runs on.
 func stepPointWithBackupSchema(
-	d *Deps, leaving, target domain.ReleaseRecord, targetRel domain.Release, ref ports.BackupRef,
+	d *Deps, leaving, target domain.ReleaseRecord, targetRel domain.Release, ref ports.BackupRef, schema string,
 ) engine.Step {
 	step := stepPointToPrevious(d, leaving, target, targetRel)
 	step.Execute = func(ctx context.Context, st *engine.State) error {
@@ -429,6 +434,10 @@ func stepPointWithBackupSchema(
 			// recorded there stands, the backup's schema or what the
 			// migrations after it reported, and the backup may have gone.
 			from.SchemaAtInstall = current.SchemaAtInstall
+		} else if n, err := strconv.Atoi(schema); err == nil {
+			// Read before the stop and journaled: the backup need not
+			// still be readable now.
+			from.SchemaAtInstall = n
 		} else if m, err := d.Backup.Inspect(ctx, ref); err == nil {
 			from.SchemaAtInstall = m.SchemaAtBackup
 		} else {
