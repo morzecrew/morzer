@@ -2594,13 +2594,16 @@ to get it.</p>
 prereleases. Asking is the consent, so no setting gates it. It needs no
 installation. Under <code>--json</code> the answer is <code>data.check</code>, and its <code>outdated</code>
 says whether to act on it.</p>
-<p>To have <code>doctor</code> ask as well, an installation has to consent, because the
-scheduled <code>doctor</code> would otherwise contact GitHub unprompted:</p>
+<p>To have <code>doctor</code> and the console ask as well, an installation has to consent,
+because the scheduled <code>doctor</code>, and the console as it starts, would otherwise
+contact GitHub unprompted:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set</span><span class="w"> </span>manager.check<span class="o">=</span><span class="nb">true</span>
 </code></pre></div>
 <p>From then on <code>doctor</code> runs <code>manager.version</code>. It warns while a newer manager is
-published, and the scheduled run notifies any target that takes warnings.
-Without the setting, the check reports "not checked" and asks nobody.</p>
+published, and the scheduled run notifies any target that takes warnings. The
+<a href="../the-console/#updating-morzer-itself">console</a> checks once as it starts where
+any installation on the machine has the setting. Without it, the check reports
+"not checked" and asks nobody.</p>
 <h2 id="upgrading">Upgrading<a class="headerlink" href="#upgrading" title="Permanent link">&para;</a></h2>
 <p>Read the release notes of the version you are moving to. Then run the binary
 the units run, by its path: <code>sudo</code> searches its own <code>PATH</code>, which can find a
@@ -2631,6 +2634,10 @@ directory elsewhere, carry them over, and run
 <a href="../../reference/commands/#self-update">command reference</a> has the refusals.</p>
 <p>It replaces the binary it was run as. When an installation's units run another
 copy, it says so and leaves them on it, so run the copy the units name.</p>
+<p>The <a href="../the-console/#updating-morzer-itself">console</a> runs the same command:
+once a check found a newer morzer, <code>↑ Update morzer</code> in its Releases reviews
+<code>self-update --to &lt;version&gt;</code>, runs it, and offers to restart the console into
+the new binary.</p>
 <h3 id="with-the-install-script">With the install script<a class="headerlink" href="#with-the-install-script" title="Permanent link">&para;</a></h3>
 <p>The install script is the other way, and the only one for going back.</p>
 <ol>

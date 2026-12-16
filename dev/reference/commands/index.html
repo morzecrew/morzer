@@ -5340,7 +5340,12 @@ binary as it was.</p>
 <p>No unit or timer runs <code>self-update</code>. It is an operator's command.</p>
 <p>Under <code>--json</code>, <code>data</code> has <code>path</code>, <code>from</code>, <code>to</code>, <code>dev_build</code>, <code>updated</code>, <code>url</code>
 and <code>installations</code>, and <code>dry_run</code> and <code>warnings</code> when they are set. <code>updated</code>
-says whether the binary was replaced.</p>
+says whether the binary was replaced. It prints its steps on stderr as it
+goes, <code>[1/6] download the release</code> to <code>[6/6] record it on each installation</code>,
+and with <code>--verbose</code> the envelope carries them, as an update's do: <code>download</code>,
+<code>verify</code>, <code>run</code>, <code>lock</code>, <code>swap</code> and <code>record</code>, each started and finished. A <code>--dry-run</code> runs the first
+three and publishes all six as the plan of the update it stands for, <code>download</code>
+marked as not run when <code>--from</code> names the files.</p>
 <table>
 <thead>
 <tr>
