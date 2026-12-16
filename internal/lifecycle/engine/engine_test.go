@@ -23,12 +23,13 @@ import (
 type journalStore struct {
 	records []domain.OperationRecord
 	failOn  int // append call number that fails; 0 disables
+	failIf  func(domain.OperationRecord) bool
 	calls   int
 }
 
 func (s *journalStore) AppendOperation(ctx context.Context, rec domain.OperationRecord) error {
 	s.calls++
-	if s.failOn > 0 && s.calls == s.failOn {
+	if (s.failOn > 0 && s.calls == s.failOn) || (s.failIf != nil && s.failIf(rec)) {
 		return errors.New("simulated journal write failure")
 	}
 	// A copy, as the real store's write is: the engine goes on editing its
@@ -418,6 +419,26 @@ func TestAStepThatPassesThePointByStartingIsJournaledWithItWhileRunning(t *testi
 	require.Error(t, err)
 	assert.Empty(t, second.compensated, "the resume undid what came before the half-written data")
 	assert.Contains(t, err.Error(), why)
+}
+
+// A step that would pass the point by starting does not start when the journal
+// cannot say so: a crash inside it would leave a record a resume compensates
+// across. Nothing past the point is done yet, so what came before is undone as
+// for any failure.
+func TestAStepThatPassesThePointDoesNotStartUnjournaled(t *testing.T) {
+	eng, store, _ := newEngine()
+	store.failIf = func(rec domain.OperationRecord) bool {
+		return len(rec.Steps) > 1 && rec.Steps[1].Status == domain.StepRunning
+	}
+	tr := &tracker{}
+	writing := step(tr, "restore-data", false, false)
+	writing.NoReturn = "the restore has begun writing the data"
+	_, err := eng.Run(context.Background(), operation(step(tr, "stop", false, true), writing,
+		step(tr, "start", false, false)), Options{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "restore-data")
+	assert.NotContains(t, tr.executed, "restore-data", "the step started with the journal saying nothing of the point")
+	assert.Equal(t, []string{"stop"}, tr.compensated)
 }
 
 // everyWriteCarries asserts that each journal write carries the point step idx
