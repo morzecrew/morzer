@@ -125,13 +125,14 @@ destructive and confirmed as one:
 
 1. The backup is verified and checked against the older release, and the older
    release's configuration and images are prepared, while the newer one still
-   serves. A refusal here changes nothing.
+   serves. A refusal here changes nothing, and a failure puts back the newer
+   release's secrets and configuration and leaves it serving.
 2. The newer release stops, and the backup goes back with the *older* release's
-   restore hook.
+   restore hook, its volumes into the older release's project.
 3. The older release is installed over that data, with the schema the backup
    holds, and comes up.
 
-From step 2 on nothing is undone: starting the newer release over the older data
+Once the backup starts going back, nothing is undone: starting the newer release over the older data
 would let its migrations carry it forward again. A failure there needs a person,
 as a restore's does, and an interrupted one is finished with `morzer restore
 --resume --force --confirm <installation-id>`. The journal records it as a
