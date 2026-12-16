@@ -24,19 +24,34 @@ const sharedDirMode = 0o750
 var machineRoot = filepath.Join(programData(), "morzer")
 
 // sameRoot reports whether two roots name one directory, as Windows reads a
-// path: case aside, and the folder they sit in compared by identity, so a
-// short name or a junction for %ProgramData% is the machine's root too.
+// path: case aside, and by identity, so a short name or a junction for the
+// root is the machine's root too. While the machine's root does not exist yet
+// the folder it would sit in is compared instead, so a junction for
+// %ProgramData% is caught before the root is made.
 func sameRoot(a, b string) bool {
 	a, b = filepath.Clean(a), filepath.Clean(b)
 	if strings.EqualFold(a, b) {
 		return true
 	}
+	if same, known := sameFile(a, b); known {
+		return same
+	}
 	if !strings.EqualFold(filepath.Base(a), filepath.Base(b)) {
 		return false
 	}
-	da, errA := os.Stat(filepath.Dir(a))
-	db, errB := os.Stat(filepath.Dir(b))
-	return errA == nil && errB == nil && os.SameFile(da, db)
+	same, _ := sameFile(filepath.Dir(a), filepath.Dir(b))
+	return same
+}
+
+// sameFile reports whether a and b are one file, and whether both exist to
+// tell.
+func sameFile(a, b string) (same, known bool) {
+	fa, errA := os.Stat(a)
+	fb, errB := os.Stat(b)
+	if errA != nil || errB != nil {
+		return false, false
+	}
+	return os.SameFile(fa, fb), true
 }
 
 // programData is the ProgramData folder, asked of the shell rather than read
