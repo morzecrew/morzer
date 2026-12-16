@@ -48,7 +48,19 @@ func returnHarnessWith(
 	t *testing.T, edit func(src string), set map[string]string,
 ) (h *harness, inst domain.Installation, rebind func()) {
 	t.Helper()
+	return returnHarnessOver(t, nil, edit, set)
+}
+
+// returnHarnessOver is returnHarnessWith with base changing the harness, and
+// so 1.2.0, before anything is installed.
+func returnHarnessOver(
+	t *testing.T, base func(h *harness), edit func(src string), set map[string]string,
+) (h *harness, inst domain.Installation, rebind func()) {
+	t.Helper()
 	h = newHarness(t)
+	if base != nil {
+		base(h)
+	}
 	h.Deps.Now = steppingClock()
 	inst = h.install()
 	h.setHookEnv()
@@ -768,6 +780,27 @@ func TestAReturnChoosesTheNewestBackupItCanReturnWith(t *testing.T) {
 
 // The release being left is taken down with its one-off containers: `down`
 // alone leaves a `compose run` running, holding the volumes the restore writes.
+// A return brings back a release that already ran, as rollback does, so a
+// fatal check of that release's only warns (RFC 0045 decision 4).
+func TestAReturnOnlyWarnsOnAFatalCheck(t *testing.T) {
+	h, inst, _ := returnHarnessOver(t, func(h *harness) {
+		withChecks(t, h.Release.Root, kernelChecks(true), kernelCheck)
+		var err error
+		h.Release, err = release.Load(h.Release.Root)
+		require.NoError(t, err)
+		h.kernel(true)
+	}, nil, nil)
+	h.kernel(false)
+	ctx := context.Background()
+
+	_, err := returnWith(ctx, h, inst, "")
+	require.NoError(t, err, "the return was refused by the check of the release it returns to")
+	assert.Equal(t, "1.2.0", installedVersion(ctx, t, h))
+	results := h.vendorResults()
+	require.NotEmpty(t, results)
+	assert.Equal(t, events.CheckWarn, results[len(results)-1].Status)
+}
+
 func TestAReturnTakesDownTheOneOffsOfTheReleaseItLeaves(t *testing.T) {
 	h, inst, _ := returnHarness(t)
 	h.Runtime.DownOptions = nil

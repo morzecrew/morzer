@@ -334,6 +334,7 @@ func returnSteps(
 	converge := opts.Options
 	converge.PreviousVersion = leaving.Version
 	converge.Leaving = leaving
+	converge.BringsBack = true
 	apply := applySteps(d, inst, targetRel, converge)
 	migrate := stepIndex(apply, "migrate")
 
