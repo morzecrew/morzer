@@ -1,0 +1,24 @@
+▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0                         ●  r refresh
+  no installation on this machine yet
+  1 New   2 Rebuild from an export   3 Rebuild from a backup   4 Join a fleet
+  Release › Product › Profile › Runtime › Domain › Recovery key › Review
+
+  `morzer init`: a new installation of a release.
+
+  Enter starts it. Nothing is written until you have reviewed
+  its --dry-run and answered y.
+
+  Command
+  built as you answer
+
+  Checks init runs first, read only
+  run once a field is answered
+
+
+
+
+
+
+
+
+ ←→ choose · enter start · ctrl+p commands · ? all keys · q quit

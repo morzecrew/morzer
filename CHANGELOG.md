@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the row's installation. The rail counts old backups, and the Backups tab
   marks them.
 
+- The console updates morzer itself. With all installations chosen, Releases
+  lists morzer first, with what a check found; it asks GitHub at start only
+  where an installation has `manager.check` on, and `c` on its row asks once.
+  A newer morzer shows beside the header and in Needs you, and
+  `↑ Update morzer` reviews and runs `self-update --to <version>` in place,
+  then offers to restart the console into it on the same tab, or later.
+  `self-update` reports its steps under `--json --verbose`, and its
+  `--dry-run` lists them.
+
 - The console checks for updates, downloads and restores. `c` in Releases
   runs `morzer update --check`, for each installation with a release in turn
   with all of them chosen, and Releases then shows what it found; `↓ Download <channel>`
@@ -48,7 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it again. One runs at a time, the review's buttons run, copy or cancel it,
   and `q` while it runs asks whether to wait. The command goes on if the
   console quits or its terminal closes. Where it needs `sudo` and no password
-  is cached, `sudo -v` alone is given the terminal to ask for it.
+  is cached, `sudo -v` alone is given the terminal to ask for it. It never
+  runs under `sudo` a binary anyone but root and you could replace.
 
 - The console lists the installations in a rail on its left: choosing one, or
   All installations, sets what every tab shows. One installation has six tabs,

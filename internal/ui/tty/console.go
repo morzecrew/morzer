@@ -48,6 +48,10 @@ type ConsoleReads struct {
 	// Unset names the secrets the installation's release requires that
 	// have no value: names only (spec 0083 p4#4).
 	Unset func(context.Context, string) ([]string, error)
+	// Manager asks whether a newer morzer is published (spec 0085 row 34):
+	// asked, because the operator asked; unasked, at start, only where an
+	// installation consented. Nil, and morzer is never checked.
+	Manager func(ctx context.Context, asked bool) (ManagerFound, error)
 }
 
 // ConsoleConfig is the configuration tab: `config diff`, `config list` and
@@ -82,6 +86,14 @@ type ConsoleOptions struct {
 	// SaveTheme keeps a theme chosen in the palette for the next run; nil, or
 	// failing, and the choice holds for this session only, which is said.
 	SaveTheme func(theme.ConsoleTheme) error
+	// Version is morzer's own, as the morzer row in Releases shows it.
+	Version string
+	// Resume is where a console that restarted itself was, as
+	// <product>/<tab> (spec 0085 row 35); it opens there.
+	Resume string
+	// Restart is called, as the console ends, with where it was when the
+	// operator chose to restart into the morzer a self-update put in place.
+	Restart func(resume string)
 }
 
 // The refresh cadence of RFC 0073 §5.4. Defaults, not settings.
@@ -164,6 +176,9 @@ func Console(ctx context.Context, opts ConsoleOptions) error {
 	go endOnSignal(ctx, done, model.commandOwnsSignal, func() { program.Send(tea.Quit()) })
 	_, err := program.Run()
 	model.flushTheme()
+	if model.restartInto != "" && opts.Restart != nil {
+		opts.Restart(model.restartInto)
+	}
 	if err != nil && ctx.Err() == nil {
 		return err
 	}
@@ -251,6 +266,11 @@ type consoleModel struct {
 	act       ConsoleAct
 	now       func() time.Time
 	host      []string
+	// version is morzer's; manager what this console's check found of a
+	// newer one; restartInto, set, ends the console to restart it there.
+	version     string
+	manager     manager
+	restartInto string
 
 	// dark and profile are the terminal as last reported, choice the theme
 	// drawn on it, and saveTheme where a choice is kept. notice is said
@@ -366,6 +386,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		setup:     opts.Setup,
 		now:       time.Now,
 		host:      opts.Host,
+		version:   opts.Version,
 		dark:      dark,
 		profile:   profile,
 		saveTheme: opts.SaveTheme,
@@ -378,12 +399,15 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 	if opts.Select != "" {
 		m.selected, m.chosen = opts.Select, true
 	}
+	if opts.Resume != "" {
+		m.resume(opts.Resume)
+	}
 	m.selCtx, m.selStop = context.WithCancel(ctx)
 	return m
 }
 
 func (m *consoleModel) Init() tea.Cmd {
-	return tea.Batch(m.readInventory(), m.readVisible(true), m.tick(), m.askTruecolor())
+	return tea.Batch(m.readInventory(), m.readVisible(true), m.tick(), m.askTruecolor(), m.checkManager(false))
 }
 
 func (m *consoleModel) tick() tea.Cmd {
@@ -707,6 +731,9 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case elevateMsg, elevatedMsg, startedMsg, runExitedMsg, runTailMsg:
 		return m, m.runUpdate(msg)
+
+	case managerMsg:
+		return m, m.managerUpdate(msg)
 
 	case consoleTickMsg:
 		// The list first: it is one read, and what every row stands on.

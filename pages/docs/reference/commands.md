@@ -1314,7 +1314,12 @@ No unit or timer runs `self-update`. It is an operator's command.
 
 Under `--json`, `data` has `path`, `from`, `to`, `dev_build`, `updated`, `url`
 and `installations`, and `dry_run` and `warnings` when they are set. `updated`
-says whether the binary was replaced.
+says whether the binary was replaced. It prints its steps on stderr as it
+goes, `[1/6] download the release` to `[6/6] record it on each installation`,
+and with `--verbose` the envelope carries them, as an update's do: `download`,
+`verify`, `run`, `lock`, `swap` and `record`, each started and finished. A `--dry-run` runs the first
+three and publishes all six as the plan of the update it stands for, `download`
+marked as not run when `--from` names the files.
 
 | Flag | Meaning |
 | --- | --- |

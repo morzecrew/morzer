@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+          ╭─ ▸ Back up demo ─────────────────────────────────────────────────────────────────────────────────╮
+          │$ morzer --product=demo backup                                                                    │
+          │                                                                                                  │
+          │The plan                                                                                          │
+          │+ [1/2] take the backup                                                                           │
+          │+ [2/2] verify it                                                                                 │
+          │                                                                                                  │
+          │What keeps you safe                                                                               │
+          │✓ the lock is free; the command takes it                                                          │
+          │                                                                                                  │
+          │The command checks everything again in its own run; a review is not authorization.                │
+          │                                                                                                  │
+          │[▸ Back up  enter] [Copy command  c] [Cancel  esc]                                                │
+          ╰────────────────────────────────────────────────────────────────────────────────────── tab moves ─╯
+
+
+
+
+
+
+
+
+
+
+
+
+

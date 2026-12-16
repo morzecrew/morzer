@@ -94,6 +94,8 @@ func (m *consoleModel) found(r *running, data json.RawMessage) {
 		if r.ok {
 			r.found = c.said()
 		}
+	case isSelfUpdate(r.action) && r.ok:
+		m.selfUpdated(r, data)
 	case unjournaled(r.action.Args) == "verify" && r.ok:
 		// Row 41: one step, then its result.
 		r.found = "verified " + r.action.Backup

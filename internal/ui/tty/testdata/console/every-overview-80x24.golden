@@ -1,0 +1,24 @@
+▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0  ↑ 0.27.0               ●  r refresh
+▸ All installations  2 on web-1                         sort attention · 2 of 2
+[Overview 2 ✗1]  Services 3 ✗1   Releases ↑1   Backups !1   Activity
+[⋯ More  ctrl+p]
+╭─ ▸ Overview ─────────────────────────────────────────────────────────────────╮
+│   NAME   RELEASE  READY TO INST…  SERVICES      HEA…  LAS…  INSTALLED    STA…│
+│▌✗ beta   2.0.0    → 2.1.0         ●✗ 1 of 2 up  —     —     Dec 1 12:31  wor…│
+│ ✓ alpha  1.0.0    —               ● 1 of 1 up   —     ! 3…  Dec 1 12:31      │
+╰──────────────────────────────────────────────────────────────── 1 needs you ─╯
+╭─ Needs you ──────────────────────────────────────────────────────────────────╮
+│   INSTALLATION  NEEDS                                                        │
+│▌↑ morzer        0.27.0 is published     [Update morzer]                      │
+│ ✗ beta          worker down             [Open services]                      │
+│ ↑ beta          2.1.0 ready to install  [Review update]                      │
+│ ! alpha         newest backup 3 d old   [Back up now]                        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭─ Activity ───────────────────────────────────────────────────────────────────╮
+│   OPERATION       INSTALLATION  RESULT     WHEN                              │
+│▌✓ manager-update  beta          in 5h00m   today 07:31                       │
+│ ✓ backup          alpha         in 72h00m  Nov 30 12:31                      │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────── 5 all of it ─╯
+ ↑↓ row  enter open  tab next pane  / filter  1–5 tabs  ctrl+p commands  ? all …

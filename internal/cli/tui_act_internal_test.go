@@ -262,12 +262,12 @@ func TestAReviewIsVoidedByALineThatChanged(t *testing.T) {
 // prints is the plan, a non-zero exit a refusal, and one that cannot start an
 // error. A shell stands in for the executable, taking the scope as its script.
 func TestTheReviewIsTheCommandsOwnDryRun(t *testing.T) {
-	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", `echo "planned $0 $1 $2"`}, nil)
+	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", `echo "planned $0 $1 $2"`}, nil, false)
 	require.NoError(t, err)
 	assert.True(t, review.Passed)
 	assert.Equal(t, "planned --dry-run --json --verbose\n", review.Plan, "output that is no envelope is shown as printed")
 
-	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "echo refused >&2; exit 4"}, nil)
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "echo refused >&2; exit 4"}, nil, false)
 	require.NoError(t, err, "a refusal is a review, not an error")
 	assert.False(t, review.Passed)
 	assert.Equal(t, "refused\n", review.Plan)
@@ -281,14 +281,14 @@ func TestTheReviewIsTheCommandsOwnDryRun(t *testing.T) {
 	stdin := os.Stdin
 	os.Stdin = r
 	t.Cleanup(func() { os.Stdin = stdin; _ = r.Close() })
-	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "read line && echo answered || echo nothing to read"}, nil)
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "read line && echo answered || echo nothing to read"}, nil, false)
 	require.NoError(t, err)
 	assert.Equal(t, "nothing to read\n", review.Plan)
 
-	_, err = dryRun(t.Context(), "/nonexistent/morzer", nil, nil)
+	_, err = dryRun(t.Context(), "/nonexistent/morzer", nil, nil, false)
 	assert.ErrorContains(t, err, "the dry run did not start")
 
-	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "head -c 70000 /dev/zero | tr '\\0' x"}, nil)
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "head -c 70000 /dev/zero | tr '\\0' x"}, nil, false)
 	require.NoError(t, err)
 	assert.Equal(t, consolePlanLimit, strings.Count(review.Plan, "x"))
 	assert.True(t, strings.HasSuffix(review.Plan, "x\n… (cut at 64 KiB)\n"), "the note on a line of its own")
@@ -311,7 +311,7 @@ func TestTheReviewReadsTheDryRunsEnvelope(t *testing.T) {
 	streamed := `level=INFO msg=check kind=check check_id=tools.docker check_status=ok` + "\n" +
 		`{"kind":"check","level":"info","check":{"id":"tools.docker","status":"ok"}}`
 	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", "printf '%s\\n' '" + planned + "'; " +
-		"printf '%s\\n' '" + streamed + "' >&2; echo 'noticed' >&2"}, nil)
+		"printf '%s\\n' '" + streamed + "' >&2; echo 'noticed' >&2"}, nil, false)
 	require.NoError(t, err)
 	assert.True(t, review.Passed)
 	assert.Equal(t, "warning: the release notes name a breaking change\n"+
@@ -330,7 +330,7 @@ func TestTheReviewReadsTheDryRunsEnvelope(t *testing.T) {
 	}, review.Steps)
 
 	refused := `{"ok": false, "error": {"code": "LOCK_HELD", "message": "the deployment lock is held", "hint": "wait for update op_1"}}`
-	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "printf '%s\\n' '" + refused + "'; exit 1"}, nil)
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", "printf '%s\\n' '" + refused + "'; exit 1"}, nil, false)
 	require.NoError(t, err)
 	assert.False(t, review.Passed)
 	assert.Equal(t, "\nerror: the deployment lock is held\nhint:  wait for update op_1\n", review.Plan)
@@ -346,7 +346,7 @@ func TestALongDryRunIsReadWholeOrNotPassed(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "envelope.json")
 	require.NoError(t, os.WriteFile(path, []byte(long+"\n"), 0o600))
 
-	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", `cat "$1"`, "sh", path}, nil)
+	review, err := dryRun(t.Context(), "/bin/sh", []string{"-c", `cat "$1"`, "sh", path}, nil, false)
 	require.NoError(t, err)
 	assert.True(t, review.Passed)
 	assert.Equal(t, []tty.ReviewStep{{ID: "render-configuration", Description: "render", WillRun: true}}, review.Steps,
@@ -357,7 +357,7 @@ func TestALongDryRunIsReadWholeOrNotPassed(t *testing.T) {
 
 	huge := filepath.Join(t.TempDir(), "huge.json")
 	require.NoError(t, os.WriteFile(huge, []byte(strings.Repeat(" ", consoleEnvelopeLimit)+long), 0o600))
-	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", `cat "$1"`, "sh", huge}, nil)
+	review, err = dryRun(t.Context(), "/bin/sh", []string{"-c", `cat "$1"`, "sh", huge}, nil, false)
 	require.NoError(t, err)
 	assert.False(t, review.Passed, "a dry run the console could not read whole does not pass")
 	assert.Contains(t, review.Plan, "run it typed")

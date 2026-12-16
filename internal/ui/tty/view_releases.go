@@ -53,6 +53,10 @@ func (m *consoleModel) newerRelease(product string) (string, bool) {
 func (m *consoleModel) installationReleaseRows() []row {
 	p := m.palette
 	var rows []row
+	if m.reads.Manager != nil {
+		// morzer first (row 34).
+		rows = append(rows, m.managerRow())
+	}
 	for _, e := range m.entries {
 		entries, ok := m.installationReleases(e.Product)
 		if !ok {
@@ -220,6 +224,9 @@ func (m *consoleModel) releaseLines() []string {
 		return nil
 	}
 	p := m.palette
+	if row.key == managerKey {
+		return m.managerLines()
+	}
 	if m.selected == "" {
 		entries, _ := m.installationReleases(row.product)
 		lines := []string{p.Bold(clean(row.product))}

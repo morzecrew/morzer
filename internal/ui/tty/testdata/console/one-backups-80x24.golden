@@ -1,0 +1,24 @@
+▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0                         ●  r refresh
+▸ demo                                                        sort age · 2 of 2
+ Overview   Services 2 ✗1   Releases  [Backups 2]  Activity   Fleet 0
+[Back up now  b] [Restore  e] [Verify  v] [Copy id  y] [⋯ More  ctrl+p]
+╭─ ▸ Backups ──────────────────────────────────────────────────────────────────╮
+│   BACKUP  TAKEN            AGE   SIZE   DATA                                 │
+│▌✓ bkp_2   today 09:31      3 h   12MiB  —                                    │
+│ ✓ bkp_1   yesterday 09:31  27 h  11MiB  —                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ↑↓ row  b back up  enter open  tab next pane  / filter  1–6 tabs  esc all  ctr…

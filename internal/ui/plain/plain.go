@@ -27,9 +27,6 @@ type Presenter struct {
 	// full output of every tool it ran.
 	verbose bool
 
-	// totalSteps backs the "[3/11]" prefix.
-	totalSteps int
-
 	// muted suppresses output while another renderer owns the terminal.
 	//
 	// This presenter stays subscribed for the whole process even in rich
@@ -74,7 +71,6 @@ func (p *Presenter) Handle(e events.Event) {
 
 	switch e.Kind {
 	case events.KindOperationStarted:
-		p.totalSteps = e.StepCount
 		if e.DryRun {
 			p.line("plan: %s (%d steps, nothing will be changed)", e.Description, e.StepCount)
 			return
@@ -85,7 +81,9 @@ func (p *Presenter) Handle(e events.Event) {
 		p.line("%s (%d steps)  %s", e.Description, e.StepCount, e.OpID)
 
 	case events.KindStepStarted:
-		p.line("[%d/%d] %s", e.StepIndex+1, p.totalSteps, e.Description)
+		// The step's own count: self-update's steps come with no
+		// operation.started to carry one.
+		p.line("[%d/%d] %s", e.StepIndex+1, e.StepCount, e.Description)
 
 	case events.KindStepProgress:
 		if !p.verbose {

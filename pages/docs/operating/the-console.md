@@ -193,7 +193,8 @@ commands and the reads the console runs when you ask (`doctor`, the logs, the
 fleet); "Go to", with all installations, each of the others and the tabs; and
 "Everything", with setting up another installation and the console's
 [theme](#its-theme). With all of them chosen, the installation's group is
-"Every installation", which checks each of them for updates. Type to narrow it; `↑` `↓` move and `Enter` does the row. Each command row
+"Every installation", which checks each of them for updates. A "morzer" group
+checks for a newer morzer and, once one is found, updates morzer itself. Type to narrow it; `↑` `↓` move and `Enter` does the row. Each command row
 shows the command as it runs, starting with the console's own `--root` and
 `--config` or `--product`, what it costs where the journal says (a restart's
 downtime from its last run, a restore's data age from the newest backup), and
@@ -219,8 +220,8 @@ installation's id, shown in the question; its review and its run carry what
 you typed as `--confirm`, with `--force`, and `restore` compares it, not the
 console. Nothing that stops more than one service has a key. The palette also
 lists restarting every service, `stop` and `start`, but only as their
-command, to copy and type: the console does not run them. Removal, secrets,
-self-update and sync are not in it; type those. Two
+command, to copy and type: the console does not run them. Removal, secrets
+and sync are not in it; type those. Two
 exceptions are copied, not run. For each secret the release requires and the
 installation has no value for, there is `secret set -- <name>`, which asks for
 the value in its own process; the installation's overview lists those secrets
@@ -247,8 +248,10 @@ installation is in the system tree, the console is not root and cannot write
 its state, the command runs under `sudo`, shown in the review. When `sudo` has
 no password for this terminal yet, the console gives it the terminal for
 `sudo -v` alone, so `sudo` asks as it does typed; if that fails, nothing runs
-and the console says what `sudo` said. The command takes the lock, journals
-and refuses as it does typed.
+and the console says what `sudo` said. It never runs under `sudo` a morzer
+binary that anyone but root and you could replace, or one in a directory they
+could write: it says who could, and runs nothing. The command takes the lock,
+journals and refuses as it does typed.
 
 While it runs, a panel over the console shows its steps: the one it is on, of
 those the review planned, how long it has run and, where the journal holds the
@@ -281,6 +284,31 @@ it again. `Ctrl+P` does the same after a review that could not be made: the
 installation could not be read again, the command is no longer offered, or the
 dry run did not start or finish. Anywhere else in a review it does nothing, so
 a stray key never throws a review away.
+
+### Updating morzer itself
+
+Releases, with all installations chosen, lists morzer first: the version that
+runs and, in NEWEST FOUND, what the console found published. It asks GitHub at
+start only where an installation on the machine has `manager.check` on, as
+`doctor` does (see [upgrading the manager](upgrading-the-manager.md));
+otherwise the row says "not checked", and `c` on it, or "check for a newer
+morzer" in the palette, asks once. A check that fails at start shows nothing;
+one you asked for says why. A newer morzer shows as `↑ 0.27.0` beside the
+header and as a line in Needs you.
+
+`u` on the row, Needs you's button or the palette reviews `self-update
+--to=<version>`, naming the release the check found, and runs it in place like
+any other command: its steps are downloading it, checking the signed checksums,
+running it once, holding every installation's lock, putting it in place and
+recording it on each installation. It runs under `sudo` where the console is
+not root and cannot write the binary's directory, its dry run too, or cannot
+write or read the state of an installation on the machine, whose locks it
+takes; never for installations under your own user, whose locks root would
+not hold. When it is done, the panel
+offers `↻ Restart into 0.27.0` (`Enter`), which starts the console again from
+the same path, the same arguments, on the same installation and tab, and
+`Later` (`Esc`), which keeps this console on the version it started as, with
+"restart for 0.27.0" beside the header. Activity's `updates` chip lists it.
 
 `:` jumps to a tab by name or by alias (`:over`, `:svc`, `:rel`, `:bak`,
 `:act`, `:fleet`), to the Doctor and Config tabs with `:doc` and `:cfg`, to

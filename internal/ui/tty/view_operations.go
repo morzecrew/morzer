@@ -84,7 +84,8 @@ func (m *consoleModel) inChip(typ domain.OperationType, lvl level) bool {
 	case "running":
 		return lvl == levelRunning
 	case "updates":
-		return typ == domain.OpTypeUpdate || typ == domain.OpTypeRollback
+		// morzer's own update with an installation's (row 84).
+		return typ == domain.OpTypeUpdate || typ == domain.OpTypeRollback || typ == domain.OpTypeManagerUpdate
 	case "backups":
 		return typ == domain.OpTypeBackup || typ == domain.OpTypeRestore
 	case "failed":

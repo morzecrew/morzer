@@ -2,7 +2,8 @@
 
 - **Status:** 🚧 In progress. P1 (the rail, scoped tabs and buttons) merged
   in #792, P2 (runs in place) in #793, P3 (every installation at once) in
-  #795, P4 (checks, downloads, verify and restore) in #797. Proposed by the author
+  #795, P4 (checks, downloads, verify and restore) in #797. P5 (morzer's own
+  update and the golden screens) is in review in #801. Proposed by the author
   2026-12-14, after using the
   0.26.0 console to update an installation. The direction and the drawn
   screens were agreed the same day: the layout, the stronger dim, short

@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/morzecrew/morzer/internal/cli/restart"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -75,14 +76,28 @@ func (a *App) consoleApplies() bool {
 // console runs the console, after refusing every run it cannot draw on, as
 // `status --watch` refuses them and for the same reasons (RFC 0073 decision 11).
 func (a *App) console(ctx context.Context, roster domain.FleetRoster) error {
+	// Read once, and unset, so a command the console starts never sees it
+	// (spec 0085 row 35).
+	at, err := a.runConsole(ctx, roster, restart.Take())
+	if err != nil || at == "" {
+		return err
+	}
+	// What the command closes on its way out, which the exec skips.
+	a.closeSources()
+	return restart.Into(at)
+}
+
+// runConsole is the console, ended: where to restart it, when the operator
+// chose to restart into a newer morzer.
+func (a *App) runConsole(ctx context.Context, roster domain.FleetRoster, resume string) (string, error) {
 	if a.Mode == ui.ModeJSON {
-		return domain.Usage("tui and --json cannot be combined").
+		return "", domain.Usage("tui and --json cannot be combined").
 			WithHint("the console is for a person; `morzer ls --json` and `morzer status --json` are the machine-readable reads")
 	}
 	// Keys as well as a screen: with input that is not a terminal, nothing
 	// could move the console or end it with q.
 	if !a.rich() || a.terminalInput() == nil {
-		return domain.Usage("tui needs a terminal").
+		return "", domain.Usage("tui needs a terminal").
 			WithHint("run `morzer ls` and `morzer status` for the same reports as plain text")
 	}
 
@@ -92,7 +107,7 @@ func (a *App) console(ctx context.Context, roster domain.FleetRoster) error {
 	if selected != "" {
 		if exists, err := a.Deps.State.InstallationExists(ctx); err != nil || !exists {
 			if _, statusErr := ops.GetStatus(ctx, a.Deps); statusErr != nil {
-				return statusErr
+				return "", statusErr
 			}
 		}
 	}
@@ -115,20 +130,25 @@ func (a *App) console(ctx context.Context, roster domain.FleetRoster) error {
 	// command then reads a.Deps on its way out (closeSources): no read may
 	// swap it from here on.
 	defer scopes.close()
-	return tty.Console(ctx, tty.ConsoleOptions{
-		Output: a.Stream.Err,
-		Input:  a.terminalInput(),
-		Theme:  a.theme(),
-		Reads:  scopes.reads(),
-		Act:    scopes.act(),
-		Setup:  scopes.setup(),
-		Select: selected,
-		Host:   consoleHost(a.Build.Version),
+	var restartAt string
+	err := tty.Console(ctx, tty.ConsoleOptions{
+		Output:  a.Stream.Err,
+		Input:   a.terminalInput(),
+		Theme:   a.theme(),
+		Reads:   scopes.reads(),
+		Act:     scopes.act(),
+		Setup:   scopes.setup(),
+		Select:  selected,
+		Host:    consoleHost(a.Build.Version),
+		Version: a.Build.Version,
+		Resume:  resume,
+		Restart: func(at string) { restartAt = at },
 		LoadTheme: func() (theme.ConsoleTheme, error) {
 			return loadConsoleTheme(themeFile)
 		},
 		SaveTheme: func(t theme.ConsoleTheme) error { return saveConsoleTheme(themeFile, t) },
 	})
+	return restartAt, err
 }
 
 // consoleHost is the console's host strip: the machine's name, its OS and
@@ -198,6 +218,48 @@ type consoleScopes struct {
 	mu     sync.Mutex
 	scopes map[string]*consoleScope
 	closed bool
+
+	// newer is the manager release this console's check found newer than
+	// the one running, "" before one did: the allowlist offers self-update
+	// to it alone (spec 0085 row 34).
+	managerMu sync.Mutex
+	newer     string
+}
+
+// checkManager asks whether a newer manager is published, as `version
+// --check` does, and keeps what it found for the allowlist. Unasked, it asks
+// only where an installation on this machine consented with manager.check,
+// because the console would otherwise contact GitHub unprompted (spec 0046
+// decision 2, spec 0085 row 34).
+func (c *consoleScopes) checkManager(ctx context.Context, asked bool) (tty.ManagerFound, error) {
+	if !asked && !c.managerConsent(ctx) {
+		return tty.ManagerFound{NotAsked: true}, nil
+	}
+	res, err := ops.CheckManager(ctx, c.machine)
+	if err != nil {
+		return tty.ManagerFound{}, err
+	}
+	var found tty.ManagerFound
+	if res.Outdated {
+		found.Newer = res.Newest
+	}
+	c.managerMu.Lock()
+	c.newer = found.Newer
+	c.managerMu.Unlock()
+	return found, nil
+}
+
+// managerConsent says an installation on this machine has manager.check on.
+func (c *consoleScopes) managerConsent(ctx context.Context) bool {
+	if c.machine.StateFor == nil {
+		return false
+	}
+	for _, paths := range c.machinePaths(ctx) {
+		if inst, err := c.machine.StateFor(paths).LoadInstallation(ctx); err == nil && inst.Update.ManagerCheck {
+			return true
+		}
+	}
+	return false
 }
 
 // close waits for a build in progress and refuses every later one, so nothing
@@ -353,6 +415,7 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 			}
 			return ops.UnsetSecrets(ctx, s.deps)
 		},
+		Manager: c.checkManager,
 		// `fleet ls` with no target: the rows on this installation's own
 		// targets, or its git sync repository when it has one, read with
 		// its own stored credentials through the scope wired for it, and

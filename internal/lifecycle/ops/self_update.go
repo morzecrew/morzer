@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/lock"
 	"github.com/morzecrew/morzer/internal/infra/logging"
@@ -74,7 +75,20 @@ type ManagerUpdate struct {
 // version (decision 8), and swapped in with one rename while every
 // installation's deployment and outbox locks are held, so no operation is in
 // flight anywhere on the machine (decision 7).
+//
+// Each of its steps is published as it starts and ends (spec 0085 row 40),
+// a run opened and closed as every operation is, and a dry run publishes the
+// plan of them, so a console running it in place draws them as it draws an
+// update's.
 func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUpdate, error) {
+	st := &selfUpdateSteps{d: d, opID: d.newOpID(), dryRun: opts.DryRun}
+	out, err := selfUpdate(ctx, d, opts, st)
+	st.end(err)
+	st.close(err)
+	return out, err
+}
+
+func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUpdateSteps) (ManagerUpdate, error) {
 	if opts.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, opts.Timeout)
@@ -127,6 +141,7 @@ func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUp
 	if err != nil {
 		return out, err
 	}
+	st.desc = "update morzer to " + target.String()
 	if !out.DevBuild {
 		named := opts.To != "" || opts.From != ""
 		switch {
@@ -157,6 +172,7 @@ func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUp
 		if d.ManagerFeed == nil {
 			return out, domain.Internal(nil, "this build has no release feed to download from")
 		}
+		st.begin(stepDownload)
 		if err := d.ManagerFeed.Download(ctx, target, work); err != nil {
 			return out, err
 		}
@@ -173,9 +189,11 @@ func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUp
 			_ = os.Remove(staged)
 		}
 	}()
+	st.begin(stepVerify)
 	if err := d.ManagerUnpacker.Unpack(ctx, src, target, staged); err != nil {
 		return out, err
 	}
+	st.begin(stepRun)
 	reported, err := d.ManagerUnpacker.Version(ctx, staged)
 	if err != nil {
 		return out, err
@@ -199,9 +217,12 @@ func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUp
 	out.Warnings = append(out.Warnings, d.unitsElsewhere(ctx, inv.Products)...)
 
 	if opts.DryRun {
+		st.end(nil)
+		st.plan(opts.From != "")
 		return out, nil
 	}
 
+	st.begin(stepLock)
 	// Two self-updates must not both pass the check below before either
 	// renames, and with no installation on the machine no other lock
 	// stands between them.
@@ -232,6 +253,7 @@ func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUp
 	}
 	defer release()
 
+	st.begin(stepSwap)
 	// Another self-update may have finished since this one started.
 	if out.DevBuild {
 		now, err := atomicfs.DigestFile(d.ManagerPath)
@@ -264,6 +286,7 @@ func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUp
 	atomicfs.SyncDir(dir)
 	out.Updated = true
 
+	st.begin(stepRecord)
 	// While the locks are still held, so no operation the new manager
 	// runs can be journalled before the record of the change (decision 11).
 	for _, product := range inv.Products {
@@ -274,6 +297,102 @@ func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUp
 		}
 	}
 	return out, nil
+}
+
+// What a self-update does, in the order it does it (spec 0085 row 40).
+const (
+	stepDownload = iota
+	stepVerify
+	stepRun
+	stepLock
+	stepSwap
+	stepRecord
+)
+
+var selfUpdateStepList = [...]events.PlanStep{
+	stepDownload: {ID: "download", Description: "download the release"},
+	stepVerify:   {ID: "verify", Description: "check the signed checksums"},
+	stepRun:      {ID: "run", Description: "run it once"},
+	stepLock:     {ID: "lock", Description: "hold every installation's lock"},
+	stepSwap:     {ID: "swap", Description: "put it in place"},
+	stepRecord:   {ID: "record", Description: "record it on each installation"},
+}
+
+// selfUpdateSteps publishes a self-update's steps: the kinds update's engine
+// publishes, under one operation id, so nothing new is asked of a reader.
+type selfUpdateSteps struct {
+	d       *Deps
+	opID    string
+	open    int // the step running, plus one; 0 for none
+	started time.Time
+	// dryRun publishes a plan, not a run; desc names the run, and opened is
+	// when it was opened, at its first step: one that finds nothing newer
+	// runs no step and opens nothing.
+	dryRun bool
+	desc   string
+	opened time.Time
+}
+
+// begin ends the step running, as succeeded, and starts step i.
+func (s *selfUpdateSteps) begin(i int) {
+	s.end(nil)
+	if s.d.Bus == nil {
+		return
+	}
+	if !s.dryRun && s.opened.IsZero() {
+		// The list a reader draws before any step starts, as an update's.
+		descs := make([]string, len(selfUpdateStepList))
+		for j, step := range selfUpdateStepList {
+			descs[j] = step.Description
+		}
+		s.opened = s.d.now()
+		s.d.Bus.Publish(events.OperationStarted(s.opID, domain.OpTypeManagerUpdate, s.desc, descs, false))
+	}
+	step := selfUpdateStepList[i]
+	s.open, s.started = i+1, s.d.now()
+	s.d.Bus.Publish(events.StepStarted(s.opID, step.ID, step.Description, i, len(selfUpdateStepList)))
+}
+
+// close closes the run begin opened, failed with err when there is one.
+func (s *selfUpdateSteps) close(err error) {
+	if s.d.Bus == nil || s.opened.IsZero() {
+		return
+	}
+	status, failure := domain.StatusSucceeded, (*domain.Error)(nil)
+	if err != nil {
+		status, failure = domain.StatusFailed, domain.AsError(err)
+	}
+	s.d.Bus.Publish(events.OperationFinished(s.opID, domain.OpTypeManagerUpdate, status, s.d.now().Sub(s.opened), failure))
+}
+
+// end ends the step running, failed with err when there is one.
+func (s *selfUpdateSteps) end(err error) {
+	if s.open == 0 {
+		return
+	}
+	step := selfUpdateStepList[s.open-1]
+	s.open = 0
+	status, failure := domain.StepSucceeded, (*domain.Error)(nil)
+	if err != nil {
+		status, failure = domain.StepFailed, domain.AsError(err).WithOp(s.opID, step.ID)
+	}
+	s.d.Bus.Publish(events.StepFinished(s.opID, step.ID, status, s.d.now().Sub(s.started), failure))
+}
+
+// plan is a dry run's plan of what the self-update would do: every step, the
+// download but where --from names the files.
+func (s *selfUpdateSteps) plan(from bool) {
+	if s.d.Bus == nil {
+		return
+	}
+	steps := slices.Clone(selfUpdateStepList[:])
+	for i := range steps {
+		steps[i].WillRun = true
+	}
+	if from {
+		steps[stepDownload].WillRun, steps[stepDownload].Reason = false, "--from names the files"
+	}
+	s.d.Bus.Publish(events.Plan(s.opID, domain.OpTypeManagerUpdate, steps))
 }
 
 // selfUpdateTarget is the release to install: the one --from carries, the one

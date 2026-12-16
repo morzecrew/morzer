@@ -84,6 +84,10 @@ type ConsoleAction struct {
 	// its review (row 37). Typed is what was typed: the command is given it
 	// as --confirm and compares it, never the console.
 	Confirm, Typed string
+	// SudoReview is a dry run that needs root too: self-update's, where the
+	// console's user cannot write the binary's directory, which its dry run
+	// checks (spec 0085 row 39). sudo -v asks before the review.
+	SudoReview bool
 }
 
 // ConsoleReview is an action with its dry run.
@@ -139,6 +143,9 @@ type acting struct {
 	button int
 	review ConsoleReview
 	stop   context.CancelFunc
+	// reviewNext is a dry run that needs root (row 39), waiting on sudo's
+	// credentials; sudoed, it has them.
+	reviewNext, sudoed bool
 	// typed is the palette's filter, note what it last did: a copy, or a
 	// theme; noteWarn when it did less than was asked. themeNote when the
 	// note is a theme's, which the palette follows with why the theme is not
@@ -213,7 +220,9 @@ func (m *consoleModel) openAct() tea.Cmd { return m.openActOf(m.selected) }
 // openActOf is openAct for product: the scope's, or a row's of every
 // installation's.
 func (m *consoleModel) openActOf(product string) tea.Cmd {
-	if m.act.Offer == nil || product == "" {
+	// Every installation's commands are morzer's own, once a check found
+	// it newer.
+	if m.act.Offer == nil || product == "" && m.managerNewer() == "" {
 		m.closeAct()
 		m.acting = &acting{product: product, read: true, stop: func() {}}
 		return nil
@@ -261,9 +270,25 @@ func (m *consoleModel) startReview(i int) tea.Cmd {
 func (m *consoleModel) reviewAction(action ConsoleAction) tea.Cmd {
 	a := m.acting
 	a.stop()
+	if isSelfUpdate(action) {
+		// Morzer's own, whichever installation's palette offered it
+		// (row 105): reviewed and run in no installation's name.
+		a.product = ""
+	}
 	if action.Direct {
 		a.stage, a.review = actReview, ConsoleReview{Action: action, Passed: true}
 		return m.confirm()
+	}
+	if action.SudoReview && !a.sudoed && m.act.Elevate != nil {
+		// Row 39: sudo -n true, or sudo -v given the terminal, first.
+		ctx, stop := context.WithTimeout(m.ctx, consoleTimeout)
+		a.stage, a.stop, a.err, a.reviewNext = actChecking, stop, nil, true
+		a.review = ConsoleReview{Action: action}
+		elevate, gen := m.act.Elevate, a.gen
+		return func() tea.Msg {
+			cmd, err := elevate(ctx)
+			return elevateMsg{gen: gen, cmd: cmd, err: err}
+		}
 	}
 	ctx, stop := context.WithTimeout(m.ctx, consoleReview)
 	a.stage, a.stop, a.err, a.scroll, a.button = actReviewing, stop, nil, 0, 0
@@ -319,7 +344,7 @@ func (m *consoleModel) proceed(ctx context.Context) tea.Cmd {
 // reviewOf is R: the review of the one command offered that want names, or
 // the palette filtered to them where there are several, or none.
 func (m *consoleModel) reviewOf(product, filter string, want func(ConsoleAction) bool) tea.Cmd {
-	if m.act.Offer == nil || product == "" {
+	if m.act.Offer == nil || product == "" && m.managerNewer() == "" {
 		return nil
 	}
 	if label, ok := m.going(); ok {

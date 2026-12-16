@@ -84,6 +84,9 @@ type running struct {
 	queued bool
 	// id is the installation it runs on, as known when it started.
 	id string
+	// installed is the morzer release a self-update put in place, which
+	// the panel offers to restart into (§5.8).
+	installed string
 
 	// hidden is the panel put away with h; reading is the log in the
 	// panel's place, scrolled to scroll; asking is the question q asks
@@ -153,6 +156,10 @@ type runExitedMsg struct {
 func (m *consoleModel) startRun(ctx context.Context) tea.Cmd {
 	a := m.acting
 	run, product, review, gen, queued := m.act.Run, a.product, a.review, a.gen, a.queued
+	if isSelfUpdate(review.Action) {
+		// morzer's, wherever it was asked from: no installation's run.
+		product = ""
+	}
 	return func() tea.Msg {
 		started, err := run(ctx, product, review)
 		return startedMsg{gen: gen, queued: queued, product: product, review: review, run: started, err: err}
@@ -170,7 +177,7 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		case msg.err != nil:
 			return m.notStarted(msg.err)
 		case msg.cmd == nil:
-			return m.proceed(m.checking())
+			return m.sudoed()
 		default:
 			m.handing.Store(true)
 			gen := msg.gen
@@ -187,7 +194,7 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 			// Row 12: sudo's own message, and nothing runs.
 			return m.notStarted(msg.err)
 		default:
-			return m.proceed(m.checking())
+			return m.sudoed()
 		}
 	case startedMsg:
 		if msg.err != nil {
@@ -235,6 +242,21 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 
 // checking is a fresh bound for reading the installation again: the one the
 // review's check had may have run out while sudo asked.
+// sudoed goes on once sudo has its credentials: to the review a dry run that
+// needs root waited for (row 39), else to the run.
+func (m *consoleModel) sudoed() tea.Cmd {
+	if a := m.acting; a.reviewNext {
+		if m.quitting {
+			// q while sudo asked: no review has started, nothing runs.
+			m.quitting = false
+			return tea.Quit
+		}
+		a.reviewNext, a.sudoed = false, true
+		return m.reviewAction(a.review.Action)
+	}
+	return m.proceed(m.checking())
+}
+
 func (m *consoleModel) checking() context.Context {
 	a := m.acting
 	a.stop()
@@ -411,7 +433,8 @@ func (m *consoleModel) readAgain(product string) tea.Cmd {
 // (row 14), wherever the rail has moved since.
 func (m *consoleModel) readHeld() tea.Cmd {
 	r := m.run
-	if r == nil || !r.ended || r.product == m.selected {
+	if r == nil || !r.ended || r.product == m.selected || r.product == "" {
+		// A self-update's is morzer, no installation's.
 		return nil
 	}
 	if _, ok := m.heldNow(); ok {
@@ -566,6 +589,8 @@ func (m *consoleModel) runButtons() []button {
 		return []button{{label: "Back", key: "esc", press: func() tea.Cmd { r.reading = false; return nil }}, copyLog}
 	case !r.ended:
 		return []button{hide, copyLog}
+	case r.ok && r.installed != "":
+		return append(m.restartButtons(), read, copyLog)
 	case r.ok:
 		return []button{closer("enter", true), read, copyLog}
 	}
@@ -607,6 +632,7 @@ func (m *consoleModel) runRollback() tea.Cmd {
 // in every installation's, the release before it kept.
 func (m *consoleModel) rollbackTo() (string, bool) {
 	r := m.run
+	// morzer's own update has no installation's status, so no release kept.
 	st, ok := m.heldNow()
 	if !r.ended || !r.ok || r.reading || !ok || st.PreviousRelease == nil || m.selected != "" && m.selected != r.product {
 		return "", false
@@ -617,13 +643,22 @@ func (m *consoleModel) rollbackTo() (string, bool) {
 // runWords are a run's title by state, and what its rail row says it is
 // doing, for the commands the allowlist names.
 var runWords = map[domain.OperationType][3]string{
-	domain.OpTypeUpdate:   {"Updating", "Updated", "Update failed"},
-	domain.OpTypeRollback: {"Rolling back", "Rolled back", "Rollback failed"},
-	domain.OpTypeBackup:   {"Backing up", "Backed up", "Backup failed"},
-	domain.OpTypeRestart:  {"Restarting", "Restarted", "Restart failed"},
-	"check":               {"Checking for updates", "Checked for updates", "Check failed"},
-	"download":            {"Downloading", "Downloaded", "Download failed"},
-	"verify":              {"Verifying", "Verified", "Verify failed"},
+	domain.OpTypeUpdate:        {"Updating", "Updated", "Update failed"},
+	domain.OpTypeRollback:      {"Rolling back", "Rolled back", "Rollback failed"},
+	domain.OpTypeBackup:        {"Backing up", "Backed up", "Backup failed"},
+	domain.OpTypeRestart:       {"Restarting", "Restarted", "Restart failed"},
+	"check":                    {"Checking for updates", "Checked for updates", "Check failed"},
+	"download":                 {"Downloading", "Downloaded", "Download failed"},
+	"verify":                   {"Verifying", "Verified", "Verify failed"},
+	domain.OpTypeManagerUpdate: {"Updating morzer", "Updated morzer", "Morzer update failed"},
+}
+
+// where is what the run runs on: its installation, or morzer itself.
+func (r *running) where() string {
+	if r.product == "" {
+		return "morzer"
+	}
+	return r.product
 }
 
 func (r *running) words() [3]string {
@@ -671,7 +706,7 @@ func (m *consoleModel) runChip() string {
 	if n := r.counted(); n != "" && !r.ended {
 		what += " " + n
 	}
-	return m.runSymbol() + " " + p.Text(clean(r.product)+" "+g.dot+" "+what+" "+g.dot+" "+clock(took, false)) +
+	return m.runSymbol() + " " + p.Text(clean(r.where())+" "+g.dot+" "+what+" "+g.dot+" "+clock(took, false)) +
 		"  " + m.keyHint("o", "open")
 }
 
@@ -692,14 +727,14 @@ func (m *consoleModel) runRow() (row, bool) {
 		return row{}, false
 	}
 	p := m.palette
-	what := runKind(r.action.Args) + " " + clean(r.product)
+	what := runKind(r.action.Args) + " " + clean(r.where())
 	state := clock(m.now().Sub(r.started), false)
 	if n := r.counted(); n != "" {
 		state = "step " + n + " " + m.g().dot + " " + state
 	}
 	cells := []string{p.Text(what)}
 	if m.selected == "" {
-		cells = []string{p.Text(runKind(r.action.Args)), p.Text(clean(r.product))}
+		cells = []string{p.Text(runKind(r.action.Args)), p.Text(clean(r.where()))}
 	}
 	return row{key: runRowKey, product: r.product, label: what, level: levelRunning, when: r.started,
 		cells: append(cells, p.Accent(state), p.Secondary("now"))}, true
@@ -807,7 +842,11 @@ func (m *consoleModel) runBox() drawnBox {
 	case r.ended:
 		state, tone = words[2], p.Fail
 	}
-	title := m.runSymbol() + " " + tone(state) + p.Secondary(" "+g.dot+" "+clean(r.product))
+	title := m.runSymbol() + " " + tone(state)
+	if r.product != "" {
+		// morzer's own says so in its words already.
+		title += p.Secondary(" " + g.dot + " " + clean(r.product))
+	}
 	if r.asking {
 		title = p.Warn(p.Symbols.Warn) + " " + p.Text("Quit while it runs?")
 	}
@@ -815,11 +854,11 @@ func (m *consoleModel) runBox() drawnBox {
 	var body []string
 	switch {
 	case r.asking:
-		head = []string{p.Text(capital(r.action.Label) + " is running in " + clean(r.product) + "."),
+		head = []string{p.Text(capital(r.action.Label) + " is running in " + clean(r.where()) + "."),
 			p.Secondary("Left running, it goes on; Activity shows how it ended.")}
 	case r.reading:
 		head = nil
-		title = p.Text("Log") + p.Secondary(" "+g.dot+" "+clean(r.product))
+		title = p.Text("Log") + p.Secondary(" "+g.dot+" "+clean(r.where()))
 		for _, l := range r.log.all() {
 			body = append(body, ui.Wrap(clean(l), inner)...)
 		}
@@ -1120,6 +1159,14 @@ func (m *consoleModel) runBeside() []string {
 	if r.found != "" {
 		// Row 33: what it found first, whatever is read after.
 		warned = append(warned, p.Bold(capital(clean(oneLine(r.found)))), "")
+	}
+	if r.product == "" {
+		// morzer's: what holds is what it said, and this console still
+		// runs the one before.
+		if r.installed != "" {
+			warned = append(warned, p.Secondary("this console runs "+clean(m.version)+" until it restarts"))
+		}
+		return warned
 	}
 	st, ok := m.heldNow()
 	if !ok {

@@ -322,11 +322,17 @@ func (m *consoleModel) hostStrip() string {
 // headerLeft is the brand and the host strip.
 func (m *consoleModel) headerLeft() string {
 	p, g := m.palette, m.g()
-	line := p.Brand()
-	if len(m.host) > 0 {
-		line += "  " + p.Border(g.sep) + "  " + p.Secondary(clean(m.hostStrip()))
+	line, mark := p.Brand(), m.versionMark()
+	if mark != "" {
+		mark = "  " + mark
 	}
-	return line
+	if len(m.host) > 0 {
+		// The host strip gives way to the mark, which says what to do.
+		room := m.width - 1 - ui.Width(line) - 5 - ui.Width(mark)
+		line += "  " + p.Border(g.sep) + "  " + p.Secondary(ui.Truncate(clean(m.hostStrip()), max(0, room), g.more))
+	}
+	// Beside the version, the host strip's last (rows 34, 36).
+	return line + mark
 }
 
 // chipAt is the column the hidden run's chip starts at, where the header has
@@ -715,7 +721,10 @@ func (m *consoleModel) hints() string {
 		bind(km.focus, "next pane")
 	default:
 		bind(km.move, "row")
-		bind(km.open, "open")
+		if row, ok := m.currentRow(int(m.nav.view)); !ok || row.key != managerKey {
+			// morzer's row opens nothing.
+			bind(km.open, "open")
+		}
 		if m.nav.view == viewActivity && m.selected == "" {
 			bind(km.tabs, "chip")
 		}

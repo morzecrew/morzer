@@ -72,3 +72,77 @@ entries:
 - n: 7
   at: "2026-12-16T00:52:05Z"
   audit: "2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 8
+  at: "2026-12-16T02:31:14Z"
+  note: |-
+    Fix #801's review: self-update opens and closes its run (operation.started with its six steps, operation.finished), so the console draws its steps; the console's update passes --config as well as --root, and goes under sudo where any installation under the tree is root's or unreadable, never in a user's tree; from one installation's palette it is reviewed in no installation's name; c pressed during the check at start is asked once that one answers; the host strip gives way to the version mark. Correction to p5#19 and p5#20: eight findings were fixed, as both list (p5#20 says seven), and the logged ones are p5#10-18 (p5#19 says p5#10-17).
+- n: 9
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:31:14Z"
+  attempt: 1
+  claim: |-
+    morzer's update from the console still runs only as offered and after a passed review of its own dry run; the review and the run now pass the console's --root and --config, and its sudo reads every installation under the tree
+  evidence: |-
+    `go test -run 'TestMorzersUpdateIsReviewedAndRunAsOffered|TestMorzersUpdateRunsInTheConsolesTree|TestMorzersUpdateIsVoidedOnlyByItsLine' ./internal/cli/` ok   github.com/morzecrew/morzer/internal/cli 0.019s
+  action: decided
+- n: 10
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:31:14Z"
+  attempt: 1
+  claim: |-
+    console_act.go's change only sets morzer's update to no installation; the terminal is still handed only to sudo -v before a dry run that needs root, and nothing is typed into the console
+  evidence: |-
+    `go test -run 'TestMorzersUpdateFromOneInstallation|TestAReviewThatNeedsRootAsksSudoFirst' ./internal/ui/tty/` ok   github.com/morzecrew/morzer/internal/ui/tty 0.008s
+  action: decided
+- n: 11
+  decision: 111
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-16T02:31:14Z"
+  attempt: 1
+  claim: |-
+    row 111 says a console opened with --product reads that installation's consent alone, but such a console lists every installation and reads every one's consent; only --config narrows the list
+  evidence: internal/cli/tui_act.go:333-347
+  action: departed
+  proposal: |-
+    ASSUMED: consent is read from the installations the console lists: with --config, that one alone; with --product, every one, since --product only chooses which is shown first; an installation whose state this user cannot read gives no consent.
+  options:
+  - |-
+    narrow consent to --product's installation: a console opened on one asks GitHub only on that one's consent, as with --config, though it lists the others
+  - |-
+    every listed installation: one rule for what the console lists and whose consent it reads
+  lean: every listed installation
+- n: 12
+  at: "2026-12-16T02:56:51Z"
+  note: |-
+    Fix #801's second review: the console never runs with sudo a binary anyone but root and its user could replace (its dry run and run refuse, saying who could), the rule checkManagerBinary keeps for the units; an update another self-update finished first offers Restart into what is in place; self-update's warnings are drawn beside its steps; a check asked for replaces the last one's failure; q while sudo asks before a review quits.
+- n: 13
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:56:51Z"
+  attempt: 1
+  claim: |-
+    every command the console runs with sudo still runs only as offered and after a passed review; it now also refuses before its dry run or run where the binary could be replaced by anyone but root and the console's user
+  evidence: |-
+    `go test -run 'TestAReplaceableBinary|TestMorzersUpdate' ./internal/cli/` ok   github.com/morzecrew/morzer/internal/cli 0.019s
+  action: decided
+- n: 14
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T02:56:51Z"
+  attempt: 1
+  claim: |-
+    q while sudo -v asks before a review now quits instead of resuming the review; sudo still asks on the terminal and nothing secret is typed into the console
+  evidence: |-
+    `go test -run 'TestQuitWhileSudo|TestAReviewThatNeedsRootAsksSudoFirst' ./internal/ui/tty/` ok   github.com/morzecrew/morzer/internal/ui/tty 0.005s
+  action: decided
+- n: 15
+  at: "2026-12-16T03:17:47Z"
+  note: |-
+    Fix #801's third review and CI: the sudo guard asks the process's own uid, not the console-user seam the tests set (it failed on CI, whose runner is not uid 1000); a tree this user cannot list counts as root's, so morzer's update goes under sudo there.
