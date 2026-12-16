@@ -4098,6 +4098,10 @@ digest of each, never the value, so a run that stopped before recording them
 needs the same <code>--set</code> again. A value that differs, or one the run was not
 given, is refused by name; change it after the update with
 <a href="../parameters/#changing-one-after-install"><code>config set</code></a>.</p>
+<p>A <code>--resume</code> also starts behind the point its run could no longer be rolled back
+over, such as migrations the release it replaced cannot read. The journal
+records it on the step that passed it, so a failure in the resumed run is not
+rolled back over it, even when the migration runs again and reports nothing.</p>
 <p>A release older than the one running is refused at <a href="../exit-codes/">exit 9</a>,
 whatever it came from, a local path included. <code>rollback</code> is how a machine goes
 back, and <code>--allow-older</code> installs an older release on purpose. See <a href="../../operating/updating/#never-older">never
