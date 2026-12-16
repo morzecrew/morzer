@@ -120,7 +120,7 @@ func (s *streamCloser) armKill(pgid int) {
 		return
 	}
 	s.killTimer = time.AfterFunc(exec.DefaultGrace, func() {
-		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		_ = signalGroup(pgid, syscall.SIGKILL)
 	})
 }
 
@@ -137,7 +137,7 @@ func (s *streamCloser) disarmKill() {
 	// Only ESRCH proves the group is gone; a nil probe means members
 	// survive, and any other error (EPERM above all) means the group
 	// exists but cannot be probed -- either way the timer stays.
-	if s.pgid > 0 && !errors.Is(syscall.Kill(-s.pgid, 0), syscall.ESRCH) {
+	if s.pgid > 0 && !groupGone(s.pgid) {
 		return
 	}
 	s.killTimer.Stop()
@@ -155,7 +155,7 @@ func (s *streamCloser) Close() error {
 	}
 	closeErr := s.ReadCloser.Close()
 	if s.pgid > 0 {
-		_ = syscall.Kill(-s.pgid, syscall.SIGTERM)
+		_ = signalGroup(s.pgid, syscall.SIGTERM)
 	}
 	if s.cmd != nil {
 		_ = s.wait()
@@ -172,7 +172,7 @@ func startStream(ctx context.Context, argv []string, cfg ports.RuntimeConfig, re
 	cmd := osexec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = cfg.WorkingDir
 	cmd.Env = exec.BaseEnv(cfg.Env)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setGroup(cmd)
 
 	// Group-wide TERM with a group-wide KILL escalation, mirroring the
 	// shared runner's signalGroup: the TERM falls back to the leader when
@@ -186,7 +186,7 @@ func startStream(ctx context.Context, argv []string, cfg ports.RuntimeConfig, re
 			return nil
 		}
 		sc.armKill(cmd.Process.Pid)
-		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM); err != nil {
+		if err := signalGroup(cmd.Process.Pid, syscall.SIGTERM); err != nil {
 			return cmd.Process.Signal(syscall.SIGTERM)
 		}
 		return nil

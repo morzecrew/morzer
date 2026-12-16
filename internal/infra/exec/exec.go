@@ -20,7 +20,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -219,23 +218,14 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 	c.Stdin = cmd.Stdin
 	c.ExtraFiles = cmd.ExtraFiles
 
-	// Setpgid puts the child in a new process group whose ID equals its
-	// PID, so the whole tree can be signalled at once.
-	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-
-	// signalGroup signals the group rather than the process. The negative
-	// PID is the kernel's convention for "this process group".
-	signalGroup := func(sig syscall.Signal) error {
-		if c.Process == nil {
-			return nil
-		}
-		if err := syscall.Kill(-c.Process.Pid, sig); err != nil {
-			// The group may already be gone; fall back to the
-			// process so the signal is not silently a no-op.
-			return c.Process.Signal(sig)
-		}
-		return nil
+	// The child runs in a tree of its own, so the whole tree can be
+	// stopped at once: a process group on Unix, a Job Object on Windows
+	// (RFC 0079 decision 10).
+	tree, treeErr := newGroup(c)
+	if treeErr != nil {
+		return Result{}, domain.RuntimeError(treeErr, "cannot start %s", strings.Join(safeArgv, " "))
 	}
+	defer tree.release()
 
 	// signalled records that this run's group was signalled -- by the
 	// context ending, or by a write failure below. It is the condition for
@@ -247,7 +237,7 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 
 	c.Cancel = func() error {
 		signalled.Store(true)
-		return signalGroup(syscall.SIGTERM)
+		return tree.stop()
 	}
 
 	// WaitDelay escalates to SIGKILL when the grace period expires. Go
@@ -272,10 +262,10 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 		}
 		return Result{}, domain.RuntimeError(err, "cannot start %s", strings.Join(safeArgv, " "))
 	}
-
-	pgid := 0
-	if c.Process != nil {
-		pgid = c.Process.Pid
+	if err := tree.attach(); err != nil {
+		_ = c.Process.Kill()
+		_ = c.Wait()
+		return Result{}, domain.RuntimeError(err, "cannot start %s", strings.Join(safeArgv, " "))
 	}
 
 	// waited is closed once Wait has returned, so the escalation below does
@@ -297,14 +287,14 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 	// is up, for the child that ignores that too.
 	terminate := func() {
 		signalled.Store(true)
-		_ = signalGroup(syscall.SIGTERM)
+		_ = tree.stop()
 		go func() {
 			timer := time.NewTimer(grace)
 			defer timer.Stop()
 			select {
 			case <-waited:
 			case <-timer.C:
-				_ = signalGroup(syscall.SIGKILL)
+				tree.kill()
 			}
 		}()
 	}
@@ -394,8 +384,8 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 	// The flag rather than ctx.Err(): a command can exit normally and its
 	// context end immediately afterwards, which would make a check here
 	// sweep a group nobody ever signalled -- exactly the reuse case.
-	if pgid > 0 && signalled.Load() {
-		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	if signalled.Load() {
+		tree.kill()
 	}
 
 	result := Result{
@@ -553,6 +543,10 @@ func BaseEnv(overrides map[string]string) []string {
 // FilteredEnv.
 var PassthroughEnv = []string{
 	"PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG",
+	// What a Windows program needs to start at all, SystemRoot above all
+	// (RFC 0079 decision 16). None is set on Linux or a Mac.
+	"SystemRoot", "windir", "ComSpec", "PATHEXT", "TEMP", "TMP",
+	"USERPROFILE", "ProgramData", "ProgramFiles", "SystemDrive",
 	"XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
 	// Docker's own client configuration: which daemon, which context,
 	// which certificates, and the agent socket for an ssh:// host.
