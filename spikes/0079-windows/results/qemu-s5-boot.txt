@@ -1,0 +1,237 @@
+# S5.1 before logon: Windows 11 Home 10.0.26300 under QEMU (VM "home"; README, "Measured locally under QEMU"), a real reboot.
+# Commands ran over SSH as the local administrator `morzer`. An SSH logon is a network logon (type 3, NT AUTHORITY\NETWORK in
+# its token), not an interactive one, and it is counted below with the rest. The boot task's own output now carries the time
+# and session it ran in (s5.go, lookpathRole). Times are UTC.
+
+== 1. probe s5: registers \Morzer\spike-installation\boot (boot trigger, SYSTEM) and runs it on demand ==
+$ C:\morzer-spike\probe.exe s5 C:\morzer-spike-work
+# s5 on Microsoft Windows 11 Home 10.0.26300, as S-1-5-21-1248595022-4066973040-4062387117-1000, at 2026-12-16T15:47:55Z
+PASS       S5.1   schtasks /Create /XML registers a boot-trigger task as SYSTEM in \Morzer\spike-installation\
+INFO       S5.1   read back, 1079 bytes: <?xml version="1.0" encoding="UTF-16"?> <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"> <RegistrationInfo> <URI>\Morzer\spike-installation\boot</URI> </RegistrationInfo> <Principals> <Principal id="Author"> <UserId>S-1-5-18</UserId> <RunLevel>HighestAvailable</RunLevel> </Principal> </Principals> <Settings> <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries> <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries> <ExecutionTimeLimit>PT1H</ExecutionTimeLimit> <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy> <IdleSettings> <StopOnIdleEnd>true</StopOnIdleEnd> <RestartOnIdle>false</RestartOnIdle> </IdleSettings> </Settings> <Triggers> <BootTrigger /> </Triggers> <Actions Context="Author"> <Exec>
+PASS       S5.1   schtasks /Query /XML reads back its boot trigger, SYSTEM and the highest run level: <nil>
+PASS       S5.1   StartWhenAvailable stays off, as decision 28 asks
+PASS       S5.1   the task runs as SYSTEM: S-1-5-18
+INFO       S5.5   SYSTEM's PATH in the task: C:\WINDOWS\system32;C:\WINDOWS;C:\WINDOWS\System32\Wbem;C:\WINDOWS\System32\WindowsPowerShell\v1.0\;C:\WINDOWS\System32\OpenSSH\;C:\WINDOWS\system32\config\systemprofile\AppData\Local\Microsoft\WindowsApps;C:\Program Files\OpenSSH\;
+PASS       S5.5   with the PATH the task is given, sops.exe beside morzer.exe is not found: not found: exec: "sops": executable file not found in %PATH%
+PASS       S5.5   with morzer.exe's directory first on PATH, it is: C:\morzer-spike-work\s5\bin\sops.exe
+PASS       S5.5   and it runs: sops-probe
+UNMEASURED S5.1   that the boot trigger runs before anyone logs on: a hosted runner cannot reboot, so the task was started on demand
+INFO       S5.2   Get-ScheduledTask | ConvertTo-Json, idle: [{"TaskName":"backup","State":3},{"TaskName":"boot","State":3},{"TaskName":"update","State":3}] 
+PASS       S5.2   an idle task's state reads as the number 3 (ready): map[backup:3 boot:3 update:3]
+INFO       S5.2   while backup runs: [{"TaskName":"backup","State":4},{"TaskName":"boot","State":3},{"TaskName":"update","State":3}] 
+PASS       S5.2   a running task's state reads as the number 4, as decision 25 reads it: map[backup:4 boot:3 update:3]
+PASS       S5.3   waiting on the state (1 polls), update started after backup ended: backup end 1797436094447057000, update start 1797436095897613300
+PASS       S5.3   backup's LastTaskResult reads as the number 0: 0 
+PASS       S5.3   update's LastTaskResult reads as the number 0: 0 
+INFO       S5.4   from a SYSTEM task: console window 0x110060, GenerateConsoleCtrlEvent ok, child got break, exit ok
+PASS       S5.4   a CTRL_BREAK reaches a console child of a task, in a process group of its own: got break
+INFO       S5.4   from the job's own console: GenerateConsoleCtrlEvent ok, child got break, exit ok
+# s5: 0 FAIL
+
+== 2. Autologon off (setup's one autologon had left AutoAdminLogon 1), the on-demand output set aside, a reboot ==
+$ powershell -File s5-before-reboot.ps1
+--- Winlogon autologon values, as setup left them:
+
+
+AutoAdminLogon     : 1
+DefaultUserName    : morzer
+AutoLogonCount     : 1
+DefaultPasswordSet : False
+
+
+
+
+--- after turning autologon off:
+
+
+AutoAdminLogon     : 0
+DefaultUserName    : morzer
+AutoLogonCount     : 
+DefaultPasswordSet : False
+
+
+
+
+--- the on-demand run's output, moved to lookpath.ondemand.txt (path= line omitted):
+time=2026-12-16T15:47:57.0749055Z
+session=0
+user=S-1-5-18
+before=not found: exec: "sops": executable file not found in %PATH%
+after=C:\morzer-spike-work\s5\bin\sops.exe
+ran=sops-probe
+lookpath.txt present now: False
+--- quser before the reboot:
+'quser' is not recognized as an internal or external command,
+operable program or batch file.
+--- the boot task's trigger and principal:
+
+      <UserId>S-1-5-18</UserId>
+      <RunLevel>HighestAvailable</RunLevel>
+    <BootTrigger />
+      <Command>C:\morzer-spike-work\s5\bin\morzer.exe</Command>
+      <Arguments>lookpath C:\morzer-spike-work\s5\out\lookpath.txt</Arguments>
+reboot requested at (UTC): 2026-12-16T15:48:41.6972246Z
+
+
+host clock at reboot request: 2026-12-16T15:48:45Z
+
+== 3. After the reboot, nobody having logged on: the screen (QMP screendump) showed the lock screen ==
+$ powershell -File s5-after-boot.ps1
+edition: Microsoft Windows 11 Home 10.0.26300
+now (UTC): 2026-12-16T15:49:38.3360396Z
+LastBootUpTime (UTC): 2026-12-16T15:49:11.5000000Z
+--- the boot task's own output, C:\morzer-spike-work\s5\out\lookpath.txt (path= line omitted):
+time=2026-12-16T15:49:16.3405491Z
+session=0
+user=S-1-5-18
+before=not found: exec: "sops": executable file not found in %PATH%
+after=C:\morzer-spike-work\s5\bin\sops.exe
+ran=sops-probe
+file LastWriteTime (UTC): 2026-12-16T15:49:16.4493949Z
+--- Get-ScheduledTaskInfo \Morzer\spike-installation\boot:
+
+
+LastRunTimeUTC : 2026-12-16T15:49:13.0000000Z
+LastTaskResult : 0
+
+
+
+
+--- quser (interactive sessions; not shipped on Home):
+'quser' is not recognized as an internal or external command,
+operable program or batch file.
+--- Win32_ComputerSystem.UserName (the user logged on at the console; empty if none): ''
+--- interactive logon sessions (Win32_LogonSession, types 2, 10, 11) and their accounts:
+LogonId=52936 LogonType=2 StartTime(UTC)=2026-12-16T15:49:13.3172180Z Account=
+LogonId=52860 LogonType=2 StartTime(UTC)=2026-12-16T15:49:13.3151210Z Account=
+LogonId=29424 LogonType=2 StartTime(UTC)=2026-12-16T15:49:13.0522020Z Account=
+LogonId=29456 LogonType=2 StartTime(UTC)=2026-12-16T15:49:13.0522020Z Account=
+--- explorer.exe processes and their owners (none unless someone logged on):
+count: 0
+--- Winlogon autologon values:
+
+
+AutoAdminLogon     : 0
+DefaultUserName    : morzer
+AutoLogonCount     : 
+DefaultPasswordSet : False
+
+
+
+
+--- logons since boot (Security 4624), all but service logons (type 5); 2 interactive, 3 network, 7 unlock, 10 remote interactive, 11 cached interactive:
+
+TimeUTC                      LogonType User                    Process                                  
+-------                      --------- ----                    -------                                  
+2026-12-16T15:49:12.8801533Z 0         NT AUTHORITY\SYSTEM                                              
+2026-12-16T15:49:13.0612597Z 2         Font Driver Host\UMFD-0 C:\Windows\System32\wininit.exe          
+2026-12-16T15:49:13.0621494Z 2         Font Driver Host\UMFD-1 C:\Windows\System32\winlogon.exe         
+2026-12-16T15:49:13.3183618Z 2         Window Manager\DWM-1    C:\Windows\System32\winlogon.exe         
+2026-12-16T15:49:13.3183770Z 2         Window Manager\DWM-1    C:\Windows\System32\winlogon.exe         
+2026-12-16T15:49:31.2041876Z 3         MORZER-HOME\morzer      C:\Program Files\OpenSSH\sshd-session.exe
+2026-12-16T15:49:31.2448342Z 3         MORZER-HOME\morzer      C:\Program Files\OpenSSH\sshd-session.exe
+2026-12-16T15:49:33.5735206Z 3         MORZER-HOME\morzer      C:\Program Files\OpenSSH\sshd-session.exe
+2026-12-16T15:49:33.6072439Z 3         MORZER-HOME\morzer      C:\Program Files\OpenSSH\sshd-session.exe
+2026-12-16T15:49:34.9867140Z 3         MORZER-HOME\morzer      C:\Program Files\OpenSSH\sshd-session.exe
+2026-12-16T15:49:35.0254557Z 3         MORZER-HOME\morzer      C:\Program Files\OpenSSH\sshd-session.exe
+2026-12-16T23:41:50.4186697Z 0         NT AUTHORITY\SYSTEM                                              
+2026-12-16T23:41:50.6798252Z 2         Font Driver Host\UMFD-0 C:\Windows\System32\wininit.exe          
+2026-12-16T23:41:50.6799234Z 2         Font Driver Host\UMFD-1 C:\Windows\System32\winlogon.exe         
+2026-12-16T23:41:51.2310228Z 2         Window Manager\DWM-1    C:\Windows\System32\winlogon.exe         
+2026-12-16T23:41:51.2310527Z 2         Window Manager\DWM-1    C:\Windows\System32\winlogon.exe         
+
+
+
+--- counted by logon type:
+
+Name Count
+---- -----
+3        6
+5       89
+2        8
+0        2
+
+
+
+--- this SSH session: whoami, and the logon-kind groups in its token (NETWORK S-1-5-2, INTERACTIVE S-1-5-4):
+morzer-home\morzer
+
+NT AUTHORITY\NETWORK                                          Well-known group S-1-5-2      
+Mandatory group, Enabled by default, Enabled group             
+Mandatory Label\High Mandatory Level                          Label            S-1-16-12288       
+                                                         
+
+
+host clock after reading: 2026-12-16T15:49:47Z
+
+== 4. Startup (4608) and non-service logon (4624) events in record order. The 23:41 boot (records 17-57) is setup's first,
+==    its clock not yet in UTC; records 208-519 are the boot with setup's autologon (morzer, type 2, 518-519), for contrast;
+==    the boot under test starts at record 922 ==
+$ powershell -File records.ps1
+
+RecordId   Id TimeUTC                      LogonType                     User                    
+--------   -- -------                      ---------                     ----                    
+      17 4608 2026-12-16T23:41:50.4147972Z (4608 Windows is starting up)                         
+      18 4624 2026-12-16T23:41:50.4186697Z 0                             NT AUTHORITY\SYSTEM     
+      46 4624 2026-12-16T23:41:50.6798252Z 2                             Font Driver Host\UMFD-0 
+      48 4624 2026-12-16T23:41:50.6799234Z 2                             Font Driver Host\UMFD-1 
+      56 4624 2026-12-16T23:41:51.2310228Z 2                             Window Manager\DWM-1    
+      57 4624 2026-12-16T23:41:51.2310527Z 2                             Window Manager\DWM-1    
+     208 4608 2026-12-16T15:43:49.3200173Z (4608 Windows is starting up)                         
+     209 4624 2026-12-16T15:43:49.3241021Z 0                             NT AUTHORITY\SYSTEM     
+     214 4624 2026-12-16T15:43:49.4810244Z 2                             Font Driver Host\UMFD-0 
+     216 4624 2026-12-16T15:43:49.4816849Z 2                             Font Driver Host\UMFD-1 
+     222 4624 2026-12-16T15:43:49.6966102Z 2                             Window Manager\DWM-1    
+     223 4624 2026-12-16T15:43:49.6966259Z 2                             Window Manager\DWM-1    
+     329 4624 2026-12-16T15:43:56.8070249Z 2                             MORZER-HOME\defaultuser0
+     330 4624 2026-12-16T15:43:56.8070384Z 2                             MORZER-HOME\defaultuser0
+     408 4624 2026-12-16T15:44:09.1922531Z 2                             MORZER-HOME\defaultuser0
+     409 4624 2026-12-16T15:44:09.1922748Z 2                             MORZER-HOME\defaultuser0
+     507 4624 2026-12-16T15:44:34.7327943Z 2                             Font Driver Host\UMFD-2 
+     509 4624 2026-12-16T15:44:34.7544247Z 2                             Window Manager\DWM-2    
+     510 4624 2026-12-16T15:44:34.7544383Z 2                             Window Manager\DWM-2    
+     518 4624 2026-12-16T15:44:34.8958491Z 2                             MORZER-HOME\morzer      
+     519 4624 2026-12-16T15:44:34.8958725Z 2                             MORZER-HOME\morzer      
+     670 4624 2026-12-16T15:46:03.4581498Z 3                             MORZER-HOME\morzer      
+     675 4624 2026-12-16T15:46:03.5002576Z 3                             MORZER-HOME\morzer      
+     702 4624 2026-12-16T15:46:21.0516416Z 3                             MORZER-HOME\morzer      
+     707 4624 2026-12-16T15:46:21.0818979Z 3                             MORZER-HOME\morzer      
+     727 4624 2026-12-16T15:46:42.5151480Z 3                             MORZER-HOME\morzer      
+     732 4624 2026-12-16T15:46:42.5539538Z 3                             MORZER-HOME\morzer      
+     751 4624 2026-12-16T15:46:44.1747003Z 3                             MORZER-HOME\morzer      
+     756 4624 2026-12-16T15:46:44.2180311Z 3                             MORZER-HOME\morzer      
+     767 4624 2026-12-16T15:46:49.1019969Z 3                             MORZER-HOME\morzer      
+     772 4624 2026-12-16T15:46:49.1470105Z 3                             MORZER-HOME\morzer      
+     816 4624 2026-12-16T15:47:45.0947949Z 3                             MORZER-HOME\morzer      
+     821 4624 2026-12-16T15:47:45.1317840Z 3                             MORZER-HOME\morzer      
+     832 4624 2026-12-16T15:47:52.8110720Z 3                             MORZER-HOME\morzer      
+     837 4624 2026-12-16T15:47:52.8443672Z 3                             MORZER-HOME\morzer      
+     847 4624 2026-12-16T15:48:25.6057300Z 3                             MORZER-HOME\morzer      
+     852 4624 2026-12-16T15:48:25.6411582Z 3                             MORZER-HOME\morzer      
+     863 4624 2026-12-16T15:48:35.5048513Z 3                             MORZER-HOME\morzer      
+     868 4624 2026-12-16T15:48:35.5370202Z 3                             MORZER-HOME\morzer      
+     879 4624 2026-12-16T15:48:37.0579598Z 3                             MORZER-HOME\morzer      
+     884 4624 2026-12-16T15:48:37.0903487Z 3                             MORZER-HOME\morzer      
+     895 4624 2026-12-16T15:48:38.4793081Z 3                             MORZER-HOME\morzer      
+     900 4624 2026-12-16T15:48:38.5187958Z 3                             MORZER-HOME\morzer      
+     922 4608 2026-12-16T15:49:12.8755827Z (4608 Windows is starting up)                         
+     923 4624 2026-12-16T15:49:12.8801533Z 0                             NT AUTHORITY\SYSTEM     
+     927 4624 2026-12-16T15:49:13.0612597Z 2                             Font Driver Host\UMFD-0 
+     930 4624 2026-12-16T15:49:13.0621494Z 2                             Font Driver Host\UMFD-1 
+     936 4624 2026-12-16T15:49:13.3183618Z 2                             Window Manager\DWM-1    
+     937 4624 2026-12-16T15:49:13.3183770Z 2                             Window Manager\DWM-1    
+    1044 4624 2026-12-16T15:49:31.2041876Z 3                             MORZER-HOME\morzer      
+    1049 4624 2026-12-16T15:49:31.2448342Z 3                             MORZER-HOME\morzer      
+    1061 4624 2026-12-16T15:49:33.5735206Z 3                             MORZER-HOME\morzer      
+    1066 4624 2026-12-16T15:49:33.6072439Z 3                             MORZER-HOME\morzer      
+    1078 4624 2026-12-16T15:49:34.9867140Z 3                             MORZER-HOME\morzer      
+    1083 4624 2026-12-16T15:49:35.0254557Z 3                             MORZER-HOME\morzer      
+    1095 4624 2026-12-16T15:49:57.3702802Z 3                             MORZER-HOME\morzer      
+    1100 4624 2026-12-16T15:49:57.4131260Z 3                             MORZER-HOME\morzer      
+    1112 4624 2026-12-16T15:50:05.4877260Z 3                             MORZER-HOME\morzer      
+    1117 4624 2026-12-16T15:50:05.5210016Z 3                             MORZER-HOME\morzer      
+    1129 4624 2026-12-16T15:50:06.9634534Z 3                             MORZER-HOME\morzer      
+    1134 4624 2026-12-16T15:50:06.9945666Z 3                             MORZER-HOME\morzer      
+
+
+

@@ -265,6 +265,11 @@ type StepRecord struct {
 	Restartable bool   `json:"restartable,omitempty"`
 	Message     string `json:"message,omitempty"`
 	Error       string `json:"error,omitempty"`
+	// NoReturn is the reason this step closed the way back, as it gave it
+	// to the engine's PassPointOfNoReturn. Journaled so a resumed run
+	// starts behind the same point: the step that set it may run again
+	// and find nothing to say, and the process that knew is gone (#805).
+	NoReturn string `json:"no_return,omitempty"`
 }
 
 // StartsAgain reports whether a resume may start this step, as far as the

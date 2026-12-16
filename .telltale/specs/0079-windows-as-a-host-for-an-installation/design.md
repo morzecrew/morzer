@@ -1,11 +1,12 @@
 # RFC 0079 — Windows as a host for an installation
 
-- **Status:** ✅ Accepted, not built yet — design ruled, **not scheduled**. Proposed
-  2026-12-05 for #534 and ruled by the author the same day: decisions 1 and
-  3–14, each its lean. Decision 2 is `LOCKED`. Rows from 24 on were proposed
-  by review of #554 and ruled as leaned. Nothing is built. Spikes S1–S5
-  (§10) run on a Windows runner before P1. A Windows machine runs a release only once RFC
-  0074's P5, the SCM adapter, is built on top of this.
+- **Status:** 🚧 In progress. Spikes S1–S5 ran on windows-latest and on
+  Windows 11 Home and Pro under QEMU, merged in #808; P1 (builds and
+  primitives) is next. Proposed 2026-12-05 for #534 and ruled by the author
+  the same day: decisions 1 and 3–14, each its lean. Decision 2 is `LOCKED`.
+  Rows from 24 on were proposed by review of #554 and ruled as leaned. A
+  Windows machine runs a release only once RFC 0074's P5, the SCM adapter, is
+  built on top of this.
 - **Scope:** Makes Windows a host morzer runs on, as RFC 0055 did for macOS:
   a windows/amd64 build, its archive and installer, and `self-update`; a
   layout under ProgramData; the host primitives the code takes from POSIX

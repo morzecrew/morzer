@@ -1,0 +1,48 @@
+# s3 on Microsoft Windows Server 2025 Datacenter 10.0.26100, as S-1-5-21-305700462-3032579219-2959144209-500, at 2026-12-16T15:49:39Z
+INFO       S3     standard user morzer-spike (S-1-5-21-305700462-3032579219-2959144209-1003), groups: *Users
+PASS       S3     impersonation takes: the thread runs as S-1-5-21-305700462-3032579219-2959144209-1003
+PASS       S3.1   a standard user creates C:\ProgramData\morzer-squat and owns it: <nil>, owner S-1-5-21-305700462-3032579219-2959144209-1003
+INFO       S3.2   tree C:\ProgramData\morzer-spike: owner S-1-5-32-544, DACL allow S-1-5-18 0x1f01ff flags 0x3; allow S-1-5-32-544 0x1f01ff flags 0x3
+PASS       S3.2   the standard user cannot create a file in the tree's root: errno 5 (Access is denied.)
+PASS       S3.2   the standard user cannot create a directory under etc\demo: errno 5 (Access is denied.)
+PASS       S3.2   the standard user cannot open installation.yaml for writing: errno 5 (Access is denied.)
+PASS       S3.2   the standard user cannot read installation.yaml: errno 5 (Access is denied.)
+PASS       S3.2   the standard user cannot delete installation.yaml: errno 5 (Access is denied.)
+PASS       S3.2   the standard user cannot rename installation.yaml: errno 5 (Access is denied.)
+PASS       S3.2   the standard user cannot rewrite the tree's DACL: errno 5 (Access is denied.)
+PASS       S3.2   the standard user cannot take ownership of the tree: errno 5 (Access is denied.)
+INFO       S3.3   C:\: owner S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464, DACL allow S-1-15-3-65536-1888954469-739942743-1668119174-2468466756-4239452838-1296943325-355587736-700089176 0x1000a1 flags 0x0; allow S-1-5-11 0x4 flags 0x0; allow S-1-5-11 0xe0010000 flags 0xb; allow S-1-5-18 0x1f01ff flags 0x3; allow S-1-5-32-544 0x1f01ff flags 0x3; allow S-1-5-32-545 0x1200a9 flags 0x3
+INFO       S3.3   C:\ProgramData: owner S-1-5-18, DACL allow S-1-5-18 0x1f01ff flags 0x3; allow S-1-5-32-544 0x1f01ff flags 0x3; allow S-1-3-0 0x10000000 flags 0xb; allow S-1-5-32-545 0x1200a9 flags 0x3; allow S-1-5-32-545 0x116 flags 0x2
+INFO       S3.3   C:\Program Files: owner S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464, DACL allow S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 0x1f01ff flags 0x0; allow S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464 0x10000000 flags 0xa; allow S-1-5-18 0x1301bf flags 0x0; allow S-1-5-18 0x10000000 flags 0xb; allow S-1-5-32-544 0x1301bf flags 0x0; allow S-1-5-32-544 0x10000000 flags 0xb; allow S-1-5-32-545 0x1200a9 flags 0x0; allow S-1-5-32-545 0xa0000000 flags 0xb; allow S-1-3-0 0x10000000 flags 0xb; allow S-1-15-2-1 0x1200a9 flags 0x0; allow S-1-15-2-1 0xa0000000 flags 0xb; allow S-1-15-2-2 0x1200a9 flags 0x0; allow S-1-15-2-2 0xa0000000 flags 0xb
+INFO       S3.3   walk of C:\Program Files\morzer-spike\morzer.exe, as written: 4 findings [C:\: S-1-5-11 may 0x4 (flags 0x0) C:\: S-1-5-11 may 0x40010000 (flags 0xb) C:\Program Files: S-1-3-0 may 0x10000000 (flags 0xb) C:\Program Files\morzer-spike: S-1-3-0 may 0x10000000 (flags 0x1b)]
+PASS       S3.3   walk of C:\Program Files\morzer-spike\morzer.exe, counting only what replaces: 0 findings []
+INFO       S3.3   walk of C:\ProgramData\morzer-spike\etc\demo\installation.yaml, as written: 4 findings [C:\: S-1-5-11 may 0x4 (flags 0x0) C:\: S-1-5-11 may 0x40010000 (flags 0xb) C:\ProgramData: S-1-3-0 may 0x10000000 (flags 0xb) C:\ProgramData: S-1-5-32-545 may 0x116 (flags 0x2)]
+PASS       S3.3   walk of C:\ProgramData\morzer-spike\etc\demo\installation.yaml, counting only what replaces: 0 findings []
+PASS       S3.3   owner is the user: the standard user replaces or removes the file: ok
+PASS       S3.3   owner is the user: the walk counting only what replaces refuses: [C:\ProgramData\morzer-spike\m1\morzer.exe: owned by S-1-5-21-305700462-3032579219-2959144209-1003]
+INFO       S3.3   owner is the user: the walk as written refuses: [C:\: S-1-5-11 may 0x4 (flags 0x0) C:\: S-1-5-11 may 0x40010000 (flags 0xb) C:\ProgramData: S-1-3-0 may 0x10000000 (flags 0xb) C:\ProgramData: S-1-5-32-545 may 0x116 (flags 0x2) C:\ProgramData\morzer-spike\m1\morzer.exe: owned by S-1-5-21-305700462-3032579219-2959144209-1003]
+PASS       S3.3   file grants write data: the standard user replaces or removes the file: ok
+PASS       S3.3   file grants write data: the walk counting only what replaces refuses: [C:\ProgramData\morzer-spike\m2\morzer.exe: S-1-5-21-305700462-3032579219-2959144209-1003 may 0x6 (flags 0x0)]
+INFO       S3.3   file grants write data: the walk as written refuses: [C:\: S-1-5-11 may 0x4 (flags 0x0) C:\: S-1-5-11 may 0x40010000 (flags 0xb) C:\ProgramData: S-1-3-0 may 0x10000000 (flags 0xb) C:\ProgramData: S-1-5-32-545 may 0x116 (flags 0x2) C:\ProgramData\morzer-spike\m2\morzer.exe: S-1-5-21-305700462-3032579219-2959144209-1003 may 0x116 (flags 0x0)]
+PASS       S3.3   directory grants delete child and add file: the standard user replaces or removes the file: ok
+PASS       S3.3   directory grants delete child and add file: the walk counting only what replaces refuses: [C:\ProgramData\morzer-spike\m3: S-1-5-21-305700462-3032579219-2959144209-1003 may 0x40 (flags 0x0)]
+INFO       S3.3   directory grants delete child and add file: the walk as written refuses: [C:\: S-1-5-11 may 0x4 (flags 0x0) C:\: S-1-5-11 may 0x40010000 (flags 0xb) C:\ProgramData: S-1-3-0 may 0x10000000 (flags 0xb) C:\ProgramData: S-1-5-32-545 may 0x116 (flags 0x2) C:\ProgramData\morzer-spike\m3: S-1-5-21-305700462-3032579219-2959144209-1003 may 0x46 (flags 0x0)]
+PASS       S3.3   file grants delete: the standard user replaces or removes the file: ok
+PASS       S3.3   file grants delete: the walk counting only what replaces refuses: [C:\ProgramData\morzer-spike\m4\morzer.exe: S-1-5-21-305700462-3032579219-2959144209-1003 may 0x10000 (flags 0x0)]
+INFO       S3.3   file grants delete: the walk as written refuses: [C:\: S-1-5-11 may 0x4 (flags 0x0) C:\: S-1-5-11 may 0x40010000 (flags 0xb) C:\ProgramData: S-1-3-0 may 0x10000000 (flags 0xb) C:\ProgramData: S-1-5-32-545 may 0x116 (flags 0x2) C:\ProgramData\morzer-spike\m4\morzer.exe: S-1-5-21-305700462-3032579219-2959144209-1003 may 0x10000 (flags 0x0)]
+PASS       S3.3   file grants WRITE_DAC: the standard user replaces or removes the file: ok
+PASS       S3.3   file grants WRITE_DAC: the walk counting only what replaces refuses: [C:\ProgramData\morzer-spike\m5\morzer.exe: S-1-5-21-305700462-3032579219-2959144209-1003 may 0x40000 (flags 0x0)]
+INFO       S3.3   file grants WRITE_DAC: the walk as written refuses: [C:\: S-1-5-11 may 0x4 (flags 0x0) C:\: S-1-5-11 may 0x40010000 (flags 0xb) C:\ProgramData: S-1-3-0 may 0x10000000 (flags 0xb) C:\ProgramData: S-1-5-32-545 may 0x116 (flags 0x2) C:\ProgramData\morzer-spike\m5\morzer.exe: S-1-5-21-305700462-3032579219-2959144209-1003 may 0x40000 (flags 0x0)]
+PASS       S3.3   file grants WRITE_OWNER: the standard user replaces or removes the file: ok
+PASS       S3.3   file grants WRITE_OWNER: the walk counting only what replaces refuses: [C:\ProgramData\morzer-spike\m6\morzer.exe: S-1-5-21-305700462-3032579219-2959144209-1003 may 0x80000 (flags 0x0)]
+INFO       S3.3   file grants WRITE_OWNER: the walk as written refuses: [C:\: S-1-5-11 may 0x4 (flags 0x0) C:\: S-1-5-11 may 0x40010000 (flags 0xb) C:\ProgramData: S-1-3-0 may 0x10000000 (flags 0xb) C:\ProgramData: S-1-5-32-545 may 0x116 (flags 0x2) C:\ProgramData\morzer-spike\m6\morzer.exe: S-1-5-21-305700462-3032579219-2959144209-1003 may 0x80000 (flags 0x0)]
+PASS       S3.3   directory has CREATOR OWNER and add file, as ProgramData: the standard user cannot replace the file: rename C:\ProgramData\morzer-spike\m7\morzer.exe C:\ProgramData\morzer-spike\m7\morzer.exe.moved: Access is denied.
+PASS       S3.3   directory has CREATOR OWNER and add file, as ProgramData: the walk counting only what replaces passes: []
+INFO       S3.3   directory has CREATOR OWNER and add file, as ProgramData: the walk as written refuses: [C:\: S-1-5-11 may 0x4 (flags 0x0) C:\: S-1-5-11 may 0x40010000 (flags 0xb) C:\ProgramData: S-1-3-0 may 0x10000000 (flags 0xb) C:\ProgramData: S-1-5-32-545 may 0x116 (flags 0x2) C:\ProgramData\morzer-spike\m7: S-1-3-0 may 0xd0156 (flags 0xb) C:\ProgramData\morzer-spike\m7: S-1-5-21-305700462-3032579219-2959144209-1003 may 0x6 (flags 0x0)]
+INFO       S3.4   virtual account NT SERVICE\MorzerSpikeSvc is S-1-5-80-557743640-823858349-988717330-2242024190-2669533108
+INFO       S3.4   secrets directory DACL: allow S-1-5-18 0x1f01ff flags 0x13; allow S-1-5-32-544 0x1f01ff flags 0x13
+PASS       S3.4   the service runs as its virtual account: S-1-5-80-557743640-823858349-988717330-2242024190-2669533108
+PASS       S3.4   it opens the secret its declaration names, through directories it cannot list: s3cret
+PASS       S3.4   it cannot open the secret it is not granted: errno 5 (Access is denied.)
+PASS       S3.4   it cannot list the private secrets directory: errno 5 (Access is denied.)
+# s3: 0 FAIL

@@ -1,0 +1,254 @@
+# S4 on Windows 11 Pro 10.0.26300 under QEMU with a TPM (VM "pro": UEFI with Secure Boot, swtpm TPM 2.0; README, "Measured locally under QEMU").
+# Every command ran over SSH as the local administrator `morzer`, elevated (High Mandatory Level), from Windows PowerShell 5.1;
+# no PowerShell 7 is installed, so S4.4's "PSModulePath kept" line measures nothing about 7.
+# Each probe run here lists all of C:'s protectors (manage-bde -protectors -get C:); in runs 8 and 9 that printed the recovery
+# password, redacted below, and the probe now asks for -Type TPM only. Times are UTC.
+
+== 1. probe s4, 2 minutes after setup: C: being encrypted by automatic device encryption ==
+$ C:\morzer-spike\probe.exe s4 C:\morzer-spike-work
+# s4 on Microsoft Windows 11 Pro 10.0.26300, as S-1-5-21-228143993-2560916459-2426937382-1000, at 2026-12-16T15:46:53Z
+INFO       S4     edition: Microsoft Windows 11 Pro
+INFO       S4     BitLocker feature (Server only): Get-WindowsFeature : The term 'Get-WindowsFeature' is not recognized as the name of a cmdlet, 
+function, script file, or operable program. Check the spelling of the name, or if a path was 
+included, verify that the path is correct and try again.
+At line:1 char:2
++ (Get-WindowsFeature BitLocker -ErrorAction Stop).InstallState
++  ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (Get-WindowsFeature:String) [], CommandNotFoundExce 
+   ption
+    + FullyQualifiedErrorId : CommandNotFoundException (exit status 1)
+INFO       S4     Win32_EncryptableVolume: {"DriveLetter":"C:","ProtectionStatus":0}
+PASS       S4.1   C: ProtectionStatus reads as the number 0 (0 off, 1 on, 2 unknown)
+INFO       S4     Win32_EncryptableVolume, more fields:  {"DriveLetter":"C:","VolumeType":0,"ProtectionStatus":0,"ConversionStatus":2,"EncryptionMethod":6,"IsVolumeInitializedForProtection":true}
+INFO       S4     Get-Tpm:  {"TpmPresent":true,"TpmReady":true,"TpmEnabled":true,"ManufacturerIdTxt":"IBM\u0000"}
+INFO       S4     Get-BitLockerVolume C: (the BitLocker module):  {"MountPoint":"C:","VolumeStatus":2,"ProtectionStatus":0,"EncryptionPercentage":84,"KeyProtector":""}
+INFO       S4     manage-bde -protectors -get C:: (exit status 0xffffffff) BitLocker Drive Encryption: Configuration Tool version 10.0.26100 Copyright (C) 2013 Microsoft Corporation. All rights reserved. Volume C: [Windows] All Key Protectors ERROR: No key protectors found.
+INFO       S4.4   Windows PowerShell 5.1 started from PowerShell 7, PSModulePath kept:  loaded
+INFO       S4.4   the same, PSModulePath removed:  loaded
+INFO       S4     manage-bde -status C: (localised text, not read by the design): <nil> BitLocker Drive Encryption: Configuration Tool version 10.0.26100 Copyright (C) 2013 Microsoft Corporation. All rights reserved. Volume C: [Windows] [OS Volume] Size: 62.86 GB BitLocker Version: 2.0 Conversion Status: Encryption in Progress Percentage Encrypted: 84.3% Encryption Method: XTS-AES 128 Protection Status: Protection Off Lock Status: Unlocked Identification Field: Unknown Key Protectors: None Found
+INFO       S4.2   W: ProtectionStatus as BitLocker came on, in order: [1]
+PASS       S4.2   a BitLocker-protected volume reads as the number 1: 1
+UNMEASURED S4.3   Windows Home: this host is Microsoft Windows 11 Pro; whether Home exposes Win32_EncryptableVolume, and what it returns, needs a Home machine
+# s4: 0 FAIL
+
+== 2. probe s4 once device encryption had finished: fully encrypted, no protector, protection off ==
+$ powershell -File clearw.ps1 ; C:\morzer-spike\probe.exe s4 C:\morzer-spike-work ; "exit code: $LASTEXITCODE"
+vhdx present: False
+# s4 on Microsoft Windows 11 Pro 10.0.26300, as S-1-5-21-228143993-2560916459-2426937382-1000, at 2026-12-16T15:52:33Z
+INFO       S4     edition: Microsoft Windows 11 Pro
+INFO       S4     BitLocker feature (Server only): Get-WindowsFeature : The term 'Get-WindowsFeature' is not recognized as the name of a cmdlet, 
+function, script file, or operable program. Check the spelling of the name, or if a path was 
+included, verify that the path is correct and try again.
+At line:1 char:2
++ (Get-WindowsFeature BitLocker -ErrorAction Stop).InstallState
++  ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (Get-WindowsFeature:String) [], CommandNotFoundExce 
+   ption
+    + FullyQualifiedErrorId : CommandNotFoundException (exit status 1)
+INFO       S4     Win32_EncryptableVolume: {"DriveLetter":"C:","ProtectionStatus":0}
+PASS       S4.1   C: ProtectionStatus reads as the number 0 (0 off, 1 on, 2 unknown)
+INFO       S4     Win32_EncryptableVolume, more fields:  {"DriveLetter":"C:","VolumeType":0,"ProtectionStatus":0,"ConversionStatus":1,"EncryptionMethod":6,"IsVolumeInitializedForProtection":true}
+INFO       S4     Get-Tpm:  {"TpmPresent":true,"TpmReady":true,"TpmEnabled":true,"ManufacturerIdTxt":"IBM\u0000"}
+INFO       S4     Get-BitLockerVolume C: (the BitLocker module):  {"MountPoint":"C:","VolumeStatus":1,"ProtectionStatus":0,"EncryptionPercentage":100,"KeyProtector":""}
+INFO       S4     manage-bde -protectors -get C:: (exit status 0xffffffff) BitLocker Drive Encryption: Configuration Tool version 10.0.26100 Copyright (C) 2013 Microsoft Corporation. All rights reserved. Volume C: [Windows] All Key Protectors ERROR: No key protectors found.
+INFO       S4.4   Windows PowerShell 5.1 started from PowerShell 7, PSModulePath kept:  loaded
+INFO       S4.4   the same, PSModulePath removed:  loaded
+INFO       S4     manage-bde -status C: (localised text, not read by the design): <nil> BitLocker Drive Encryption: Configuration Tool version 10.0.26100 Copyright (C) 2013 Microsoft Corporation. All rights reserved. Volume C: [Windows] [OS Volume] Size: 62.86 GB BitLocker Version: 2.0 Conversion Status: Used Space Only Encrypted Percentage Encrypted: 100.0% Encryption Method: XTS-AES 128 Protection Status: Protection Off Lock Status: Unlocked Identification Field: Unknown Key Protectors: None Found
+INFO       S4.2   W: ProtectionStatus as BitLocker came on, in order: [0 1]
+PASS       S4.2   a BitLocker-protected volume reads as the number 1: 1
+UNMEASURED S4.3   Windows Home: this host is Microsoft Windows 11 Pro; whether Home exposes Win32_EncryptableVolume, and what it returns, needs a Home machine
+# s4: 0 FAIL
+exit code: 0
+
+== 3. Enable-BitLocker -MountPoint C: -TpmProtector, with the install ISO still in a drive ==
+$ powershell -File enable.ps1
+2026-12-16T15:53:26.9407410Z before:
+Win32_EncryptableVolume C: ProtectionStatus=0 ConversionStatus=1
+
+
+MountPoint           : C:
+VolumeStatus         : FullyEncrypted
+ProtectionStatus     : Off
+EncryptionPercentage : 100
+KeyProtector         : 
+
+
+
+
+2026-12-16T15:53:27.8382799Z Enable-BitLocker -MountPoint C: -TpmProtector:
+error: BitLocker Drive Encryption detected bootable media (CD or DVD) in the computer. Remove the media and restart the computer before configuring BitLocker. (Exception from HRESULT: 0x80310030)
+HRESULT: 0x80310030
+2026-12-16T15:53:28.2066788Z after:
+Win32_EncryptableVolume C: ProtectionStatus=0 ConversionStatus=1
+
+
+MountPoint           : C:
+VolumeStatus         : FullyEncrypted
+ProtectionStatus     : Off
+EncryptionPercentage : 100
+KeyProtector         : 
+
+
+
+
+
+== 4. Both CD drives ejected (QMP eject), the same again ==
+$ powershell -File enable.ps1
+2026-12-16T15:53:39.7672741Z before:
+Win32_EncryptableVolume C: ProtectionStatus=0 ConversionStatus=1
+
+
+MountPoint           : C:
+VolumeStatus         : FullyEncrypted
+ProtectionStatus     : Off
+EncryptionPercentage : 100
+KeyProtector         : 
+
+
+
+
+2026-12-16T15:53:40.6202012Z Enable-BitLocker -MountPoint C: -TpmProtector:
+returned without error
+2026-12-16T15:53:41.6798037Z after:
+Win32_EncryptableVolume C: ProtectionStatus=0 ConversionStatus=1
+
+
+MountPoint           : C:
+VolumeStatus         : FullyEncrypted
+ProtectionStatus     : Off
+EncryptionPercentage : 100
+KeyProtector         : Tpm
+
+
+
+
+
+$ powershell -File poll.ps1 (C:'s state each time it changes) ; manage-bde -status C:
+2026-12-16T15:53:53.0634282Z ProtectionStatus=0 ConversionStatus=1 EncryptionPercentage=100
+BitLocker Drive Encryption: Configuration Tool version 10.0.26100
+Copyright (C) 2013 Microsoft Corporation. All rights reserved.
+
+Volume C: [Windows]
+[OS Volume]
+
+    Size:                 62.86 GB
+    BitLocker Version:    2.0
+    Conversion Status:    Used Space Only Encrypted
+    Percentage Encrypted: 100.0%
+    Encryption Method:    XTS-AES 128
+    Protection Status:    Protection Off
+    Lock Status:          Unlocked
+    Identification Field: Unknown
+    Key Protectors:
+        TPM
+
+
+== 5. probe s4 with the TPM protector ==
+$ powershell -File clearw.ps1 ; C:\morzer-spike\probe.exe s4 C:\morzer-spike-work ; "exit code: $LASTEXITCODE"
+vhdx present: False
+# s4 on Microsoft Windows 11 Pro 10.0.26300, as S-1-5-21-228143993-2560916459-2426937382-1000, at 2026-12-16T15:54:14Z
+INFO       S4     edition: Microsoft Windows 11 Pro
+INFO       S4     BitLocker feature (Server only): Get-WindowsFeature : The term 'Get-WindowsFeature' is not recognized as the name of a cmdlet, 
+function, script file, or operable program. Check the spelling of the name, or if a path was 
+included, verify that the path is correct and try again.
+At line:1 char:2
++ (Get-WindowsFeature BitLocker -ErrorAction Stop).InstallState
++  ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (Get-WindowsFeature:String) [], CommandNotFoundExce 
+   ption
+    + FullyQualifiedErrorId : CommandNotFoundException (exit status 1)
+INFO       S4     Win32_EncryptableVolume: {"DriveLetter":"C:","ProtectionStatus":0}
+PASS       S4.1   C: ProtectionStatus reads as the number 0 (0 off, 1 on, 2 unknown)
+INFO       S4     Win32_EncryptableVolume, more fields:  {"DriveLetter":"C:","VolumeType":0,"ProtectionStatus":0,"ConversionStatus":1,"EncryptionMethod":6,"IsVolumeInitializedForProtection":true}
+INFO       S4     Get-Tpm:  {"TpmPresent":true,"TpmReady":true,"TpmEnabled":true,"ManufacturerIdTxt":"IBM\u0000"}
+INFO       S4     Get-BitLockerVolume C: (the BitLocker module):  {"MountPoint":"C:","VolumeStatus":1,"ProtectionStatus":0,"EncryptionPercentage":100,"KeyProtector":"Tpm"}
+INFO       S4     manage-bde -protectors -get C::  BitLocker Drive Encryption: Configuration Tool version 10.0.26100 Copyright (C) 2013 Microsoft Corporation. All rights reserved. Volume C: [Windows] All Key Protectors TPM: ID: {03C51E01-9C9D-44BD-978E-D937B3535155} PCR Validation Profile: 7, 11 (Uses Secure Boot for integrity validation)
+INFO       S4.4   Windows PowerShell 5.1 started from PowerShell 7, PSModulePath kept:  loaded
+INFO       S4.4   the same, PSModulePath removed:  loaded
+INFO       S4     manage-bde -status C: (localised text, not read by the design): <nil> BitLocker Drive Encryption: Configuration Tool version 10.0.26100 Copyright (C) 2013 Microsoft Corporation. All rights reserved. Volume C: [Windows] [OS Volume] Size: 62.86 GB BitLocker Version: 2.0 Conversion Status: Used Space Only Encrypted Percentage Encrypted: 100.0% Encryption Method: XTS-AES 128 Protection Status: Protection Off Lock Status: Unlocked Identification Field: Unknown Key Protectors: TPM
+INFO       S4.2   W: ProtectionStatus as BitLocker came on, in order: [1]
+PASS       S4.2   a BitLocker-protected volume reads as the number 1: 1
+UNMEASURED S4.3   Windows Home: this host is Microsoft Windows 11 Pro; whether Home exposes Win32_EncryptableVolume, and what it returns, needs a Home machine
+# s4: 0 FAIL
+exit code: 0
+
+== 6. A recovery-password protector added (the password is kept out of this file), then a reboot ==
+$ powershell -File addrp.ps1 > (VM directory) ; cstatus.ps1
+2026-12-16T15:54:55.8342564Z after Add-BitLockerKeyProtector -RecoveryPasswordProtector: Win32_EncryptableVolume C: ProtectionStatus=0 ConversionStatus=1; Get-BitLockerVolume: VolumeStatus=FullyEncrypted ProtectionStatus=Off KeyProtector=Tpm,RecoveryPassword
+$ boottime.ps1 ; reboot.ps1 ; (after the reboot) boottime.ps1 ; cstatus.ps1
+LastBootUpTime (UTC): 2026-12-16T15:43:50.4993980Z
+reboot requested at (UTC): 2026-12-16T15:56:52.4145741Z
+LastBootUpTime (UTC): 2026-12-16T15:57:19.5000000Z
+2026-12-16T15:57:40.7087385Z after the reboot: Win32_EncryptableVolume C: ProtectionStatus=0 ConversionStatus=1; Get-BitLockerVolume: VolumeStatus=FullyEncrypted ProtectionStatus=Off KeyProtector=Tpm,RecoveryPassword
+
+== 7. Resume-BitLocker -MountPoint C: ==
+$ powershell -File resume.ps1
+Win32_EncryptableVolume.GetSuspendCount: ReturnValue=0 SuspendCount=0
+Win32_EncryptableVolume.GetProtectionStatus: ReturnValue=0 ProtectionStatus=0
+2026-12-16T15:57:56.8641643Z before Resume-BitLocker: Win32_EncryptableVolume C: ProtectionStatus=0 ConversionStatus=1; Get-BitLockerVolume: VolumeStatus=FullyEncrypted ProtectionStatus=Off KeyProtector=Tpm,RecoveryPassword
+2026-12-16T15:57:56.8951035Z Resume-BitLocker -MountPoint C::
+returned without error
+2026-12-16T15:57:57.5190809Z after Resume-BitLocker: Win32_EncryptableVolume C: ProtectionStatus=1 ConversionStatus=1; Get-BitLockerVolume: VolumeStatus=FullyEncrypted ProtectionStatus=On KeyProtector=Tpm,RecoveryPassword
+Win32_EncryptableVolume.GetSuspendCount: ReturnValue=2147942450 SuspendCount=0
+
+== 8. probe s4 with protection on ==
+$ powershell -File clearw.ps1 ; C:\morzer-spike\probe.exe s4 C:\morzer-spike-work ; "exit code: $LASTEXITCODE"
+vhdx present: False
+# s4 on Microsoft Windows 11 Pro 10.0.26300, as S-1-5-21-228143993-2560916459-2426937382-1000, at 2026-12-16T15:58:14Z
+INFO       S4     edition: Microsoft Windows 11 Pro
+INFO       S4     BitLocker feature (Server only): Get-WindowsFeature : The term 'Get-WindowsFeature' is not recognized as the name of a cmdlet, 
+function, script file, or operable program. Check the spelling of the name, or if a path was 
+included, verify that the path is correct and try again.
+At line:1 char:2
++ (Get-WindowsFeature BitLocker -ErrorAction Stop).InstallState
++  ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (Get-WindowsFeature:String) [], CommandNotFoundExce 
+   ption
+    + FullyQualifiedErrorId : CommandNotFoundException (exit status 1)
+INFO       S4     Win32_EncryptableVolume: {"DriveLetter":"C:","ProtectionStatus":1}
+PASS       S4.1   C: ProtectionStatus reads as the number 1 (0 off, 1 on, 2 unknown)
+INFO       S4     Win32_EncryptableVolume, more fields:  {"DriveLetter":"C:","VolumeType":0,"ProtectionStatus":1,"ConversionStatus":1,"EncryptionMethod":6,"IsVolumeInitializedForProtection":true}
+INFO       S4     Get-Tpm:  {"TpmPresent":true,"TpmReady":true,"TpmEnabled":true,"ManufacturerIdTxt":"IBM\u0000"}
+INFO       S4     Get-BitLockerVolume C: (the BitLocker module):  {"MountPoint":"C:","VolumeStatus":1,"ProtectionStatus":1,"EncryptionPercentage":100,"KeyProtector":"Tpm,RecoveryPassword"}
+INFO       S4     manage-bde -protectors -get C::  BitLocker Drive Encryption: Configuration Tool version 10.0.26100 Copyright (C) 2013 Microsoft Corporation. All rights reserved. Volume C: [Windows] All Key Protectors TPM: ID: {03C51E01-9C9D-44BD-978E-D937B3535155} PCR Validation Profile: 7, 11 (Uses Secure Boot for integrity validation) Numerical Password: ID: {B1834A2C-6F55-4F60-9591-F16B8AA7F09B} Password: (recovery password redacted)
+INFO       S4.4   Windows PowerShell 5.1 started from PowerShell 7, PSModulePath kept:  loaded
+INFO       S4.4   the same, PSModulePath removed:  loaded
+INFO       S4     manage-bde -status C: (localised text, not read by the design): <nil> BitLocker Drive Encryption: Configuration Tool version 10.0.26100 Copyright (C) 2013 Microsoft Corporation. All rights reserved. Volume C: [Windows] [OS Volume] Size: 62.86 GB BitLocker Version: 2.0 Conversion Status: Used Space Only Encrypted Percentage Encrypted: 100.0% Encryption Method: XTS-AES 128 Protection Status: Protection On Lock Status: Unlocked Identification Field: Unknown Key Protectors: TPM Numerical Password
+INFO       S4.2   W: ProtectionStatus as BitLocker came on, in order: [1]
+PASS       S4.2   a BitLocker-protected volume reads as the number 1: 1
+UNMEASURED S4.3   Windows Home: this host is Microsoft Windows 11 Pro; whether Home exposes Win32_EncryptableVolume, and what it returns, needs a Home machine
+# s4: 0 FAIL
+exit code: 0
+
+== 9. A reboot (unsealed by the TPM: no recovery prompt), then probe s4 ==
+$ reboot.ps1
+reboot requested at (UTC): 2026-12-16T15:58:34.8722963Z
+$ boottime.ps1 ; cstatus.ps1 ; clearw.ps1 ; C:\morzer-spike\probe.exe s4 C:\morzer-spike-work ; "exit code: $LASTEXITCODE"
+LastBootUpTime (UTC): 2026-12-16T15:58:52.5000000Z
+2026-12-16T15:59:20.7920531Z after the reboot: Win32_EncryptableVolume C: ProtectionStatus=1 ConversionStatus=1; Get-BitLockerVolume: VolumeStatus=FullyEncrypted ProtectionStatus=On KeyProtector=Tpm,RecoveryPassword
+vhdx present: False
+# s4 on Microsoft Windows 11 Pro 10.0.26300, as S-1-5-21-228143993-2560916459-2426937382-1000, at 2026-12-16T15:59:27Z
+INFO       S4     edition: Microsoft Windows 11 Pro
+INFO       S4     BitLocker feature (Server only): Get-WindowsFeature : The term 'Get-WindowsFeature' is not recognized as the name of a cmdlet, 
+function, script file, or operable program. Check the spelling of the name, or if a path was 
+included, verify that the path is correct and try again.
+At line:1 char:2
++ (Get-WindowsFeature BitLocker -ErrorAction Stop).InstallState
++  ~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (Get-WindowsFeature:String) [], CommandNotFoundExce 
+   ption
+    + FullyQualifiedErrorId : CommandNotFoundException (exit status 1)
+INFO       S4     Win32_EncryptableVolume: {"DriveLetter":"C:","ProtectionStatus":1}
+PASS       S4.1   C: ProtectionStatus reads as the number 1 (0 off, 1 on, 2 unknown)
+INFO       S4     Win32_EncryptableVolume, more fields:  {"DriveLetter":"C:","VolumeType":0,"ProtectionStatus":1,"ConversionStatus":1,"EncryptionMethod":6,"IsVolumeInitializedForProtection":true}
+INFO       S4     Get-Tpm:  {"TpmPresent":true,"TpmReady":true,"TpmEnabled":true,"ManufacturerIdTxt":"IBM\u0000"}
+INFO       S4     Get-BitLockerVolume C: (the BitLocker module):  {"MountPoint":"C:","VolumeStatus":1,"ProtectionStatus":1,"EncryptionPercentage":100,"KeyProtector":"Tpm,RecoveryPassword"}
+INFO       S4     manage-bde -protectors -get C::  BitLocker Drive Encryption: Configuration Tool version 10.0.26100 Copyright (C) 2013 Microsoft Corporation. All rights reserved. Volume C: [Windows] All Key Protectors TPM: ID: {03C51E01-9C9D-44BD-978E-D937B3535155} PCR Validation Profile: 7, 11 (Uses Secure Boot for integrity validation) Numerical Password: ID: {B1834A2C-6F55-4F60-9591-F16B8AA7F09B} Password: (recovery password redacted)
+INFO       S4.4   Windows PowerShell 5.1 started from PowerShell 7, PSModulePath kept:  loaded
+INFO       S4.4   the same, PSModulePath removed:  loaded
+INFO       S4     manage-bde -status C: (localised text, not read by the design): <nil> BitLocker Drive Encryption: Configuration Tool version 10.0.26100 Copyright (C) 2013 Microsoft Corporation. All rights reserved. Volume C: [Windows] [OS Volume] Size: 62.86 GB BitLocker Version: 2.0 Conversion Status: Used Space Only Encrypted Percentage Encrypted: 100.0% Encryption Method: XTS-AES 128 Protection Status: Protection On Lock Status: Unlocked Identification Field: Unknown Key Protectors: TPM Numerical Password
+INFO       S4.2   W: ProtectionStatus as BitLocker came on, in order: [1]
+PASS       S4.2   a BitLocker-protected volume reads as the number 1: 1
+UNMEASURED S4.3   Windows Home: this host is Microsoft Windows 11 Pro; whether Home exposes Win32_EncryptableVolume, and what it returns, needs a Home machine
+# s4: 0 FAIL
+exit code: 0
