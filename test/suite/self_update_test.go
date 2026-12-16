@@ -525,6 +525,7 @@ func TestSelfUpdatePublishesItsSteps(t *testing.T) {
 			}
 		}
 		assert.Len(t, ids, 1, "the steps are not one operation's")
+		assert.NotContains(t, ids, "", "the steps name no operation")
 		return out
 	}
 	all := []string{"download", "verify", "run", "lock", "swap", "record"}
