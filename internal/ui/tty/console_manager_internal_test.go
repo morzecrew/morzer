@@ -45,7 +45,9 @@ func managerConsole(t *testing.T, f *fakeAct, check *fakeManager) *consoleModel 
 	t.Helper()
 	m := everyConsole(t, f)
 	m.reads.Manager, m.version = check.read, "0.26.0"
-	m.managerUpdate(m.checkManager(false)().(managerMsg))
+	msg, ok := m.checkManager(false)().(managerMsg)
+	require.True(t, ok)
+	m.managerUpdate(msg)
 	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
 	press(m, "3")
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{
