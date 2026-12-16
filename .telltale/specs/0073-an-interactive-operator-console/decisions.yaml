@@ -208,3 +208,8 @@ decisions:
   grade: ASSUMED
   text: |-
     **The fleet panel reads the selected installation's backup targets, or its git `sync.target` in their place, with that installation's stored credentials, through its captured scope.** With a git `sync.target`, `fleet ls` with no target reads that repository instead of the backup targets, since the rows go there (RFC 0069 decision 8), so the panel reads one or the other, never both. Supersedes decision 47. Added by execution, see .telltale/specs/0073-an-interactive-operator-console/logs/rfc-0073-console.md (Review of #526, unlisted, attempt 2, 2026-12-04T04:29:03Z, one or the other); accepted by the author 2026-12-04.
+- id: 52
+  grade: ASSUMED
+  text: |-
+    Refines decision 40. The console also ends when the root's context is cancelled, by a SIGINT or SIGTERM it caught, outside a hand-over: at once when that happened before the console started, and otherwise through a watcher that asks Bubble Tea to quit. While a command has the terminal the root's cancellation is the operator's Ctrl+C, the command's to answer, and the console stays.
+  from: p0#2

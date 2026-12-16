@@ -484,6 +484,11 @@ decisions:
       When colour is on and the environment gives less than truecolor, the console asks the terminal at start with XTGETTCAP for RGB and Tc. An answer naming either, with or without a value, has the console tell the program its profile is TrueColor, so Bubble Tea's renderer and the console's palette both draw the palette's own values; the console never lowers its profile, and never colours with colour off. A terminal that does not answer is drawn as before, in the nearest of 256.
     why: |-
       The row said a terminal that does not answer is drawn in the nearest of 256; one whose environment gives 16 colours stays at 16 (theme.NewConsole maps to the profile it is given).
+- id: 85
+  grade: ASSUMED
+  text: |-
+    Refines decision 33. With a service's log open, moving the Services list's cursor to another service, by key or by click, shows that service's facts and its log, read then, and the breadcrumb names it. Every service's log (opened with l outside the list) stays as it is. On a one-off run's row the preview shows its facts and says its output is not in its service's log. Esc pops to where the log was opened from.
+  from: p0#3
 declined:
 - from: p3#4
   at: "2026-12-13T19:54:54Z"
