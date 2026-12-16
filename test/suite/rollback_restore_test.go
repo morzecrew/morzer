@@ -386,6 +386,43 @@ func TestAReturnRecordsTheBackupsSchemaReadBeforeTheStop(t *testing.T) {
 	assert.Equal(t, 12, current.SchemaAtInstall)
 }
 
+// restoredWith records the key each restore was asked to decrypt with.
+type restoredWith struct {
+	ports.BackupEngine
+	identities []string
+}
+
+func (r *restoredWith) Restore(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	r.identities = append(r.identities, opts.IdentityFile)
+	return r.BackupEngine.Restore(ctx, ref, opts)
+}
+
+// A return decrypts with the key it is given, as restore does: a rebuilt
+// machine has a new key of its own, and the backup needs the old one.
+func TestAReturnDecryptsWithTheKeyItIsGiven(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	ctx := context.Background()
+	old := filepath.Join(t.TempDir(), "old.key")
+	raw, err := os.ReadFile(h.Paths.AgeIdentityFile())
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(old, raw, 0o600))
+	engine := &restoredWith{BackupEngine: h.Deps.Backup}
+	h.Deps.Backup = engine
+
+	_, err = ops.Rollback(ctx, h.Deps, ops.RollbackOptions{
+		Options: ops.Options{Force: true}, Restore: true, ConfirmedInstallationID: inst.ID, IdentityFile: old,
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, engine.identities)
+	for _, id := range engine.identities {
+		assert.Equal(t, old, id)
+	}
+
+	_, err = ops.Rollback(ctx, h.Deps, ops.RollbackOptions{IdentityFile: old})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitUsage, domain.ExitCode(err), "--identity without --restore decrypts nothing")
+}
+
 // interruptReturnAt cuts a return off as it makes a runtime call, before
 // anything is written, and hands back a fresh engine as the next command
 // would have.

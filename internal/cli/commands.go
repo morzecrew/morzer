@@ -807,7 +807,7 @@ func (a *App) printUpdatePreview(result ops.Result) {
 }
 
 func newRollbackCommand(app *App) *cobra.Command {
-	var to, restore, confirm string
+	var to, restore, confirm, identity string
 
 	cmd := &cobra.Command{
 		Use:   "rollback",
@@ -854,6 +854,7 @@ func newRollbackCommand(app *App) *cobra.Command {
 					Restore:                 returning,
 					BackupID:                returnBackupID(restore),
 					ConfirmedInstallationID: confirm,
+					IdentityFile:            identity,
 				})
 
 				// The assessment is the point of the command, so
@@ -874,6 +875,8 @@ func newRollbackCommand(app *App) *cobra.Command {
 	cmd.Flags().Lookup("restore").NoOptDefVal = " "
 	_ = cmd.RegisterFlagCompletionFunc("restore", app.completeValues(backups))
 	cmd.Flags().StringVar(&confirm, "confirm", "", "the installation id, typed to confirm --restore")
+	cmd.Flags().StringVar(&identity, "identity", "",
+		"age identity that can decrypt the backup --restore uses; defaults to this machine's own key")
 	_ = cmd.RegisterFlagCompletionFunc("to", app.completeValues(releasesWhere(
 		func(v, installed domain.Version) bool { return v.LessThan(installed) })))
 

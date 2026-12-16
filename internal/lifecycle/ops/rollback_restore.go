@@ -38,6 +38,7 @@ func rollbackWithBackup(ctx context.Context, d *Deps, opts RollbackOptions) (Res
 		Options:                 opts.Options,
 		BackupID:                opts.BackupID,
 		ConfirmedInstallationID: opts.ConfirmedInstallationID,
+		IdentityFile:            opts.IdentityFile,
 		ReturnTo:                target.Version.String(),
 	})
 }

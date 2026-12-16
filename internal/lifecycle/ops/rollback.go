@@ -40,6 +40,10 @@ type RollbackOptions struct {
 
 	// ConfirmedInstallationID is the id typed to confirm a return.
 	ConfirmedInstallationID string
+
+	// IdentityFile decrypts the backup a return uses, as restore's does;
+	// empty is this machine's own key.
+	IdentityFile string
 }
 
 // RollbackReport is what `rollback` answers before it acts, and what it
@@ -77,6 +81,9 @@ type RollbackReport struct {
 func Rollback(ctx context.Context, d *Deps, opts RollbackOptions) (Result, error) {
 	if opts.Restore {
 		return rollbackWithBackup(ctx, d, opts)
+	}
+	if opts.IdentityFile != "" {
+		return Result{}, domain.Usage("--identity decrypts the backup a return uses, so it needs --restore")
 	}
 	inst, err := d.loadInstallation(ctx)
 	if err != nil {

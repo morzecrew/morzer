@@ -395,6 +395,7 @@ restore from instead.
 | `--to` | Roll back to this installed version rather than the immediate previous one. |
 | `--restore[=<backup-id>]` | Return with a backup taken on the release returned to: the newest such when bare, which after an update is its pre-update backup. |
 | `--confirm` | The installation id, typed to confirm `--restore`. |
+| `--identity` | An age identity that can decrypt the backup `--restore` uses, as `restore --identity` takes one; this machine's own key by default. |
 
 Each rollback promotes the release it displaced to *previous*, so a second
 rollback without `--to` returns to where the first started. Reaching a release
