@@ -57,13 +57,7 @@ func FetchIntoStore(
 	// exactly what content-addressed identity exists to catch.
 	if existing, loadErr := release.Load(dest); loadErr == nil {
 		if !atomicfs.SameDigest(existing.Digest, resolved.Digest) {
-			return domain.Release{}, false, domain.ValidationError(domain.ErrDigestMismatch,
-				"release %s is already installed with a different digest", resolved.Version).
-				WithHint("installed %s, incoming %s — these are different bundles "+
-					"claiming the same version. A vendor iterating on a release "+
-					"should publish a prerelease (1.4.1-dev.7.gabc1234) rather "+
-					"than republishing one",
-					shortDigest(existing.Digest), shortDigest(resolved.Digest))
+			return domain.Release{}, false, differentDigest(resolved.Version, existing.Digest, resolved.Digest)
 		}
 		// Checked against *today's* policy, not against whatever was in
 		// force when it arrived. A bundle fetched before an installation
@@ -116,17 +110,13 @@ func FetchIntoStore(
 		return domain.Release{}, false, err
 	}
 	if err := os.Rename(fetched, dest); err != nil {
-		// Another fetch of this version moved its copy in first: it was
-		// checked as this one was, and is kept if it is the same bundle.
-		existing, loadErr := release.Load(dest)
-		if loadErr != nil {
-			return domain.Release{}, false, domain.Internal(err, "cannot move release %s into the store", resolved.Version)
+		existing, err := d.placeOver(ctx, fetched, dest, resolved, err)
+		if err != nil {
+			return domain.Release{}, false, err
 		}
-		if !atomicfs.SameDigest(existing.Digest, resolved.Digest) {
-			return domain.Release{}, false, domain.ValidationError(domain.ErrDigestMismatch,
-				"release %s is already installed with a different digest", resolved.Version)
+		if existing.Root != "" {
+			return existing, true, nil
 		}
-		return existing, true, nil
 	}
 	atomicfs.SyncDir(d.Paths.ReleasesDir())
 
@@ -135,4 +125,65 @@ func FetchIntoStore(
 		return domain.Release{}, false, err
 	}
 	return rel, false, nil
+}
+
+// placeOver is the move of a checked bundle into place when the rename found
+// something at dest. Another fetch's copy of this version, moved in first, is
+// returned if it is the same bundle. A tree that will not load, which a fetch
+// killed while it wrote straight into the store leaves, is moved aside as
+// stage-release moves one, and the bundle moved in: the version is fetched
+// again without anyone removing a directory by hand. The installed release is
+// never moved. A zero Release with no error means the bundle is at dest.
+func (d *Deps) placeOver(ctx context.Context, fetched, dest string, resolved ports.ResolvedRelease, renameErr error) (domain.Release, error) {
+	kept := func() (domain.Release, error) {
+		existing, err := release.Load(dest)
+		if err != nil {
+			return domain.Release{}, domain.Internal(renameErr, "cannot move release %s into the store", resolved.Version)
+		}
+		if !atomicfs.SameDigest(existing.Digest, resolved.Digest) {
+			return domain.Release{}, differentDigest(resolved.Version, existing.Digest, resolved.Digest)
+		}
+		return existing, nil
+	}
+	if _, err := release.Load(dest); err == nil {
+		return kept()
+	}
+
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil {
+		return domain.Release{}, err
+	}
+	if current.Root == dest {
+		return domain.Release{}, unreadableLiveRelease(dest)
+	}
+	aside, err := moveAsDebris(dest)
+	if err != nil {
+		return domain.Release{}, err
+	}
+	// Loaded once moved: another fetch's copy, moved in after the load
+	// above, goes back where it was and is compared as one found there.
+	if _, err := release.Load(aside); err == nil {
+		if err := os.Rename(aside, dest); err != nil {
+			return domain.Release{}, domain.Internal(err, "cannot move release %s back into the store", resolved.Version)
+		}
+		return kept()
+	}
+	if err := os.Rename(fetched, dest); err != nil {
+		return kept()
+	}
+	d.warnf("moved an unreadable tree at %s aside as %s; it is kept until the next tree needs moving aside",
+		dest, filepath.Base(aside))
+	return domain.Release{}, nil
+}
+
+// differentDigest is the refusal of a bundle claiming a version the store
+// holds with other content.
+func differentDigest(version domain.Version, installed, incoming string) error {
+	return domain.ValidationError(domain.ErrDigestMismatch,
+		"release %s is already installed with a different digest", version).
+		WithHint("installed %s, incoming %s — these are different bundles "+
+			"claiming the same version. A vendor iterating on a release "+
+			"should publish a prerelease (1.4.1-dev.7.gabc1234) rather "+
+			"than republishing one",
+			shortDigest(installed), shortDigest(incoming))
 }

@@ -424,6 +424,37 @@ func (d *Deps) materialiseSource(ctx context.Context, ref ports.Ref) (root strin
 	return staging, cleanup, nil
 }
 
+// unreadableLiveRelease is the refusal to move the installed release aside
+// because it cannot be read: on a transient read failure, `current` would be
+// left dangling.
+func unreadableLiveRelease(root string) error {
+	return domain.InstallationError(nil,
+		"the currently installed release at %s cannot be read", root).
+		WithHint("run `morzer doctor`; if the directory is damaged, " +
+			"restore from a backup rather than updating over it")
+}
+
+// moveAsDebris moves a tree at a release's path that will not load aside, as
+// .staging-debris-<n> beside it, kept for inspection until the next one
+// replaces it. Renamed aside first, older debris removed after: the reverse
+// order would destroy the one kept tree and then fail the rename on the same
+// transient class this exists to survive, retaining nothing. A failed removal
+// leaves an extra tree, not a lost one, so it does not fail.
+func moveAsDebris(root string) (string, error) {
+	parent := filepath.Dir(root)
+	aside := filepath.Join(parent, fmt.Sprintf(".staging-debris-%d", time.Now().UnixNano()))
+	if err := os.Rename(root, aside); err != nil {
+		return "", domain.Internal(err, "cannot move the unreadable tree at %s aside", root)
+	}
+	older, _ := filepath.Glob(filepath.Join(parent, ".staging-debris-*"))
+	for _, dir := range older {
+		if dir != aside {
+			_ = atomicfs.RemoveAll(dir)
+		}
+	}
+	return aside, nil
+}
+
 // fetchStagingMaxAge is how old a fetch's scratch directory is before another
 // fetch removes it (#725). A fetch runs before the deployment lock is taken,
 // and a dry run's without it, so a younger one may be another command's fetch
@@ -1399,28 +1430,11 @@ func stepStageUpdate(d *Deps, from domain.ReleaseRecord, source, staged domain.R
 					}
 				}
 				if liveRoot != "" && staged.Root == liveRoot {
-					return domain.InstallationError(nil,
-						"the currently installed release at %s cannot be read", staged.Root).
-						WithHint("run `morzer doctor`; if the directory is damaged, " +
-							"restore from a backup rather than updating over it")
+					return unreadableLiveRelease(staged.Root)
 				}
-				// Renamed aside first, older debris removed after: the
-				// reverse order would destroy the one kept tree and
-				// then fail the rename on the same transient class
-				// this block exists to survive, retaining nothing. A
-				// failed removal here leaves an extra tree, not a
-				// lost one, so it does not abort.
-				aside := filepath.Join(parent,
-					fmt.Sprintf(".staging-debris-%d", time.Now().UnixNano()))
-				if err := os.Rename(staged.Root, aside); err != nil {
-					return domain.Internal(err,
-						"cannot move the unreadable tree at %s aside", staged.Root)
-				}
-				older, _ := filepath.Glob(filepath.Join(parent, ".staging-debris-*"))
-				for _, dir := range older {
-					if dir != aside {
-						_ = atomicfs.RemoveAll(dir)
-					}
+				aside, err := moveAsDebris(staged.Root)
+				if err != nil {
+					return err
 				}
 				st.Warn("moved an unreadable tree at %s aside as %s; it is kept until "+
 					"the next tree needs moving aside", staged.Root, filepath.Base(aside))

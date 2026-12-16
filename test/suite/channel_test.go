@@ -787,3 +787,60 @@ func TestAFailedFetchLeavesTheReleaseAnotherFetched(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, left)
 }
+
+// A fetch killed while it wrote straight into the store left a version's
+// directory with no manifest, and every later fetch of that version then
+// failed to move its copy over it. The tree is moved aside, kept, and the
+// version fetched.
+func TestAFetchReplacesATreeAKilledFetchLeft(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.install()
+	warned := messages(h, events.LevelWarn)
+
+	ref, err := ports.ParseRef(filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"))
+	require.NoError(t, err)
+	resolved, err := h.Deps.Source.Resolve(ctx, ref)
+	require.NoError(t, err)
+	dest := h.Paths.ReleaseDir(resolved.Version.String())
+	require.NoError(t, os.MkdirAll(dest, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "compose.yaml"), []byte("serv"), 0o644))
+
+	rel, present, err := ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.NoError(t, err, "a tree a killed fetch left blocks the version")
+	assert.False(t, present)
+	assert.Equal(t, dest, rel.Root)
+	assert.FileExists(t, filepath.Join(dest, release.ManifestFileName))
+
+	debris, err := filepath.Glob(filepath.Join(h.Paths.ReleasesDir(), ".staging-debris-*"))
+	require.NoError(t, err)
+	require.Len(t, debris, 1, "the tree is kept for inspection")
+	assert.FileExists(t, filepath.Join(debris[0], "compose.yaml"))
+	assert.Len(t, containing(*warned, "moved an unreadable tree"), 1)
+}
+
+// The installed release that cannot be read is never moved aside by a fetch
+// of its own version: `current` would be left naming another tree.
+func TestAFetchNeverMovesTheInstalledRelease(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.install()
+
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	manifest := filepath.Join(current.Root, release.ManifestFileName)
+	require.NoError(t, os.Rename(manifest, manifest+".unreadable"))
+
+	ref, err := ports.ParseRef(testBundlePath(t))
+	require.NoError(t, err)
+	resolved, err := h.Deps.Source.Resolve(ctx, ref)
+	require.NoError(t, err)
+	require.Equal(t, current.Root, h.Paths.ReleaseDir(resolved.Version.String()))
+
+	_, _, err = ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.ErrorContains(t, err, "the currently installed release at")
+	assert.FileExists(t, manifest+".unreadable", "the installed release was moved")
+	debris, err := filepath.Glob(filepath.Join(h.Paths.ReleasesDir(), ".staging-debris-*"))
+	require.NoError(t, err)
+	assert.Empty(t, debris)
+}
