@@ -89,9 +89,12 @@ func (unbuiltSupervisor) UnitsManagerPaths(context.Context, string) ([]string, e
 var terminalKeys = []os.Signal{os.Interrupt}
 
 // detach starts a command in a process group of its own, so Ctrl+C at the
-// console reaches the console and not the command.
+// console reaches the console and not the command, and on a console of its
+// own with no window: one attached to the console's would be ended with it
+// when its window closes. Whatever it starts shares that hidden console, so
+// no window opens for it either.
 func detach(cmd *osexec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW}
 }
 
 // quietTerminal turns the console's echo off and returns what turns it back
