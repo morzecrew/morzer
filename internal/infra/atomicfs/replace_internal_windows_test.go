@@ -85,7 +85,9 @@ func TestAReplaceTakesARelativeName(t *testing.T) {
 func TestACopyRefusesALinkOnWindows(t *testing.T) {
 	src, outside := t.TempDir(), t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(outside, "secret"), []byte("x"), 0o600))
-	require.NoError(t, os.Symlink(outside, filepath.Join(src, "link")))
+	if err := os.Symlink(outside, filepath.Join(src, "link")); err != nil {
+		t.Skipf("this account cannot make a link: %v", err)
+	}
 	err := CopyTree(src, filepath.Join(t.TempDir(), "dst"), ExtractLimits{})
 	require.Error(t, err)
 }

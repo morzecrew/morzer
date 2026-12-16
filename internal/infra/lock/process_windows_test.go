@@ -28,13 +28,16 @@ func init() {
 	if dir == "" {
 		return
 	}
-	_, err := lock.New(dir).Acquire(context.Background(), "operation", ports.LockOptions{Owner: ports.LockOwner{OperationID: "op_held", Type: "update"}})
+	release, err := lock.New(dir).Acquire(context.Background(), "operation", ports.LockOptions{Owner: ports.LockOwner{OperationID: "op_held", Type: "update"}})
 	if err != nil {
 		fmt.Println("refused:", err)
 		os.Exit(1)
 	}
 	fmt.Println("held")
 	time.Sleep(time.Hour)
+	// Used after the sleep, so the lock's file stays reachable, and no
+	// collection closes it, while the helper holds it.
+	_ = release()
 }
 
 // A lock another process holds is refused here, and is free once that
