@@ -235,13 +235,33 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 	// leader and the kernel may have handed its pid to somebody else.
 	var signalled atomic.Bool
 
-	c.Cancel = func() error {
+	// waited is closed once Wait has returned, so the escalation below does
+	// not outlive the process it was watching.
+	waited := make(chan struct{})
+
+	// stop asks the group to stop, and kills it once the grace period is up.
+	// The kill is the group's, not only the child Go started: a descendant
+	// that ignores the stop and holds the output pipes open would otherwise
+	// keep the reads, and so Wait, blocked until it exits on its own.
+	stop := func() error {
 		signalled.Store(true)
-		return tree.stop()
+		err := tree.stop()
+		go func() {
+			timer := time.NewTimer(grace)
+			defer timer.Stop()
+			select {
+			case <-waited:
+			case <-timer.C:
+				tree.kill()
+			}
+		}()
+		return err
 	}
 
+	c.Cancel = stop
+
 	// WaitDelay escalates to SIGKILL when the grace period expires. Go
-	// kills only the direct child, so the group is killed here too.
+	// kills only the direct child; stop kills the group then too.
 	c.WaitDelay = grace
 
 	stdoutPipe, err := c.StdoutPipe()
@@ -268,10 +288,6 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 		return Result{}, domain.RuntimeError(err, "cannot start %s", strings.Join(safeArgv, " "))
 	}
 
-	// waited is closed once Wait has returned, so the escalation below does
-	// not outlive the process it was watching.
-	waited := make(chan struct{})
-
 	// terminate stops the group once a write failure has already decided the
 	// outcome of the run.
 	//
@@ -285,19 +301,7 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 	// SIGTERM first, because the child is usually `docker run` and killing
 	// it outright leaves the container behind; SIGKILL once the grace period
 	// is up, for the child that ignores that too.
-	terminate := func() {
-		signalled.Store(true)
-		_ = tree.stop()
-		go func() {
-			timer := time.NewTimer(grace)
-			defer timer.Stop()
-			select {
-			case <-waited:
-			case <-timer.C:
-				tree.kill()
-			}
-		}()
-	}
+	terminate := func() { _ = stop() }
 
 	var (
 		wg        sync.WaitGroup
