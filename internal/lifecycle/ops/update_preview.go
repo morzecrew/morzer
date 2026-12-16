@@ -45,10 +45,10 @@ type UpdateRollback struct {
 
 	To string `json:"to"`
 
-	// SchemaChecked says whether the releases declare enough to compare the
-	// database schema: the schema the new one's migrations produce, and the
-	// highest the installed one reads. Without both, SchemaCompatible is
-	// not a finding.
+	// SchemaChecked says whether the new release declares the schema its
+	// migrations produce, which is what the check compares. An installed
+	// release that declares no highest schema it reads is taken as unable
+	// to read it (#789). Without it, SchemaCompatible is not a finding.
 	SchemaChecked bool `json:"schema_checked"`
 
 	// NoDatabase says the new release declares it keeps no database, so
@@ -82,7 +82,7 @@ func previewUpdate(fallback *fallbackRelease, inst domain.Installation, running,
 	out.Rollback = &UpdateRollback{
 		RollbackAssessment: domain.AssessRollback(target, fallback.Compatibility, target.DatabaseSchemaProduces),
 		To:                 fallback.Version.String(),
-		SchemaChecked:      target.DatabaseSchemaProduces > 0 && fallback.Compatibility.DatabaseSchemaMax > 0,
+		SchemaChecked:      target.DatabaseSchemaProduces > 0,
 		NoDatabase:         target.Database == domain.DatabaseNone,
 	}
 	// What rollback's preflight will read: the values the update leaves.

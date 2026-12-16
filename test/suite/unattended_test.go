@@ -120,6 +120,15 @@ func TestTheAutoApplyGate(t *testing.T) {
 			because: "schema",
 		},
 		{
+			name: "an installed release from before the product declared a schema",
+			// It declares no max, so nothing says it reads what the
+			// first release to declare a schema leaves (#789).
+			current: domain.Compatibility{RollbackSafe: true},
+			target:  compat(3, true),
+			inst:    signedInstallation,
+			because: "declares no database_schema_max",
+		},
+		{
 			name:    "a machine that does not require signatures",
 			current: current,
 			target:  compat(14, true),

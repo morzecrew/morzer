@@ -333,7 +333,7 @@ func returnSteps(
 	steps := []engine.Step{
 		apply[0],
 		stepVerifyBackupBeforeRestore(d, ref),
-		stepCheckRestoreCompatibility(d, inst, targetRel, ref),
+		stepCheckRestoreCompatibility(d, inst, targetRel, ref, opts.Components),
 		stepCheckStagingSpace(d, inst, targetRel, ref, opts),
 	}
 	steps = append(steps, stepRestorePoint(d, d.State.LoadInstallation, leaving, false))
