@@ -700,9 +700,77 @@ func TestAFetchThatFailsPartwayLeavesNothingInTheStore(t *testing.T) {
 	require.ErrorContains(t, err, "grew past the size limits")
 	_, err = os.Stat(h.Paths.ReleaseDir(resolved.Version.String()))
 	require.True(t, os.IsNotExist(err), "the failed fetch left its copy in the store")
+	left, err := filepath.Glob(filepath.Join(h.Paths.ReleasesDir(), ".fetch-*"))
+	require.NoError(t, err)
+	assert.Empty(t, left, "the failed fetch left its working directory")
 
 	h.Deps.Source = source
 	_, present, err := ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
 	require.NoError(t, err, "the retry found the failed fetch's copy")
 	assert.False(t, present)
+}
+
+// racingFetch is another `release fetch` of the same version finishing while
+// this one copies, and this one then failing.
+type racingFetch struct {
+	ports.ReleaseSource
+	other    func()
+	succeeds bool
+}
+
+func (f racingFetch) Fetch(ctx context.Context, ref ports.Ref, dest string) (ports.BundlePath, error) {
+	path, err := f.ReleaseSource.Fetch(ctx, ref, dest)
+	if err != nil {
+		return "", err
+	}
+	f.other()
+	if f.succeeds {
+		return path, nil
+	}
+	return "", domain.ValidationError(nil, "bundle file grew past the size limits while it was copied")
+}
+
+// `release fetch` takes no deployment lock, so two fetches of one version can
+// run at once. The one that fails leaves the release the other fetched.
+func TestAFailedFetchLeavesTheReleaseAnotherFetched(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.install()
+
+	ref, err := ports.ParseRef(filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"))
+	require.NoError(t, err)
+	resolved, err := h.Deps.Source.Resolve(ctx, ref)
+	require.NoError(t, err)
+
+	source := h.Deps.Source
+	racing := racingFetch{ReleaseSource: source}
+	racing.other = func() {
+		h.Deps.Source = source
+		defer func() { h.Deps.Source = racing }()
+		_, present, err := ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+		require.NoError(t, err)
+		require.False(t, present)
+	}
+	h.Deps.Source = racing
+	_, _, err = ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.ErrorContains(t, err, "grew past the size limits")
+
+	h.Deps.Source = source
+	rel, present, err := ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.NoError(t, err, "the failed fetch removed the release the other fetched")
+	assert.True(t, present)
+	assert.Equal(t, resolved.Version.String(), rel.Version().String())
+
+	// And one that succeeds second finds the other's in place, keeps it,
+	// and leaves nothing of its own.
+	require.NoError(t, os.RemoveAll(h.Paths.ReleaseDir(resolved.Version.String())))
+	racing.succeeds = true
+	h.Deps.Source = racing
+	rel, present, err = ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.NoError(t, err)
+	assert.True(t, present, "the other fetch's copy is the one in the store")
+	assert.Equal(t, h.Paths.ReleaseDir(resolved.Version.String()), rel.Root)
+	left, err := filepath.Glob(filepath.Join(h.Paths.ReleasesDir(), ".fetch-*"))
+	require.NoError(t, err)
+	assert.Empty(t, left)
 }

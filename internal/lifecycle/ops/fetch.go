@@ -2,9 +2,8 @@ package ops
 
 import (
 	"context"
-	"errors"
-	"io/fs"
 	"os"
+	"path/filepath"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -84,30 +83,52 @@ func FetchIntoStore(
 		return existing, true, nil
 	}
 
-	// A fetch that fails partway leaves what it wrote: a copy that met a
-	// limit after writing the manifest would then be loaded by the retry as
-	// a bundle claiming this version. Nothing was there before, so nothing
-	// is.
-	_, statErr := os.Lstat(dest)
-	if _, err := d.Source.Fetch(ctx, ref, dest); err != nil {
-		if errors.Is(statErr, fs.ErrNotExist) {
-			_ = atomicfs.RemoveAll(dest)
-		}
+	// Fetched into a directory of its own inside the store, checked there,
+	// and moved into place whole. `release fetch` takes no deployment lock,
+	// so another fetch of this version may be running: a failure removes
+	// only what this one wrote, and the store never holds a version half
+	// written. The bundle sits one level down in that directory, so the
+	// store's listings, which read a manifest at the top, pass over one a
+	// crash left.
+	if err := atomicfs.MkdirAll(d.Paths.ReleasesDir(), 0o755); err != nil {
 		return domain.Release{}, false, err
 	}
+	work, err := os.MkdirTemp(d.Paths.ReleasesDir(), ".fetch-")
+	if err != nil {
+		return domain.Release{}, false, domain.Internal(err, "cannot make a directory to fetch release %s into", resolved.Version)
+	}
+	defer func() { _ = atomicfs.RemoveAll(work) }()
+	fetched := filepath.Join(work, "bundle")
 
-	if err := d.Verifier.Verify(ctx, ports.BundlePath(dest), expect); err != nil {
-		// Removed rather than left for someone to notice. A bundle that
-		// failed verification sitting in the store is one `update --to`
-		// away from being installed, and the operator who runs that
-		// command is not the one who saw this error.
-		_ = atomicfs.RemoveAll(dest)
+	if _, err := d.Source.Fetch(ctx, ref, fetched); err != nil {
 		return domain.Release{}, false, err
 	}
+	// A bundle that failed verification never reaches the store, where it
+	// would be one `update --to` away from being installed by an operator
+	// who did not see this error.
+	if err := d.Verifier.Verify(ctx, ports.BundlePath(fetched), expect); err != nil {
+		return domain.Release{}, false, err
+	}
+	if _, err := release.Load(fetched); err != nil {
+		return domain.Release{}, false, err
+	}
+	if err := os.Rename(fetched, dest); err != nil {
+		// Another fetch of this version moved its copy in first: it was
+		// checked as this one was, and is kept if it is the same bundle.
+		existing, loadErr := release.Load(dest)
+		if loadErr != nil {
+			return domain.Release{}, false, domain.Internal(err, "cannot move release %s into the store", resolved.Version)
+		}
+		if !atomicfs.SameDigest(existing.Digest, resolved.Digest) {
+			return domain.Release{}, false, domain.ValidationError(domain.ErrDigestMismatch,
+				"release %s is already installed with a different digest", resolved.Version)
+		}
+		return existing, true, nil
+	}
+	atomicfs.SyncDir(d.Paths.ReleasesDir())
 
 	rel, err = release.Load(dest)
 	if err != nil {
-		_ = atomicfs.RemoveAll(dest)
 		return domain.Release{}, false, err
 	}
 	return rel, false, nil
