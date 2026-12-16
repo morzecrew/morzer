@@ -197,22 +197,35 @@ func CopyTree(src, dst string, limits ExtractLimits) error {
 				return domain.ValidationError(nil,
 					"bundle exceeds the total size limit of %d bytes", limits.MaxTotalSize)
 			}
-			return copyFileIn(srcDir, root, rel, info.Mode().Perm())
+			// The size walked is not the size read: a file can grow once
+			// walked, so the copy itself is held to what is left.
+			limit := int64(-1)
+			if limits.MaxFileSize > 0 {
+				limit = limits.MaxFileSize
+			}
+			if left := limits.MaxTotalSize - (total - info.Size()); limits.MaxTotalSize > 0 && (limit < 0 || left < limit) {
+				limit = left
+			}
+			copied, err := copyFileIn(srcDir, root, rel, info.Mode().Perm(), limit)
+			total += copied - info.Size()
+			return err
 		}
 	})
 
 	return walkErr
 }
 
-func copyFileIn(srcDir dirHandle, root *os.Root, rel string, mode fs.FileMode) error {
+// copyFileIn copies rel and returns how many bytes it copied: at most limit,
+// or any number when limit is negative.
+func copyFileIn(srcDir dirHandle, root *os.Root, rel string, mode fs.FileMode, limit int64) (int64, error) {
 	in, err := openFileNoFollow(srcDir, rel)
 	if err != nil {
 		if errors.Is(err, errSymlinkComponent) {
-			return domain.ValidationError(nil,
+			return 0, domain.ValidationError(nil,
 				"bundle contains a symlink at %q, which is not allowed", rel).
 				WithHint("release bundles must contain only regular files and directories")
 		}
-		return domain.Internal(err, "cannot open %s", rel)
+		return 0, domain.Internal(err, "cannot open %s", rel)
 	}
 	defer func() { _ = in.Close() }()
 
@@ -221,42 +234,53 @@ func copyFileIn(srcDir dirHandle, root *os.Root, rel string, mode fs.FileMode) e
 	// now provably the same file.
 	info, err := in.Stat()
 	if err != nil {
-		return domain.Internal(err, "cannot stat %s", rel)
+		return 0, domain.Internal(err, "cannot stat %s", rel)
 	}
 	if !info.Mode().IsRegular() {
-		return domain.ValidationError(nil,
+		return 0, domain.ValidationError(nil,
 			"bundle contains a non-regular file at %q (%s), which is not allowed",
 			rel, info.Mode().Type())
 	}
 
 	if dir := filepath.Dir(rel); dir != "." {
 		if err := mkdirAllIn(root, dir, 0o755); err != nil {
-			return err
+			return 0, err
 		}
 	}
 
 	out, err := root.OpenFile(rel, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 	if err != nil {
-		return domain.Internal(err, "cannot create %s", rel)
+		return 0, domain.Internal(err, "cannot create %s", rel)
 	}
-	if _, err := io.Copy(out, in); err != nil {
+	var src io.Reader = in
+	if limit >= 0 {
+		src = io.LimitReader(in, limit+1)
+	}
+	n, err := io.Copy(out, src)
+	if err != nil {
 		_ = out.Close()
-		return domain.Internal(err, "cannot copy %s", rel)
+		return n, domain.Internal(err, "cannot copy %s", rel)
+	}
+	if limit >= 0 && n > limit {
+		_ = out.Close()
+		return n, domain.ValidationError(nil,
+			"bundle file %q grew past the size limits while it was copied", rel).
+			WithHint("copy the bundle from somewhere nothing writes to it")
 	}
 	if err := out.Chmod(mode); err != nil {
 		_ = out.Close()
-		return domain.Internal(err, "cannot set mode on %s", rel)
+		return n, domain.Internal(err, "cannot set mode on %s", rel)
 	}
 	// Same reasoning as extractFile: the digest blesses what the cache
 	// holds, so the bytes are flushed before anything promotes the tree.
 	if err := out.Sync(); err != nil {
 		_ = out.Close()
-		return domain.Internal(err, "cannot flush %s to disk", rel)
+		return n, domain.Internal(err, "cannot flush %s to disk", rel)
 	}
 	if err := out.Close(); err != nil {
-		return domain.Internal(err, "cannot close %s", rel)
+		return n, domain.Internal(err, "cannot close %s", rel)
 	}
-	return nil
+	return n, nil
 }
 
 // errSymlinkComponent marks a path whose descent stopped at a symlink.
