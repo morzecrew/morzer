@@ -150,7 +150,7 @@ func returnWithBackup(
 		}
 		// As a restore's resume asks again: space and the helper can go
 		// while it waits.
-		if prior != nil && stoppedNothing(*prior) && !opts.DryRun {
+		if prior != nil && stillServes(*prior) && !opts.DryRun {
 			if err := checkStagingSpace(ctx, d, inst, ref, opts); err != nil {
 				return err
 			}
@@ -276,7 +276,7 @@ func returnSteps(
 	steps := []engine.Step{
 		apply[0],
 		stepVerifyBackupBeforeRestore(d, ref),
-		stepCheckReturnBackup(d, inst, targetRel, ref),
+		stepCheckRestoreCompatibility(d, inst, targetRel, ref),
 		stepCheckStagingSpace(d, inst, targetRel, ref, opts),
 	}
 	steps = append(steps, apply[1:migrate]...)
@@ -297,6 +297,18 @@ func returnSteps(
 	return steps
 }
 
+// stillServes reports whether a return was cut off before it stopped the
+// release it leaves. Restore's stoppedNothing is no answer here: the steps
+// that prepare the older release, before the stop, are not reads.
+func stillServes(rec domain.OperationRecord) bool {
+	for _, step := range rec.Steps {
+		if step.ID == "stop-services" {
+			return step.Status == domain.StepPending
+		}
+	}
+	return false
+}
+
 // stepIndex is the position of the step with an id; the steps are this
 // package's own, so a missing one is a programming error.
 func stepIndex(steps []engine.Step, id string) int {
@@ -306,25 +318,6 @@ func stepIndex(steps []engine.Step, id string) int {
 		}
 	}
 	panic("no step " + id)
-}
-
-// stepCheckReturnBackup is restore's compatibility check against the release
-// returned to, which also refuses a backup taken on a newer one: read again at
-// the step, since a resume does not look the backup up first.
-func stepCheckReturnBackup(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef) engine.Step {
-	step := stepCheckRestoreCompatibility(d, inst, rel, ref)
-	check := step.Execute
-	step.Execute = func(ctx context.Context, st *engine.State) error {
-		manifest, err := d.Backup.Inspect(ctx, ref)
-		if err != nil {
-			return err
-		}
-		if err := refuseNewerBackup(manifest, ref, rel.Version()); err != nil {
-			return err
-		}
-		return check(ctx, st)
-	}
-	return step
 }
 
 // stepStopLeaving stops the release being left. Restore's stop keeps the

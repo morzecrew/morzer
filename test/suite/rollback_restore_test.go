@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
 )
 
@@ -97,6 +99,23 @@ func installedVersion(t *testing.T, h *harness) string {
 func TestARefusedRollbackReturnsWithThePreUpdateBackup(t *testing.T) {
 	h, inst, _ := returnHarness(t)
 	ctx := context.Background()
+	// The newest backup is 1.3.0's, which the default passes over.
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	// It follows a channel whose mark is 1.3.0: going back on purpose lowers it,
+	// as a rollback does.
+	const channel = "oci://registry.example/demo/bundle:stable"
+	marks, err := json.Marshal(domain.ChannelMarks{
+		channel: {Version: domain.MustParseVersion("1.3.0"), At: domain.NewTime(h.Deps.Now())},
+	})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(h.Paths.ChannelMarksFile(), marks, 0o640))
+	following, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	following.Update.Channel = channel
+	require.NoError(t, h.Deps.State.SaveInstallation(ctx, following))
 
 	result, err := ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
 	require.Error(t, err)
@@ -104,9 +123,12 @@ func TestARefusedRollbackReturnsWithThePreUpdateBackup(t *testing.T) {
 	report, ok := result.Data.(ops.RollbackReport)
 	require.True(t, ok)
 	require.NotEmpty(t, report.ReturnBackup, "the refusal does not name a backup taken on 1.2.0")
+	assert.NotEqual(t, refs[0].ID, report.ReturnBackup, "the newest backup, taken on 1.3.0, was named")
+	assert.Equal(t, refs[0].ID, report.SuggestedBackup)
 	assert.Contains(t, domain.AsError(err).Hint,
 		"`morzer rollback --to 1.2.0 --restore="+report.ReturnBackup+" --force --confirm <installation-id>`")
 
+	h.Runtime.DownConfigs, h.Runtime.UpConfigs = nil, nil
 	result, err = returnWith(ctx, h, inst, "")
 	require.NoError(t, err)
 	assert.Equal(t, domain.OpTypeRestore, result.Record.Type)
@@ -127,6 +149,15 @@ func TestARefusedRollbackReturnsWithThePreUpdateBackup(t *testing.T) {
 	previous, err := h.Deps.State.PreviousRelease(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, "1.3.0", previous.Version.String())
+	assert.Equal(t, "1.2.0", h.marks()[channel].Version.String(), "the followed mark stayed above")
+
+	// What stopped is the release left, and what came up the one returned to.
+	require.Len(t, h.Runtime.DownConfigs, 1)
+	assert.Equal(t, filepath.Join(h.Paths.ReleasesDir(), "1.3.0"), h.Runtime.DownConfigs[0].WorkingDir)
+	require.NotEmpty(t, h.Runtime.UpConfigs)
+	for _, cfg := range h.Runtime.UpConfigs {
+		assert.Equal(t, filepath.Join(h.Paths.ReleasesDir(), "1.2.0"), cfg.WorkingDir)
+	}
 }
 
 // The backup must be one the release returned to can read, and the return is
@@ -138,7 +169,8 @@ func TestAReturnRefusesWhatItCannotReturnWith(t *testing.T) {
 	require.NoError(t, err)
 	refs, err := h.Deps.Backup.List(ctx)
 	require.NoError(t, err)
-	newerID := refs[0].ID
+	newerID, preUpdate := refs[0].ID, refs[1].ID
+	h.Deps.Backup = withoutData{h.Deps.Backup, preUpdate}
 	h.Runtime.Calls = nil
 
 	for name, tc := range map[string]struct {
@@ -158,6 +190,11 @@ func TestAReturnRefusesWhatItCannotReturnWith(t *testing.T) {
 			ops.RollbackOptions{Options: ops.Options{Force: true}, Restore: true, BackupID: newerID,
 				ConfirmedInstallationID: inst.ID},
 			domain.ExitIncompatible, "taken on 1.3.0, newer than 1.2.0",
+		},
+		"a backup with nothing of the product's": {
+			ops.RollbackOptions{Options: ops.Options{Force: true}, Restore: true, BackupID: preUpdate,
+				ConfirmedInstallationID: inst.ID},
+			domain.ExitUsage, "holds no product data",
 		},
 		"as a resume": {
 			ops.RollbackOptions{Options: ops.Options{Force: true, Resume: true}, Restore: true,
@@ -228,6 +265,9 @@ func TestAReturnThatFailsOverTheDataNeedsAPerson(t *testing.T) {
 
 	assert.Equal(t, "1.2.0", installedVersion(t, h), "the pointer was put back on the release left")
 	assert.Equal(t, "12", readSchemaMarker(t, h))
+	current, err := h.Deps.State.CurrentRelease(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 12, current.SchemaAtInstall, "the pointer recorded the schema of the release left")
 	ups := 0
 	for _, call := range h.Runtime.Calls {
 		if call == "Up" {
@@ -235,4 +275,103 @@ func TestAReturnThatFailsOverTheDataNeedsAPerson(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, ups, "the release left was started again over the older data")
+}
+
+// A stopped product stays down: a return would start it.
+func TestAReturnIsRefusedWhileStopped(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	ctx := context.Background()
+	_, err := ops.Stop(ctx, h.Deps, ops.StopOptions{})
+	require.NoError(t, err)
+	h.Runtime.Calls = nil
+
+	_, err = returnWith(ctx, h, inst, "")
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitUsage, domain.ExitCode(err))
+	assert.Contains(t, err.Error(), "`morzer rollback --restore` would start it")
+	assert.Empty(t, h.Runtime.Calls)
+	assert.Equal(t, "1.3.0", installedVersion(t, h))
+}
+
+// interruptReturnAt cuts a return off as it makes a runtime call, before
+// anything is written, and hands back a fresh engine as the next command
+// would have.
+func interruptReturnAt(t *testing.T, h *harness, inst domain.Installation, rebind func(), call string) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.Runtime.OnCall = func(method string) {
+		if method == call {
+			cancel()
+		}
+	}
+	h.Runtime.Fail[call] = context.Canceled
+	result, err := returnWith(ctx, h, inst, "")
+	require.Error(t, err)
+	require.Equal(t, domain.StatusInterrupted, result.Record.Status)
+	h.Runtime.OnCall = nil
+	delete(h.Runtime.Fail, call)
+	rebind()
+}
+
+func resumeReturn(h *harness, inst domain.Installation) (ops.Result, error) {
+	return ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+}
+
+// Something that ran after the return began, or the room to stage it gone, and
+// the resume is refused before anything stops, pointing at the return to run
+// again rather than at a plain restore.
+func TestAReturnIsResumedOnlyWhereItLeftOff(t *testing.T) {
+	t.Run("after an apply", func(t *testing.T) {
+		h, inst, rebind := returnHarness(t)
+		interruptReturnAt(t, h, inst, rebind, "Down")
+		_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+		require.NoError(t, err)
+		h.Runtime.Calls = nil
+
+		_, err = resumeReturn(h, inst)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "ran after it began")
+		assert.Regexp(t, "`morzer rollback --to 1.2.0 --restore=[^ ]+ --force --confirm "+inst.ID+"`",
+			domain.AsError(err).Hint)
+		assert.Empty(t, h.Runtime.Calls)
+	})
+	t.Run("with no room to stage it", func(t *testing.T) {
+		h, inst, rebind := returnHarness(t)
+		// Before the stop: a resume past it has stopped the product,
+		// and the step that stages asks again itself.
+		interruptReturnAt(t, h, inst, rebind, "Pull")
+		h.Deps.Backup = noRoom{h.Deps.Backup}
+		h.Runtime.Calls = nil
+
+		_, err := resumeReturn(h, inst)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "no room")
+		assert.Empty(t, h.Runtime.Calls)
+		assert.Equal(t, "14", readSchemaMarker(t, h))
+	})
+}
+
+// withoutData is a backup engine on which one backup holds nothing of the
+// product's.
+type withoutData struct {
+	ports.BackupEngine
+	id string
+}
+
+func (w withoutData) Inspect(ctx context.Context, ref ports.BackupRef) (ports.BackupManifest, error) {
+	m, err := w.BackupEngine.Inspect(ctx, ref)
+	if ref.ID == w.id {
+		m.Components = []ports.ComponentRecord{{Component: ports.ComponentConfig}}
+	}
+	return m, err
+}
+
+// noRoom is a backup engine on a disk that has filled up.
+type noRoom struct{ ports.BackupEngine }
+
+func (noRoom) CheckStagingSpace(context.Context, ports.BackupRef, ports.RestoreOptions) error {
+	return domain.BackupError(nil, "no room to stage the backup")
 }
