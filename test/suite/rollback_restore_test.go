@@ -526,37 +526,45 @@ func TestAReturnAsksTheReleaseItReturnsToForItsRestoreHook(t *testing.T) {
 
 // A value only the newer release declares is retired before the pointer moves
 // to the older one, whose configuration refuses it: otherwise the command
-// that finishes the return could not start.
+// that finishes the return could not start. Cut off before the stop, the
+// resume checks the space again with the older release's configuration, which
+// refuses it too.
 func TestAnInterruptedReturnCanBeFinishedWithAParameterOnlyTheNewerDeclares(t *testing.T) {
-	h, inst, rebind := returnHarnessWith(t, func(src string) {
-		editFile(t, filepath.Join(src, "manifest.yaml"), "parameters:\n",
-			"parameters:\n  beta:\n    type: enum\n    values: [on, off]\n    default: \"off\"\n"+
-				"    description: only 1.3.0 reads it\n    services: [app]\n")
-	}, map[string]string{"beta": "on"})
-	installed, err := h.Deps.State.LoadInstallation(context.Background())
-	require.NoError(t, err)
-	require.Equal(t, "on", installed.Parameters["beta"])
+	for at, left := range map[string]string{"Pull": "1.3.0", "Up": "1.2.0"} {
+		t.Run("at "+at, func(t *testing.T) {
+			h, inst, rebind := returnHarnessWith(t, func(src string) {
+				editFile(t, filepath.Join(src, "manifest.yaml"), "parameters:\n",
+					"parameters:\n  beta:\n    type: enum\n    values: [on, off]\n    default: \"off\"\n"+
+						"    description: only 1.3.0 reads it\n    services: [app]\n")
+			}, map[string]string{"beta": "on"})
+			installed, err := h.Deps.State.LoadInstallation(context.Background())
+			require.NoError(t, err)
+			require.Equal(t, "on", installed.Parameters["beta"])
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	h.Runtime.OnCall = func(method string) {
-		if method == "Up" {
-			cancel()
-		}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			h.Runtime.OnCall = func(method string) {
+				if method == at {
+					cancel()
+				}
+			}
+			h.Runtime.Fail[at] = context.Canceled
+			result, err := returnWith(ctx, h, inst, "")
+			require.Error(t, err)
+			require.Equal(t, domain.StatusInterrupted, result.Record.Status)
+			h.Runtime.OnCall = nil
+			delete(h.Runtime.Fail, at)
+			require.Equal(t, left, installedVersion(context.Background(), t, h))
+
+			rebind()
+			result, err = ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+				Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+			})
+			require.NoError(t, err)
+			assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+			assert.Equal(t, "1.2.0", installedVersion(context.Background(), t, h))
+		})
 	}
-	h.Runtime.Fail["Up"] = context.Canceled
-	_, err = returnWith(ctx, h, inst, "")
-	require.Error(t, err)
-	h.Runtime.OnCall = nil
-	delete(h.Runtime.Fail, "Up")
-	require.Equal(t, "1.2.0", installedVersion(context.Background(), t, h), "cut off before the pointer moved")
-
-	rebind()
-	result, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
-		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
-	})
-	require.NoError(t, err)
-	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
 }
 
 // What the cut-off run read from the backup stands when the backup has gone
@@ -585,6 +593,10 @@ func TestAResumedReturnKeepsTheSchemaItRecordedWhenTheBackupHasGone(t *testing.T
 	for _, e := range entries {
 		require.NoError(t, os.RemoveAll(filepath.Join(h.Paths.BackupsDir(), e.Name())))
 	}
+	// Migrations that report no schema, so what is recorded is what the
+	// pointer step wrote.
+	require.NoError(t, os.WriteFile(filepath.Join(current.Root, "hooks", "migrate"),
+		[]byte("#!/bin/sh\nexit 2\n"), 0o755))
 	rebind()
 	result, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
 		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,

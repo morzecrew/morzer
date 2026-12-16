@@ -630,6 +630,33 @@ func TestARestoreForAnotherReleaseWritesInThatReleasesProject(t *testing.T) {
 	}
 }
 
+// The space a return stages is measured for the release it returns to: the
+// installed one may declare no restore hook, so would stage no dump, while the
+// older release's hook needs it.
+func TestTheStagingCheckForAnotherReleaseCountsThatReleasesHook(t *testing.T) {
+	free := int64(1 << 40)
+	f := newVolumeFixtureWithHook(t, domain.BackupSpec{}, true, &recordingHooks{dump: 1 << 20},
+		func(string) (int64, error) { return free, nil },
+		func(cfg *hookbackup.Config) { delete(cfg.Release.Manifest.Operations, domain.OpRestore) })
+	ctx := context.Background()
+	ref, err := f.engine.Create(ctx, ports.Scope{}, nil)
+	require.NoError(t, err)
+
+	free = 1 << 10
+	older := domain.Release{Root: t.TempDir(), Manifest: domain.Manifest{
+		Metadata: domain.Metadata{Name: "demo", Version: domain.MustParseVersion("1.1.0")},
+		Operations: map[string]domain.OperationSteps{
+			domain.OpRestore: {{Kind: domain.OperationKindHook, Command: []string{"hooks/restore"}}},
+		},
+	}}
+	project := ports.RuntimeConfig{Product: "demo", WorkingDir: older.Root}
+	err = f.engine.CheckStagingSpace(ctx, ref, ports.RestoreOptions{
+		Part: ports.RestoreHook, Release: &older, RuntimeConfig: &project,
+	})
+	require.Error(t, err, "the check asked the installed release, which runs no restore hook")
+	assert.Contains(t, err.Error(), "this restore stages about")
+}
+
 // A restore runs its volumes and its hook as two steps, so that a resume can
 // start the volumes again without asking the same of the hook (RFC 0051
 // decision 7). Each call puts back its own part, and reads only its own: a
