@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -73,8 +74,7 @@ func TestMorzerIsCheckedAtStartOnlyWithConsent(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, managerKey, row.key, "morzer first")
 		out := shown(m)
-		assert.Contains(t, out, "not checked")
-		assert.NotContains(t, out, "up to date", "not asked is not up to date")
+		assert.Equal(t, "not checked", ansi.Strip(m.managerCell()), "not asked is not up to date")
 		assert.NotContains(t, out, "↑ 0.27.0", "nothing was asked")
 		assert.Contains(t, out, "Check for a newer morzer  c")
 		assert.NotContains(t, out, "enter open", "morzer's row opens nothing")
@@ -104,7 +104,7 @@ func TestMorzerIsCheckedAtStartOnlyWithConsent(t *testing.T) {
 func TestAFailedMorzerCheckIsSaidOnlyWhenAsked(t *testing.T) {
 	c := &fakeManager{consent: true, err: errors.New("cannot reach github.com")}
 	m := managerConsole(t, nil, c)
-	assert.Contains(t, shown(m), "not checked", "a failed check at start draws nothing")
+	assert.Equal(t, "not checked", ansi.Strip(m.managerCell()), "a failed check at start draws nothing")
 	assert.NotContains(t, shown(m), "cannot check")
 
 	check(t, m, m.key("c"))
@@ -145,6 +145,9 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		assert.Contains(t, out, "↻ Restart into 0.27.0  enter")
 		assert.Contains(t, out, "Later  esc")
 		assert.NotContains(t, out, "roll back", "morzer keeps no release to roll back to")
+		m.selected = "alpha"
+		assert.Nil(t, m.readHeld(), "morzer's run has no installation to read again")
+		m.selected = ""
 		return m, f
 	}
 
