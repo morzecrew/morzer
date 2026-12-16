@@ -31,13 +31,17 @@ import (
 // command's own dry run, and reads the installation again before the command
 // starts, as the console's child (spec 0085 §5.4). The command then runs as an
 // operator would type it, in its own invocation, and keeps every gate
-// (decisions 13 and 14): the console adds no --yes, --force, --skip-backup or
-// --wait, and answers no prompt.
+// (decisions 13 and 14): the console adds no --yes, --skip-backup or --wait,
+// and answers no prompt. A restore's --force goes with the installation id the
+// operator typed, as --confirm, which restore itself compares (spec 0085 row
+// 37).
 //
 // The allowlist is §5.8's: an update to a release already in the store, a
 // rollback to a retained one, a backup, and a restart of one service; and
 // setup's init and installation import (spec 0083 row 11, tui_setup.go).
-// Restore, removal, secrets, self-update and sync are not on it.
+// Spec 0085 row 32 adds update --check, update --stage, backup verify and
+// restore of a listed backup. Removal, secrets, self-update and sync are not
+// on it.
 
 // consolePlanLimit bounds the dry run's output the console keeps.
 const consolePlanLimit = 64 << 10
@@ -55,7 +59,7 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 	scope := c.scopeArgs()
 	return tty.ConsoleAct{
 		Offer: func(ctx context.Context, product string) ([]tty.ConsoleAction, error) {
-			_, actions, err := c.offer(ctx, product, scope(product))
+			_, actions, err := c.offer(ctx, product, scope(product), true)
 			return actions, err
 		},
 		Review: func(ctx context.Context, product string, action tty.ConsoleAction) (tty.ConsoleReview, error) {
@@ -66,9 +70,10 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 			if err != nil {
 				return tty.ConsoleReview{}, err
 			}
+			offered = typedInto(offered, action.Typed, scope(product))
 			// As the console's user, even where the hand-over needs root:
 			// the dry run has no terminal for sudo to ask on.
-			review, err := dryRun(ctx, exe, scope(product), offered.Args)
+			review, err := dryRun(ctx, exe, scope(product), argsOf(offered))
 			if err != nil {
 				return tty.ConsoleReview{}, err
 			}
@@ -85,10 +90,11 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 			if err != nil {
 				return tty.ConsoleRun{}, err
 			}
+			offered = typedInto(offered, review.Action.Typed, scope(product))
 			if err := voided(review, status, offered); err != nil {
 				return tty.ConsoleRun{}, err
 			}
-			return started(ctx, exe, scope(product), offered.Args, offered.Sudo)
+			return started(ctx, exe, scope(product), argsOf(offered), offered.Sudo)
 		},
 		Elevate: elevated,
 	}
@@ -201,7 +207,7 @@ func (c *consoleScopes) scopeArgs() func(product string) []string {
 }
 
 // offer reads the installation and lists what may be asked of it.
-func (c *consoleScopes) offer(ctx context.Context, product string, scope []string) (ops.Status, []tty.ConsoleAction, error) {
+func (c *consoleScopes) offer(ctx context.Context, product string, scope []string, backups bool) (ops.Status, []tty.ConsoleAction, error) {
 	s, err := c.scope(ctx, product, false)
 	if err != nil {
 		return ops.Status{}, nil, err
@@ -214,10 +220,18 @@ func (c *consoleScopes) offer(ctx context.Context, product string, scope []strin
 	if err != nil {
 		return ops.Status{}, nil, err
 	}
-	// A runtime that cannot list its services offers no restart; the rest
-	// do not need it.
+	// A runtime that cannot list its services offers no restart, and a
+	// backup engine that cannot list its backups no restore or verify; the
+	// rest need neither. The list, which may be remote, is asked only by
+	// the offer and by a restore's or a verify's own re-read.
 	services, _ := ops.ListServices(ctx, s.deps)
-	actions := append(actionsFor(status, services, releases, scope), copyOnly(status, services, scope)...)
+	var refs []ports.BackupRef
+	if backups {
+		if engine, err := c.backupEngine(ctx, s); err == nil {
+			refs, _ = engine.List(ctx)
+		}
+	}
+	actions := append(actionsFor(status, services, releases, refs, scope), copyOnly(status, services, scope)...)
 	// What init left to set, to copy: a value is typed into the command,
 	// never into the console (decision 3). One that cannot be read offers
 	// none; the preview says what it could read.
@@ -253,7 +267,7 @@ func needsSudo(paths domain.Paths) bool {
 // offered is offer for one action: it is run only if the allowlist, read
 // again, still names it, and it runs as that reading has it.
 func (c *consoleScopes) offered(ctx context.Context, product string, scope []string, action tty.ConsoleAction) (ops.Status, tty.ConsoleAction, error) {
-	status, actions, err := c.offer(ctx, product, scope)
+	status, actions, err := c.offer(ctx, product, scope, action.Backup != "")
 	if err != nil {
 		return ops.Status{}, tty.ConsoleAction{}, err
 	}
@@ -274,7 +288,9 @@ func offeredAction(actions []tty.ConsoleAction, product string, action tty.Conso
 
 // actionsFor is the allowlist applied to one installation. A target is in
 // --flag=value, or after --, so a name that starts with a dash stays a name.
-func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops.ReleaseEntry, scope []string) []tty.ConsoleAction {
+func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops.ReleaseEntry,
+	backups []ports.BackupRef, scope []string,
+) []tty.ConsoleAction {
 	if status.CurrentRelease == nil {
 		return nil
 	}
@@ -323,7 +339,56 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 			out[len(out)-1].Does = "rolls back from " + current.String() + " to " + v + ", as its review plans it"
 		}
 	}
+
+	// Spec 0085 row 32: a check and a verify change nothing and run
+	// without a review; a download and a restore are reviewed.
+	add("check for updates", "update", "--check")
+	out[len(out)-1].Direct, out[len(out)-1].Does = true, "asks the release source for a newer release; installs nothing"
+	if f := status.Following; f != nil && f.Channel != "" {
+		// Row 38: by the channel's name, since a stage fetches what the
+		// channel points at, which may not be what a check found.
+		add("download "+domain.ChannelName(f.Channel), "update", "--stage")
+		out[len(out)-1].Does = "fetches and verifies what " + f.Channel + " points at, without installing it"
+	}
+	listed := slices.Clone(backups)
+	slices.SortFunc(listed, func(a, b ports.BackupRef) int { return b.At.Compare(a.At.Time) })
+	for _, b := range listed {
+		add("verify "+b.ID, "backup", "verify", "--", b.ID)
+		out[len(out)-1].Direct, out[len(out)-1].Backup = true, b.ID
+		out[len(out)-1].Does = "reads " + b.ID + " back whole to check it; changes nothing"
+		if status.InstallationID == "" {
+			continue
+		}
+		add("restore "+b.ID, "restore", "--backup="+b.ID, "--force")
+		r := &out[len(out)-1]
+		r.Backup, r.Confirm = b.ID, status.InstallationID
+		r.Does = "restores " + b.ID + " over the installation; what was written since is gone"
+		// The id is the operator's to type (RFC 0073 decision 43).
+		r.Line += " --confirm=<installation id>"
+	}
 	return out
+}
+
+// argsOf is the action's argv: a restore's with what was typed into its
+// field (spec 0085 row 37).
+func argsOf(a tty.ConsoleAction) []string {
+	if a.Confirm == "" {
+		return a.Args
+	}
+	return append(slices.Clip(a.Args), "--confirm="+a.Typed)
+}
+
+// typedInto is the offered action given what was typed into its field, its
+// line the one that runs.
+func typedInto(offered tty.ConsoleAction, typed string, scope []string) tty.ConsoleAction {
+	if offered.Confirm == "" {
+		return offered
+	}
+	offered.Typed, offered.Line = typed, commandLine(scope, argsOf(tty.ConsoleAction{Args: offered.Args, Confirm: offered.Confirm, Typed: typed}))
+	if offered.Sudo {
+		offered.Line = "sudo " + offered.Line
+	}
+	return offered
 }
 
 // copyOnly are the commands the palette offers only as their line, to copy:
@@ -346,13 +411,6 @@ func copyOnly(status ops.Status, services []ports.ServiceState, scope []string) 
 		add("restore the data", "restores the newest backup into the installation. "+
 			"It runs once you add --force --confirm and the installation id", restore...)
 		return out
-	}
-	// Without --force and --confirm: the installation id is the operator's
-	// to type (RFC 0073 decision 43), and restore asks for both.
-	if b := status.LastBackup; b != nil {
-		add("restore the newest backup", "restores "+b.ID+"; what was written since is gone. "+
-			"It runs once you add --force --confirm and the installation id",
-			"restore", "--backup="+b.ID)
 	}
 	var names []string
 	for _, s := range services {
@@ -388,7 +446,7 @@ func commandLine(scope, args []string) string {
 // identityOf is what a review was planned against: the installation, its
 // current and staged releases, who holds its lock, and whether it is stopped.
 func identityOf(s ops.Status) string {
-	var current, staged, lock string
+	var current, staged, lock, channel string
 	if s.CurrentRelease != nil {
 		current = s.CurrentRelease.Version.String() + "@" + s.CurrentRelease.Digest
 	}
@@ -398,16 +456,23 @@ func identityOf(s ops.Status) string {
 	if s.LockHeldBy != nil {
 		lock = fmt.Sprintf("%s %s by pid %d", s.LockHeldBy.Type, s.LockHeldBy.OperationID, s.LockHeldBy.PID)
 	}
-	return strings.Join([]string{s.InstallationID, current, staged, lock, strconv.FormatBool(s.Stopped != nil)}, "\x00")
+	if s.Following != nil {
+		// A download fetches what this points at.
+		channel = s.Following.Channel
+	}
+	return strings.Join([]string{s.InstallationID, current, staged, lock, strconv.FormatBool(s.Stopped != nil), channel}, "\x00")
 }
 
-var identityFields = []string{"the installation", "its current release", "its staged release", "its lock", "whether it is stopped"}
+var identityFields = []string{"the installation", "its current release", "its staged release", "its lock", "whether it is stopped",
+	"the channel it follows"}
 
 // voided says why a review no longer stands at the hand-over: the
 // installation changed (RFC 0073 decision 44), or the line that would run is
 // not the one reviewed, as when whether it needs sudo changed.
 func voided(review tty.ConsoleReview, status ops.Status, offered tty.ConsoleAction) error {
-	if what := changed(review.Identity, identityOf(status)); what != "" {
+	// A command that changes nothing had no review to have read the
+	// installation (row 32).
+	if what := changed(review.Identity, identityOf(status)); what != "" && !offered.Direct {
 		return fmt.Errorf("not run: %s since the review", what)
 	}
 	if offered.Line != review.Action.Line {

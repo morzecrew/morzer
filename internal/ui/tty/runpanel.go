@@ -77,6 +77,13 @@ type running struct {
 	ok      bool
 	failure *domain.Error
 	took    time.Duration
+	// found is what a check or a download found, as its panel ends
+	// (row 33); queued is a check of every installation's, after which
+	// the next is checked (row 29).
+	found  string
+	queued bool
+	// id is the installation it runs on, as known when it started.
+	id string
 
 	// hidden is the panel put away with h; reading is the log in the
 	// panel's place, scrolled to scroll; asking is the question q asks
@@ -121,6 +128,7 @@ type elevatedMsg struct {
 
 type startedMsg struct {
 	gen     int
+	queued  bool
 	product string
 	review  ConsoleReview
 	run     ConsoleRun
@@ -144,10 +152,10 @@ type runExitedMsg struct {
 // startRun reads the installation again and starts the reviewed command.
 func (m *consoleModel) startRun(ctx context.Context) tea.Cmd {
 	a := m.acting
-	run, product, review, gen := m.act.Run, a.product, a.review, a.gen
+	run, product, review, gen, queued := m.act.Run, a.product, a.review, a.gen, a.queued
 	return func() tea.Msg {
 		started, err := run(ctx, product, review)
-		return startedMsg{gen: gen, product: product, review: review, run: started, err: err}
+		return startedMsg{gen: gen, queued: queued, product: product, review: review, run: started, err: err}
 	}
 }
 
@@ -194,7 +202,7 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		}
 		// Taken whatever was closed since: the child is running.
 		r := &running{product: msg.product, action: msg.review.Action, plan: msg.review.Steps,
-			steps: New(m.theme, nil), started: m.now(), files: msg.run}
+			steps: New(m.theme, nil), started: m.now(), files: msg.run, queued: msg.queued, id: m.idOf(msg.product)}
 		r.print = plain.New(&r.log, true)
 		m.run = r
 		if m.quitting {
@@ -319,39 +327,46 @@ func (m *consoleModel) finish() tea.Cmd {
 	if d := r.steps.duration; d > 0 {
 		r.took = d
 	}
-	r.ok, r.failure = resultOf(r.files.Result, r.exitErr, r.said, r.action.Label)
+	var data json.RawMessage
+	r.ok, r.failure, data = resultOf(r.files.Result, r.exitErr, r.said, r.action.Label)
+	m.found(r, data)
 	_ = os.Remove(r.files.Stream)
 	_ = os.Remove(r.files.Result)
+	if r.queued {
+		// One that failed does not stop the rest: its row says so.
+		return tea.Batch(m.readAgain(r.product), m.checkNext())
+	}
 	return m.readAgain(r.product)
 }
 
 // resultOf is how a run ended: its exit, and its envelope's ok and error.
 // Without an envelope, the error is what the command said last, or how it
 // exited.
-func resultOf(path string, exit error, said []string, label string) (bool, *domain.Error) {
+func resultOf(path string, exit error, said []string, label string) (bool, *domain.Error, json.RawMessage) {
 	var env struct {
-		OK    *bool         `json:"ok"`
-		Error *domain.Error `json:"error"`
+		OK    *bool           `json:"ok"`
+		Error *domain.Error   `json:"error"`
+		Data  json.RawMessage `json:"data"`
 	}
 	if f, err := os.Open(path); err == nil { //nolint:gosec // the file the console made for this run
 		_ = json.NewDecoder(&limited{f: f, n: runResult}).Decode(&env)
 		_ = f.Close()
 	}
 	if exit == nil && (env.OK == nil || *env.OK) {
-		return true, nil
+		return true, nil, env.Data
 	}
 	if env.Error != nil {
-		return false, env.Error
+		return false, env.Error, nil
 	}
 	if len(said) > 0 {
-		return false, &domain.Error{Message: said[len(said)-1]}
+		return false, &domain.Error{Message: said[len(said)-1]}, nil
 	}
 	if exit == nil {
 		// Exited 0, its envelope not ok, and nothing said why.
-		return false, &domain.Error{Message: label + " failed"}
+		return false, &domain.Error{Message: label + " failed"}, nil
 	}
 	text, _ := HandOverOutcome(label, exit)
-	return false, &domain.Error{Message: text}
+	return false, &domain.Error{Message: text}, nil
 }
 
 // limited reads at most n bytes of f.
@@ -450,6 +465,14 @@ func (m *consoleModel) quit() tea.Cmd {
 func (m *consoleModel) notStarted(err error) tea.Cmd {
 	a := m.acting
 	a.stage, a.err, a.review.Passed = actReview, err, false
+	if a.queued {
+		// A check of every installation's that did not start ends the
+		// round, as sudo refused would refuse the rest: its row says why.
+		if m.checks == nil {
+			m.checks = map[string]checked{}
+		}
+		m.checks[a.product], m.toCheck = checked{at: m.now(), err: oneLine(err.Error()), id: m.idOf(a.product)}, nil
+	}
 	if m.quitting {
 		m.quitting = false
 		return tea.Quit
@@ -598,10 +621,13 @@ var runWords = map[domain.OperationType][3]string{
 	domain.OpTypeRollback: {"Rolling back", "Rolled back", "Rollback failed"},
 	domain.OpTypeBackup:   {"Backing up", "Backed up", "Backup failed"},
 	domain.OpTypeRestart:  {"Restarting", "Restarted", "Restart failed"},
+	"check":               {"Checking for updates", "Checked for updates", "Check failed"},
+	"download":            {"Downloading", "Downloaded", "Download failed"},
+	"verify":              {"Verifying", "Verified", "Verify failed"},
 }
 
 func (r *running) words() [3]string {
-	if w, ok := runWords[opTypeOf(r.action.Args)]; ok {
+	if w, ok := runWords[domain.OperationType(runKind(r.action.Args))]; ok {
 		return w
 	}
 	return [3]string{"Running " + r.action.Label, capital(r.action.Label) + " finished", capital(r.action.Label) + " failed"}
@@ -641,7 +667,7 @@ func (m *consoleModel) runChip() string {
 	if !r.ended {
 		took = m.now().Sub(r.started)
 	}
-	what := string(opTypeOf(r.action.Args))
+	what := runKind(r.action.Args)
 	if n := r.counted(); n != "" && !r.ended {
 		what += " " + n
 	}
@@ -666,14 +692,14 @@ func (m *consoleModel) runRow() (row, bool) {
 		return row{}, false
 	}
 	p := m.palette
-	what := string(opTypeOf(r.action.Args)) + " " + clean(r.product)
+	what := runKind(r.action.Args) + " " + clean(r.product)
 	state := clock(m.now().Sub(r.started), false)
 	if n := r.counted(); n != "" {
 		state = "step " + n + " " + m.g().dot + " " + state
 	}
 	cells := []string{p.Text(what)}
 	if m.selected == "" {
-		cells = []string{p.Text(string(opTypeOf(r.action.Args))), p.Text(clean(r.product))}
+		cells = []string{p.Text(runKind(r.action.Args)), p.Text(clean(r.product))}
 	}
 	return row{key: runRowKey, product: r.product, label: what, level: levelRunning, when: r.started,
 		cells: append(cells, p.Accent(state), p.Secondary("now"))}, true
@@ -1090,6 +1116,10 @@ func (m *consoleModel) runBeside() []string {
 			}
 		}
 		return out
+	}
+	if r.found != "" {
+		// Row 33: what it found first, whatever is read after.
+		warned = append(warned, p.Bold(capital(clean(oneLine(r.found)))), "")
 	}
 	st, ok := m.heldNow()
 	if !ok {

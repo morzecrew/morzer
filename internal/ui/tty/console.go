@@ -314,6 +314,10 @@ type consoleModel struct {
 	runFocus int
 	// quitting is q pressed while a run was starting: asked once it runs.
 	quitting bool
+	// checks are what this console's update checks found, by installation
+	// (row 29); toCheck the installations c has still to check.
+	checks  map[string]checked
+	toCheck []string
 
 	// settingUp is the setup screen while it is shown (§5.6).
 	setup     ConsoleSetup
@@ -668,6 +672,18 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.CapabilityMsg:
 		return m, m.capability(msg.Content)
 
+	case tea.PasteMsg:
+		// Row 37: the installation id, pasted into the restore field; a
+		// paste goes otherwise where a key would, the setup form's field.
+		if a := m.acting; a != nil && a.stage == actTyping {
+			a.field += typeable(msg.Content)
+			return m, nil
+		}
+		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && !m.runShown() {
+			return m, m.formUpdate(msg)
+		}
+		return m, nil
+
 	case tea.KeyPressMsg:
 		defer m.heard()
 		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && !m.runShown() {
@@ -825,6 +841,8 @@ func (m *consoleModel) sameInstallation(product, id string) {
 				delete(m.panels, k)
 			}
 		}
+		// What a check found was the other installation's (§5.7).
+		delete(m.checks, product)
 		m.gen++
 		m.nav.preview = 0
 	}

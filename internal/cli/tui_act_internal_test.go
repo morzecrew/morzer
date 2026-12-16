@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,7 +34,7 @@ func TestTheConsolesArgvComesFromTheAllowlistAlone(t *testing.T) {
 	}
 	scope := []string{"--root=/srv/m", "--product=demo"}
 
-	got := actionsFor(status, services, releases, scope)
+	got := actionsFor(status, services, releases, nil, scope)
 	var labels [][]string
 	for _, a := range got {
 		labels = append(labels, append([]string{a.Label}, a.Args...))
@@ -49,13 +51,82 @@ func TestTheConsolesArgvComesFromTheAllowlistAlone(t *testing.T) {
 		{"restart web", "restart", "--", "web"},
 		{"update to 1.3.0", "update", "--to=1.3.0"},
 		{"rollback to 1.1.0", "rollback", "--to=1.1.0"},
+		{"check for updates", "update", "--check"},
 	}, labels)
 	assert.Equal(t, `morzer --root=/srv/m --product=demo restart -- 'a b; rm -rf $HOME'`, got[2].Line,
 		"shown as a shell would need it, though no shell runs it")
 	assert.Equal(t, "re-creates web; -x, a b; rm -rf $HOME keep serving, unless one shares a network the restart must re-create",
 		got[3].Does, "what keeps serving is not promised: a shared network the restart re-creates takes its services along")
 
-	assert.Empty(t, actionsFor(ops.Status{}, services, releases, scope), "nothing installed, nothing to do")
+	assert.Empty(t, actionsFor(ops.Status{}, services, releases, nil, scope), "nothing installed, nothing to do")
+}
+
+// Spec 0085 row 32: a check and a verify run with no review; a download is
+// offered by the channel's name only where one is followed; a restore of each
+// listed backup carries --force with the installation id the operator types,
+// and nothing else of theirs.
+func TestTheChecksDownloadsAndRestoresTheConsoleOffers(t *testing.T) {
+	status := ops.Status{
+		InstallationID: "inst_1",
+		CurrentRelease: &domain.ReleaseRecord{Version: version(t, "1.2.0"), Digest: "sha256:aa"},
+		Following:      &ops.Following{Channel: "oci://registry.example/demo/bundle:stable"},
+	}
+	at := func(s string) domain.Time {
+		v, err := time.Parse(time.RFC3339, s)
+		require.NoError(t, err)
+		return domain.Time{Time: v}
+	}
+	backups := []ports.BackupRef{{ID: "bkp_old", At: at("2026-12-01T00:00:00Z")}, {ID: "-bkp new", At: at("2026-12-14T00:00:00Z")}}
+	scope := []string{"--product=demo"}
+	got := actionsFor(status, nil, nil, backups, scope)
+	var rows [][]string
+	for _, a := range got[1:] {
+		rows = append(rows, []string{a.Label, strings.Join(a.Args, " "), fmt.Sprint(a.Direct), a.Backup, a.Confirm, a.Line})
+	}
+	assert.Equal(t, [][]string{
+		{"check for updates", "update --check", "true", "", "", "morzer --product=demo update --check"},
+		{"download stable", "update --stage", "false", "", "", "morzer --product=demo update --stage"},
+		{"verify -bkp new", "backup verify -- -bkp new", "true", "-bkp new", "", "morzer --product=demo backup verify -- '-bkp new'"},
+		{"restore -bkp new", "restore --backup=-bkp new --force", "false", "-bkp new", "inst_1",
+			"morzer --product=demo restore '--backup=-bkp new' --force --confirm=<installation id>"},
+		{"verify bkp_old", "backup verify -- bkp_old", "true", "bkp_old", "", "morzer --product=demo backup verify -- bkp_old"},
+		{"restore bkp_old", "restore --backup=bkp_old --force", "false", "bkp_old", "inst_1",
+			"morzer --product=demo restore --backup=bkp_old --force --confirm=<installation id>"},
+	}, rows, "newest backup first")
+
+	// What was typed goes to the command as it was typed, shell syntax
+	// and all, as one argument; the console compares nothing.
+	restore := typedInto(got[4], "inst_1; rm -rf /", scope)
+	assert.Equal(t, []string{"restore", "--backup=-bkp new", "--force", "--confirm=inst_1; rm -rf /"}, argsOf(restore))
+	assert.Equal(t, "morzer --product=demo restore '--backup=-bkp new' --force '--confirm=inst_1; rm -rf /'", restore.Line)
+	assert.Equal(t, got[4].Args, restore.Args, "the offered argv is unchanged, so the allowlist still names it")
+
+	status.Following = nil
+	for _, a := range actionsFor(status, nil, nil, nil, scope) {
+		assert.NotEqual(t, []string{"update", "--stage"}, a.Args, "no channel followed, nothing to download")
+	}
+
+	// No installation id to ask for, no restore: restore would refuse
+	// whatever was typed.
+	status.InstallationID = ""
+	var labels []string
+	for _, a := range actionsFor(status, nil, nil, backups[:1], scope) {
+		labels = append(labels, a.Label)
+	}
+	assert.Equal(t, []string{"backup", "check for updates", "verify bkp_old"}, labels)
+}
+
+// A check and a verify had no review to read the installation, so a change
+// since does not void them; the line that runs must still be the one offered.
+func TestACommandWithNoReviewIsVoidedOnlyByItsLine(t *testing.T) {
+	status := ops.Status{InstallationID: "inst_2", CurrentRelease: &domain.ReleaseRecord{Version: version(t, "1.2.0")}}
+	check := tty.ConsoleAction{Args: []string{"update", "--check"}, Line: "morzer update --check", Direct: true}
+	require.NoError(t, voided(tty.ConsoleReview{Action: check}, status, check))
+	assert.ErrorContains(t, voided(tty.ConsoleReview{Action: check}, status, tty.ConsoleAction{Line: "sudo morzer update --check", Direct: true}),
+		"not the one reviewed")
+	backup := tty.ConsoleAction{Args: []string{"backup"}, Line: "morzer backup"}
+	assert.ErrorContains(t, voided(tty.ConsoleReview{Action: backup}, status, backup), "changed since the review",
+		"a reviewed command still is")
 }
 
 // The command is the running executable, by its path, with the scope and the
@@ -114,11 +185,10 @@ func TestACommandOffTheAllowlistIsOnlyCopied(t *testing.T) {
 	for _, a := range copies {
 		assert.True(t, a.CopyOnly, a.Label)
 		lines = append(lines, a.Line)
-		_, err := offeredAction(append(actionsFor(status, services, nil, scope), copies...), "demo", a)
+		_, err := offeredAction(append(actionsFor(status, services, nil, nil, scope), copies...), "demo", a)
 		assert.ErrorContains(t, err, "is not an action the console offers", "%s runs from the console", a.Label)
 	}
 	assert.Equal(t, []string{
-		"morzer --product=demo restore --backup=20261030T065625Z",
 		"morzer --product=demo restart -- api web",
 		"morzer --product=demo stop",
 	}, lines)
@@ -302,4 +372,18 @@ func TestTheDelegatedCommandKeepsTheConsolesScope(t *testing.T) {
 
 	c.app.Flags.configDir = "/srv/m/etc/demo/installation.yaml"
 	assert.Equal(t, []string{"--root=/srv/m", "--config=/srv/m/etc/demo/installation.yaml"}, c.scopeArgs()("demo"))
+}
+
+// A download fetches what the followed channel points at: one reviewed on
+// another channel does not run.
+func TestAnotherChannelVoidsTheReview(t *testing.T) {
+	stage := tty.ConsoleAction{Args: []string{"update", "--stage"}, Line: "morzer update --stage"}
+	was := ops.Status{InstallationID: "inst_demo", Following: &ops.Following{Channel: "oci://registry.example/demo/bundle:stable"}}
+	review := tty.ConsoleReview{Identity: identityOf(was), Action: stage}
+	require.NoError(t, voided(review, was, stage))
+	now := was
+	now.Following = &ops.Following{Channel: "oci://registry.example/demo/bundle:beta"}
+	err := voided(review, now, stage)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "the channel it follows")
 }

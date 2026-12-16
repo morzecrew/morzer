@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -72,6 +75,15 @@ type ConsoleAction struct {
 	// Setup is init or installation import, from the setup screen: it is
 	// planned against the machine, for no installation yet (§5.6).
 	Setup bool
+	// Direct is a command that changes nothing, update --check and backup
+	// verify: it runs without a review (spec 0085 row 32).
+	Direct bool
+	// Backup is the backup a restore or a verify is of, "" for any other.
+	Backup string
+	// Confirm is the installation id a restore asks to have typed before
+	// its review (row 37). Typed is what was typed: the command is given it
+	// as --confirm and compares it, never the console.
+	Confirm, Typed string
 }
 
 // ConsoleReview is an action with its dry run.
@@ -105,6 +117,8 @@ type actStage int
 
 const (
 	actMenu actStage = iota
+	// actTyping is a restore's field, before its review (row 37).
+	actTyping
 	actReviewing
 	actReview
 	actChecking
@@ -144,6 +158,11 @@ type acting struct {
 	onActions bool
 	// setup is the setup screen's command, for no installation yet.
 	setup bool
+	// field is what was typed into a restore's field, for actions[fieldAt].
+	field   string
+	fieldAt int
+	// queued is a check of every installation's (row 29).
+	queued bool
 }
 
 type offerMsg struct {
@@ -227,11 +246,29 @@ func (m *consoleModel) startReview(i int) tea.Cmd {
 		a.note, a.noteWarn, a.themeNote = "one at a time: "+label, true, false
 		return nil
 	}
+	if a.actions[i].Confirm != "" {
+		// Row 37: the installation id typed first; the review is of the
+		// command that carries it.
+		a.stage, a.field, a.fieldAt, a.err, a.button = actTyping, "", i, nil, 0
+		a.review = ConsoleReview{Action: a.actions[i]}
+		return nil
+	}
+	return m.reviewAction(a.actions[i])
+}
+
+// reviewAction runs action's dry run, or, for one that changes nothing,
+// starts it (row 32).
+func (m *consoleModel) reviewAction(action ConsoleAction) tea.Cmd {
+	a := m.acting
 	a.stop()
+	if action.Direct {
+		a.stage, a.review = actReview, ConsoleReview{Action: action, Passed: true}
+		return m.confirm()
+	}
 	ctx, stop := context.WithTimeout(m.ctx, consoleReview)
-	a.stage, a.stop, a.err, a.scroll = actReviewing, stop, nil, 0
-	a.review = ConsoleReview{Action: a.actions[i]}
-	review, product, action, gen := m.act.Review, a.product, a.actions[i], a.gen
+	a.stage, a.stop, a.err, a.scroll, a.button = actReviewing, stop, nil, 0, 0
+	a.review = ConsoleReview{Action: action}
+	review, product, gen := m.act.Review, a.product, a.gen
 	return func() tea.Msg {
 		r, err := review(ctx, product, action)
 		return reviewMsg{gen: gen, review: r, err: err}
@@ -307,8 +344,11 @@ func (m *consoleModel) restartService() tea.Cmd {
 
 func (m *consoleModel) actKey(k string) tea.Cmd {
 	a := m.acting
-	if a.stage == actMenu {
+	switch a.stage {
+	case actMenu:
 		return m.paletteKey(k)
+	case actTyping:
+		return m.fieldKey(k)
 	}
 	switch k {
 	case "q", "ctrl+c":
@@ -360,6 +400,62 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 	return nil
 }
 
+// fieldKey is a restore's field (row 37): every letter is typed, enter
+// reviews the command with it, esc closes it. The console compares nothing:
+// restore does.
+// typeable is pasted text as the field takes it: on one line, with no
+// escape sequence or other control character.
+func typeable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r >= 0x80 && r <= 0x9f {
+			return -1
+		}
+		return r
+	}, ansi.Strip(s))
+}
+
+func (m *consoleModel) fieldKey(k string) tea.Cmd {
+	a := m.acting
+	switch k {
+	case "ctrl+c":
+		return m.quit()
+	case "esc":
+		m.closeAct()
+	case "backspace":
+		if r := []rune(a.field); len(r) > 0 {
+			a.field = string(r[:len(r)-1])
+		}
+	case "tab", "shift+tab":
+		a.button = (m.reviewButton() + 1) % len(m.reviewButtons())
+	case "enter":
+		if a.field == "" {
+			// Nothing typed: an Enter is not a Cancel.
+			return nil
+		}
+		return m.reviewButtons()[m.reviewButton()].press()
+	default:
+		if r := []rune(k); len(r) == 1 && r[0] >= 0x20 || k == "space" {
+			if k == "space" {
+				k = " "
+			}
+			a.field += k
+		}
+	}
+	return nil
+}
+
+// typedReview is the field's Enter: the review of the restore with what was
+// typed, once something was.
+func (m *consoleModel) typedReview() tea.Cmd {
+	a := m.acting
+	if a.stage != actTyping || a.field == "" {
+		return nil
+	}
+	action := a.actions[a.fieldAt]
+	action.Typed = a.field
+	return m.reviewAction(action)
+}
+
 func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 	a := m.acting
 	switch msg := msg.(type) {
@@ -377,6 +473,18 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 			}
 			if len(found) == 1 {
 				return m.startReview(found[0])
+			}
+			if a.queued {
+				// Not offered to check after all: its row says why, and
+				// the rest wait for c.
+				why := "the console offers no check for it now"
+				if msg.err != nil {
+					why = oneLine(msg.err.Error())
+				}
+				if m.checks == nil {
+					m.checks = map[string]checked{}
+				}
+				m.checks[a.product], m.toCheck = checked{at: m.now(), err: why, id: m.idOf(a.product)}, nil
 			}
 			a.typed = a.wantFilter
 		}

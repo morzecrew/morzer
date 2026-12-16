@@ -103,7 +103,7 @@ func typed(m *consoleModel, text string) {
 func setupConsole(t *testing.T, f *fakeAct, s *fakeSetup, th *theme.Theme, products ...string) *consoleModel {
 	t.Helper()
 	m := newTestConsole(t, 140, 40, th)
-	m.act, m.setup = f.act(), s.setup()
+	m.act, m.setup = f.act(t), s.setup()
 	m.readInventory()
 	send(m, inventoryMsg{slot: m.inventory.slot, entries: entries(products...), at: consoleClock})
 	return m
@@ -477,4 +477,17 @@ func TestThePreviewSaysTheSecretsToSetAreNotCurrent(t *testing.T) {
 	assert.NotContains(t, previewText(m), "not current")
 	answer(m, panelUnset, nil, errors.New("state is locked"))
 	assert.Contains(t, previewText(m), "not current · not set yet: TOKEN")
+}
+
+// A paste reaches the setup form's field, as typing does.
+func TestTheSetupFormTakesAPaste(t *testing.T) {
+	m := setupConsole(t, &fakeAct{review: ConsoleReview{Passed: true}}, &fakeSetup{}, nil)
+	send(m, enter)
+	send(m, tea.PasteMsg{Content: "./pasted-bundle"})
+	send(m, enter)
+	typed(m, "demo")
+	send(m, esc)
+	send(m, esc)
+	send(m, enter)
+	assert.Contains(t, shown(m), "./pasted-bundle")
 }

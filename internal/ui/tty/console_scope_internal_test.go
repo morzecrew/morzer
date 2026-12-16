@@ -142,7 +142,7 @@ func TestANarrowTerminalShowsTheRailOnlyWithFocus(t *testing.T) {
 func overviewWith(t *testing.T, f *fakeAct, st ops.Status) *consoleModel {
 	t.Helper()
 	m := newTestConsole(t, 180, 44, nil)
-	m.act = f.act()
+	m.act = f.act(t)
 	listed(m, entries("demo"), nil)
 	settle(m)
 	answer(m, panelStatus, st, nil)

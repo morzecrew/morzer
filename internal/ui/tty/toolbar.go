@@ -100,8 +100,20 @@ func (m *consoleModel) buttons() []button {
 			copyOf("Copy image", svc.Image)
 		}
 	case viewReleases:
-		if v, ok := m.newerRelease(product); ok && m.selected == "" {
+		download := func() {
+			if ch := m.channelOf(product); ch != "" {
+				review(sym.Download+" Download "+ch, "u", "download", "download "+ch, argsAre("update", "--stage"))
+			}
+		}
+		switch v, newer := m.newerRelease(product); {
+		case m.selected != "":
+			if chosen && row.key == foundKey(product) {
+				download()
+			}
+		case newer:
 			review(sym.Update+" Update to "+v, "u", "update", "update to "+v, argsAre("update", "--to="+v))
+		case chosen:
+			download()
 		}
 		if e, ok := m.chosenRelease(); ok && installed {
 			switch v, current := e.Version.String(), st.CurrentRelease.Version; {
@@ -111,13 +123,32 @@ func (m *consoleModel) buttons() []button {
 				review("Roll back to "+v, "u", "roll back", "rollback to "+v, argsAre("rollback", "--to="+v))
 			}
 		}
+		if m.selected != "" {
+			review("Check for updates", "c", "check", "check for updates", argsAre("update", "--check"))
+		} else if m.act.Offer != nil && len(m.checkable()) > 0 {
+			other("Check every installation", "c", "check", m.checkEvery)
+			if _, going := m.going(); going {
+				// One at a time (row 17), drawn as every button that
+				// would start a run is.
+				out[len(out)-1].faint = true
+			}
+		}
 	case viewBackups:
 		review("Back up now", "b", "back up", "backup", argsAre("backup"))
+		id := ""
 		switch s, ok := m.statusOf(row.product); {
 		case chosen && m.selected != "":
-			copyOf("Copy id", row.key)
+			id = row.key
 		case chosen && ok && s.LastBackup != nil:
-			copyOf("Copy id", s.LastBackup.ID)
+			// Every installation's: its newest backup.
+			id = s.LastBackup.ID
+		}
+		if id != "" {
+			// Row 7: e restores the chosen backup, once its field is
+			// typed (row 37); v verifies it, with no review (row 32).
+			review("Restore", "e", "restore", "restore "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Confirm != "" })
+			review("Verify", "v", "verify", "verify "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Direct })
+			copyOf("Copy id", id)
 		}
 	case viewActivity:
 		row, ok := m.currentRow(int(viewActivity))

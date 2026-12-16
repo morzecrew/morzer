@@ -147,7 +147,7 @@ func (m *consoleModel) helpGroups() []helpGroup {
 	km := m.keys()
 	return []helpGroup{
 		{"Move", []binding{km.move, km.page, km.half, km.ends, km.focus, km.views, km.tabs, km.open, km.back, km.scroll}},
-		{"Act on the row", []binding{km.update, km.backup, km.rollback, km.restart, km.copy}},
+		{"Act on the row", []binding{km.update, km.backup, km.rollback, km.restart, km.check, km.restore, km.verify, km.copy}},
 		{"Read", []binding{km.refresh, km.logs, km.doctor, km.fleet}},
 		{"Find", []binding{km.filter, km.next, km.jump, km.sort}},
 		{"While it runs", []binding{km.hideRun, km.openRun}},

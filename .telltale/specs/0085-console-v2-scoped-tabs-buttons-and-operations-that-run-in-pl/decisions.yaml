@@ -7,7 +7,7 @@ decisions:
 - id: 1
   grade: LOCKED
   text: |-
-    The console acts only by running an allowlisted morzer command after a passed review of that command's own --dry-run, never through a write path of its own. Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v and to the setup commands, init and installation import (row 42).
+    The console acts only by running an allowlisted morzer command, and every command that changes something runs only after a passed review of its own --dry-run, never through a write path of the console's own; update --check and backup verify, which change nothing, run without one (row 32). Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v and to the setup commands, init and installation import (row 42).
   paths:
   - internal/cli/tui_act.go
   - internal/ui/tty/console_act.go
@@ -18,6 +18,13 @@ decisions:
       The console acts only by running an allowlisted morzer command after a passed review of that command's own --dry-run, never through a write path of its own. Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (see the row on the child's argv), and the terminal is handed over only to sudo -v.
     why: |-
       review of #791: init asks its trust question only on a terminal (internal/cli/init_wizard.go:307), so setup keeps the hand-over; approved by the owner 2026-12-14
+  - at: "2026-12-15T21:05:46Z"
+    field: text
+    was: |-
+      The console acts only by running an allowlisted morzer command after a passed review of that command's own --dry-run, never through a write path of its own. Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v and to the setup commands, init and installation import (row 42).
+    why: |-
+      the owner, 2026-12-16: row 32's carve-out is said where the lock is; a command that changes nothing needs no review
+    from: p4#11
 - id: 2
   grade: LOCKED
   text: |-

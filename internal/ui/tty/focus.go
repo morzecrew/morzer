@@ -177,7 +177,7 @@ type keyMap struct {
 	filter, next, sort, views, help, quit                   binding
 	refresh, logs, doctor, palette, jump, restart           binding
 	update, backup, rollback, copy, fleet                   binding
-	hideRun, openRun                                        binding
+	check, restore, verify, hideRun, openRun                binding
 
 	// One direction each: what a key is matched against. Each pair above,
 	// which the help and the hints name, is the union of two of these.
@@ -256,6 +256,9 @@ func (m *consoleModel) keys() keyMap {
 	km.jump = help(newBinding(":"), ":", "go to a tab or an installation by name", "")
 	km.update = help(newBinding("u"), "u", "the row's next release: update or roll back", "")
 	km.backup = help(newBinding("b"), "b", "back up now", "")
+	km.check = help(newBinding("c"), "c", "check for updates; every installation's under all of them", "")
+	km.restore = help(newBinding("e"), "e", "restore the chosen backup, once its installation id is typed", "")
+	km.verify = help(newBinding("v"), "v", "verify the chosen backup", "")
 	km.rollback = help(newBinding("z"), "z", "roll back to the previous release", "")
 	km.copy = help(newBinding("y"), "y", "copy the row's image, id or line", "")
 	km.fleet = help(newBinding("f"), "f", "read the fleet's rows", "")
@@ -274,7 +277,7 @@ func (m *consoleModel) keys() keyMap {
 	}
 	km.restart = help(newBinding("R"), "R", what, "")
 	if m.act.Offer == nil {
-		for _, b := range []*binding{&km.restart, &km.update, &km.backup, &km.rollback} {
+		for _, b := range []*binding{&km.restart, &km.update, &km.backup, &km.rollback, &km.check, &km.restore, &km.verify} {
 			b.SetEnabled(false)
 		}
 	}

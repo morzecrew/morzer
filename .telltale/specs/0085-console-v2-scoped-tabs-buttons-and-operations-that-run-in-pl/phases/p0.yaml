@@ -27,3 +27,45 @@ entries:
   evidence: |-
     `go test -count=1 -run 'TestAReviewFromEveryInstallationIsOfItsInstallation|TestARootCommandHasSudosCredentialsFirst' ./internal/ui/tty/` ok  	github.com/morzecrew/morzer/internal/ui/tty	0.006s
   action: decided
+- n: 3
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T21:43:39Z"
+  attempt: 1
+  claim: |-
+    #797's review: a review now also reads the channel the installation follows, so a download reviewed on one channel is voided once it follows another; commands that change something still run only after a passed review, check and verify still compare only their line
+  evidence: |-
+    `go test -count=1 -run "TestAnotherChannelVoidsTheReview|TestACommandWithNoReviewIsVoidedOnlyByItsLine|TestTheRestoreFieldTakesAPaste|TestARestoreAsksForTheInstallationIdFirst" ./internal/cli/ ./internal/ui/tty/` ok internal/cli; ok internal/ui/tty
+  action: decided
+- n: 4
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-15T21:43:40Z"
+  attempt: 1
+  claim: |-
+    #797's review: the restore field takes a paste as well as keys, on one line with escape sequences and control characters removed; it still takes only the installation id, which status prints, never a password, secret or trust decision
+  evidence: |-
+    `go test -count=1 -run "TestAnotherChannelVoidsTheReview|TestACommandWithNoReviewIsVoidedOnlyByItsLine|TestTheRestoreFieldTakesAPaste|TestARestoreAsksForTheInstallationIdFirst" ./internal/cli/ ./internal/ui/tty/` ok internal/cli; ok internal/ui/tty
+  action: decided
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-15T21:43:40Z"
+  attempt: 1
+  claim: |-
+    no row lists what a review read of the installation, which RFC 0073 decision 44 gives as the installation, its current and staged releases, its lock and whether it is stopped; a download fetches what the followed channel points at, which that list leaves out
+  evidence: internal/cli/tui_act.go
+  action: decided
+  proposal: |-
+    ASSUMED: a review also records the channel the installation follows; a reviewed command does not run once the installation follows another channel, and says 'not run: the channel it follows changed since the review'
+  options:
+  - |-
+    bind only the download to the channel: a review of an update survives a channel change it does not depend on
+  lean: "every review: one identity, and a channel change is rare"
+- n: 6
+  at: "2026-12-15T21:43:40Z"
+  note: |-
+    #797's review: a check of every installation's whose offer fails, or names no check, is recorded as 'cannot check: <why>' and ends the round, as p4#14 has one that does not start; the button and the palette row are drawn only once a summary names an installation with a release to check.

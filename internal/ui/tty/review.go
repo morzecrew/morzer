@@ -100,10 +100,32 @@ func phases(steps []ReviewStep) ([]int, bool) {
 
 // opTypeOf is the operation an action's command journals.
 func opTypeOf(args []string) domain.OperationType {
-	if len(args) == 0 {
+	if len(args) == 0 || unjournaled(args) != "" {
 		return ""
 	}
 	return domain.OperationType(args[0])
+}
+
+// unjournaled is what a command that is no operation of its first word's
+// type does: a check and a download are no update, a verify no backup.
+func unjournaled(args []string) string {
+	switch {
+	case len(args) == 2 && args[0] == "update" && args[1] == "--check":
+		return "check"
+	case len(args) == 2 && args[0] == "update" && args[1] == "--stage":
+		return "download"
+	case len(args) >= 2 && args[0] == "backup" && args[1] == "verify":
+		return "verify"
+	}
+	return ""
+}
+
+// runKind is a run named in a word: its operation's type, or what it does.
+func runKind(args []string) string {
+	if k := unjournaled(args); k != "" {
+		return k
+	}
+	return string(opTypeOf(args))
 }
 
 // reviewButtons are the review's (spec 0085 row 9): the command, where its
@@ -111,6 +133,13 @@ func opTypeOf(args []string) domain.OperationType {
 func (m *consoleModel) reviewButtons() []button {
 	a := m.acting
 	var out []button
+	if a.stage == actTyping {
+		// Row 37: what was typed is reviewed, not run.
+		if a.field != "" {
+			out = append(out, button{label: "Review", key: "enter", main: true, press: m.typedReview})
+		}
+		return append(out, button{label: "Cancel", key: "esc", press: func() tea.Cmd { return m.actKey("esc") }})
+	}
 	if a.stage == actReview && a.review.Passed && a.err == nil {
 		mark := m.palette.Symbols.Active + " "
 		if !m.palette.Unicode {
@@ -207,8 +236,27 @@ func (m *consoleModel) reviewLines(width int) []string {
 			lines = append(lines, p.Secondary(l))
 		}
 	}
-	if a.stage == actReviewing {
+	switch {
+	case a.stage == actTyping:
+		action := a.actions[a.fieldAt]
+		cursor := "▏"
+		if !p.Unicode {
+			cursor = "_"
+		}
+		lines = append(lines, "")
+		for _, l := range ui.Wrap("type "+clean(action.Confirm)+" to restore over it", width) {
+			lines = append(lines, p.Text(l))
+		}
+		lines = append(lines, p.Accent("> ")+p.Bold(clean(a.field))+p.Accent(cursor))
+		for _, l := range ui.Wrap("restore compares it; its review shows what it would do", width) {
+			lines = append(lines, p.Secondary(l))
+		}
+		return lines
+	case a.stage == actReviewing:
 		return append(lines, "", p.Secondary("running its dry run"+g.more))
+	case a.stage == actChecking && r.Action.Direct:
+		// Row 32: no review was read, so nothing was checked against one.
+		return append(lines, "", p.Secondary("starting"+g.more))
 	}
 	opType := opTypeOf(r.Action.Args)
 	took := make([]time.Duration, len(r.Steps))
