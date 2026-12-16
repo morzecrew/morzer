@@ -40,6 +40,9 @@ func returnHarness(t *testing.T) (h *harness, inst domain.Installation, rebind f
 
 // returnHarnessWith is returnHarness with 1.3.0 changed by edit before the
 // update installs it, with set as its parameters.
+//
+// rebind resolves the configuration of the release the pointer names, as
+// every command that moves data refuses to start without one.
 func returnHarnessWith(
 	t *testing.T, edit func(src string), set map[string]string,
 ) (h *harness, inst domain.Installation, rebind func()) {
@@ -64,6 +67,8 @@ func returnHarnessWith(
 		require.NoError(t, err)
 		installed, err := h.Deps.State.LoadInstallation(ctx)
 		require.NoError(t, err)
+		_, err = h.Deps.RuntimeConfigFor(rel, installed)
+		require.NoError(t, err, "a command started now could not resolve %s's configuration", rel.Version())
 		h.Deps.Backup = hookbackup.New(hookbackup.Config{
 			Hooks: h.Deps.Hooks, Release: rel, Installation: installed, Paths: h.Paths,
 			ManagerVersion: "1.0.0",
@@ -517,4 +522,39 @@ func TestAReturnAsksTheReleaseItReturnsToForItsRestoreHook(t *testing.T) {
 	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
 	assert.Equal(t, "1.2.0", installedVersion(ctx, t, h))
 	assert.Equal(t, "12", readSchemaMarker(t, h))
+}
+
+// A value only the newer release declares is retired before the pointer moves
+// to the older one, whose configuration refuses it: otherwise the command
+// that finishes the return could not start.
+func TestAnInterruptedReturnCanBeFinishedWithAParameterOnlyTheNewerDeclares(t *testing.T) {
+	h, inst, rebind := returnHarnessWith(t, func(src string) {
+		editFile(t, filepath.Join(src, "manifest.yaml"), "parameters:\n",
+			"parameters:\n  beta:\n    type: enum\n    values: [on, off]\n    default: \"off\"\n"+
+				"    description: only 1.3.0 reads it\n    services: [app]\n")
+	}, map[string]string{"beta": "on"})
+	installed, err := h.Deps.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, "on", installed.Parameters["beta"])
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.Runtime.OnCall = func(method string) {
+		if method == "Up" {
+			cancel()
+		}
+	}
+	h.Runtime.Fail["Up"] = context.Canceled
+	_, err = returnWith(ctx, h, inst, "")
+	require.Error(t, err)
+	h.Runtime.OnCall = nil
+	delete(h.Runtime.Fail, "Up")
+	require.Equal(t, "1.2.0", installedVersion(context.Background(), t, h), "cut off before the pointer moved")
+
+	rebind()
+	result, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
 }

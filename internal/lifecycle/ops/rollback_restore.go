@@ -269,7 +269,10 @@ func returning(inst domain.Installation, targetRel domain.Release) domain.Instal
 // configuration, would start the newer release over the older data, which its
 // migrations would carry forward again. A failure there needs a person, and
 // `restore --resume` finishes it.
-
+//
+// The saved parameters only the newer release declares are retired before
+// the pointer moves: a `restore --resume` resolves the configuration of the
+// release the pointer names, and the older one refuses those.
 func returnSteps(
 	d *Deps, inst domain.Installation,
 	leaving, target domain.ReleaseRecord, leavingRel, targetRel domain.Release,
@@ -296,10 +299,10 @@ func returnSteps(
 	past := []engine.Step{
 		stepRestoreVolumes(d, inst, targetRel, ref, opts),
 		stepRunRestore(d, inst, targetRel, ref, opts),
+		stepRetireParameters(d, targetRel),
 		stepPointWithBackupSchema(d, leaving, target, targetRel, ref),
 	}
 	past = append(past, apply[migrate:]...)
-	past = append(past, stepRetireParameters(d, targetRel))
 	for _, step := range past {
 		step = overTheData(step)
 		step.Compensate = nil
