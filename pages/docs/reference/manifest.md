@@ -1132,7 +1132,7 @@ Where a check that is `fatal` refuses:
 | --- | --- |
 | `apply`, a first install | Refuses with [exit 3](exit-codes.md), listed with any of the manager's own blockers. Nothing has changed. |
 | `update` | Refuses with exit 3. The checks are the new release's, and the current release keeps running. They run where the manager's own checks do, after the pre-update backup and staging. |
-| boot, `start`, `rollback` | Warns. Each brings back a release that already ran on this machine, and a check that refused there could keep the product down with no way back. |
+| boot, `start`, `rollback`, `rollback --restore` | Warns. Each brings back a release that already ran on this machine, and a check that refused there could keep the product down with no way back. |
 | `doctor` | Fails, as any failing check does. One that is not fatal warns, and `doctor` exits 0. |
 
 `config set` and `restore` do not run preflight checks, the manager's or the
