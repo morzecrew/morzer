@@ -8,8 +8,9 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/morzecrew/morzer/internal/domain"
 	"golang.org/x/sys/windows"
+
+	"github.com/morzecrew/morzer/internal/domain"
 )
 
 const osListElsewhere = "the release's OS list names Linux distributions, and this host is Windows"
