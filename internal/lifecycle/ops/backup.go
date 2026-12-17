@@ -795,6 +795,14 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 							"or with `--component volumes` to put back the volumes alone: %s",
 						freshRestoreCommand(*prior, inst.ID))
 				}
+				// And a backup the release's narrowed backup hook never wrote
+				// into, should the release have changed since: an interrupted
+				// restore holds no update back.
+				if err := manifest.CheckHookCapture(opts.Components, declared, rel.Manifest.NarrowsOperation(domain.OpBackup)); err != nil {
+					return Result{}, domain.AsError(err).WithHint(
+						"restore again from the start with `--component volumes` to put back the volumes alone: %s",
+						freshRestoreCommand(*prior, inst.ID))
+				}
 			}
 		}
 	} else if ref, err = d.resolveBackupRef(ctx, opts.BackupID); err != nil {

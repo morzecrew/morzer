@@ -452,6 +452,38 @@ func TestAResumeThatStoppedNothingIsRefusedAsAFreshRestoreIs(t *testing.T) {
 	}
 }
 
+// A restore interrupted before it stopped anything holds no update back, so the
+// release may narrow its backup hook before the resume. A resume over a backup
+// that hook never wrote into is refused before anything stops, as a fresh
+// restore is.
+func TestAResumeThatStoppedNothingChecksTheBackupHoldsADump(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, backupHookElsewhere)
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+		To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID},
+		Steps: []domain.StepRecord{
+			{ID: "verify-backup", Status: domain.StepInterrupted, Restartable: true},
+			{ID: "stop-services", Status: domain.StepPending, Restartable: true},
+		},
+	}))
+	h.Runtime.Calls = nil
+
+	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "holds no database or files for the restore hook to put back")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that was refused")
+	assert.Contains(t, domain.AsError(err).Hint, "--component volumes")
+}
+
 // `restore --component volumes` ran the restore hook too, which reloaded the
 // database the operator had left out. The hook runs only for a restore that
 // includes the database or the files, and is told which in
