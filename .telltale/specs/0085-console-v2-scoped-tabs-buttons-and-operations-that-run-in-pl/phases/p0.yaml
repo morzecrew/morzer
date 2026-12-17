@@ -168,3 +168,23 @@ entries:
   evidence: |-
     `go test -count=1 -v ./internal/cli/ -run TestARunOutlivesItsConsole|Allowlist|Elevat|Sudo` 11 passed, TestTheConsolesArgvComesFromTheAllowlistAlone and TestSudoIsAddedOnlyForTheSystemTreeWithoutRoot among them
   action: decided
+- n: 18
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T02:18:16Z"
+  attempt: 1
+  claim: |-
+    RFC 0079 P2 changed only needsSudo, which on Windows now never runs an action under sudo; every action still runs as an allowlisted command after a passed review of its own dry run, and no write path was added
+  evidence: internal/cli/tui_act.go:383-388
+  action: decided
+- n: 19
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T02:18:16Z"
+  attempt: 1
+  claim: |-
+    RFC 0079 P2 changed only needsSudo: on Windows the console hands nothing to sudo -v and reads no password, plaintext secret or trust decision; on Linux and a Mac sudo still asks on its own terminal
+  evidence: internal/cli/tui_act.go:383-388
+  action: decided
