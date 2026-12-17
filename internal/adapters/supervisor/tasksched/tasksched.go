@@ -362,17 +362,35 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 
 	// A failure undoes what this call did, as launchd's adapter does: a task
 	// left behind is not fresh on the retry, so EnableNew would leave it off.
+	// What it cannot put back is named, since such a task may run as this
+	// call wrote it.
 	var registered []string
-	rollback := func() {
+	rollback := func(cause error) error {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rollbackBudget)
 		defer cancel()
+		var left []string
 		for _, name := range registered {
+			var err error
 			if fresh[name] {
-				_ = s.schtask(ctx, "/Delete", "/TN", name, "/F")
-				continue
+				// A registration that failed outright left nothing,
+				// which schtasks will not delete.
+				if err = s.schtask(ctx, "/Delete", "/TN", name, "/F"); err != nil {
+					if _, _, ok, serr := s.stored(name); serr == nil && !ok {
+						err = nil
+					}
+				}
+			} else {
+				err = s.register(ctx, name, previous[name])
 			}
-			_ = s.register(ctx, name, previous[name])
+			if err != nil {
+				left = append(left, name)
+			}
 		}
+		if len(left) == 0 {
+			return cause
+		}
+		return domain.Internal(cause, "%s could not be put back as they were", strings.Join(left, ", ")).
+			WithHint("run `morzer doctor` as administrator to see how each differs, then run this again")
 	}
 
 	for _, u := range units {
@@ -385,15 +403,13 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 		}
 		data, err := registration(u.Contents, on)
 		if err != nil {
-			rollback()
-			return domain.Internal(err, "cannot render task %s", u.Name)
+			return rollback(domain.Internal(err, "cannot render task %s", u.Name))
 		}
 		// Counted before it runs: a registration that reports a failure
 		// may still have registered the task.
 		registered = append(registered, u.Name)
 		if err := s.register(ctx, u.Name, data); err != nil {
-			rollback()
-			return err
+			return rollback(err)
 		}
 	}
 	return nil

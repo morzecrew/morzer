@@ -537,8 +537,9 @@ func TestATreeUnderRootHasNoTasks(t *testing.T) {
 	f.stampAt(t, domain.StampBackup, f.now.Add(-30*24*time.Hour))
 	before := len(f.sched.calls)
 
+	// The real clock, so a catch-up that ran would end at its budget.
 	r := tasksched.New(f.sched, f.paths, system, tasksched.WithElevated(func() bool { return true }),
-		tasksched.UnderRoot(), tasksched.WithClock(func() time.Time { return f.now }, time.Millisecond, 50*time.Millisecond))
+		tasksched.UnderRoot(), tasksched.WithClock(time.Now, time.Millisecond, 50*time.Millisecond))
 	assert.False(t, r.Available(ctx))
 	installed, err := r.InstalledUnits(ctx, "demo")
 	require.NoError(t, err)
@@ -713,6 +714,30 @@ func TestAFailedInstallRemovesATaskItsFailureRegistered(t *testing.T) {
 	_, ok, err := f.s.InstalledUnit(tasksched.TaskName("demo", "doctor"))
 	require.NoError(t, err)
 	assert.False(t, ok, "the task the failed call registered stayed")
+}
+
+// A task a failed call cannot put back is named, since it may run as the call
+// wrote it.
+func TestAFailedInstallNamesWhatItCouldNotPutBack(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	p := every()
+	p.UpdateTimer, p.FleetTimer, p.SyncTimer, p.DoctorTimer, p.MetricsDir, p.RotateLogs = false, false, false, false, "", false
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+
+	p.DoctorTimer, p.MetricsDir = true, metricsDir
+	f.sched.fail[`/Create /TN \Morzer\demo\metrics`] = errors.New("refused")
+	f.sched.fail[`/Delete /TN \Morzer\demo\doctor`] = errors.New("Access is denied.")
+	err := f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `\Morzer\demo\doctor could not be put back as they were: `)
+	assert.Contains(t, err.Error(), "refused")
+	assert.Equal(t, "run `morzer doctor` as administrator to see how each differs, then run this again", domain.AsError(err).Hint)
+
+	delete(f.sched.fail, `/Delete /TN \Morzer\demo\doctor`)
+	err = f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "could not be put back")
 }
 
 // A run that cannot be ended keeps its task: deleting it would leave the run
