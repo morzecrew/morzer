@@ -111,6 +111,11 @@ func FetchIntoStore(
 	if _, err := release.Load(fetched); err != nil {
 		return domain.Release{}, false, err
 	}
+	// Every directory entry inside the tree before the tree's own, as
+	// update's stage step does: file contents were fsynced as they were
+	// written, and without the directories a power cut can keep the moved
+	// release while losing entries inside it.
+	atomicfs.SyncTree(fetched)
 	if err := os.Rename(fetched, dest); err != nil {
 		existing, err := d.placeOver(ctx, fetched, dest, resolved, err)
 		if err != nil {
