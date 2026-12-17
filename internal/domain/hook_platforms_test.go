@@ -108,3 +108,34 @@ func TestAHookNarrowedOffAHostDoesNotRunThere(t *testing.T) {
 	assert.Equal(t, "web", checks[0].Name)
 	assert.Len(t, m.HealthChecksOn("linux"), 2)
 }
+
+// platforms written as null is still a key an older manager refuses, so it
+// needs the floor as a list does, for each kind (#673's rule).
+func TestNullHookPlatformsNeedTheirFloor(t *testing.T) {
+	m := manifestWithHooks([]Platform{PlatformLinux}, nil)
+	m.Compatibility.MinManagerVersion = MustParseVersion("0.26.0")
+	for _, path := range [][]string{
+		{"operations", "migrate", "platforms"},
+		{"operations", "migrate", "[]", "platforms"},
+		{"preflight", "disk", "platforms"},
+		{"health", "checks", "[]", "platforms"},
+	} {
+		err := m.CheckNullKeys([][]string{path})
+		require.Error(t, err, path)
+		assert.Contains(t, err.Error(), "must be at least "+HookPlatformsMinManagerVersion, path)
+	}
+}
+
+// A health check's URL error names the check by its place in the manifest,
+// whatever a platform left out before it.
+func TestAHealthChecksErrorNamesItsOwnIndex(t *testing.T) {
+	m := manifestWithHooks([]Platform{PlatformLinux, PlatformDarwin}, nil)
+	m.Compatibility.MinManagerVersion = MustParseVersion(HookPlatformsMinManagerVersion)
+	m.Health.Checks = []HealthCheck{
+		{Name: "linux-only", Type: HealthHTTP, URL: "http://127.0.0.1/", Platforms: []Platform{PlatformLinux}},
+		{Name: "templated", Type: HealthHTTP, URL: "http://127.0.0.1:{{ .Params.missing }}/"},
+	}
+	_, err := m.ResolveHealthChecks(Parameters{}, nil, "darwin")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "health.checks[1].url")
+}

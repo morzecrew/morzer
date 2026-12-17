@@ -246,18 +246,21 @@ func (m *Manifest) ResolvePorts(params Parameters, profiles []string) ([]PortReq
 // host:port pair the manager does not publish, and a command is the vendor's
 // executable. Extending either is decision 5's "a third field is a new RFC".
 func (m *Manifest) ResolveHealthChecks(params Parameters, profiles []string, platform string) ([]HealthCheck, error) {
-	out := m.HealthChecksOn(platform)
-
-	for i := range out {
-		if out[i].Type != HealthHTTP || out[i].URL == "" {
+	var out []HealthCheck
+	// By the manifest's own index, so an error names the check as written
+	// whatever a platform left out before it.
+	for i, c := range m.Health.Checks {
+		if !onPlatform(c.Platforms, platform) {
 			continue
 		}
-		url, err := params.Resolve(
-			fmt.Sprintf("health.checks[%d].url", i), out[i].URL, profiles)
-		if err != nil {
-			return nil, err
+		if c.Type == HealthHTTP && c.URL != "" {
+			url, err := params.Resolve(fmt.Sprintf("health.checks[%d].url", i), c.URL, profiles)
+			if err != nil {
+				return nil, err
+			}
+			c.URL = url
 		}
-		out[i].URL = url
+		out = append(out, c)
 	}
 	return out, nil
 }
