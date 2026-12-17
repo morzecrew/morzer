@@ -188,3 +188,23 @@ entries:
     RFC 0079 P2 changed only needsSudo: on Windows the console hands nothing to sudo -v and reads no password, plaintext secret or trust decision; on Linux and a Mac sudo still asks on its own terminal
   evidence: internal/cli/tui_act.go:383-388
   action: decided
+- n: 20
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T02:43:15Z"
+  attempt: 1
+  claim: |-
+    RFC 0079 P2's review fix made the console's uid seam count as root on Windows, so no action there is offered under sudo; every action still runs as an allowlisted command after a passed review of its own dry run, and no write path was added
+  evidence: internal/cli/tui_act.go:350-360
+  action: decided
+- n: 21
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T02:43:15Z"
+  attempt: 1
+  claim: |-
+    with the console's uid counting as root on Windows, it hands nothing to sudo -v there and reads no password; on Linux and a Mac the seam is still os.Geteuid, and sudo still asks on its own terminal
+  evidence: internal/cli/host_unix.go
+  action: decided
