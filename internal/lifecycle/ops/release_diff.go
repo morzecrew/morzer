@@ -165,6 +165,9 @@ func describePreflight(c domain.PreflightCheck) string {
 	if c.Remedy != "" {
 		out += ", remedy " + strconv.Quote(c.Remedy)
 	}
+	if c.Platforms != nil {
+		out += ", platforms " + domain.JoinPlatforms(c.Platforms)
+	}
 	return out
 }
 
