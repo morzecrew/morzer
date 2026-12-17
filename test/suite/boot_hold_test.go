@@ -651,3 +651,18 @@ func TestDoctorWarnsOfAnInitrdThatBringsUpTheNetwork(t *testing.T) {
 	h.Deps.InitrdNetwork = func(context.Context) string { return "the kernel command line sets rd.neednet=1" }
 	assert.Equal(t, events.CheckOK, doctorCheck(t, h, "system.boot-steps").Status)
 }
+
+// Boot steps run on Linux alone, so doctor asks about them nowhere else
+// (RFC 0079 §5.9).
+func TestDoctorAsksAboutBootStepsOnLinuxAlone(t *testing.T) {
+	h := withSteps(t, "demo", twoBootSteps)
+	applyBaseline(t, h)
+	for _, platform := range []string{"windows", "darwin"} {
+		h.Deps.Platform = platform
+		report, err := ops.Doctor(context.Background(), h.Deps)
+		require.NoError(t, err)
+		for _, r := range report.Results {
+			assert.NotEqual(t, "system.boot-steps", r.ID, platform)
+		}
+	}
+}

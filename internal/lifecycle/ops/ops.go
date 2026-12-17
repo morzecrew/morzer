@@ -188,8 +188,8 @@ type Deps struct {
 
 	// DiskEncrypted reports whether the disk under the rendered secrets and
 	// the age identity is encrypted: FileVault, on a Mac (RFC 0055 decision
-	// 5). Nil where the disk is not checked, as on Linux, whose secrets
-	// render to a tmpfs.
+	// 5), and BitLocker on Windows (RFC 0079 decision 5). Nil where the disk
+	// is not checked, as on Linux, whose secrets render to a tmpfs.
 	DiskEncrypted func(context.Context) (bool, error)
 
 	// RunDirWriters lists who other than root can write a directory, for
@@ -349,7 +349,8 @@ func (d *Deps) freeSpace(path string) (int64, error) {
 	return atomicfs.FreeSpace(path)
 }
 
-// RefuseUnencryptedDisk is the FileVault gate (RFC 0055 decision 5): where the
+// RefuseUnencryptedDisk is the disk-encryption gate, FileVault on a Mac (RFC
+// 0055 decision 5) and BitLocker on Windows (RFC 0079 decision 5): where the
 // disk is checked and found unencrypted, plaintext is refused unless this
 // installation set `secrets.allow_unencrypted_disk`. The store asks it first in
 // every render, and every command that stores a secret before it renders asks
@@ -371,18 +372,87 @@ func (d *Deps) refuseUnencryptedDisk(ctx context.Context, allowed bool) error {
 	if d.DiskEncrypted == nil || allowed {
 		return nil
 	}
+	enc := d.encryption()
 	on, err := d.DiskEncrypted(ctx)
 	if err != nil {
-		return domain.SecretsError(err, "cannot tell whether FileVault is on, so no secret is decrypted to disk").
-			WithHint("run `fdesetup status` to see what it reports")
+		return domain.SecretsError(err, "cannot tell whether %s is on, so no secret is decrypted to disk", enc.name).
+			WithHint("%s", enc.status)
 	}
 	if on {
 		return nil
 	}
 	return domain.SecretsError(nil,
-		"FileVault is off, and decrypted secrets would be written to an unencrypted disk").
-		WithHint("turn FileVault on in System Settings, Privacy & Security; or, accepting that anyone " +
-			"with this disk can read every secret, run `morzer config set secrets.allow_unencrypted_disk=true`")
+		"%s is off, and decrypted secrets would be written to an unencrypted disk", enc.name).
+		WithHint("%s; or, accepting that anyone with this disk can read every secret, run "+
+			"`morzer config set secrets.allow_unencrypted_disk=true`", enc.remedy)
+}
+
+// encryption is what encrypts the disk under the rendered secrets on this
+// platform: its name, how to see what it reports, and how to turn it on.
+type encryption struct{ name, status, remedy string }
+
+func (d *Deps) encryption() encryption {
+	if d.platform() != "windows" {
+		return encryption{
+			name:   "FileVault",
+			status: "run `fdesetup status` to see what it reports",
+			remedy: "turn FileVault on in System Settings, Privacy & Security",
+		}
+	}
+	// The volumes RunDir and the age identity are on, which the gate asks
+	// about, C: for the machine's tree. Enable-BitLocker refuses while
+	// install media is in a drive (0x80310030), and a volume setup encrypted
+	// with no key protector stays at ProtectionStatus 0 until
+	// Resume-BitLocker (RFC 0079 decision 5, spike S4).
+	system := driveOf(os.Getenv("SystemDrive"))
+	if system == "" {
+		system = "C:"
+	}
+	var steps []string
+	var volumes []string
+	for _, p := range []string{d.Paths.RunDir, d.Paths.AgeIdentityFile()} {
+		vol := driveOf(p)
+		if vol == "" {
+			vol = system
+		}
+		if slices.Contains(volumes, vol) {
+			continue
+		}
+		volumes = append(volumes, vol)
+		steps = append(steps, bitLockerSteps(vol, system))
+	}
+	remedy := steps[0]
+	if len(steps) > 1 {
+		remedy = fmt.Sprintf("for %s, %s; and for %s, %s", volumes[0], steps[0], volumes[1], steps[1])
+	}
+	return encryption{
+		name:   "BitLocker",
+		status: "run `Get-BitLockerVolume` in an elevated PowerShell to see what it reports",
+		remedy: "with any install media out of the drives, in an elevated PowerShell run " + remedy,
+	}
+}
+
+// driveOf is the drive a Windows path names, "D:" say, read from its text
+// whatever host this runs on, or "".
+func driveOf(path string) string {
+	if len(path) < 2 || path[1] != ':' {
+		return ""
+	}
+	return strings.ToUpper(path[:2])
+}
+
+// bitLockerSteps turns BitLocker on for vol: with the TPM on the system
+// volume, and on a data volume, which a TPM protector cannot be, with a
+// recovery password and unlocked at boot through the system volume's.
+func bitLockerSteps(vol, system string) string {
+	if vol == system {
+		return fmt.Sprintf("`Enable-BitLocker -MountPoint %[1]s -TpmProtector`, then "+
+			"`Add-BitLockerKeyProtector -MountPoint %[1]s -RecoveryPasswordProtector`, keeping the "+
+			"recovery password it prints somewhere other than this machine, then `Resume-BitLocker -MountPoint %[1]s`", vol)
+	}
+	return fmt.Sprintf("`Enable-BitLocker -MountPoint %[1]s -RecoveryPasswordProtector`, keeping the "+
+		"recovery password it prints somewhere other than this machine, then "+
+		"`Enable-BitLockerAutoUnlock -MountPoint %[1]s`, which needs the system volume protected first", vol)
 }
 
 // RenderSecrets renders the release's secrets into the secrets directory,

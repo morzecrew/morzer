@@ -385,6 +385,32 @@ func (m BackupManifest) CheckRestoreHook(selected []Component, version domain.Ve
 			"restore with `--component`: `--component volumes` puts back the volumes alone")
 }
 
+// CheckHookCapture refuses a restore that would run the restore hook over a
+// backup holding nothing a backup hook wrote, where the release narrows its
+// backup hook to some platforms: such a backup was taken where the hook did
+// not run, and the restore hook, finding no dump, would fail after the
+// volumes went back. Refused before anything is written. declared is whether
+// the release runs a restore hook here, and narrowed whether it narrows its
+// backup hook.
+//
+// ponytail: inferred from the release, not recorded in the backup; record the
+// platform a backup was taken on if a release that narrows its backup hook
+// must also restore a backup its hook wrote nothing into.
+func (m BackupManifest) CheckHookCapture(selected []Component, declared, narrowed bool) error {
+	if !declared || !narrowed || !SelectsHookData(selected) {
+		return nil
+	}
+	for _, c := range m.Components {
+		if c.Component == ComponentDatabase || c.Component == ComponentFiles {
+			return nil
+		}
+	}
+	return domain.BackupError(domain.ErrUnsupported,
+		"backup %s holds no database or files for the restore hook to put back", m.ID).
+		WithHint("its release runs the backup hook only on some platforms, so the backup was taken where it did " +
+			"not run; `--component volumes` puts back its volumes alone")
+}
+
 // ComponentRecord is one part of a backup with its checksum.
 type ComponentRecord struct {
 	Component Component `json:"component"`

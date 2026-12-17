@@ -35,6 +35,9 @@ name.
 A hook runs on the host, as root. In a release made for a Mac it runs on macOS
 too, with macOS's tools; [Running a release on a
 Mac](running-on-a-mac.md#write-hooks-for-both-hosts) says what that rules out.
+No hook runs on Windows yet: a release that lists `windows` gives each hook
+the [`platforms`](../reference/manifest.md#hooks-for-some-platforms) it runs
+on, `[linux]` say, and declares no hook that would run there.
 
 ## What a hook is told
 

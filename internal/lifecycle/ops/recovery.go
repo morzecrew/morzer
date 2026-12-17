@@ -898,7 +898,7 @@ func stepMoveIdentityAside(d *Deps, suite agecrypt.Suite) engine.Step {
 			}
 			// 0400 before the move, so a stop between the two cannot leave
 			// the kept identity looser than promised.
-			if err := os.Chmod(path, 0o400); err != nil {
+			if err := atomicfs.Chmod(path, 0o400); err != nil {
 				return domain.SecretsError(err, "cannot make %s 0400", path)
 			}
 			if err := os.Rename(path, aside); err != nil {

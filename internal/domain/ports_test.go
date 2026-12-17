@@ -111,7 +111,7 @@ func TestAPortEntryCanDependOnTheProfilesSelected(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, got, 1, "no installation, as in `release verify`, selects nothing")
 
-	checks, err := m.ResolveHealthChecks(params, []string{"base", "mkcp"})
+	checks, err := m.ResolveHealthChecks(params, []string{"base", "mkcp"}, "linux")
 	require.NoError(t, err)
 	assert.Equal(t, "http://127.0.0.1/base", checks[0].URL, "the selection is in layering order")
 

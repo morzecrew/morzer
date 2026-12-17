@@ -26,7 +26,7 @@ func ingestRelay(domain.Paths) compose.Option { return func(*compose.Runtime) {}
 var engineUser func() (uid, gid int, err error)
 
 // diskEncryption is nil on Linux, whose secrets render to a tmpfs.
-func diskEncryption(exec.Runner) func(context.Context) (bool, error) { return nil }
+func diskEncryption(exec.Runner, domain.Paths) func(context.Context) (bool, error) { return nil }
 
 // runDirWriters is nil on Linux, whose /run only root can write.
 func runDirWriters(exec.Runner) func(context.Context, string) ([]string, error) { return nil }

@@ -58,7 +58,7 @@ func TestEachTierPublishesItsOwnPort(t *testing.T) {
 	assert.Equal(t, []string{"8443/tcp", "9443/tcp"}, []string{ports[0].String(), ports[1].String()},
 		"preflight must check both published ports, each from its own parameter")
 
-	checks, err := rel.Manifest.ResolveHealthChecks(params, nil)
+	checks, err := rel.Manifest.ResolveHealthChecks(params, nil, "linux")
 	require.NoError(t, err)
 
 	byName := map[string]string{}

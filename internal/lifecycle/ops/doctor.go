@@ -379,8 +379,8 @@ func (d *Deps) doctorChecks(ctx context.Context) []preflight.Check {
 
 	if d.Supervisor != nil {
 		checks = append(checks, d.checkUnits(inst), d.checkUnitsManagerBinary(inst))
-		// Steps run on Linux alone (RFC 0075 decision 27).
-		if d.platform() != "darwin" {
+		// Steps run on Linux alone (RFC 0075 decision 27; RFC 0079 §5.9).
+		if d.platform() == "linux" {
 			checks = append(checks, d.checkBootSteps(inst))
 		}
 	}
@@ -1393,7 +1393,7 @@ func (d *Deps) checkEngineVersion() preflight.Check {
 // checkSecretOwners says when a declared owner is set aside: an engine that
 // reads the host as one user, a Mac's Docker Desktop, lets a container read a
 // secret only when that user can, and then every container uid can (RFC 0055
-// decision 17). A warning that asks nothing of the operator, as the weaker
+// decision 17), and Windows, which has no uids. A warning that asks nothing of the operator, as the weaker
 // guarantees on a Mac are stated on every run (decision 1).
 func (d *Deps) checkSecretOwners(rel domain.Release) preflight.Check {
 	return preflight.Check{
@@ -1405,6 +1405,13 @@ func (d *Deps) checkSecretOwners(rel domain.Release) preflight.Check {
 			schema, err := release.LoadSecretSchema(rel)
 			if err != nil || !schema.DeclaresOwner() {
 				return preflight.OK("no secret declares an owner")
+			}
+			// A uid names no account on Windows (RFC 0079 decision 4).
+			if d.platform() == "windows" {
+				return preflight.Warn(
+					"nothing to change here: the owner a release declares is enforced on Linux",
+					"owner is not enforced on Windows, where a uid names no account: a rendered "+
+						"secret is readable by SYSTEM and Administrators")
 			}
 			if d.SelectedEngineUser() == nil {
 				return preflight.OK("each declared owner is the one user its file is given to")
@@ -1436,8 +1443,9 @@ func checkMacRouting() preflight.Check {
 
 // checkDiskEncryption fails while the disk under the rendered secrets and the
 // age identity is not encrypted, whether or not secrets.allow_unencrypted_disk
-// lets them render there (RFC 0055 decision 5): whoever has the disk and the
-// identity beside the state reads every secret, rendered or not.
+// lets them render there (RFC 0055 decision 5, RFC 0079 decision 5): whoever
+// has the disk and the identity beside the state reads every secret, rendered
+// or not.
 func (d *Deps) checkDiskEncryption(inst domain.Installation) preflight.Check {
 	return preflight.Check{
 		ID:          "secrets.disk-encryption",
@@ -1445,24 +1453,23 @@ func (d *Deps) checkDiskEncryption(inst domain.Installation) preflight.Check {
 		Description: "the disk under decrypted secrets and the age identity is encrypted",
 		Fatal:       true,
 		Run: func(ctx context.Context) events.CheckResult {
+			enc := d.encryption()
 			on, err := d.DiskEncrypted(ctx)
 			if err != nil {
-				return preflight.Fail("run `fdesetup status` to see what it reports",
-					"cannot tell whether FileVault is on: %v", err)
+				return preflight.Fail(enc.status, "cannot tell whether %s is on: %v", enc.name, err)
 			}
 			if on {
-				return preflight.OK("FileVault is on")
+				return preflight.OK("%s is on", enc.name)
 			}
-			remedy := "turn FileVault on in System Settings, Privacy & Security: it encrypts the volume " +
-				"in place. If this disk left your hands while it was off, treat the age identity and " +
-				"every secret as exposed, and rotate them"
+			remedy := enc.remedy + ": it encrypts the volume in place. If this disk left your hands while " +
+				"it was off, treat the age identity and every secret as exposed, and rotate them"
 			if inst.Policy.AllowUnencryptedDisk {
-				return preflight.Fail(remedy, "FileVault is off, and secrets.allow_unencrypted_disk lets "+
+				return preflight.Fail(remedy, "%s is off, and secrets.allow_unencrypted_disk lets "+
 					"secrets render on it: the age identity and the decrypted secrets are readable by "+
-					"anyone with the disk")
+					"anyone with the disk", enc.name)
 			}
-			return preflight.Fail(remedy, "FileVault is off: the age identity is readable by anyone with "+
-				"the disk, and secrets do not render until it is on")
+			return preflight.Fail(remedy, "%s is off: the age identity is readable by anyone with "+
+				"the disk, and secrets do not render until it is on", enc.name)
 		},
 	}
 }
@@ -2314,8 +2321,8 @@ func (d *Deps) checkHealth(inst domain.Installation, rel domain.Release) preflig
 		// target (#292). What it reports when it does not probe only warns.
 		Fatal: true,
 		Run: func(ctx context.Context) events.CheckResult {
-			if len(rel.Manifest.Health.Checks) == 0 {
-				return preflight.OK("the release declares no health checks")
+			if len(rel.Manifest.HealthChecksOn(d.platform())) == 0 {
+				return preflight.OK("the release declares no health checks this host runs")
 			}
 			if inst.Stopped != nil {
 				return preflight.OK("not probed: %s", inst.Stopped.Describe())

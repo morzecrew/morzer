@@ -579,10 +579,21 @@ func TestARestoreNeedsAHookOnlyForTheDatabaseAndFiles(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "holds the files component, ") {
 		t.Errorf("a database asked for out of a backup whose dump may be filed as files: %v", err)
 	}
+	// A restore hook over a backup a narrowed backup hook wrote nothing into
+	// is refused, unless the volumes alone are asked for.
+	err = volumes.CheckHookCapture(nil, true, true)
+	if err == nil || !strings.Contains(err.Error(), "backup b3 holds no database or files") {
+		t.Errorf("a restore hook over a backup its hook never wrote: %v", err)
+	}
 	for name, err := range map[string]error{
-		"the hook declared":   database.CheckRestoreHook(nil, v, true),
-		"volumes selected":    database.CheckRestoreHook([]ports.Component{ports.ComponentVolumes}, v, false),
-		"a backup of volumes": volumes.CheckRestoreHook(nil, v, false),
+		"capture, volumes selected":  volumes.CheckHookCapture([]ports.Component{ports.ComponentVolumes}, true, true),
+		"capture, no restore hook":   volumes.CheckHookCapture(nil, false, true),
+		"capture, hook not narrowed": volumes.CheckHookCapture(nil, true, false),
+		"capture, a database held":   database.CheckHookCapture(nil, true, true),
+		"capture, files held":        files.CheckHookCapture(nil, true, true),
+		"the hook declared":          database.CheckRestoreHook(nil, v, true),
+		"volumes selected":           database.CheckRestoreHook([]ports.Component{ports.ComponentVolumes}, v, false),
+		"a backup of volumes":        volumes.CheckRestoreHook(nil, v, false),
 	} {
 		if err != nil {
 			t.Errorf("%s was refused: %v", name, err)

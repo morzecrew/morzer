@@ -264,8 +264,9 @@ jobs:
   # The packages a Windows host stands on, on Windows (RFC 0079 decision
   # 21): paths, locks, file replacement and the copy that refuses links, the
   # access lists modes name, the protected tree, the walk of who can replace
-  # a file, a release's placement, and the Job Object a command runs in. The rest of the tree only type-checks
-  # there until the phases that build it.
+  # a file, a release's placement, the Job Object a command runs in, and
+  # BitLocker read through Windows PowerShell. The rest of the tree only
+  # type-checks there until the phases that build it.
   windows:
     name: Test (Windows)
     needs: [changes, quality]
@@ -286,17 +287,21 @@ jobs:
           ./internal/infra/atomicfs/...
           ./internal/infra/lock/...
           ./internal/infra/exec/...
+          ./internal/adapters/bitlocker/...
 
       # The Windows halves of packages whose other tests are POSIX's until
       # their phases port them: the port probe, memory and file system, the
-      # key file open, Compose's refusal, and the guard on the machine's tree:
-      # an elevated token, and a tree only init makes.
+      # Windows edition system.os names, the key file open, Compose's refusal,
+      # the guard on the machine's tree (an elevated token, and a tree only init
+      # makes), the PATH a task running as SYSTEM searches, and a hook loaded
+      # with no executable bit.
       - run: >-
           go test -run Windows
           ./internal/lifecycle/preflight/
           ./internal/adapters/verify/minisign/
           ./internal/adapters/runtime/compose/
           ./internal/cli/
+          ./internal/release/
 
       # The journal: appends and the trim share its lock, and the trim and a
       # removal replace or delete it while it is held.

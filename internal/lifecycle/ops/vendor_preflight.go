@@ -16,7 +16,7 @@ import (
 // a fatal one may refuse here: not at boot, in `start` or in `rollback`, which
 // bring back a release that already ran (decision 4).
 func (d *Deps) vendorChecks(rel domain.Release, env ports.HookEnv, refuse bool) []preflight.Check {
-	names := rel.Manifest.PreflightNames()
+	names := rel.Manifest.PreflightOn(d.platform())
 	checks := make([]preflight.Check, 0, len(names))
 	for _, name := range names {
 		spec := rel.Manifest.Preflight[name]

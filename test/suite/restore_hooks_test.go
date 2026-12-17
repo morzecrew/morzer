@@ -326,6 +326,46 @@ func TestARestoreThatWouldSkipTheDatabaseIsRefusedBeforeAnythingChanges(t *testi
 	assert.Equal(t, "the-quarterly-report.pdf", h.Runtime.VolumeContents["demo_uploads"])
 }
 
+// backupHookElsewhere narrows the backup hook to a platform this host is not,
+// so a backup taken here holds the volumes and nothing the hook wrote.
+func backupHookElsewhere(t *testing.T, dir string) {
+	other := "darwin"
+	if runtime.GOOS == "darwin" {
+		other = "linux"
+	}
+	madeForDarwin(t, dir)
+	patchManifest(t, dir, "    command: [\"hooks/backup\"]\n", "    command: [\"hooks/backup\"]\n    platforms: ["+other+"]\n")
+	patchManifest(t, dir, `min_manager_version: "`+domain.PlatformsMinManagerVersion+`"`,
+		`min_manager_version: "`+domain.HookPlatformsMinManagerVersion+`"`)
+}
+
+// A backup taken where the release's backup hook does not run holds no dump.
+// The restore hook, run over it on a host where the hook does run, found none
+// and failed after the volumes went back. It is refused before anything stops,
+// and the volumes alone can still be restored.
+func TestARestoreHookIsNotRunOverABackupItsHookNeverWrote(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, backupHookElsewhere)
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	h.Runtime.VolumeContents["demo_uploads"] = "written-since-the-backup"
+	h.Runtime.Calls = nil
+
+	result, err := restoreAll(h, inst)
+
+	require.Error(t, err, "the restore hook ran over a backup that holds no dump")
+	refusal := domain.AsError(err)
+	assert.Contains(t, refusal.Message, "holds no database or files for the restore hook to put back")
+	assert.Contains(t, refusal.Hint, "--component volumes")
+	assert.Empty(t, result.Record.ID, "the refusal was journaled as a restore")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a restore that was refused")
+	assert.Equal(t, "written-since-the-backup", h.Runtime.VolumeContents["demo_uploads"], "a volume was written")
+
+	_, err = restoreAll(h, inst, ports.ComponentVolumes)
+	require.NoError(t, err, "the volumes alone could not be restored")
+	assert.Equal(t, "the-quarterly-report.pdf", h.Runtime.VolumeContents["demo_uploads"])
+}
+
 // The engine refuses the same, whichever part of the restore it is asked for,
 // so a caller that reaches it another way -- a resume of a restore journaled
 // before the refusal existed -- cannot skip the database either. The volumes
@@ -410,6 +450,38 @@ func TestAResumeThatStoppedNothingIsRefusedAsAFreshRestoreIs(t *testing.T) {
 			require.NoError(t, err, "the fresh restore the refusal named does not get through")
 		})
 	}
+}
+
+// A restore interrupted before it stopped anything holds no update back, so the
+// release may narrow its backup hook before the resume. A resume over a backup
+// that hook never wrote into is refused before anything stops, as a fresh
+// restore is.
+func TestAResumeThatStoppedNothingChecksTheBackupHoldsADump(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, backupHookElsewhere)
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+		To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID},
+		Steps: []domain.StepRecord{
+			{ID: "verify-backup", Status: domain.StepInterrupted, Restartable: true},
+			{ID: "stop-services", Status: domain.StepPending, Restartable: true},
+		},
+	}))
+	h.Runtime.Calls = nil
+
+	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "holds no database or files for the restore hook to put back")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that was refused")
+	assert.Contains(t, domain.AsError(err).Hint, "--component volumes")
 }
 
 // `restore --component volumes` ran the restore hook too, which reloaded the

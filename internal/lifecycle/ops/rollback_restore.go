@@ -124,9 +124,14 @@ func returnWithBackup(
 					"if the database is kept there, return with a backup that captured it",
 				ref.ID, skipped, target.Version, leaving.Version))
 		}
-		_, declared := targetRel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore)
+		_, declared := targetRel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore, d.platform())
 		if err := manifest.CheckRestoreHook(opts.Components, target.Version, declared); err != nil {
 			return Result{}, err
+		}
+		if err := manifest.CheckHookCapture(opts.Components, declared, targetRel.Manifest.NarrowsOperation(domain.OpBackup)); err != nil {
+			return Result{}, domain.AsError(err).WithHint(
+				"its release runs the backup hook only on some platforms, so the backup was taken where it did not run; " +
+					"name a backup the hook wrote into with `--restore=<backup>`")
 		}
 		if len(opts.Components) == 0 || slices.Contains(opts.Components, ports.ComponentVolumes) {
 			if err := manifest.CheckVolumeRecords(); err != nil {

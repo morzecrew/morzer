@@ -640,6 +640,53 @@ platform, Quadlet on a Mac, needs no `platforms` on its files. Either key needs
 `compatibility.min_manager_version` of at least `0.24.0`, because an older
 manager cannot decode it.
 
+#### Hooks for some platforms
+
+An operation step, a preflight check and a health check can each name the
+platforms they run on. One that names none runs on every platform the release
+runs on. No hook runs on Windows yet, so a release that lists `windows` narrows
+each hook to the others:
+
+```yaml
+requirements:
+  platforms: [linux, windows]
+operations:
+  migrate:
+    kind: hook
+    command: [hooks/migrate]
+    platforms: [linux]
+health:
+  checks:
+    - name: api
+      type: http
+      url: http://127.0.0.1:18080/health
+    - name: queue
+      type: command
+      command: [hooks/queue-depth]
+      platforms: [linux]
+compatibility:
+  min_manager_version: "0.27.0"
+```
+
+- **A step, check or health check is skipped on a platform it does not
+  name.** On Windows, the release above migrates nothing and checks only
+  `api`. A backup or a restore with no step that runs there is the same as
+  one the release does not declare.
+- **A backup taken where its hook does not run holds no dump.** Where the
+  release narrows its `backup` step and runs a `restore` hook, `morzer restore`
+  refuses such a backup before anything stops, since the hook would find
+  nothing to put back. `--component volumes` puts back its volumes alone.
+- **A hook that would run on Windows is refused when the release loads.**
+  That is a hook with no `platforms` in a release that lists `windows`, or
+  one whose `platforms` names `windows`. A health check of type `http` or
+  `tcp`, and a `runtime-service` step, are not hooks: they run on Windows
+  unnarrowed.
+
+Each list names `linux`, `darwin` or `windows`, at least one, each once, and
+stays within `requirements.platforms`. Any of them needs
+`compatibility.min_manager_version` of at least `0.27.0`, because an older
+manager refuses it as unknown.
+
 ### Ports
 
 Each entry names a host port the way a Compose file publishes one, without the
@@ -943,6 +990,7 @@ would never run.
 | `service` | string | For `runtime-service`: the Compose service to run. Not allowed for `hook`. |
 | `timeout` | duration | Time budget. Default `10m`. |
 | `restartable` | bool | For `restore` only: the hook, cut off part way, may be run again from the start, so [`restore --resume`](commands.md#restore) runs it again instead of refusing. Default `false`. Declared at all, `false` included, it needs `min_manager_version` 0.14.0: an older manager refuses the key. |
+| `platforms` | list | The platforms the step runs on. Absent, every platform the release runs on. See [Hooks for some platforms](#hooks-for-some-platforms). |
 
 The two kinds are not collapsed into one field because their failure semantics
 differ: a hook runs on the host and sees the host's filesystem, a runtime
@@ -1120,6 +1168,7 @@ preflight:
 | `fatal` | bool | | Whether a failure refuses `apply` and `update`. Default `false`, and a failure only warns. |
 | `timeout` | duration | | Time budget. Default `30s`, at most `2m`. |
 | `remedy` | string | | What the operator should do about a failure, shown with it. One line of at most 200 characters, with no control or formatting characters. |
+| `platforms` | list | | The platforms the check runs on. Absent, every platform the release runs on. See [Hooks for some platforms](#hooks-for-some-platforms). |
 
 Names follow the rule for task names. The checks run in name order, after the
 manager's own, and all of a bundle's checks may take at most `5m` between them.
@@ -1501,7 +1550,8 @@ until an operation runs the task.
 ## health
 
 `checks` is a list; each entry has a unique `name`, a `type`, a `timeout`
-(default `120s`) and an optional `start_period`.
+(default `120s`), an optional `start_period`, and optional `platforms`, the
+platforms it runs on (see [Hooks for some platforms](#hooks-for-some-platforms)).
 
 | `type` | Additional field | Meaning |
 | --- | --- | --- |

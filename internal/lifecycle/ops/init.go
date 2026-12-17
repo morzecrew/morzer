@@ -160,8 +160,9 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 				"or `morzer update` to install a new release")
 	}
 
-	// Before any step writes, so no identity is created on a disk FileVault
-	// does not encrypt (RFC 0055 decision 5). Again under the lock.
+	// Before any step writes, so no identity is created on a disk FileVault or
+	// BitLocker does not encrypt (RFC 0055 and 0079 decision 5). Again under
+	// the lock.
 	if err := d.refuseInitOnUnencryptedDisk(ctx, d.State, exists, opts); err != nil {
 		return Result{}, err
 	}
@@ -906,7 +907,7 @@ func (d *Deps) pqKeyForInit(ctx context.Context, repair bool) (domain.PublicKey,
 	return minter.Mint(ctx)
 }
 
-// RefuseInitOnUnencryptedDisk is init's FileVault gate for what runs before
+// RefuseInitOnUnencryptedDisk is init's disk-encryption gate for what runs before
 // Init and writes: the wizard, which can write a recovery key. It reads the
 // installation in st, which is the one for the product the wizard chose, and
 // not always d.State's.
@@ -921,7 +922,7 @@ func RefuseInitOnUnencryptedDisk(ctx context.Context, d *Deps, st ports.StateSto
 	return d.refuseInitOnUnencryptedDisk(ctx, st, exists, opts)
 }
 
-// refuseInitOnUnencryptedDisk is the FileVault gate for init. A repair is held
+// refuseInitOnUnencryptedDisk is the disk-encryption gate for init. A repair is held
 // to what its installation set, unless the flag says otherwise; a first init has
 // only the flag.
 func (d *Deps) refuseInitOnUnencryptedDisk(ctx context.Context, st ports.StateStore, exists bool, opts InitOptions) error {

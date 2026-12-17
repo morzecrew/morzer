@@ -22,6 +22,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"sort"
 	"strings"
 	"time"
@@ -104,8 +105,8 @@ func WithRenderDirMode(mode func() fs.FileMode) Option {
 }
 
 // WithRenderGate asks gate first in every render, before the state is read or
-// a file is written: the FileVault gate on a Mac, where decrypted secrets land
-// on a disk (RFC 0055 decision 5). The store is the one place every render
+// a file is written: the disk-encryption gate on a Mac and on Windows, where
+// decrypted secrets land on a disk (RFC 0055 and 0079 decision 5). The store is the one place every render
 // passes through, so no path that writes plaintext can miss it.
 func WithRenderGate(gate func(context.Context) error) Option {
 	return func(s *Store) { s.renderGate = gate }
@@ -332,8 +333,16 @@ func (s *Store) missing(err error) error {
 			WithHint("install sops there, or point the manager at the sops it should run")
 	}
 	return domain.SecretsError(err, "sops is not installed, or not on PATH").
-		WithHint("install sops where the manager runs, on the PATH of the user running it; " +
-			"`morzer doctor` checks it")
+		WithHint("%s", installSops())
+}
+
+// installSops says where sops goes: on Windows beside morzer.exe, where a
+// task running as SYSTEM finds it too (RFC 0079 decision 24).
+func installSops() string {
+	if goruntime.GOOS == "windows" {
+		return "put sops.exe in the folder morzer.exe is in, where every command finds it; `morzer doctor` checks it"
+	}
+	return "install sops where the manager runs, on the PATH of the user running it; `morzer doctor` checks it"
 }
 
 // save encrypts and writes the document atomically.

@@ -451,3 +451,15 @@ func doctorIDs(t *testing.T, h *harness) []string {
 	}
 	return ids
 }
+
+// A uid names no account on Windows, so a declared owner is not enforced
+// there, and doctor says so (RFC 0079 decision 4).
+func TestWindowsSaysAnOwnerIsNotEnforced(t *testing.T) {
+	h := onEngineAsUser(t, nil)
+	h.Deps.Platform = "windows"
+
+	check := doctorCheck(t, h, "secrets.owner")
+	assert.Equal(t, events.CheckWarn, check.Status)
+	assert.Equal(t, "owner is not enforced on Windows, where a uid names no account: a rendered "+
+		"secret is readable by SYSTEM and Administrators", check.Message)
+}

@@ -136,6 +136,25 @@ func TestAFatalCheckRefusesOnlyWhereTheOperationLetsIt(t *testing.T) {
 	}
 }
 
+// A check narrowed off this host is not one of its checks (RFC 0079 decision
+// 6).
+func TestACheckNarrowedOffThisHostIsNotRun(t *testing.T) {
+	rel := domain.Release{Manifest: domain.Manifest{Preflight: map[string]domain.PreflightCheck{
+		"kernel": {Description: "x", Command: []string{"hooks/check"}, Platforms: []domain.Platform{domain.PlatformLinux}},
+		"dns":    {Description: "y", Command: []string{"hooks/check"}},
+	}}}
+	for platform, want := range map[string][]string{
+		"linux":  {"vendor.dns", "vendor.kernel"},
+		"darwin": {"vendor.dns"},
+	} {
+		var got []string
+		for _, c := range (&Deps{Platform: platform}).vendorChecks(rel, ports.HookEnv{}, true) {
+			got = append(got, c.ID)
+		}
+		assert.Equal(t, want, got, platform)
+	}
+}
+
 // The release's checks get their declared time on top of the manager's three
 // minutes, never a share of them.
 func TestThePreflightStepGrantsTheChecksTheirTime(t *testing.T) {

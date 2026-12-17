@@ -305,7 +305,7 @@ func newInitCommand(app *App) *cobra.Command {
 	f.StringVar(&suite, "suite", "",
 		"the machine key's suite: x25519, or hybrid to start on post-quantum keys; default x25519")
 	f.BoolVar(&allowUnencrypted, "allow-unencrypted-disk", false,
-		"on a Mac, go on with FileVault off, recording secrets.allow_unencrypted_disk: "+
+		"on a Mac with FileVault off or Windows with BitLocker off, go on, recording secrets.allow_unencrypted_disk: "+
 			"anyone with the disk can then read every secret")
 	f.BoolVar(&installUnits, "install-units", true, "install the init system's units, systemd's or a Mac's launchd jobs, when it is available")
 	f.StringVar(&backupSchedule, "backup-schedule", "", "systemd OnCalendar expression for scheduled backups")

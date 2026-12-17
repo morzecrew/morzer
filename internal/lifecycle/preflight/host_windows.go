@@ -2,18 +2,69 @@ package preflight
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/netip"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 )
 
-const osListElsewhere = "the release's OS list names Linux distributions, and this host is Windows"
+// osListElsewhere is unused on Windows: hostAnswer answers system.os first.
+const osListElsewhere = ""
+
+// hostAnswer is system.os on Windows: the edition, version and build the
+// registry records, since the release's OS list names Linux distributions, and
+// a warning below Windows 10 1809, build 17763, the oldest whose replacing
+// rename goes over a read-only file (RFC 0079 decisions 18 and 40).
+func hostAnswer() (events.CheckResult, bool) {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows NT\CurrentVersion`, registry.QUERY_VALUE)
+	if err != nil {
+		return Warn("", "cannot read the Windows version from the registry: %v", err), true
+	}
+	defer func() { _ = k.Close() }()
+	product, _, _ := k.GetStringValue("ProductName")
+	display, _, _ := k.GetStringValue("DisplayVersion")
+	build, _, _ := k.GetStringValue("CurrentBuildNumber")
+	return windowsAnswer(product, display, build), true
+}
+
+// windowsAnswer is system.os for what the registry says.
+func windowsAnswer(product, display, text string) events.CheckResult {
+	build, err := strconv.Atoi(text)
+	if err != nil {
+		return Warn("", "cannot read the Windows build from the registry: %q", text)
+	}
+	name := windowsName(product, display, build)
+	if build < minWindowsBuild {
+		return Warn("upgrade to Windows 10 1809 or Windows Server 2019, or later",
+			"%s is older than Windows 10 1809 (build %d), the oldest morzer runs on", name, minWindowsBuild)
+	}
+	return OK("%s", name)
+}
+
+// minWindowsBuild is Windows 10 1809's and Windows Server 2019's build.
+const minWindowsBuild = 17763
+
+// windowsName is how the registry's edition reads to a person. ProductName
+// still says Windows 10 on Windows 11, whose first build is 22000.
+func windowsName(product, display string, build int) string {
+	if rest, ok := strings.CutPrefix(product, "Windows 10"); ok && build >= 22000 {
+		product = "Windows 11" + rest
+	}
+	if display != "" {
+		product += " " + display
+	}
+	return fmt.Sprintf("%s (build %d)", product, build)
+}
 
 // soExclusiveAddrUse is SO_EXCLUSIVEADDRUSE, ~SO_REUSEADDR, which x/sys/windows
 // does not declare.

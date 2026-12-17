@@ -123,3 +123,39 @@ entries:
   - |-
     the refusal names only Enable-BitLocker: the operator runs it, C: stays at 0, and init still refuses with no reason the operator can see
   lean: decision 5 unchanged on Home, with the remedy named
+- n: 16
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T14:37:24Z"
+  attempt: 1
+  claim: |-
+    from #818's review: a backup taken where the backup hook is narrowed off holds no database capture, and nothing records that the hook was left out, so a restore of it on a platform where the hook runs puts the volumes back and leaves the database as it is; no backup can be taken on Windows until a runtime runs there
+  evidence: internal/domain/manifest.go:2813-2826
+  action: decided
+  proposal: |-
+    ASSUMED: a backup records the platform it was taken on; a restore on a platform where the release runs a backup or restore hook that did not run when the backup was taken refuses, naming both platforms, unless --volumes-only is given. Built in the phase that runs a runtime on Windows
+  options:
+  - |-
+    record nothing: a cross-platform restore silently leaves the database behind
+  - |-
+    record the platform and refuse a restore that would skip a hook: one field in the backup's manifest
+  lean: record the platform and refuse a restore that would skip a hook
+- n: 17
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T15:54:55Z"
+  attempt: 1
+  claim: |-
+    from #818's review: narrowing a backup hook made a backup holding no dump possible on Linux and macOS too, and a restore of it where the restore hook runs failed after the volumes went back; recording the platform (p0#16) changes the backup's format, so a check that needs no new field was built
+  evidence: internal/ports/backup.go:396-415
+  action: decided
+  proposal: |-
+    ASSUMED: a restore, or a rollback --restore, refuses before anything stops a backup holding no database or files where the release runs a restore hook and narrows its backup hook with platforms; --component volumes restores its volumes alone. A release whose backup hook names no platforms is not affected
+  options:
+  - |-
+    record the platform a backup was taken on (p0#16): exact, but a new field in every backup's manifest
+  - |-
+    refuse whenever a restore hook would run over a backup with no database or files: also refuses releases whose hooks never write an artifact
+  lean: refuse where the release narrows its backup hook, with no new field

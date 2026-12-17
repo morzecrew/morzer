@@ -13,6 +13,21 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 )
 
+// uidsNameAccounts: a uid names no account on Windows, so an owner given as
+// one is neither set nor compared (RFC 0079 decision 4).
+const uidsNameAccounts = false
+
+// samePerm compares a file at path with the mode it should have: the
+// read-only attribute, all Go shows of a mode on Windows, and the access list
+// the mode names, so a file whose list was widened is written again.
+func samePerm(path string, got, want fs.FileMode) bool {
+	if (got&0o200 == 0) != (want&0o200 == 0) {
+		return false
+	}
+	_, detail, err := CheckMode(path, want)
+	return err == nil && detail == ""
+}
+
 // Owner is -1 for each: a Windows file has an owner SID, not a uid.
 func Owner(fs.FileInfo) (uid, gid int) { return -1, -1 }
 
@@ -81,6 +96,19 @@ func replaceFile(from, to string) error {
 		return &os.LinkError{Op: "rename", Old: from, New: to, Err: err}
 	}
 	return nil
+}
+
+// renameIn replaces to with from inside root by the rename by handle and its
+// retry. os.Root's rename goes over neither a read-only file, which a 0400
+// rendered secret is, nor one held open past a sharing violation (RFC 0079
+// decision 29). Both names were made by root's own calls and are cleaned, so
+// joined to its directory they name what it opened.
+//
+// ponytail: a junction swapped in for root's directory itself is followed;
+// only SYSTEM and Administrators can write the trees this renders into, so
+// renaming relative to root's handle waits for os.Root to expose one.
+func renameIn(root *os.Root, from, to string) error {
+	return replaceFile(filepath.Join(root.Name(), from), filepath.Join(root.Name(), to))
 }
 
 // fileRenameInfo is FILE_RENAME_INFO, followed in memory by the new name.

@@ -1,0 +1,272 @@
+# telltale: the log of phase 3 of spec 0079: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 79
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-17T13:05:31Z"
+  plan: |-
+    P3: secrets, hooks and doctor on Windows.
+    Files:
+    - internal/adapters/bitlocker (new): Win32_EncryptableVolume ProtectionStatus via powershell.exe by its System32 path, environment filtered (no PSModulePath, S4); parse testable anywhere. Rows 5, 17, 66.
+    - internal/cli/host_windows.go, engine_darwin.go, engine_linux.go, root.go: diskEncryption takes the paths (the volumes of RunDir and the age identity); Windows wires BitLocker. The manager's own directory goes first on PATH at wiring (row 24).
+    - internal/lifecycle/ops/ops.go, doctor.go, init.go, settings.go; internal/cli/commands.go, secret.go: the gate's wording by platform (FileVault or BitLocker, its status command and its remedy, row 5). checkSecretOwners warns on Windows (row 4). ephemeral-storage turns to 'nothing to mount' once the gate is wired (row 66).
+    - internal/lifecycle/preflight/{preflight.go,host_windows.go,host_unix.go}: system.os reads version, edition and build from the registry, warns below build 17763 (rows 18, 40, replaces 50).
+    - internal/infra/atomicfs: Chmod for a file with its template; WriteFileInAs replaces a rendered secret on Windows by the rename by handle with its retry (rows 29, 44, 70).
+    - internal/lifecycle/ops/task_inputs.go, recovery.go, notify_outbox.go, internal/cli/secret_edit.go: modes set through atomicfs, so they carry their template (row 68).
+    - internal/domain/manifest.go, manifest_template.go, ports.go: optional platforms on operations steps, health checks and preflight checks, validated as a file entry's (shape, within RunsOn), with a 0.27.0 floor; a hook-ABI entry that would run on windows is refused (row 6). Accessors take the platform, so a hook narrowed off this host does not run.
+    - callers: apply.go, attest_verify.go, backup.go, rollback_restore.go, vendor_preflight.go, status.go, doctor.go, adapters/backup/hookbackup.
+    - schemas (just schemas), docs: reference/manifest.md, commands.md doctor answers, authoring hooks; CHANGELOG.
+    Decisions the spec does not settle (each decided and logged):
+    1. Where the Windows hook refusal sits: manifest validation on every host (a release naming windows with a hook that would run there contradicts itself), not only a load on a Windows host. Lean validation.
+    2. How a hook narrowed off a host is skipped on Linux and macOS: the accessors take the platform; hookbackup reads runtime.GOOS.
+    3. BitLocker volumes: RunDir's and the identity's; a volume Win32_EncryptableVolume does not list is unprotected; ProtectionStatus 2 cannot tell.
+    4. Rendered secrets on Windows: rename by path-based handle inside the render directory, since os.Root.Rename has no read-only flag and no retry.
+    5. system.os on Windows: ProductName (11 from build 22000), DisplayVersion, CurrentBuildNumber; the Linux OS list is not compared.
+    6. Checks a system installation never adds (linger, unprivileged ports, engine checks without an engine) stay unadded; system.units waits for P4.
+    Not built here: the per-service read on rendered secrets (waits for service accounts, row 61); installation docs for Windows (P4, with the installer).
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T13:24:09Z"
+  attempt: 1
+  claim: |-
+    row 6 gives hooks platforms but not how a step narrowed off a host is skipped on Linux and macOS, where hooks run
+  evidence: internal/domain/manifest.go:2799-2826
+  action: decided
+  proposal: |-
+    ASSUMED: Manifest.Operation, OperationSteps, ResolveHealthChecks, PreflightOn and HealthChecksOn take the platform and leave out what does not name it; a step, check or health check left out is as if undeclared, so a backup or restore with no step for the host has no hook; the backup adapter passes runtime.GOOS, every ops caller the Deps platform
+  options:
+  - "filter in each caller: nine callers to keep in step"
+  - "accessors take the platform: one place"
+  lean: accessors take the platform
+- n: 3
+  decision: 29
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T13:24:09Z"
+  attempt: 1
+  claim: |-
+    os.Root.Rename on Windows replaces with POSIX semantics but without IGNORE_READONLY_ATTRIBUTE and with no sharing-violation retry, so a 0400 rendered secret, read-only on Windows, could not be rendered over
+  evidence: |-
+    `GOOS=windows go test -c ./internal/infra/atomicfs/ && run on Windows 11 Pro: -test.run ARenderWritesOver` with renameIn mutated back to root.Rename: --- FAIL: TestARenderWritesOverAReadOnlyFileItsReaderHolds; as built: --- PASS (0.32s)
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows a file written inside an os.Root (the rendered secrets) is put in place by the rename by handle and its retry, on the root's directory joined to the cleaned names; a junction swapped in for the root's own directory is followed, which only SYSTEM and Administrators can do in the trees it renders into
+  options:
+  - |-
+    rename relative to the root's handle: needs a handle os.Root does not expose
+  - |-
+    path-based rename by handle: follows a junction swapped in for the root itself
+  lean: path-based rename by handle
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T13:24:23Z"
+  attempt: 1
+  claim: |-
+    row 6 refuses a hook on Windows but not where: refusing only when a Windows host loads the release would let a release that names windows, and runs a hook there, verify and publish on Linux
+  evidence: internal/domain/platform_files.go:261-278
+  action: decided
+  proposal: |-
+    ASSUMED: a release that lists windows in requirements.platforms is refused by manifest validation, on every host, while an operation step of kind hook, a preflight check or a command health check would run there: one with no platforms ('runs on windows, which requirements.platforms lists and where no hook runs yet; its platforms narrow it to the others') or one whose platforms name windows ('lists windows, where no hook runs yet')
+  options:
+  - |-
+    refuse at load on a Windows host only: a self-contradictory release verifies and publishes elsewhere
+  - "validation on every host: release verify catches it before publishing"
+  lean: validation on every host
+- n: 5
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:24:23Z"
+  attempt: 1
+  claim: |-
+    row 5 names ProtectionStatus but not which volumes, nor what a volume BitLocker does not list or a status of 2 means
+  evidence: internal/adapters/bitlocker/bitlocker.go:50-78
+  action: departed
+  proposal: |-
+    ASSUMED: BitLocker is asked about the volumes of the run directory and of the age identity, through Windows PowerShell by its System32 path with PSModulePath dropped; status 1 on every one is protected, 0 or a volume Win32_EncryptableVolume does not list is unprotected, and any other status (2, cannot tell) is an error naming it, which init and every render refuse on as they refuse an unencrypted disk
+  options:
+  - "system volume only: a run directory on D: would pass unprotected"
+  - |-
+    status 2 as unprotected: a locked or unknown state reads as off, with the wrong remedy
+  lean: both volumes, status 2 an error
+- n: 6
+  decision: 40
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:24:24Z"
+  attempt: 1
+  claim: |-
+    row 40 sets the Windows floor at 1809 but not how system.os reads the host: ProductName says Windows 10 on Windows 11, and the release's os list names Linux distributions
+  evidence: internal/lifecycle/preflight/host_windows.go:41-70
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows system.os reads ProductName, DisplayVersion and CurrentBuildNumber from HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion, names the host '<product> <display> (build <n>)' with 'Windows 10' read as 'Windows 11' from build 22000, passes from build 17763 and warns below it ('upgrade to Windows 10 1809 or Windows Server 2019, or later'), and does not compare the release's os list; this replaces row 50
+  options:
+  - "Win32_OperatingSystem through PowerShell: a process per preflight"
+  - "registry: one read in process"
+  lean: registry
+- n: 7
+  decision: 18
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:24:24Z"
+  attempt: 1
+  claim: |-
+    row 18 says every check answers on Windows; some checks a system installation never adds on Linux (linger, the engine's scope) stay unadded, and system.units and boot.steps need a supervisor P4 brings
+  evidence: internal/lifecycle/ops/doctor.go:380-386
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows, doctor adds the checks a Linux system installation adds, with the Windows answers for system.os, secrets.disk-encryption, secrets.owner and secrets.ephemeral-storage; checks a system installation never adds stay unadded, and system.units and boot.steps come with the supervisor in P4
+  options:
+  - |-
+    stub every Linux-only check with a Windows message: checks that say nothing
+  - "leave unadded what never applies: fewer lines, each one meaningful"
+  lean: leave unadded what never applies
+- n: 8
+  at: "2026-12-17T13:24:24Z"
+  note: |-
+    Deliberately not built: the per-service read on rendered secrets (row 61) waits for service accounts in RFC 0074 P5; the Windows installation docs come in P4 with the runtime. The Windows CI lane gains the BitLocker adapter's tests and the Windows-named tests added here.
+- n: 9
+  decision: 68
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T13:41:50Z"
+  attempt: 1
+  claim: |-
+    row 68 has task inputs take their templates in P3, but 0444 and 0555 name the public template, readable by Users, and Windows opens a path without traversing the 0700 InputsDir that keeps everyone else out on POSIX
+  evidence: internal/lifecycle/ops/task_inputs.go:213-221
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows task inputs carry the private template of their 0700 folders (InputsDir and the operation's own, set by ChmodDir), which the 0444 files and the 0555 folder inherit; their own modes set only the read-only attribute
+  options:
+  - |-
+    public template as the modes name: any local user who has the path reads an input
+  - |-
+    inherit the 0700 folders' private list: the protection POSIX gets from the folders
+  lean: "inherit the 0700 folders' private list"
+- n: 10
+  decision: 24
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:41:50Z"
+  attempt: 1
+  claim: |-
+    row 24 puts morzer.exe's folder first on PATH, but an elevated administrator's PATH also holds their own folders, which a task running as SYSTEM does not search, so doctor could find a sops the boot task would not (§9: doctor checks it as SYSTEM sees it)
+  evidence: |-
+    `run on Windows 11 Pro: cli.test.exe -test.run SearchesAsSystemDoes` --- PASS; with machinePath() not read: --- FAIL
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows every command searches what a task running as SYSTEM searches: the folder morzer.exe is in, then the machine's PATH from HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment, expanded; an administrator's own PATH entries are left out. Where the machine's PATH cannot be read, the process's own follows the folder
+  options:
+  - |-
+    prepend to the administrator's PATH: doctor passes on a sops the boot task cannot find
+  - |-
+    search as SYSTEM does: a tool only on an administrator's PATH is found by no command
+  lean: search as SYSTEM does
+- n: 11
+  decision: 18
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-17T13:41:50Z"
+  attempt: 1
+  claim: |-
+    p3#7 said system.units and system.boot-steps wait for P4, but the Windows supervisor stand-in is not nil, so doctor added both: system.units passing with 'systemd is not in use on this host', and system.boot-steps with systemd wording; boot steps are now added on Linux alone, and system.units stays until P4 gives it the installation's tasks
+  evidence: |-
+    `go test ./test/suite/ -run BootStepsOnLinuxAlone` ok; with the darwin-only gate restored: FAIL
+  action: departed
+- n: 12
+  decision: 4
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T13:41:50Z"
+  attempt: 1
+  claim: |-
+    row 4 says owner is not enforced on Windows, but the render still gave each secret to the declared uid, which Windows refuses, so a release declaring an owner rendered nothing; and every render rewrote each secret, as Go shows a 0400 file as 0444 there
+  evidence: |-
+    `run on Windows 11 Pro: infra_atomicfs.test.exe -test.run AnOwnerIsNeither` --- PASS; with uids set as on Unix, or the mode compared whole: --- FAIL
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows atomicfs neither sets nor compares a uid or gid owner, and compares a file's mode by its read-only attribute alone, the access list being set at each write and compared by CheckMode
+  options:
+  - |-
+    drop owner in the secrets store on Windows: the store learns the platform
+  - |-
+    atomicfs ignores uids where they name no account: one place, every caller
+  lean: atomicfs ignores uids where they name no account
+- n: 13
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:42:00Z"
+  attempt: 1
+  claim: |-
+    row 6 refuses a release when what a Windows host would select runs a hook; validation reads requirements.platforms, not which runtime a Windows host selects, so a data hook is refused even where every runtime that runs on Windows keeps no data
+  evidence: internal/domain/platform_files.go:261-278
+  action: departed
+  proposal: |-
+    ASSUMED: until a runtime runs on Windows (P4), a hook is refused when the release lists windows, whatever runtime a Windows host would select; P4 narrows the refusal to what the selected runtime would run
+  options:
+  - "follow selection now: no runtime runs on Windows to select"
+  - |-
+    refuse by requirements.platforms until P4: stricter than needed, never looser
+  lean: refuse by requirements.platforms until P4
+- n: 14
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:42:01Z"
+  attempt: 1
+  claim: |-
+    row 6 gives platforms to the entries that run under the hook ABI; a runtime-service migrate step and an http or tcp health check may want narrowing too, and filtering them costs nothing
+  evidence: internal/domain/manifest.go:2813-2826
+  action: departed
+  proposal: |-
+    ASSUMED: platforms is accepted on every operation step and every health check, hooks or not, and on every preflight check; only a hook is refused on Windows
+  options:
+  - "hooks only: a runtime-service step or an http check cannot be narrowed"
+  - "every entry: one rule, one schema"
+  lean: every entry
+- n: 15
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:42:01Z"
+  attempt: 1
+  claim: |-
+    row 6 names no manager floor for platforms on hooks; an older manager refuses the field as unknown
+  evidence: internal/domain/hook_platforms_test.go:1-20
+  action: departed
+  proposal: |-
+    ASSUMED: platforms on an operation step, a preflight check or a health check needs compatibility.min_manager_version 0.27.0, each kind alone, refused as 'must be at least 0.27.0, because an operation, a health check or a preflight check names its platforms, which an older manager refuses as an unknown field'
+  options:
+  - |-
+    0.24.0, the files-per-platform floor: a 0.24 manager refuses the new field
+  - "0.27.0, the first manager that decodes it"
+  lean: "0.27.0"
+- n: 16
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T13:42:01Z"
+  attempt: 1
+  claim: |-
+    row 5 has init refuse and doctor fail while BitLocker is off; the Mac's FileVault gate also refuses every render and every stored-secret change, and Windows shares that gate
+  evidence: internal/lifecycle/ops/ops.go:371-418
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows, as on a Mac, every render and every secret change refuses while BitLocker does not protect the volume, exit 6, unless secrets.allow_unencrypted_disk is set
+  options:
+  - |-
+    init and doctor only: a disk turned off after init gets secrets written to it unprotected
+  - "every render, as on a Mac: one gate for both"
+  lean: every render, as on a Mac
+- n: 17
+  at: "2026-12-17T13:42:23Z"
+  review: |-
+    23 findings: 9 fixed in 7f7494ce (owner render, hook load, task inputs, boot steps, PATH as SYSTEM sees it, sops hint, three docs pages), of which 4 also logged (p3#9-12); 4 logged (p3#13-16); 10 already logged or held by rows (p3#2, #3, #5, #6, #7, #8; rows 40, 61, 66; .claude files never committed)

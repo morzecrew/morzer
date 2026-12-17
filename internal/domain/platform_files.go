@@ -241,3 +241,38 @@ func (m Manifest) checkTargetOverlap(v *validationErrors) {
 		}
 	}
 }
+
+// declaresHookPlatforms reports whether an operation's step, a health check or
+// a preflight check writes `platforms`: an older manager refuses the key.
+func (m Manifest) declaresHookPlatforms() bool {
+	for _, steps := range m.Operations {
+		if slices.ContainsFunc(steps, func(s OperationSpec) bool { return s.Platforms != nil }) {
+			return true
+		}
+	}
+	for _, c := range m.Preflight {
+		if c.Platforms != nil {
+			return true
+		}
+	}
+	return slices.ContainsFunc(m.Health.Checks, func(c HealthCheck) bool { return c.Platforms != nil })
+}
+
+// checkHookPlatforms checks an entry's platforms as a file entry's are
+// checked, and refuses an entry run under the hook ABI where it would run on
+// windows: no Windows host runs a hook yet, so a release that runs there
+// narrows its hooks off it (RFC 0079 decision 6). Refused wherever the release
+// is read, since it could never be installed where it names.
+func (v *validationErrors) checkHookPlatforms(field string, platforms []Platform, hook bool, m *Manifest) {
+	v.checkFilePlatforms(field+".platforms", platforms, m.Requirements.RunsOn(), "requirements.platforms")
+	if !hook {
+		return
+	}
+	switch {
+	case platforms != nil && slices.Contains(platforms, PlatformWindows):
+		v.add(field+".platforms", "lists windows, where no hook runs yet")
+	case platforms == nil && slices.Contains(m.Requirements.RunsOn(), PlatformWindows):
+		v.add(field, "runs on windows, which requirements.platforms lists and where no hook runs yet; "+
+			"its platforms narrow it to the others")
+	}
+}

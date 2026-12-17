@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/windows"
 
 	"github.com/morzecrew/morzer/internal/domain"
 )
@@ -72,4 +74,85 @@ func TestWindowsOffersNothingUnderSudo(t *testing.T) {
 	system := domain.DefaultPaths("acme")
 	assert.False(t, needsSudo(system))
 	assert.False(t, setupNeedsSudo(system))
+}
+
+// What a command searches is what a task running as SYSTEM searches: the
+// directory morzer.exe runs from, then the machine's PATH, once however often
+// the CLI wires itself. A directory only on an administrator's own PATH is
+// left out, so doctor does not find a sops the boot task would not
+// (RFC 0079 decision 24, §9).
+func TestWindowsSearchesAsSystemDoes(t *testing.T) {
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	machine, read := machinePath()
+	require.True(t, read)
+	require.NotEmpty(t, machine)
+	t.Setenv("PATH", `C:\Users\someone\bin;`+machine)
+
+	searchAsSystemDoes()
+	searchAsSystemDoes()
+
+	assert.Equal(t, filepath.Dir(exe)+";"+machine, os.Getenv("PATH"))
+	assert.NotContains(t, os.Getenv("PATH"), `C:\Users\someone\bin`)
+}
+
+// The machine's PATH is expanded as SYSTEM would: an entry naming a per-user
+// variable, or one the machine does not set, is left out rather than
+// expanded as the administrator running the command.
+func TestWindowsExpandsTheMachinePathAsSystemDoes(t *testing.T) {
+	got := expandForSystem(`%SystemRoot%\system32;%USERPROFILE%\bin;C:\tools;;%systemroot%;%Missing%\x`,
+		map[string]string{"SYSTEMROOT": `C:\Windows`})
+	assert.Equal(t, `C:\Windows\system32;C:\tools;C:\Windows`, got)
+
+	// A machine variable naming another machine variable resolves, at any
+	// depth; one naming a per-user variable, or in a loop, does not.
+	vars := machineVars(map[string]string{
+		"Tool_Home": `%ProgramFiles%\Tool`, "TOOL_BIN": `%tool_home%\bin`, "Mine": `%USERPROFILE%\x`,
+		"A": "%B%", "B": "%A%", "ProgramFiles": `D:\not-this`,
+	}, map[string]string{"ProgramFiles": `C:\Program Files`})
+	assert.Equal(t, `C:\Program Files\Tool\bin;C:\Program Files\Tool`,
+		expandForSystem(`%TOOL_BIN%;%Mine%;%A%;%TOOL_HOME%`, vars))
+}
+
+// The volume a path is on is read from the nearest folder that exists, so
+// the gate can tell a drive's own volume from one mounted in a folder.
+func TestWindowsFindsTheVolumeAPathIsOn(t *testing.T) {
+	dir := t.TempDir()
+	name, err := windows.UTF16PtrFromString(dir)
+	require.NoError(t, err)
+	buf := make([]uint16, windows.MAX_PATH)
+	require.NoError(t, windows.GetVolumePathName(name, &buf[0], uint32(len(buf))))
+
+	mount, err := volumeMount(filepath.Join(dir, "run", "demo"))
+	require.NoError(t, err)
+	assert.Equal(t, windows.UTF16ToString(buf), mount)
+}
+
+// A machine PATH that was read and expanded to nothing is not one that could
+// not be read: the administrator's own PATH does not stand in for it.
+func TestWindowsKeepsAnEmptyMachinePath(t *testing.T) {
+	assert.Equal(t, `C:\morzer`, systemPath(`C:\morzer`, "", true, `C:\Users\me\bin`))
+	assert.Equal(t, `C:\morzer;C:\Users\me\bin`, systemPath(`C:\morzer`, "", false, `C:\Users\me\bin`))
+	assert.Equal(t, `C:\morzer;C:\Windows`, systemPath(`C:\morzer`, `c:\MORZER;C:\Windows;`, true, ""))
+}
+
+// A quoted entry holding the separator stays one entry through the
+// expansion and the join, as Windows reads it.
+func TestWindowsKeepsAQuotedPathEntryWhole(t *testing.T) {
+	machine := expandForSystem(`"C:\Tools;Legacy\bin";%SystemRoot%`, map[string]string{"SYSTEMROOT": `C:\Windows`})
+	assert.Equal(t, `"C:\Tools;Legacy\bin";C:\Windows`, machine)
+	// Left out whole when it names a per-user variable, not cut at its separator.
+	assert.Equal(t, `C:\bin`, expandForSystem(`"%USERPROFILE%\Tools;Legacy";C:\bin`, nil))
+	path := systemPath(`C:\morzer`, machine, true, "")
+	assert.Equal(t, []string{`C:\morzer`, `C:\Tools;Legacy\bin`, `C:\Windows`}, filepath.SplitList(path))
+}
+
+// The lookup climbs only past folders that do not exist yet: any other error
+// fails it, since what it could not read may be another volume's mount point.
+// A name Windows refuses stands in for such an error; one denied by its access
+// list does not, as every account may traverse a folder it cannot read.
+func TestWindowsClimbsOnlyPastWhatIsNotThere(t *testing.T) {
+	_, err := volumeMount(filepath.Join(t.TempDir(), "bad?name", "run"))
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, fs.ErrNotExist)
 }

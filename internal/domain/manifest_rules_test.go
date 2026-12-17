@@ -595,10 +595,10 @@ func TestOperationLookup(t *testing.T) {
 		OpBackup: {{Kind: OperationKindHook, Command: []string{"hooks/backup"}}},
 	}
 
-	if op, ok := m.Operation("", OpBackup); !ok || op.Command[0] != "hooks/backup" {
+	if op, ok := m.Operation("", OpBackup, "linux"); !ok || op.Command[0] != "hooks/backup" {
 		t.Errorf("Operation(%q) = %+v, %v", OpBackup, op, ok)
 	}
-	if _, ok := m.Operation("", OpRestore); ok {
+	if _, ok := m.Operation("", OpRestore, "linux"); ok {
 		t.Error("an operation the manifest does not declare was found")
 	}
 }

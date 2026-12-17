@@ -3,16 +3,21 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	osexec "os/exec"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
+	"github.com/morzecrew/morzer/internal/adapters/bitlocker"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -27,14 +32,222 @@ import (
 func engineRunner(runner exec.Runner, _ domain.Paths) (
 	exec.Runner, func(context.Context) (ports.EngineCLI, error), func(context.Context, bool) error,
 ) {
+	searchAsSystemDoes()
 	return runner, nil, nil
+}
+
+// searchAsSystemDoes sets the PATH this process searches, and passes to what
+// it starts, to what a task running as SYSTEM searches: the directory
+// morzer.exe runs from, then the machine's PATH. The sops.exe beside morzer.exe
+// is found whoever runs the command (RFC 0079 decision 24), and one only on an
+// administrator's own PATH is found by no command, doctor included, as it is
+// not at boot (§9). Only SYSTEM and Administrators may write that directory:
+// manager.binary walks it. Where the machine's PATH cannot be read, the
+// process's own follows the directory.
+func searchAsSystemDoes() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	machine, read := machinePath()
+	_ = os.Setenv("PATH", systemPath(filepath.Dir(exe), machine, read, os.Getenv("PATH")))
+}
+
+// systemPath is dir, then the machine's PATH, or the process's own where the
+// machine's could not be read. A machine PATH read and left empty, every entry
+// naming a per-user variable say, stays empty: dir alone.
+func systemPath(dir, machine string, read bool, process string) string {
+	if !read {
+		machine = process
+	}
+	entries := []string{dir}
+	for _, e := range filepath.SplitList(machine) {
+		if e != "" && !strings.EqualFold(e, dir) {
+			entries = append(entries, e)
+		}
+	}
+	return joinPath(entries)
+}
+
+// joinPath joins PATH entries, quoting one that holds the separator, as
+// Windows and filepath.SplitList read it back.
+func joinPath(entries []string) string {
+	quoted := make([]string, len(entries))
+	for i, e := range entries {
+		quoted[i] = e
+		if strings.ContainsRune(e, os.PathListSeparator) {
+			quoted[i] = `"` + e + `"`
+		}
+	}
+	return strings.Join(quoted, string(os.PathListSeparator))
+}
+
+// machinePath is the machine's PATH as the registry holds it, expanded as
+// SYSTEM would expand it, and false when it cannot be read.
+func machinePath() (string, bool) {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE,
+		`SYSTEM\CurrentControlSet\Control\Session Manager\Environment`, registry.QUERY_VALUE)
+	if err != nil {
+		return "", false
+	}
+	defer func() { _ = k.Close() }()
+	raw, _, err := k.GetStringValue("Path")
+	if err != nil {
+		return "", false
+	}
+	values := map[string]string{}
+	names, _ := k.ReadValueNames(0)
+	for _, name := range names {
+		if v, _, err := k.GetStringValue(name); err == nil {
+			values[name] = v
+		}
+	}
+	folders := map[string]string{}
+	for _, name := range machineFolders {
+		if v := os.Getenv(name); v != "" {
+			folders[name] = v
+		}
+	}
+	return expandForSystem(raw, machineVars(values, folders)), true
+}
+
+// machineVars resolves the machine's variables, as Windows does at boot: the
+// folders first, then each registry value once every variable it names is
+// resolved, %TOOL_HOME% = %ProgramFiles%\Tool say. A value naming a per-user
+// variable, or one in a loop, stays unresolved.
+func machineVars(values, folders map[string]string) map[string]string {
+	vars := map[string]string{}
+	for name, v := range folders {
+		vars[strings.ToUpper(name)] = v
+	}
+	pending := map[string]string{}
+	for name, v := range values {
+		if _, ok := vars[strings.ToUpper(name)]; !ok {
+			pending[strings.ToUpper(name)] = v
+		}
+	}
+	for progress := true; progress; {
+		progress = false
+		for name, v := range pending {
+			if expanded, ok := expandKnown(v, vars); ok {
+				vars[name] = expanded
+				delete(pending, name)
+				progress = true
+			}
+		}
+	}
+	return vars
+}
+
+// machineFolders are the variables Windows sets alike for every account,
+// SYSTEM included.
+var machineFolders = []string{"SystemRoot", "SystemDrive", "windir", "ProgramData", "ALLUSERSPROFILE", "PUBLIC",
+	"ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432"}
+
+// percentVar is a %NAME% reference in a registry value.
+var percentVar = regexp.MustCompile(`%([^%;]+)%`)
+
+// expandForSystem expands each entry of a PATH with vars alone. An entry that
+// names any other variable, a per-user one such as %USERPROFILE% that SYSTEM
+// would expand to its own profile, is left out rather than expanded as the
+// user running the command.
+func expandForSystem(raw string, vars map[string]string) string {
+	var kept []string
+	for _, entry := range filepath.SplitList(raw) {
+		if expanded, ok := expandKnown(entry, vars); ok && expanded != "" {
+			kept = append(kept, expanded)
+		}
+	}
+	return joinPath(kept)
+}
+
+// expandKnown expands each %NAME% in s from vars, and is false when s names
+// one vars does not hold.
+func expandKnown(s string, vars map[string]string) (string, bool) {
+	known := true
+	expanded := percentVar.ReplaceAllStringFunc(s, func(ref string) string {
+		v, ok := vars[strings.ToUpper(ref[1:len(ref)-1])]
+		known = known && ok
+		return v
+	})
+	return expanded, known
 }
 
 func ingestRelay(domain.Paths) compose.Option { return func(*compose.Runtime) {} }
 
 var engineUser func() (uid, gid int, err error)
 
-func diskEncryption(exec.Runner) func(context.Context) (bool, error) { return nil }
+// diskEncryption reports whether BitLocker protects the volumes RunDir and the
+// age identity are on, where decrypted secrets rest between boots (RFC 0079
+// decisions 5 and 17), read by Windows PowerShell from System32, so PATH does
+// not choose what runs.
+//
+// ponytail: a volume mounted in a folder reads as the drive the folder is on;
+// GetVolumePathName and the volume's DeviceID would tell them apart.
+func diskEncryption(runner exec.Runner, paths domain.Paths) func(context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		var volumes []string
+		for _, p := range []string{paths.RunDir, paths.AgeIdentityFile()} {
+			abs, err := filepath.Abs(p)
+			if err != nil {
+				return false, err
+			}
+			v := strings.ToUpper(filepath.VolumeName(abs))
+			if len(v) != 2 || v[1] != ':' {
+				return false, fmt.Errorf("%s is on %s, which has no drive letter for BitLocker to report on", p, v)
+			}
+			// A folder on the way may be another volume's mount point, which
+			// the drive letter does not name: refuse rather than vouch for
+			// the volume that letter names.
+			mount, err := volumeMount(abs)
+			if err != nil {
+				return false, fmt.Errorf("cannot tell which volume %s is on: %w", p, err)
+			}
+			if !strings.EqualFold(strings.TrimSuffix(mount, `\`), v) {
+				return false, fmt.Errorf("%s is on the volume mounted at %s, which BitLocker is not asked about; "+
+					"keep it on a volume with a drive letter", p, mount)
+			}
+			if !slices.Contains(volumes, v) {
+				volumes = append(volumes, v)
+			}
+		}
+		system, err := windows.GetSystemDirectory()
+		if err != nil {
+			return false, err
+		}
+		return bitlocker.On(ctx, runner, filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe"), volumes)
+	}
+}
+
+// volumeMount is the folder the volume holding path is mounted at, `C:\` say,
+// read from path's nearest ancestor that exists.
+func volumeMount(path string) (string, error) {
+	for {
+		_, err := os.Lstat(path)
+		if err == nil {
+			break
+		}
+		// Only past what is not there yet: a folder that cannot be read may
+		// be another volume's mount point, and the drive above it is not.
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			break
+		}
+		path = parent
+	}
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return "", err
+	}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	if err := windows.GetVolumePathName(name, &buf[0], uint32(len(buf))); err != nil {
+		return "", err
+	}
+	return windows.UTF16ToString(buf), nil
+}
 
 func runDirWriters(exec.Runner) func(context.Context, string) ([]string, error) { return nil }
 

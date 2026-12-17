@@ -212,8 +212,12 @@ func WriteFileIn(root *os.Root, rel string, data []byte, mode fs.FileMode) error
 // takes them: -1 leaves either one with the writer.
 //
 // The owner is set on the temp file, after the mode and before the rename, so
-// the file never exists at its final name with the wrong owner.
+// the file never exists at its final name with the wrong owner. On Windows a
+// uid names no account, and none is set (RFC 0079 decision 4).
 func WriteFileInAs(root *os.Root, rel string, data []byte, mode fs.FileMode, uid, gid int) error {
+	if !uidsNameAccounts {
+		uid, gid = -1, -1
+	}
 	rel, err := cleanRel(rel)
 	if err != nil {
 		return err
@@ -258,7 +262,7 @@ func WriteFileInAs(root *os.Root, rel string, data []byte, mode fs.FileMode, uid
 		_ = root.Remove(tmp)
 		return domain.Internal(err, "cannot close %s", rel)
 	}
-	if err := root.Rename(tmp, rel); err != nil {
+	if err := renameIn(root, tmp, rel); err != nil {
 		_ = root.Remove(tmp)
 		return domain.Internal(err, "cannot rename %s into place", rel)
 	}
@@ -273,9 +277,12 @@ func UnchangedIn(root *os.Root, rel string, data []byte, mode fs.FileMode, uid, 
 	// The size first, so a file of any size is read only when it is as long
 	// as data.
 	info, err := root.Lstat(rel)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != mode.Perm() ||
-		info.Size() != int64(len(data)) {
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(data)) ||
+		!samePerm(filepath.Join(root.Name(), rel), info.Mode().Perm(), mode.Perm()) {
 		return false
+	}
+	if !uidsNameAccounts {
+		uid, gid = -1, -1
 	}
 	if uid == -1 {
 		uid = os.Geteuid()
@@ -330,6 +337,15 @@ func MkdirAll(path string, mode fs.FileMode) error {
 // names (RFC 0079 decision 3).
 func chmodFile(f *os.File, path string, mode fs.FileMode) error {
 	if err := f.Chmod(mode); err != nil {
+		return err
+	}
+	return applyTemplate(path, mode, false)
+}
+
+// Chmod is os.Chmod for a file, and on Windows the access list the mode names
+// (RFC 0079 decision 3).
+func Chmod(path string, mode fs.FileMode) error {
+	if err := os.Chmod(path, mode); err != nil {
 		return err
 	}
 	return applyTemplate(path, mode, false)

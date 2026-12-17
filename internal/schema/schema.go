@@ -192,6 +192,19 @@ func manifestSchema() map[string]any {
 			atLeastOne(fields["platforms"], "minItems")
 		}
 	}
+	// A health check narrowed to platforms names at least one (RFC 0079
+	// decision 6).
+	if health, ok := props["health"].(map[string]any); ok {
+		if fields, ok := health["properties"].(map[string]any); ok {
+			if checks, ok := fields["checks"].(map[string]any); ok {
+				if check, ok := checks["items"].(map[string]any); ok {
+					if fields, ok := check["properties"].(map[string]any); ok {
+						atLeastOne(fields["platforms"], "minItems")
+					}
+				}
+			}
+		}
+	}
 	if runtimes, ok := props["runtimes"].(map[string]any); ok {
 		if entry, ok := runtimes["additionalProperties"].(map[string]any); ok {
 			if fields, ok := entry["properties"].(map[string]any); ok {
@@ -380,6 +393,7 @@ func operationsSchema(generated any) any {
 					"Needs compatibility.min_manager_version " +
 					domain.RestartableRestoreMinManagerVersion + " or later."
 			}
+			atLeastOne(fields["platforms"], "minItems")
 		}
 	}
 	mapping["additionalProperties"] = map[string]any{
@@ -438,6 +452,7 @@ func preflightSchema(generated any) any {
 	fields, _ := check["properties"].(map[string]any)
 	atLeastOne(fields["command"], "minItems")
 	atLeastOne(fields["description"], "minLength")
+	atLeastOne(fields["platforms"], "minItems")
 	// One line of at most 200 characters, as Validate holds them. The
 	// formatting characters it also refuses have no portable pattern.
 	for _, text := range []string{"description", "remedy"} {

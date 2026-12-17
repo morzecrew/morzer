@@ -154,6 +154,7 @@ func TestADiffListsAChangeToAnyFieldOfACheck(t *testing.T) {
 		"command":     func(c *domain.PreflightCheck) { c.Command = []string{"hooks/preflight", "maps"} },
 		"description": func(c *domain.PreflightCheck) { c.Description = "the kernel is tuned" },
 		"remedy":      func(c *domain.PreflightCheck) { c.Remedy = "" },
+		"platforms":   func(c *domain.PreflightCheck) { c.Platforms = []domain.Platform{domain.PlatformLinux} },
 	} {
 		changed := base
 		changed.Command = slices.Clone(base.Command)

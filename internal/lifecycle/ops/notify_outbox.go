@@ -91,7 +91,7 @@ func deliveryErrors(err error) []*ports.DeliveryError {
 
 func (d *Deps) writeOutboxEntry(target string, ev events.Event) error {
 	dir := d.Paths.NotifyOutboxDir()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := atomicfs.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	data, err := json.Marshal(outboxEntry{Target: target, Event: ev})
