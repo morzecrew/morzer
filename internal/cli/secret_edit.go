@@ -236,7 +236,7 @@ func (a *App) newEditSession(ctx context.Context) (dir, path string, err error) 
 		return "", "", domain.SecretsError(err,
 			"cannot create an edit session under %s", editDir)
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := atomicfs.ChmodDir(dir, 0o700); err != nil {
 		return "", "", domain.SecretsError(err, "cannot secure the edit session directory")
 	}
 	return dir, filepath.Join(dir, "secrets.yaml"), nil

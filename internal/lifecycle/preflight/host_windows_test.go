@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 )
 
 // A port bound on every address is in use for the probe of one address
@@ -97,4 +98,22 @@ func TestTheWindowsPortCheckNamesWhyAPortCannotBeBound(t *testing.T) {
 		assert.Equal(t, "port "+held.String()+" already in use", check(held), on)
 		_ = ln.Close()
 	}
+}
+
+// system.os names this host's edition and build from the registry, whatever
+// the release's OS list says, since that list names Linux distributions (RFC
+// 0079 decision 18).
+func TestSystemOSNamesTheWindowsEditionAndBuild(t *testing.T) {
+	for _, req := range []domain.Requirements{{}, {OS: []domain.OSRequirement{{ID: "ubuntu"}}}} {
+		got := OperatingSystem(req).Run(context.Background())
+		assert.Equal(t, events.CheckOK, got.Status, got.Message)
+		assert.Regexp(t, `^Windows .* \(build \d{5}\)$`, got.Message)
+	}
+}
+
+// ProductName says Windows 10 on Windows 11; the build tells them apart.
+func TestWindowsNameReadsTheEditionByItsBuild(t *testing.T) {
+	assert.Equal(t, "Windows 11 Pro 24H2 (build 26100)", windowsName("Windows 10 Pro", "24H2", 26100))
+	assert.Equal(t, "Windows 10 Pro 22H2 (build 19045)", windowsName("Windows 10 Pro", "22H2", 19045))
+	assert.Equal(t, "Windows Server 2022 Datacenter (build 20348)", windowsName("Windows Server 2022 Datacenter", "", 20348))
 }

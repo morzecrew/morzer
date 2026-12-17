@@ -30,7 +30,26 @@ import (
 func engineRunner(runner exec.Runner, _ domain.Paths) (
 	exec.Runner, func(context.Context) (ports.EngineCLI, error), func(context.Context, bool) error,
 ) {
+	putManagerFirstOnPath()
 	return runner, nil, nil
+}
+
+// putManagerFirstOnPath puts the directory morzer.exe runs from first on the
+// PATH this process searches and passes to what it starts, so the sops.exe
+// beside it is found whoever runs the command, a task running as SYSTEM
+// included, with no machine PATH changed (RFC 0079 decision 24). Only SYSTEM
+// and Administrators may write that directory: manager.binary walks it.
+func putManagerFirstOnPath() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	dir := filepath.Dir(exe)
+	path := os.Getenv("PATH")
+	if first, _, _ := strings.Cut(path, string(os.PathListSeparator)); strings.EqualFold(first, dir) {
+		return
+	}
+	_ = os.Setenv("PATH", dir+string(os.PathListSeparator)+path)
 }
 
 func ingestRelay(domain.Paths) compose.Option { return func(*compose.Runtime) {} }

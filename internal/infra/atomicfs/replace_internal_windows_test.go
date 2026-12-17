@@ -128,3 +128,40 @@ func TestALongPathOnWindows(t *testing.T) {
 	require.NoError(t, err)
 	assert.Positive(t, free)
 }
+
+// A rendered secret, 0400 and so read-only on Windows, is written over at the
+// next render, held open by its reader or not: os.Root's own rename goes over
+// neither (RFC 0079 decision 29).
+func TestARenderWritesOverAReadOnlyFileItsReaderHolds(t *testing.T) {
+	dir := t.TempDir()
+	root, err := OpenRoot(dir)
+	require.NoError(t, err)
+	defer func() { _ = root.Close() }()
+	require.NoError(t, WriteFileIn(root, "db_password", []byte("old"), 0o400))
+	info, err := os.Stat(filepath.Join(dir, "db_password"))
+	require.NoError(t, err)
+	require.Zero(t, info.Mode().Perm()&0o200, "0400 is read-only on Windows")
+
+	require.NoError(t, WriteFileIn(root, "db_password", []byte("new"), 0o400))
+	holds(t, filepath.Join(dir, "db_password"), "new")
+
+	h := hold(t, filepath.Join(dir, "db_password"), windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE)
+	go func() { time.Sleep(300 * time.Millisecond); _ = windows.CloseHandle(h) }()
+	require.NoError(t, WriteFileIn(root, "db_password", []byte("newer"), 0o400))
+	holds(t, filepath.Join(dir, "db_password"), "newer")
+}
+
+// Chmod gives a file the template its mode names, as task inputs and the
+// identity moved aside take theirs (RFC 0079 decision 68).
+func TestChmodSetsAFilesTemplate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "input")
+	require.NoError(t, os.WriteFile(path, []byte("x"), 0o600))
+	ok, _, err := CheckMode(path, 0o444)
+	require.NoError(t, err)
+	require.False(t, ok)
+
+	require.NoError(t, Chmod(path, 0o444))
+	ok, detail, err := CheckMode(path, 0o444)
+	require.NoError(t, err)
+	assert.True(t, ok, detail)
+}

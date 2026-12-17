@@ -224,6 +224,9 @@ func OperatingSystem(req domain.Requirements) Check {
 		Description: "host OS is one the release was tested against",
 		Fatal:       false,
 		Run: func(context.Context) events.CheckResult {
+			if said, ok := hostAnswer(); ok {
+				return said
+			}
 			if len(req.OS) == 0 {
 				return OK("the release states no OS requirement")
 			}

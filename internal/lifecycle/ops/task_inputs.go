@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -186,9 +187,10 @@ func stepStageInputs(d *Deps, inputs []openInput, budget int64) engine.Step {
 				return domain.Internal(err, "cannot create %s", dir)
 			}
 			// MkdirAll leaves an existing parent's mode alone, and the
-			// umask trims a new one: set both.
+			// umask trims a new one: set both, and on Windows the access
+			// list each names (RFC 0079 decision 3).
 			for _, p := range []string{d.Paths.InputsDir(), dir} {
-				if err := os.Chmod(p, 0o700); err != nil {
+				if err := atomicfs.ChmodDir(p, 0o700); err != nil {
 					return domain.Internal(err, "cannot set the mode of %s", p)
 				}
 			}
@@ -210,7 +212,7 @@ func stepStageInputs(d *Deps, inputs []openInput, budget int64) engine.Step {
 			}
 			// Read-only from here: the bytes the task reads are the bytes
 			// whose digest is recorded.
-			if err := os.Chmod(dir, 0o555); err != nil {
+			if err := atomicfs.ChmodDir(dir, 0o555); err != nil {
 				return domain.Internal(err, "cannot set the mode of %s", dir)
 			}
 			st.Set(keyStagedInputs, staged)
@@ -261,7 +263,7 @@ func copyInput(ctx context.Context, in openInput, dst string, bound int64) (int6
 			in.Name, domain.ByteSize(bound)).
 			WithHint("pass a file nothing is still writing, and free some space under the manager's directory")
 	}
-	if err := os.Chmod(dst, 0o444); err != nil {
+	if err := atomicfs.Chmod(dst, 0o444); err != nil {
 		_ = os.Remove(dst)
 		return 0, "", domain.Internal(err, "cannot set the mode of %s", dst)
 	}
@@ -306,7 +308,7 @@ func (d *Deps) sweepInputs(keep string) error {
 // removeInputs deletes one operation's inputs. The directory is read-only once
 // filled, so it is made writable first.
 func removeInputs(dir string) error {
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := atomicfs.ChmodDir(dir, 0o700); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}

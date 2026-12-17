@@ -1393,7 +1393,7 @@ func (d *Deps) checkEngineVersion() preflight.Check {
 // checkSecretOwners says when a declared owner is set aside: an engine that
 // reads the host as one user, a Mac's Docker Desktop, lets a container read a
 // secret only when that user can, and then every container uid can (RFC 0055
-// decision 17). A warning that asks nothing of the operator, as the weaker
+// decision 17), and Windows, which has no uids. A warning that asks nothing of the operator, as the weaker
 // guarantees on a Mac are stated on every run (decision 1).
 func (d *Deps) checkSecretOwners(rel domain.Release) preflight.Check {
 	return preflight.Check{
@@ -1405,6 +1405,13 @@ func (d *Deps) checkSecretOwners(rel domain.Release) preflight.Check {
 			schema, err := release.LoadSecretSchema(rel)
 			if err != nil || !schema.DeclaresOwner() {
 				return preflight.OK("no secret declares an owner")
+			}
+			// A uid names no account on Windows (RFC 0079 decision 4).
+			if d.platform() == "windows" {
+				return preflight.Warn(
+					"nothing to change here: the owner a release declares is enforced on Linux",
+					"owner is not enforced on Windows, where a uid names no account: a rendered "+
+						"secret is readable by SYSTEM and Administrators")
 			}
 			if d.SelectedEngineUser() == nil {
 				return preflight.OK("each declared owner is the one user its file is given to")

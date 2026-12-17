@@ -83,6 +83,19 @@ func replaceFile(from, to string) error {
 	return nil
 }
 
+// renameIn replaces to with from inside root by the rename by handle and its
+// retry. os.Root's rename goes over neither a read-only file, which a 0400
+// rendered secret is, nor one held open past a sharing violation (RFC 0079
+// decision 29). Both names were made by root's own calls and are cleaned, so
+// joined to its directory they name what it opened.
+//
+// ponytail: a junction swapped in for root's directory itself is followed;
+// only SYSTEM and Administrators can write the trees this renders into, so
+// renaming relative to root's handle waits for os.Root to expose one.
+func renameIn(root *os.Root, from, to string) error {
+	return replaceFile(filepath.Join(root.Name(), from), filepath.Join(root.Name(), to))
+}
+
 // fileRenameInfo is FILE_RENAME_INFO, followed in memory by the new name.
 type fileRenameInfo struct {
 	Flags          uint32

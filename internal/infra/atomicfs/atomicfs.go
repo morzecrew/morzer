@@ -258,7 +258,7 @@ func WriteFileInAs(root *os.Root, rel string, data []byte, mode fs.FileMode, uid
 		_ = root.Remove(tmp)
 		return domain.Internal(err, "cannot close %s", rel)
 	}
-	if err := root.Rename(tmp, rel); err != nil {
+	if err := renameIn(root, tmp, rel); err != nil {
 		_ = root.Remove(tmp)
 		return domain.Internal(err, "cannot rename %s into place", rel)
 	}
@@ -330,6 +330,15 @@ func MkdirAll(path string, mode fs.FileMode) error {
 // names (RFC 0079 decision 3).
 func chmodFile(f *os.File, path string, mode fs.FileMode) error {
 	if err := f.Chmod(mode); err != nil {
+		return err
+	}
+	return applyTemplate(path, mode, false)
+}
+
+// Chmod is os.Chmod for a file, and on Windows the access list the mode names
+// (RFC 0079 decision 3).
+func Chmod(path string, mode fs.FileMode) error {
+	if err := os.Chmod(path, mode); err != nil {
 		return err
 	}
 	return applyTemplate(path, mode, false)
