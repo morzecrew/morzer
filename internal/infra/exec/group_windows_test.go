@@ -52,14 +52,37 @@ func TestATimeoutEndsTheWholeWindowsJob(t *testing.T) {
 	assert.Equal(t, before, size(), "the grandchild kept running after its job ended")
 }
 
+// A command that succeeds leaves nothing running: its job is closed when it
+// returns, which ends the grandchild it left (RFC 0079 decision 45).
+func TestAWindowsCommandLeavesNothingRunning(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "lines")
+	_, err := exec.New().Run(context.Background(), exec.Command{
+		Argv: []string{os.Args[0], "-test.run=^$"},
+		Env:  append(os.Environ(), leaverHelper+"="+out),
+	})
+	require.NoError(t, err)
+
+	size := func() int {
+		raw, _ := os.ReadFile(out)
+		return strings.Count(string(raw), "\n")
+	}
+	require.Positive(t, size(), "the grandchild never wrote, so this proves nothing")
+	time.Sleep(time.Second)
+	before := size()
+	time.Sleep(2 * time.Second)
+	assert.Equal(t, before, size(), "the grandchild kept running after its command returned")
+}
+
 // breakHelper names the file a re-run of this test binary writes once it is
 // sent CTRL_BREAK, which Go delivers as os.Interrupt.
 const breakHelper = "MORZER_EXEC_BREAK_HELPER"
 
 // parentHelper names the file the grandchild a re-run of this test binary
 // starts appends to; writerHelper makes a re-run that grandchild.
+// leaverHelper makes a re-run that starts the grandchild and exits at once.
 const (
 	parentHelper = "MORZER_EXEC_PARENT_HELPER"
+	leaverHelper = "MORZER_EXEC_LEAVER_HELPER"
 	writerHelper = "MORZER_EXEC_WRITER_HELPER"
 )
 
@@ -80,15 +103,27 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	if file := os.Getenv(parentHelper); file != "" {
-		signal.Notify(make(chan os.Signal, 1), os.Interrupt)
-		writer := osexec.Command(os.Args[0], "-test.run=^$")
-		writer.Env = append(os.Environ(), writerHelper+"="+file)
-		if err := writer.Start(); err != nil {
-			os.Exit(1)
+	for _, helper := range []string{parentHelper, leaverHelper} {
+		if file := os.Getenv(helper); file != "" {
+			signal.Notify(make(chan os.Signal, 1), os.Interrupt)
+			writer := osexec.Command(os.Args[0], "-test.run=^$")
+			writer.Env = append(os.Environ(), writerHelper+"="+file)
+			if err := writer.Start(); err != nil {
+				os.Exit(1)
+			}
+			if helper == parentHelper {
+				time.Sleep(120 * time.Second)
+			}
+			// The leaver returns once the grandchild has written, so the
+			// test knows it ran.
+			for range 100 {
+				if info, err := os.Stat(file); err == nil && info.Size() > 0 {
+					break
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			os.Exit(0)
 		}
-		time.Sleep(120 * time.Second)
-		os.Exit(0)
 	}
 	if file := os.Getenv(breakHelper); file != "" {
 		got := make(chan os.Signal, 1)
