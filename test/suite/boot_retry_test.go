@@ -54,6 +54,23 @@ func TestOnWindowsNothingWaitsForAnEngine(t *testing.T) {
 	}
 }
 
+// --timeout bounds the whole start at boot on Windows, the waits between its
+// attempts included.
+func TestAStartAtBootOnWindowsStopsTryingAtItsTimeout(t *testing.T) {
+	h := windowsInstalled(t)
+	waited := 0
+	h.Deps.Sleep = func(ctx context.Context, _ time.Duration) error {
+		waited++
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{Startup: true, Timeout: 200 * time.Millisecond})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err), "%v", err)
+	assert.Contains(t, err.Error(), "timed out waiting to try the start at boot again")
+	assert.Equal(t, 1, waited)
+}
+
 // A start at boot held by an exit 12 on Windows exits 0 and names the
 // administrator's apply that releases it, as a Mac's does. (The suite's release
 // runs hooks, which no release made for Windows may yet, so the hold is made
