@@ -45,6 +45,7 @@ type scheduler struct {
 	calls  []string
 	states map[string]stateOf // by task name
 	fail   map[string]error   // by a substring of the command line
+	after  map[string]error   // as fail, once the command has done its work
 	onRun  func(name string)  // what a run does, which a catch-up waits on
 }
 
@@ -69,13 +70,24 @@ func (f *scheduler) Run(ctx context.Context, cmd exec.Command) (exec.Result, err
 		return exec.Result{}, err
 	}
 	argv := cmd.Argv[1:]
+	var (
+		res exec.Result
+		err error
+	)
 	switch filepath.Base(cmd.Argv[0]) {
 	case "schtasks.exe":
-		return exec.Result{}, f.schtasks(argv)
+		err = f.schtasks(argv)
 	case "powershell.exe":
-		return f.powershell(argv[len(argv)-1])
+		res, err = f.powershell(argv[len(argv)-1])
+	default:
+		return exec.Result{}, fmt.Errorf("unexpected %s", line)
 	}
-	return exec.Result{}, fmt.Errorf("unexpected %s", line)
+	for match, aerr := range f.after {
+		if err == nil && strings.Contains(line, match) {
+			err = aerr
+		}
+	}
+	return res, err
 }
 
 func (f *scheduler) Look(name string) (string, error) { return name, nil }
@@ -208,7 +220,7 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{
 		root:  root,
 		paths: domain.PathsUnder(root, "demo"),
-		sched: &scheduler{store: filepath.Join(root, "System32", "Tasks"), states: map[string]stateOf{}, fail: map[string]error{}},
+		sched: &scheduler{store: filepath.Join(root, "System32", "Tasks"), states: map[string]stateOf{}, fail: map[string]error{}, after: map[string]error{}},
 		now:   time.Date(2026, time.December, 17, 12, 0, 0, 0, time.UTC),
 	}
 	f.s = tasksched.New(f.sched, f.paths, filepath.Join(root, "System32"),
@@ -263,7 +275,8 @@ func TestEachTaskRendersAsItsGoldenFile(t *testing.T) {
 		}
 		want, err := os.ReadFile(golden)
 		require.NoError(t, err, "run with -update to write %s", golden)
-		assert.Equal(t, string(want), got, job)
+		// A Windows checkout may give the golden files CRLF line ends.
+		assert.Equal(t, strings.ReplaceAll(string(want), "\r\n", "\n"), got, job)
 	}
 }
 
@@ -481,9 +494,17 @@ func TestAScheduleTaskSchedulerCannotRunIsRefused(t *testing.T) {
 // nor schtasks.
 func TestANameOutsideTheFolderIsRefused(t *testing.T) {
 	f := newFixture(t)
-	for _, name := range []string{`\Other\demo\boot`, `\Morzer\demo\shell`, `\Morzer\..\boot`, `\Morzer\a b\boot`, `\Morzer\\boot`} {
-		_, err := f.s.Status(context.Background(), name)
-		assert.Error(t, err, name)
+	for _, tc := range []struct{ name, task string }{
+		{"another folder", `\Other\demo\boot`},
+		{"a job morzer has not", `\Morzer\demo\shell`},
+		{"a parent", `\Morzer\..\boot`},
+		{"a space", `\Morzer\a b\boot`},
+		{"no installation", `\Morzer\\boot`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := f.s.Status(context.Background(), tc.task)
+			assert.Error(t, err)
+		})
 	}
 }
 
@@ -629,10 +650,82 @@ func TestArgumentsAreQuotedAsWindowsSplitsThem(t *testing.T) {
 // expand, or split, is refused, and Windows' backslashes are not (p4#11).
 func TestAMetricsDirectoryTheArgumentsCannotCarryIsRefused(t *testing.T) {
 	f := newFixture(t)
-	for _, dir := range []string{filepath.Join(metricsDir, "%TEMP%"), filepath.Join(metricsDir, "a b"), filepath.Join(metricsDir, `a"b`)} {
-		p := every()
-		p.MetricsDir = dir
-		_, err := f.s.Units(p)
-		assert.Error(t, err, dir)
+	for _, tc := range []struct{ name, dir string }{
+		{"a variable", filepath.Join(metricsDir, "%TEMP%")},
+		{"a space", filepath.Join(metricsDir, "a b")},
+		{"a quote", filepath.Join(metricsDir, `a"b`)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := every()
+			p.MetricsDir = tc.dir
+			_, err := f.s.Units(p)
+			assert.Error(t, err)
+		})
 	}
+}
+
+// A registration that reports a failure may still have registered its task,
+// so the failed call removes it too.
+func TestAFailedInstallRemovesATaskItsFailureRegistered(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	p := every()
+	p.UpdateTimer, p.FleetTimer, p.SyncTimer, p.DoctorTimer, p.MetricsDir, p.RotateLogs = false, false, false, false, "", false
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+
+	p.DoctorTimer = true
+	f.sched.after[`/Create /TN \Morzer\demo\doctor`] = errors.New("timed out")
+	require.Error(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+	_, ok, err := f.s.InstalledUnit(tasksched.TaskName("demo", "doctor"))
+	require.NoError(t, err)
+	assert.False(t, ok, "the task the failed call registered stayed")
+}
+
+// A run that cannot be ended keeps its task: deleting it would leave the run
+// going with no task. A failed /End on a task that is not running does not.
+func TestRemoveKeepsATaskWhoseRunCannotBeEnded(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	p := every()
+	p.UpdateTimer, p.FleetTimer, p.SyncTimer, p.DoctorTimer, p.MetricsDir, p.RotateLogs = false, false, false, false, "", false
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+	backup := tasksched.TaskName("demo", "backup")
+	f.sched.fail[`/End /TN \Morzer\demo\backup`] = errors.New("Access is denied.")
+
+	f.sched.set(backup, stateOf{State: 4, Result: 0x41301})
+	require.Error(t, f.s.RemoveUnits(ctx, []string{backup}))
+	assert.False(t, f.sched.ran(`/Delete /TN \Morzer\demo\backup`))
+
+	f.sched.set(backup, stateOf{State: 3})
+	require.NoError(t, f.s.RemoveUnits(ctx, []string{backup}))
+	_, ok, err := f.s.InstalledUnit(backup)
+	require.NoError(t, err)
+	assert.False(t, ok)
+}
+
+// An interval task fires at whole repetitions from its trigger's start, so one
+// stamped a moment after a firing is due at the next firing, not a moment
+// after it.
+func TestCatchUpCountsAnIntervalFromItsTriggersStart(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	p := every()
+	p.UpdateTimer, p.SyncTimer, p.DoctorTimer, p.MetricsDir, p.RotateLogs = false, false, false, "", false
+	p.BackupSchedule, p.FleetInterval = "", time.Hour
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+
+	f.now = time.Date(2026, time.December, 17, 11, 0, 2, 0, time.Local)
+	f.stampAt(t, domain.StampFleet, time.Date(2026, time.December, 17, 10, 0, 5, 0, time.Local))
+	f.sched.onRun = func(name string) {
+		f.sched.set(name, stateOf{State: 3, LastRun: "2026-12-17T11:00:03Z"})
+		f.stampAt(t, domain.StampFleet, f.now)
+	}
+	ran, err := f.s.CatchUp(ctx, p)
+	require.NoError(t, err)
+	assert.Equal(t, []string{tasksched.TaskName("demo", "fleet")}, ran)
+
+	// Stamped since the 11:00 firing: nothing is due.
+	ran, err = f.s.CatchUp(ctx, p)
+	require.NoError(t, err)
+	assert.Empty(t, ran)
 }

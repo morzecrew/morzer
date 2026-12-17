@@ -282,8 +282,10 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # tasksched: the Task Scheduler adapter against the real Task Scheduler,
+      # which the runner's elevated shell can reach.
       - run: >-
-          go test
+          go test -tags tasksched
           ./internal/domain/...
           ./internal/infra/atomicfs/...
           ./internal/infra/lock/...

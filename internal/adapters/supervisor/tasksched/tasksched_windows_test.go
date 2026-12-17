@@ -1,3 +1,9 @@
+//go:build tasksched
+
+// These register real tasks that run as SYSTEM, so they run only when asked
+// for, with -tags tasksched, as launchd's run with -tags launchd, and only
+// from an elevated shell.
+
 package tasksched_test
 
 import (
@@ -74,7 +80,10 @@ func TestWindowsStoresEachTaskAsRendered(t *testing.T) {
 		st, err := s.Status(ctx, u.Name)
 		require.NoError(t, err)
 		assert.True(t, st.Enabled, u.Name)
-		assert.Equal(t, "waiting", st.Sub, u.Name)
+		// Listed by Task Scheduler as well as stored. A task whose trigger
+		// falls within the test, metrics' every minute, may have run the
+		// fixture's morzer.exe, which does not exist, so it may read exited.
+		assert.NotEqual(t, "unloaded", st.Sub, u.Name)
 	}
 }
 
