@@ -4,7 +4,7 @@
   Windows 11 Home and Pro under QEMU, merged in #808; P1 (the build
   and its host primitives) merged in #812; P2 (the protected tree, elevation and the windows platform) merged
   in #817; P3 (secrets, hooks and doctor) merged in #818; P4 (the
-  supervisor, the installer and `self-update`) is next. Proposed 2026-12-05 for #534 and ruled by the author
+  supervisor) is next, then P5 (the installer and `self-update`). Proposed 2026-12-05 for #534 and ruled by the author
   the same day: decisions 1 and 3–14, each its lean. Decision 2 is `LOCKED`.
   Rows from 24 on were proposed by review of #554 and ruled as leaned. A
   Windows machine runs a release only once RFC 0074's P5, the SCM adapter, is
@@ -667,8 +667,9 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 
 ## 12. Phasing
 
-Each phase is one PR. RFC 0074's P5, the SCM adapter, follows P4. P1 and
-P2 were one phase until the owner split it, 2026-12-16.
+Each phase is one PR. RFC 0074's P5, the SCM adapter, follows P5. P1 and
+P2 were one phase until the owner split it, 2026-12-16; P4 and P5 likewise,
+2026-12-17.
 
 - **S1–S5 — spikes** on a Windows runner (§10), before P1. Each records the
   assertion its decision rests on.
@@ -686,8 +687,11 @@ P2 were one phase until the owner split it, 2026-12-16.
 - **P3 — secrets, hooks and `doctor`.** sops on Windows, the rendered
   secrets' DACL, BitLocker, `owner`'s warning, the hook refusal and
   `platforms` on hook entries, and every check's Windows answer.
-- **P4 — the supervisor, the installer and `self-update`.** The Task
-  Scheduler adapter, task output, `install.ps1`, the zip, and `self-update`.
+- **P4 — the supervisor.** The Task Scheduler adapter, its catch-up and
+  task output, wired on Windows, with its tests against the real
+  `schtasks` on the `windows-latest` lane.
+- **P5 — the installer and `self-update`.** The zip and its acceptance
+  gate, `install.ps1`, and `self-update`'s two renames.
 - **Then RFC 0074's P5**, and the acceptance run on Windows 11 that gates the
   archive.
 - **Downstream:** platform-images#223 and dotdash#457, after RFC 0074's P5.
