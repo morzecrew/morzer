@@ -175,6 +175,7 @@ func TestTheWalkJudgesOneEntryByItsOwnerAndItsAccessList(t *testing.T) {
 		{"a denial is not a grant", "O:BAD:(A;;FA;;;BA)(D;;FA;;;BU)", false, ""},
 		{"a conditional grant is a grant", "O:BAD:(A;;FA;;;BA)(XA;;FA;;;BU;(Member_of {SID(BA)}))", false, "can be replaced by"},
 		{"an object grant is a grant", "O:BAD:(A;;FA;;;BA)(OA;;WD;bf967aba-0de6-11d0-a285-00aa003049e2;;BU)", false, "can be replaced by"},
+		{"an object grant to Administrators", "O:BAD:(A;;FA;;;BA)(OA;;WD;bf967aba-0de6-11d0-a285-00aa003049e2;;BA)", false, ""},
 		{"a conditional denial is not a grant", "O:BAD:(A;;FA;;;BA)(XD;;FA;;;BU;(Member_of {SID(BA)}))", false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
