@@ -66,7 +66,20 @@ func systemPath(dir, machine string, read bool, process string) string {
 			entries = append(entries, e)
 		}
 	}
-	return strings.Join(entries, string(os.PathListSeparator))
+	return joinPath(entries)
+}
+
+// joinPath joins PATH entries, quoting one that holds the separator, as
+// Windows and filepath.SplitList read it back.
+func joinPath(entries []string) string {
+	quoted := make([]string, len(entries))
+	for i, e := range entries {
+		quoted[i] = e
+		if strings.ContainsRune(e, os.PathListSeparator) {
+			quoted[i] = `"` + e + `"`
+		}
+	}
+	return strings.Join(quoted, string(os.PathListSeparator))
 }
 
 // machinePath is the machine's PATH as the registry holds it, expanded as
@@ -140,12 +153,12 @@ var percentVar = regexp.MustCompile(`%([^%;]+)%`)
 // user running the command.
 func expandForSystem(raw string, vars map[string]string) string {
 	var kept []string
-	for _, entry := range strings.Split(raw, ";") {
+	for _, entry := range filepath.SplitList(raw) {
 		if expanded, ok := expandKnown(entry, vars); ok && expanded != "" {
 			kept = append(kept, expanded)
 		}
 	}
-	return strings.Join(kept, ";")
+	return joinPath(kept)
 }
 
 // expandKnown expands each %NAME% in s from vars, and is false when s names

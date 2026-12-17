@@ -136,6 +136,17 @@ func TestWindowsKeepsAnEmptyMachinePath(t *testing.T) {
 	assert.Equal(t, `C:\morzer;C:\Windows`, systemPath(`C:\morzer`, `c:\MORZER;C:\Windows;`, true, ""))
 }
 
+// A quoted entry holding the separator stays one entry through the
+// expansion and the join, as Windows reads it.
+func TestWindowsKeepsAQuotedPathEntryWhole(t *testing.T) {
+	machine := expandForSystem(`"C:\Tools;Legacy\bin";%SystemRoot%`, map[string]string{"SYSTEMROOT": `C:\Windows`})
+	assert.Equal(t, `"C:\Tools;Legacy\bin";C:\Windows`, machine)
+	// Left out whole when it names a per-user variable, not cut at its separator.
+	assert.Equal(t, `C:\bin`, expandForSystem(`"%USERPROFILE%\Tools;Legacy";C:\bin`, nil))
+	path := systemPath(`C:\morzer`, machine, true, "")
+	assert.Equal(t, []string{`C:\morzer`, `C:\Tools;Legacy\bin`, `C:\Windows`}, filepath.SplitList(path))
+}
+
 // The lookup climbs only past folders that do not exist yet: any other error
 // fails it, since what it could not read may be another volume's mount point.
 // A name Windows refuses stands in for such an error; one denied by its access
