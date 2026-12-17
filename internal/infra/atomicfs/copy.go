@@ -9,12 +9,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/morzecrew/morzer/internal/domain"
 )
@@ -133,7 +132,7 @@ func CopyTree(src, dst string, limits ExtractLimits) error {
 	if err != nil {
 		return domain.ValidationError(err, "cannot read source directory %s", src)
 	}
-	defer func() { _ = unix.Close(srcDir) }()
+	defer closeDir(srcDir)
 
 	var entries int
 	var total int64
@@ -199,22 +198,35 @@ func CopyTree(src, dst string, limits ExtractLimits) error {
 				return domain.ValidationError(nil,
 					"bundle exceeds the total size limit of %d bytes", limits.MaxTotalSize)
 			}
-			return copyFileIn(srcDir, root, rel, info.Mode().Perm())
+			// The size walked is not the size read: a file can grow once
+			// walked, so the copy itself is held to what is left.
+			limit := int64(-1)
+			if limits.MaxFileSize > 0 {
+				limit = limits.MaxFileSize
+			}
+			if left := limits.MaxTotalSize - (total - info.Size()); limits.MaxTotalSize > 0 && (limit < 0 || left < limit) {
+				limit = left
+			}
+			copied, err := copyFileIn(srcDir, root, rel, info.Mode().Perm(), limit)
+			total += copied - info.Size()
+			return err
 		}
 	})
 
 	return walkErr
 }
 
-func copyFileIn(srcDir int, root *os.Root, rel string, mode fs.FileMode) error {
+// copyFileIn copies rel and returns how many bytes it copied: at most limit,
+// or any number when limit is negative.
+func copyFileIn(srcDir dirHandle, root *os.Root, rel string, mode fs.FileMode, limit int64) (int64, error) {
 	in, err := openFileNoFollow(srcDir, rel)
 	if err != nil {
 		if errors.Is(err, errSymlinkComponent) {
-			return domain.ValidationError(nil,
+			return 0, domain.ValidationError(nil,
 				"bundle contains a symlink at %q, which is not allowed", rel).
 				WithHint("release bundles must contain only regular files and directories")
 		}
-		return domain.Internal(err, "cannot open %s", rel)
+		return 0, domain.Internal(err, "cannot open %s", rel)
 	}
 	defer func() { _ = in.Close() }()
 
@@ -223,42 +235,55 @@ func copyFileIn(srcDir int, root *os.Root, rel string, mode fs.FileMode) error {
 	// now provably the same file.
 	info, err := in.Stat()
 	if err != nil {
-		return domain.Internal(err, "cannot stat %s", rel)
+		return 0, domain.Internal(err, "cannot stat %s", rel)
 	}
 	if !info.Mode().IsRegular() {
-		return domain.ValidationError(nil,
+		return 0, domain.ValidationError(nil,
 			"bundle contains a non-regular file at %q (%s), which is not allowed",
 			rel, info.Mode().Type())
 	}
 
 	if dir := filepath.Dir(rel); dir != "." {
 		if err := mkdirAllIn(root, dir, 0o755); err != nil {
-			return err
+			return 0, err
 		}
 	}
 
 	out, err := root.OpenFile(rel, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, mode)
 	if err != nil {
-		return domain.Internal(err, "cannot create %s", rel)
+		return 0, domain.Internal(err, "cannot create %s", rel)
 	}
-	if _, err := io.Copy(out, in); err != nil {
+	var src io.Reader = in
+	// One byte past the limit tells a file that grew from one that fits;
+	// at the largest limit there is no byte past it to read.
+	if limit >= 0 && limit < math.MaxInt64 {
+		src = io.LimitReader(in, limit+1)
+	}
+	n, err := io.Copy(out, src)
+	if err != nil {
 		_ = out.Close()
-		return domain.Internal(err, "cannot copy %s", rel)
+		return n, domain.Internal(err, "cannot copy %s", rel)
+	}
+	if limit >= 0 && n > limit {
+		_ = out.Close()
+		return n, domain.ValidationError(nil,
+			"bundle file %q grew past the size limits while it was copied", rel).
+			WithHint("copy the bundle from somewhere nothing writes to it")
 	}
 	if err := out.Chmod(mode); err != nil {
 		_ = out.Close()
-		return domain.Internal(err, "cannot set mode on %s", rel)
+		return n, domain.Internal(err, "cannot set mode on %s", rel)
 	}
 	// Same reasoning as extractFile: the digest blesses what the cache
 	// holds, so the bytes are flushed before anything promotes the tree.
 	if err := out.Sync(); err != nil {
 		_ = out.Close()
-		return domain.Internal(err, "cannot flush %s to disk", rel)
+		return n, domain.Internal(err, "cannot flush %s to disk", rel)
 	}
 	if err := out.Close(); err != nil {
-		return domain.Internal(err, "cannot close %s", rel)
+		return n, domain.Internal(err, "cannot close %s", rel)
 	}
-	return nil
+	return n, nil
 }
 
 // errSymlinkComponent marks a path whose descent stopped at a symlink.
@@ -268,85 +293,6 @@ func copyFileIn(srcDir int, root *os.Root, rel string, mode fs.FileMode) error {
 // which is also what a regular file in the middle of a path reports. The
 // descent asks, with a no-follow stat, and says which it was.
 var errSymlinkComponent = errors.New("a path component is a symlink")
-
-// openDirNoFollow opens a directory, refusing it if it is a symlink.
-func openDirNoFollow(dir string) (int, error) {
-	return unix.Open(dir,
-		unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-}
-
-// openFileNoFollow opens rel beneath an already-open directory, refusing a
-// symlink at *every* component rather than only at the last one.
-//
-// This is the read side of the copy's containment, and it is a descent rather
-// than one open because that is what closes the window: the walk decided this
-// entry was a regular file, and between that decision and this open anything
-// could have replaced any part of the path. Following even one link would mean
-// copying bytes the walk never saw -- under the name it did see, and into a
-// tree whose digest is then computed and trusted.
-//
-// It needs no separate containment check. A path that follows no symlink and
-// contains no "..", starting from a descriptor for the source directory, cannot
-// name anything outside it.
-func openFileNoFollow(dir int, rel string) (*os.File, error) {
-	parts := strings.Split(filepath.ToSlash(rel), "/")
-
-	current := dir
-	// Closed only if this function opened it: the caller owns the one it
-	// passed in.
-	opened := false
-	defer func() {
-		if opened {
-			_ = unix.Close(current)
-		}
-	}()
-
-	for _, part := range parts[:len(parts)-1] {
-		if part == "" || part == "." || part == ".." {
-			return nil, domain.ValidationError(nil,
-				"bundle path %q cannot be resolved safely", rel)
-		}
-		next, err := unix.Openat(current, part,
-			unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-		if err != nil {
-			return nil, classifyDescent(current, part, err)
-		}
-		if opened {
-			_ = unix.Close(current)
-		}
-		current, opened = next, true
-	}
-
-	name := parts[len(parts)-1]
-	if name == "" || name == "." || name == ".." {
-		return nil, domain.ValidationError(nil,
-			"bundle path %q cannot be resolved safely", rel)
-	}
-	// O_NONBLOCK, because this open is the far side of a race and the walk's
-	// verdict is not binding: if a regular file has been replaced by a FIFO
-	// since, a blocking open would wait for a writer that never comes and
-	// hang the copy outright. Non-blocking, the descriptor opens, the caller
-	// stats it, and a non-regular file is refused as it always was. On a
-	// regular file the flag does nothing at all.
-	fd, err := unix.Openat(current, name,
-		unix.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return nil, classifyDescent(current, name, err)
-	}
-	return os.NewFile(uintptr(fd), rel), nil
-}
-
-// classifyDescent says whether a failed open was a symlink refusal.
-func classifyDescent(dir int, name string, cause error) error {
-	var st unix.Stat_t
-	if statErr := unix.Fstatat(dir, name, &st, unix.AT_SYMLINK_NOFOLLOW); statErr != nil {
-		return cause
-	}
-	if st.Mode&unix.S_IFMT == unix.S_IFLNK {
-		return fmt.Errorf("%w: %w", errSymlinkComponent, cause)
-	}
-	return cause
-}
 
 // treeEntry is one file DigestTree hashes.
 type treeEntry struct {

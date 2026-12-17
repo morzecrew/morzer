@@ -111,7 +111,7 @@ func (s *Signer) StageKey(ctx context.Context) (domain.PublicKey, error) {
 // ActivateStagedKey moves the staged key over the current one. With nothing
 // staged it does nothing, so a resumed rotation can call it again.
 func (s *Signer) ActivateStagedKey(ctx context.Context) error {
-	if err := os.Rename(s.stagedPath(), s.keyPath); err != nil {
+	if err := atomicfs.Rename(s.stagedPath(), s.keyPath); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}

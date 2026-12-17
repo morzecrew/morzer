@@ -15,7 +15,6 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -24,6 +23,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/agecrypt"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -932,9 +932,9 @@ func assertOwner(t *testing.T, path string, uid, gid int) {
 	t.Helper()
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	st, ok := info.Sys().(*syscall.Stat_t)
-	require.True(t, ok, "this platform reports no owner")
-	assert.Equal(t, [2]int{uid, gid}, [2]int{int(st.Uid), int(st.Gid)}, "owner of %s", path)
+	gotUID, gotGID := atomicfs.Owner(info)
+	require.GreaterOrEqual(t, gotUID, 0, "this platform reports no owner")
+	assert.Equal(t, [2]int{uid, gid}, [2]int{gotUID, gotGID}, "owner of %s", path)
 }
 
 // lastChanged is the change time the store reports for name.

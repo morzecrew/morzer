@@ -20,6 +20,7 @@ import (
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/release"
 )
 
 // A channel is a mutable tag polled on a timer, so the two things these tests
@@ -669,4 +670,228 @@ func TestACorruptBlobIsRememberedAndNotFetchedAgain(t *testing.T) {
 	_, err = ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
 	require.NoError(t, err)
 	assert.Equal(t, fetched, registry.blobBytes.Load(), "a refused bundle was fetched again")
+}
+
+// failingFetch fetches the bundle and then fails, as a copy that met a limit
+// after writing the manifest does.
+type failingFetch struct{ ports.ReleaseSource }
+
+func (f failingFetch) Fetch(ctx context.Context, ref ports.Ref, dest string) (ports.BundlePath, error) {
+	if _, err := f.ReleaseSource.Fetch(ctx, ref, dest); err != nil {
+		return "", err
+	}
+	return "", domain.ValidationError(nil, "bundle file grew past the size limits while it was copied")
+}
+
+// A fetch that fails partway leaves nothing in the store: what it wrote would
+// otherwise be read by the next fetch as a bundle already there.
+func TestAFetchThatFailsPartwayLeavesNothingInTheStore(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.install()
+
+	ref, err := ports.ParseRef(filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"))
+	require.NoError(t, err)
+	resolved, err := h.Deps.Source.Resolve(ctx, ref)
+	require.NoError(t, err)
+
+	source := h.Deps.Source
+	h.Deps.Source = failingFetch{source}
+	_, _, err = ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.ErrorContains(t, err, "grew past the size limits")
+	_, err = os.Stat(h.Paths.ReleaseDir(resolved.Version.String()))
+	require.True(t, os.IsNotExist(err), "the failed fetch left its copy in the store")
+	left, err := filepath.Glob(filepath.Join(h.Paths.OptDir, ".fetch-*"))
+	require.NoError(t, err)
+	assert.Empty(t, left, "the failed fetch left its working directory")
+
+	h.Deps.Source = source
+	_, present, err := ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.NoError(t, err, "the retry found the failed fetch's copy")
+	assert.False(t, present)
+}
+
+// racingFetch is another `release fetch` of the same version finishing while
+// this one copies, and this one then failing.
+type racingFetch struct {
+	ports.ReleaseSource
+	during, other func()
+	succeeds      bool
+}
+
+func (f racingFetch) Fetch(ctx context.Context, ref ports.Ref, dest string) (ports.BundlePath, error) {
+	path, err := f.ReleaseSource.Fetch(ctx, ref, dest)
+	if err != nil {
+		return "", err
+	}
+	f.during()
+	f.other()
+	if f.succeeds {
+		return path, nil
+	}
+	return "", domain.ValidationError(nil, "bundle file grew past the size limits while it was copied")
+}
+
+// `release fetch` takes no deployment lock, so two fetches of one version can
+// run at once. The one that fails leaves the release the other fetched.
+func TestAFailedFetchLeavesTheReleaseAnotherFetched(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.install()
+
+	ref, err := ports.ParseRef(filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"))
+	require.NoError(t, err)
+	resolved, err := h.Deps.Source.Resolve(ctx, ref)
+	require.NoError(t, err)
+
+	source := h.Deps.Source
+	racing := racingFetch{ReleaseSource: source}
+	// Every reader of the store, the image and payload cleanups among them,
+	// takes each directory in it for a release: a fetch running beside it
+	// must leave it holding only those.
+	racing.during = func() {
+		entries, err := os.ReadDir(h.Paths.ReleasesDir())
+		require.NoError(t, err)
+		for _, e := range entries {
+			assert.FileExists(t, filepath.Join(h.Paths.ReleasesDir(), e.Name(), release.ManifestFileName),
+				"a fetch put a directory that is not a release in the store")
+		}
+	}
+	racing.other = func() {
+		h.Deps.Source = source
+		defer func() { h.Deps.Source = racing }()
+		_, present, err := ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+		require.NoError(t, err)
+		require.False(t, present)
+	}
+	h.Deps.Source = racing
+	_, _, err = ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.ErrorContains(t, err, "grew past the size limits")
+
+	h.Deps.Source = source
+	rel, present, err := ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.NoError(t, err, "the failed fetch removed the release the other fetched")
+	assert.True(t, present)
+	assert.Equal(t, resolved.Version.String(), rel.Version().String())
+
+	// And one that succeeds second finds the other's in place, keeps it,
+	// and leaves nothing of its own.
+	require.NoError(t, os.RemoveAll(h.Paths.ReleaseDir(resolved.Version.String())))
+	racing.succeeds = true
+	h.Deps.Source = racing
+	rel, present, err = ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.NoError(t, err)
+	assert.True(t, present, "the other fetch's copy is the one in the store")
+	assert.Equal(t, h.Paths.ReleaseDir(resolved.Version.String()), rel.Root)
+	left, err := filepath.Glob(filepath.Join(h.Paths.OptDir, ".fetch-*"))
+	require.NoError(t, err)
+	assert.Empty(t, left)
+}
+
+// A fetch killed while it wrote straight into the store left a version's
+// directory with no manifest, and every later fetch of that version then
+// failed to move its copy over it. The tree is moved aside, kept, and the
+// version fetched.
+func TestAFetchReplacesATreeAKilledFetchLeft(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.install()
+	warned := messages(h, events.LevelWarn)
+
+	ref, err := ports.ParseRef(filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"))
+	require.NoError(t, err)
+	resolved, err := h.Deps.Source.Resolve(ctx, ref)
+	require.NoError(t, err)
+	dest := h.Paths.ReleaseDir(resolved.Version.String())
+	require.NoError(t, os.MkdirAll(dest, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "compose.yaml"), []byte("serv"), 0o644))
+
+	rel, present, err := ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.NoError(t, err, "a tree a killed fetch left blocks the version")
+	assert.False(t, present)
+	assert.Equal(t, dest, rel.Root)
+	assert.FileExists(t, filepath.Join(dest, release.ManifestFileName))
+
+	debris, err := filepath.Glob(filepath.Join(h.Paths.ReleasesDir(), ".staging-debris-*"))
+	require.NoError(t, err)
+	require.Len(t, debris, 1, "the tree is kept for inspection")
+	assert.FileExists(t, filepath.Join(debris[0], "compose.yaml"))
+	assert.Len(t, containing(*warned, "moved an unreadable tree"), 1)
+}
+
+// The installed release that cannot be read is never moved aside by a fetch
+// of its own version: `current` would be left naming another tree.
+func TestAFetchNeverMovesTheInstalledRelease(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.install()
+
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	manifest := filepath.Join(current.Root, release.ManifestFileName)
+	require.NoError(t, os.Rename(manifest, manifest+".unreadable"))
+
+	ref, err := ports.ParseRef(testBundlePath(t))
+	require.NoError(t, err)
+	resolved, err := h.Deps.Source.Resolve(ctx, ref)
+	require.NoError(t, err)
+	require.Equal(t, current.Root, h.Paths.ReleaseDir(resolved.Version.String()))
+
+	_, _, err = ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.ErrorContains(t, err, "the currently installed release at")
+	assert.FileExists(t, manifest+".unreadable", "the installed release was moved")
+
+	// Nor when the record has no root, as a partial restore leaves it:
+	// `current` still names it.
+	if _, err := os.Lstat(h.Paths.CurrentLink()); err != nil {
+		require.NoError(t, os.Symlink(current.Root, h.Paths.CurrentLink()))
+	}
+	require.NoError(t, os.Remove(h.Paths.CurrentReleaseFile()))
+	_, _, err = ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.ErrorContains(t, err, "the currently installed release at")
+	assert.FileExists(t, manifest+".unreadable", "the installed release `current` names was moved")
+
+	debris, err := filepath.Glob(filepath.Join(h.Paths.ReleasesDir(), ".staging-debris-*"))
+	require.NoError(t, err)
+	assert.Empty(t, debris)
+}
+
+// Two fetches of a version can both find a tree a killed fetch left. The one
+// that moves it aside second reads the store again under the lock, and keeps
+// the release the first moved in rather than moving it aside in turn.
+func TestAFetchKeepsWhatAnotherMovedInBeforeTheStoreLock(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.install()
+
+	ref, err := ports.ParseRef(filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"))
+	require.NoError(t, err)
+	resolved, err := h.Deps.Source.Resolve(ctx, ref)
+	require.NoError(t, err)
+	dest := h.Paths.ReleaseDir(resolved.Version.String())
+	require.NoError(t, os.MkdirAll(dest, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "compose.yaml"), []byte("serv"), 0o644))
+
+	// The other fetch finishes just as this one goes for the lock.
+	other := filepath.Join(t.TempDir(), "other")
+	ran := false
+	h.Locker.BeforeAcquire = func() {
+		if ran {
+			return
+		}
+		ran = true
+		require.NoError(t, os.Rename(dest, filepath.Join(t.TempDir(), "leftover")))
+		_, err := h.Deps.Source.Fetch(ctx, ref, other)
+		require.NoError(t, err)
+		require.NoError(t, os.Rename(other, dest))
+	}
+
+	rel, present, err := ops.FetchIntoStore(ctx, h.Deps, ref, resolved)
+	require.NoError(t, err)
+	require.True(t, ran, "the fetch never took the store lock")
+	assert.True(t, present, "the fetch moved the other's release aside")
+	assert.Equal(t, dest, rel.Root)
+	debris, err := filepath.Glob(filepath.Join(h.Paths.ReleasesDir(), ".staging-debris-*"))
+	require.NoError(t, err)
+	assert.Empty(t, debris, "the other's release was moved aside")
 }

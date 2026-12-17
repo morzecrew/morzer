@@ -424,18 +424,55 @@ func (d *Deps) materialiseSource(ctx context.Context, ref ports.Ref) (root strin
 	return staging, cleanup, nil
 }
 
+// unreadableLiveRelease is the refusal to move the installed release aside
+// because it cannot be read: on a transient read failure, `current` would be
+// left dangling.
+func unreadableLiveRelease(root string) error {
+	return domain.InstallationError(nil,
+		"the currently installed release at %s cannot be read", root).
+		WithHint("run `morzer doctor`; if the directory is damaged, " +
+			"restore from a backup rather than updating over it")
+}
+
+// moveAsDebris moves a tree at a release's path that will not load aside, as
+// .staging-debris-<n> beside it, kept for inspection until the next one
+// replaces it. Renamed aside first, older debris removed after: the reverse
+// order would destroy the one kept tree and then fail the rename on the same
+// transient class this exists to survive, retaining nothing. A failed removal
+// leaves an extra tree, not a lost one, so it does not fail.
+func moveAsDebris(root string) (string, error) {
+	parent := filepath.Dir(root)
+	aside := filepath.Join(parent, fmt.Sprintf(".staging-debris-%d", time.Now().UnixNano()))
+	if err := os.Rename(root, aside); err != nil {
+		return "", domain.Internal(err, "cannot move the unreadable tree at %s aside", root)
+	}
+	older, _ := filepath.Glob(filepath.Join(parent, ".staging-debris-*"))
+	for _, dir := range older {
+		if dir != aside {
+			_ = atomicfs.RemoveAll(dir)
+		}
+	}
+	return aside, nil
+}
+
 // fetchStagingMaxAge is how old a fetch's scratch directory is before another
 // fetch removes it (#725). A fetch runs before the deployment lock is taken,
 // and a dry run's without it, so a younger one may be another command's fetch
 // still in progress: the age is what tells a killed one apart.
 const fetchStagingMaxAge = 24 * time.Hour
 
+// storeFetchPrefix names the directory a fetch into the release store writes
+// in, beside the store (FetchIntoStore).
+const storeFetchPrefix = ".fetch-"
+
 // staleFetchStaging lists the fetch directories nothing under which changed for
-// fetchStagingMaxAge, which only an update killed before its cleanup ran leaves
-// behind.
+// fetchStagingMaxAge, which only an update or a fetch into the store killed
+// before its cleanup ran leaves behind.
 func (d *Deps) staleFetchStaging() []string {
 	cutoff := d.now().Add(-fetchStagingMaxAge)
 	dirs, _ := filepath.Glob(filepath.Join(d.Paths.StagingDir(), "fetch-*"))
+	store, _ := filepath.Glob(filepath.Join(d.Paths.OptDir, storeFetchPrefix+"*"))
+	dirs = append(dirs, store...)
 	var stale []string
 	for _, dir := range dirs {
 		if info, err := os.Lstat(dir); err == nil && info.IsDir() && !touchedSince(dir, cutoff) {
@@ -1373,49 +1410,21 @@ func stepStageUpdate(d *Deps, from domain.ReleaseRecord, source, staged domain.R
 			// Check's release.Load failed -- usually a partial
 			// extraction, but a transient I/O or permission failure
 			// reads the same way, and deleting an operator's release
-			// on that evidence would be irreversible.
-			//
-			// When that unreadable tree is the *currently installed*
-			// release, nothing is touched: moving the live root aside
-			// on a transient read failure would leave `current`
-			// dangling, and a failed fetch would then have nothing to
-			// compensate back to. The refusal names the real problem.
-			//
-			// Otherwise it is moved aside for inspection -- replacing
-			// any older debris, so exactly one such tree is kept.
-			if _, statErr := os.Stat(staged.Root); statErr == nil {
-				// The live root can be known by record or only by the
-				// `current` symlink; either way it is never moved.
-				liveRoot := from.Root
-				if liveRoot == "" {
-					if link, lerr := os.Readlink(d.Paths.CurrentLink()); lerr == nil {
-						liveRoot = link
-					}
-				}
-				if liveRoot != "" && staged.Root == liveRoot {
-					return domain.InstallationError(nil,
-						"the currently installed release at %s cannot be read", staged.Root).
-						WithHint("run `morzer doctor`; if the directory is damaged, " +
-							"restore from a backup rather than updating over it")
-				}
-				// Renamed aside first, older debris removed after: the
-				// reverse order would destroy the one kept tree and
-				// then fail the rename on the same transient class
-				// this block exists to survive, retaining nothing. A
-				// failed removal here leaves an extra tree, not a
-				// lost one, so it does not abort.
-				aside := filepath.Join(parent,
-					fmt.Sprintf(".staging-debris-%d", time.Now().UnixNano()))
-				if err := os.Rename(staged.Root, aside); err != nil {
-					return domain.Internal(err,
-						"cannot move the unreadable tree at %s aside", staged.Root)
-				}
-				older, _ := filepath.Glob(filepath.Join(parent, ".staging-debris-*"))
-				for _, dir := range older {
-					if dir != aside {
-						_ = atomicfs.RemoveAll(dir)
-					}
-				}
+			// on that evidence would be irreversible. It is moved aside
+			// for inspection, replacing any older debris, so exactly
+			// one such tree is kept; the installed release is never
+			// moved, since moving the live root aside on a transient
+			// read failure would leave `current` dangling.
+			found, aside, err := d.clearUnreadable(ctx, staged.Root, from.Root)
+			if err != nil {
+				return err
+			}
+			if found {
+				// A fetch of this version moved its copy in since
+				// Check: Verify compares it.
+				return nil
+			}
+			if aside != "" {
 				st.Warn("moved an unreadable tree at %s aside as %s; it is kept until "+
 					"the next tree needs moving aside", staged.Root, filepath.Base(aside))
 			}
@@ -1442,7 +1451,11 @@ func stepStageUpdate(d *Deps, from domain.ReleaseRecord, source, staged domain.R
 			// -- a tree the digest blessed, minus files.
 			atomicfs.SyncTree(tmp)
 			if err := os.Rename(tmp, staged.Root); err != nil {
-				return domain.Internal(err, "cannot move the staged release into place")
+				// A fetch of this version moved its copy in while this
+				// one fetched: Verify compares it.
+				if _, loadErr := release.Load(staged.Root); loadErr != nil {
+					return domain.Internal(err, "cannot move the staged release into place")
+				}
 			}
 			atomicfs.SyncDir(parent)
 			return nil

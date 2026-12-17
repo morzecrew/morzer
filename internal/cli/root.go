@@ -6,6 +6,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1070,6 +1071,9 @@ func (a *App) wire(ctx context.Context, bus *events.Bus, redactor *logging.Redac
 	if err != nil {
 		return err
 	}
+	if err := refuseUnprotectedTree(a.command, paths); err != nil {
+		return err
+	}
 	return a.wireAt(ctx, paths, bus, redactor, logger)
 }
 
@@ -1501,7 +1505,10 @@ func (a *App) resolvePaths(ctx context.Context) (domain.Paths, error) {
 	if user {
 		root = userTree()
 	}
-	a.discoverProducts(root)
+	// The machine's root when no flag names one: "" on Linux and a Mac,
+	// %ProgramData%\morzer on Windows, where "" would read \etc on the
+	// current drive.
+	a.discoverProducts(cmp.Or(root, domain.MachineRoot()))
 
 	if product == "" && len(a.machineProducts) == 1 {
 		// Exactly one, or the operator must say which: guessing between

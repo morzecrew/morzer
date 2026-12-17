@@ -1181,8 +1181,11 @@ func TestAFetchLeftByAKilledUpdateIsRemovedByTheNext(t *testing.T) {
 	// Begun over a day ago, and its download still writing: a file growing
 	// in a directory leaves the directory's own time where it was.
 	downloading := filepath.Join(h.Paths.StagingDir(), "fetch-downloading")
+	// And one a fetch into the release store left, beside the store.
+	staleStore := filepath.Join(h.Paths.OptDir, ".fetch-killed")
 	for dir, age := range map[string]struct{ dir, file time.Duration }{
 		stale:       {25 * time.Hour, 25 * time.Hour},
+		staleStore:  {25 * time.Hour, 25 * time.Hour},
 		live:        {time.Hour, time.Hour},
 		downloading: {25 * time.Hour, time.Minute},
 	} {
@@ -1197,6 +1200,7 @@ func TestAFetchLeftByAKilledUpdateIsRemovedByTheNext(t *testing.T) {
 	check := doctorCheck(t, h, "storage.fetch-staging")
 	assert.Equal(t, events.CheckWarn, check.Status)
 	assert.Contains(t, check.Message, stale)
+	assert.Contains(t, check.Message, staleStore)
 	assert.NotContains(t, check.Message, live, "a fetch under a day old may still be running")
 	assert.NotContains(t, check.Message, downloading, "a fetch still writing is running however long ago it began")
 
@@ -1206,6 +1210,7 @@ func TestAFetchLeftByAKilledUpdateIsRemovedByTheNext(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.NoDirExists(t, stale)
+	assert.NoDirExists(t, staleStore)
 	assert.DirExists(t, live, "a fetch under a day old may still be running")
 	assert.DirExists(t, downloading, "a fetch still writing is running however long ago it began")
 }

@@ -146,3 +146,25 @@ entries:
   at: "2026-12-16T03:17:47Z"
   note: |-
     Fix #801's third review and CI: the sudo guard asks the process's own uid, not the console-user seam the tests set (it failed on CI, whose runner is not uid 1000); a tree this user cannot list counts as root's, so morzer's update goes under sudo there.
+- n: 16
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T17:53:31Z"
+  attempt: 1
+  claim: |-
+    RFC 0079 P1 moved the console child's process group and the directory write check behind per-OS helpers (detach, atomicfs.Writable) so the CLI builds for Windows; what the console runs is still the allowlisted argv alone, and nothing is typed into it
+  evidence: |-
+    `go test -count=1 -v ./internal/cli/ -run TestARunOutlivesItsConsole|Allowlist|Elevat|Sudo` 11 passed, TestTheConsolesArgvComesFromTheAllowlistAlone and TestSudoIsAddedOnlyForTheSystemTreeWithoutRoot among them
+  action: decided
+- n: 17
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T17:53:31Z"
+  attempt: 1
+  claim: |-
+    RFC 0079 P1 moved the console child's process group and the directory write check behind per-OS helpers (detach, atomicfs.Writable) so the CLI builds for Windows; what the console runs is still the allowlisted argv alone, and nothing is typed into it
+  evidence: |-
+    `go test -count=1 -v ./internal/cli/ -run TestARunOutlivesItsConsole|Allowlist|Elevat|Sudo` 11 passed, TestTheConsolesArgvComesFromTheAllowlistAlone and TestSudoIsAddedOnlyForTheSystemTreeWithoutRoot among them
+  action: decided

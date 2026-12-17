@@ -65,7 +65,7 @@ func WriteTarZst(dst, srcDir string, entries []string, modTime time.Time) error 
 	if err := out.Close(); err != nil {
 		return domain.Internal(err, "cannot finish writing %s", dst)
 	}
-	if err := os.Rename(tmp, dst); err != nil {
+	if err := replaceFile(tmp, dst); err != nil {
 		return domain.Internal(err, "cannot move the archive into place at %s", dst)
 	}
 	SyncDir(filepath.Dir(dst))

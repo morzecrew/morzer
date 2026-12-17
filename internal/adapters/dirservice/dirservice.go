@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/exec"
 )
 
@@ -90,11 +90,10 @@ func Writers(ctx context.Context, runner exec.Runner, dir string) ([]string, err
 }
 
 func ownerOf(info fs.FileInfo) (uid, gid int, err error) {
-	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
+	if uid, gid = atomicfs.Owner(info); uid < 0 {
 		return 0, 0, fmt.Errorf("%s reports no owner", info.Name())
 	}
-	return int(st.Uid), int(st.Gid), nil
+	return uid, gid, nil
 }
 
 func dscl(ctx context.Context, runner exec.Runner, args ...string) (string, error) {

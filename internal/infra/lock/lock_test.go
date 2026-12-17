@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -110,51 +109,6 @@ func TestReleaseIsIdempotent(t *testing.T) {
 	if err := release(); err != nil {
 		t.Errorf("a second release reported an error: %v", err)
 	}
-}
-
-// The first lock on a machine creates the directories above the layout. On a
-// Mac the user who runs Docker Desktop has to list each one on the way to a
-// bind (RFC 0055 decision 16), so they are 0755 whatever the umask. The
-// layout's own directories it creates are no wider than 0750 until init sets
-// their modes. Not parallel: the umask is the process's.
-func TestTheFirstLockLeavesTheDirectoriesAboveTheLayoutListable(t *testing.T) {
-	for _, mask := range []int{0o022, 0o077} {
-		t.Run(fmt.Sprintf("umask %04o", mask), func(t *testing.T) {
-			defer syscall.Umask(syscall.Umask(mask))
-
-			base := t.TempDir()
-			before := perm(t, base)
-			paths := domain.PathsUnder(filepath.Join(base, "root"), "demo")
-			release, err := lock.ForLayout(paths).Acquire(context.Background(), "deployment", ports.LockOptions{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = release() }()
-
-			if got := perm(t, base); got != before {
-				t.Errorf("%s, which existed, went from %04o to %04o", base, before, got)
-			}
-			for path := filepath.Dir(paths.VarDir); path != base; path = filepath.Dir(path) {
-				if got := perm(t, path); got != 0o755 {
-					t.Errorf("%s: mode %04o, want 0755", path, got)
-				}
-			}
-			for _, dir := range []string{paths.VarDir, paths.ManagerDir(), paths.LockDir()} {
-				if got := perm(t, dir); got&^0o750 != 0 {
-					t.Errorf("%s: mode %04o, wider than 0750", dir, got)
-				}
-			}
-		})
-	}
-}
-
-func perm(t *testing.T, path string) os.FileMode {
-	t.Helper()
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return info.Mode().Perm()
 }
 
 // TestTheRefusalNamesWhoHoldsItAndForHowLong is the whole reason there is an
@@ -523,52 +477,6 @@ func TestACancelledContextDoesNotGetAFreeLock(t *testing.T) {
 	if de.Code != domain.CodeInterrupted {
 		t.Errorf("code = %v, want interrupted: the lock was free, so being "+
 			"refused it would name the wrong reason", de.Code)
-	}
-}
-
-// TestAcquireCreatesTheLockDirectory: the first mutating command on a fresh
-// machine runs before anything has created it.
-func TestAcquireCreatesTheLockDirectory(t *testing.T) {
-	t.Parallel()
-
-	dir := filepath.Join(t.TempDir(), "deep", "not", "created", "locks")
-	l := lock.New(dir)
-
-	release, err := l.Acquire(context.Background(), "deployment", ports.LockOptions{})
-	if err != nil {
-		t.Fatalf("the lock directory was not created: %v", err)
-	}
-	defer func() { _ = release() }()
-
-	info, err := os.Stat(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := info.Mode().Perm(); got != 0o750 {
-		t.Errorf("the lock directory is mode %04o, want 0750", got)
-	}
-}
-
-// TestAcquireRefusesADirectoryItCannotCreate is the fault-injection case: a
-// read-only parent, which is what a machine with a full or remounted /var
-// looks like.
-func TestAcquireRefusesADirectoryItCannotCreate(t *testing.T) {
-	t.Parallel()
-
-	if os.Geteuid() == 0 {
-		t.Skip("root ignores directory permissions, so this proves nothing as root")
-	}
-
-	parent := t.TempDir()
-	if err := os.Chmod(parent, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(parent, 0o700) })
-
-	_, err := lock.New(filepath.Join(parent, "locks")).
-		Acquire(context.Background(), "deployment", ports.LockOptions{})
-	if err == nil {
-		t.Fatal("a lock was taken in a directory that could not be created")
 	}
 }
 

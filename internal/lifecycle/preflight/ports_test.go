@@ -1,3 +1,5 @@
+//go:build unix
+
 package preflight_test
 
 import (

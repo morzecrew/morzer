@@ -2,6 +2,10 @@ package ops
 
 import (
 	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -55,13 +59,7 @@ func FetchIntoStore(
 	// exactly what content-addressed identity exists to catch.
 	if existing, loadErr := release.Load(dest); loadErr == nil {
 		if !atomicfs.SameDigest(existing.Digest, resolved.Digest) {
-			return domain.Release{}, false, domain.ValidationError(domain.ErrDigestMismatch,
-				"release %s is already installed with a different digest", resolved.Version).
-				WithHint("installed %s, incoming %s — these are different bundles "+
-					"claiming the same version. A vendor iterating on a release "+
-					"should publish a prerelease (1.4.1-dev.7.gabc1234) rather "+
-					"than republishing one",
-					shortDigest(existing.Digest), shortDigest(resolved.Digest))
+			return domain.Release{}, false, differentDigest(resolved.Version, existing.Digest, resolved.Digest)
 		}
 		// Checked against *today's* policy, not against whatever was in
 		// force when it arrived. A bundle fetched before an installation
@@ -81,23 +79,142 @@ func FetchIntoStore(
 		return existing, true, nil
 	}
 
-	if _, err := d.Source.Fetch(ctx, ref, dest); err != nil {
+	// Fetched into a directory of its own beside the store, checked there,
+	// and moved into place whole. `release fetch` takes no deployment lock,
+	// so another fetch of this version may be running: a failure removes
+	// only what this one wrote, and the store never holds a version half
+	// written. Beside the store rather than in it, which every reader of the
+	// store takes to hold only releases, and on its file system, so the move
+	// is a rename. One a killed fetch left is removed as staging's are.
+	if err := atomicfs.MkdirAll(d.Paths.ReleasesDir(), 0o755); err != nil {
 		return domain.Release{}, false, err
 	}
+	for _, dir := range d.staleFetchStaging() {
+		_ = atomicfs.RemoveAll(dir)
+	}
+	work, err := os.MkdirTemp(d.Paths.OptDir, storeFetchPrefix)
+	if err != nil {
+		return domain.Release{}, false, domain.Internal(err, "cannot make a directory to fetch release %s into", resolved.Version)
+	}
+	defer func() { _ = atomicfs.RemoveAll(work) }()
+	fetched := filepath.Join(work, "bundle")
 
-	if err := d.Verifier.Verify(ctx, ports.BundlePath(dest), expect); err != nil {
-		// Removed rather than left for someone to notice. A bundle that
-		// failed verification sitting in the store is one `update --to`
-		// away from being installed, and the operator who runs that
-		// command is not the one who saw this error.
-		_ = atomicfs.RemoveAll(dest)
+	if _, err := d.Source.Fetch(ctx, ref, fetched); err != nil {
 		return domain.Release{}, false, err
 	}
+	// A bundle that failed verification never reaches the store, where it
+	// would be one `update --to` away from being installed by an operator
+	// who did not see this error.
+	if err := d.Verifier.Verify(ctx, ports.BundlePath(fetched), expect); err != nil {
+		return domain.Release{}, false, err
+	}
+	if _, err := release.Load(fetched); err != nil {
+		return domain.Release{}, false, err
+	}
+	// Every directory entry inside the tree before the tree's own, as
+	// update's stage step does: file contents were fsynced as they were
+	// written, and without the directories a power cut can keep the moved
+	// release while losing entries inside it.
+	atomicfs.SyncTree(fetched)
+	if err := os.Rename(fetched, dest); err != nil {
+		existing, err := d.placeOver(ctx, fetched, dest, resolved, err)
+		if err != nil {
+			return domain.Release{}, false, err
+		}
+		if existing.Root != "" {
+			return existing, true, nil
+		}
+	}
+	atomicfs.SyncDir(d.Paths.ReleasesDir())
 
 	rel, err = release.Load(dest)
 	if err != nil {
-		_ = atomicfs.RemoveAll(dest)
 		return domain.Release{}, false, err
 	}
 	return rel, false, nil
+}
+
+// placeOver is the move of a checked bundle into place when the rename found
+// something at dest. A release there, another fetch's copy of this version, is
+// returned if it is the same bundle. A tree that will not load, which a fetch
+// killed while it wrote straight into the store leaves, is moved aside as
+// stage-release moves one, and the bundle moved in: the version is fetched
+// again without anyone removing a directory by hand. A zero Release with no
+// error means the bundle is at dest.
+func (d *Deps) placeOver(ctx context.Context, fetched, dest string, resolved ports.ResolvedRelease, renameErr error) (domain.Release, error) {
+	kept := func() (domain.Release, error) {
+		existing, err := release.Load(dest)
+		if err != nil {
+			return domain.Release{}, domain.Internal(renameErr, "cannot move release %s into the store", resolved.Version)
+		}
+		if !atomicfs.SameDigest(existing.Digest, resolved.Digest) {
+			return domain.Release{}, differentDigest(resolved.Version, existing.Digest, resolved.Digest)
+		}
+		return existing, nil
+	}
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil {
+		return domain.Release{}, err
+	}
+	found, aside, err := d.clearUnreadable(ctx, dest, current.Root)
+	if err != nil {
+		return domain.Release{}, err
+	}
+	if found {
+		return kept()
+	}
+	if err := os.Rename(fetched, dest); err != nil {
+		return kept()
+	}
+	if aside != "" {
+		d.warnf("moved an unreadable tree at %s aside as %s; it is kept until the next tree needs moving aside",
+			dest, filepath.Base(aside))
+	}
+	return domain.Release{}, nil
+}
+
+// storeLock serialises what moves a tree aside from the release store, a
+// fetch and an update's stage step: `release fetch` takes no deployment lock.
+const storeLock = "release-store"
+
+// clearUnreadable moves the tree at root aside when it will not load, as
+// moveAsDebris does, and reports whether a release is there instead. Read
+// under the store lock, so a tree is never moved once another fetch or an
+// update has moved a release in. The installed release, by its record (live)
+// or by what `current` names, is never moved: a record a partial restore
+// left without a root still has the link.
+func (d *Deps) clearUnreadable(ctx context.Context, root, live string) (found bool, aside string, err error) {
+	if d.Locker != nil {
+		unlock, err := d.Locker.Acquire(ctx, storeLock, ports.LockOptions{
+			Wait:  true,
+			Owner: ports.LockOwner{PID: os.Getpid(), Type: storeLock, StartedAt: domain.NewTime(d.now())},
+		})
+		if err != nil {
+			return false, "", err
+		}
+		defer func() { _ = unlock() }()
+	}
+	if _, err := release.Load(root); err == nil {
+		return true, "", nil
+	}
+	if _, err := os.Lstat(root); errors.Is(err, fs.ErrNotExist) {
+		return false, "", nil
+	}
+	if link, _ := os.Readlink(d.Paths.CurrentLink()); root == live || root == link {
+		return false, "", unreadableLiveRelease(root)
+	}
+	aside, err = moveAsDebris(root)
+	return false, aside, err
+}
+
+// differentDigest is the refusal of a bundle claiming a version the store
+// holds with other content.
+func differentDigest(version domain.Version, installed, incoming string) error {
+	return domain.ValidationError(domain.ErrDigestMismatch,
+		"release %s is already installed with a different digest", version).
+		WithHint("installed %s, incoming %s — these are different bundles "+
+			"claiming the same version. A vendor iterating on a release "+
+			"should publish a prerelease (1.4.1-dev.7.gabc1234) rather "+
+			"than republishing one",
+			shortDigest(installed), shortDigest(incoming))
 }

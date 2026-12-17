@@ -12,10 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/logging"
 	"github.com/morzecrew/morzer/internal/lifecycle/preflight"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -281,7 +280,7 @@ func (d *Deps) checkMetricsTextfile(inst domain.Installation) preflight.Check {
 			// Otherwise a directory the timer cannot write shows as a
 			// stale file below.
 			if uid, _ := d.unitUser(); os.Geteuid() == uid {
-				if err := unix.Access(dir, unix.W_OK); err != nil {
+				if err := atomicfs.Writable(dir); err != nil {
 					return preflight.Warn("make it writable by the user the units run as",
 						"the metrics directory %s is not writable", dir)
 				}
@@ -398,7 +397,7 @@ func writeMetricsFile(path, text string) error {
 	if err := tmp.Close(); err != nil {
 		return domain.Internal(err, "cannot write %s", tmp.Name())
 	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := atomicfs.Rename(tmp.Name(), path); err != nil {
 		return domain.Internal(err, "cannot replace %s", path)
 	}
 	done = true

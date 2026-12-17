@@ -174,6 +174,9 @@ jobs:
       # asked.
       - run: just darwin-check
 
+      # And for Windows, once per build tag (RFC 0079 decision 21).
+      - run: just windows-check
+
       - run: just lint
 
       # depguard, which `just lint` runs, enforces the layering as imports.
@@ -257,6 +260,49 @@ jobs:
           ./internal/infra/lock/...
           ./internal/lifecycle/preflight/...
           ./internal/cli/...
+
+  # The packages a Windows host stands on, on Windows (RFC 0079 decision
+  # 21): paths, locks, file replacement and the copy that refuses links, and
+  # the Job Object a command runs in. The rest of the tree only type-checks
+  # there until the phases that build it.
+  windows:
+    name: Test (Windows)
+    needs: [changes, quality]
+    if: needs.changes.outputs.run_full == 'true' || needs.changes.outputs.code == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - run: >-
+          go test
+          ./internal/domain/...
+          ./internal/infra/atomicfs/...
+          ./internal/infra/lock/...
+          ./internal/infra/exec/...
+
+      # The Windows halves of packages whose other tests are POSIX's until
+      # their phases port them: the port probe, memory and file system, the
+      # key file open, Compose's refusal, and the command gate on the
+      # unprotected tree.
+      - run: >-
+          go test -run Windows
+          ./internal/lifecycle/preflight/
+          ./internal/adapters/verify/minisign/
+          ./internal/adapters/runtime/compose/
+          ./internal/cli/
+
+      # The journal: appends and the trim share its lock, and the trim and a
+      # removal replace or delete it while it is held.
+      - run: >-
+          go test -run "Trim|Append|JournalReplaced|RacingATrim|RemovedJournalIsCompressed"
+          ./internal/infra/state/
+          ./internal/lifecycle/ops/
 
   # The launchd runtime against real LaunchDaemons (RFC 0074 row 83): the
   # runtime contract battery, less what launchd lacks by decision, and the
@@ -660,6 +706,7 @@ jobs:
       - quality
       - test
       - macos
+      - windows
       - launchd
       - docs
       - acceptance

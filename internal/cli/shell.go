@@ -113,7 +113,7 @@ func newShellCommand(app *App) *cobra.Command {
 			// context's cancellation is not watched either -- the shell is
 			// the operator's to leave.
 			keys := make(chan os.Signal, 8)
-			signal.Notify(keys, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTSTP)
+			signal.Notify(keys, terminalKeys...)
 			defer func() { signal.Stop(keys); close(keys) }()
 			go func() {
 				for range keys { //nolint:revive // drained, deliberately

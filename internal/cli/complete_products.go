@@ -129,7 +129,7 @@ func startsTheManager(path string, paths domain.Paths) bool {
 			}
 			switch rest := args[6:]; {
 			case len(rest) == 0:
-				return paths.Root() == ""
+				return paths.SystemLayout()
 			case len(rest) == 2 && rest[0] == "--config":
 				return rest[1] == paths.InstallationFile()
 			default:

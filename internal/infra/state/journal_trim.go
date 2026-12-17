@@ -11,12 +11,12 @@ import (
 	"reflect"
 	"slices"
 	"sort"
-	"syscall"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/coldlog"
+	"github.com/morzecrew/morzer/internal/infra/lock"
 )
 
 // TrimJournal keeps the operation journal bounded (#719). It rewrites the file
@@ -351,7 +351,7 @@ func replaceJournal(path string, held *os.File, out []byte, read journalRead, ke
 		return domain.Internal(err, "cannot write the trimmed operation journal")
 	}
 	beforeTrimRename()
-	if err := os.Rename(t.Name(), path); err != nil {
+	if err := atomicfs.Rename(t.Name(), path); err != nil {
 		return domain.Internal(err, "cannot replace the operation journal")
 	}
 	atomicfs.SyncDir(dir)
@@ -419,7 +419,7 @@ func removeLeftoverTrims(path string) {
 // replaced closes it, which lets its lock go, and opens what is there now.
 func lockJournal(path string, flag int) (*os.File, error) {
 	for {
-		f, err := os.OpenFile(path, flag, 0o640)
+		f, err := lock.OpenFile(path, flag, 0o640)
 		if err != nil {
 			return nil, err
 		}
@@ -444,11 +444,4 @@ func lockJournal(path string, flag int) (*os.File, error) {
 	}
 }
 
-func flock(f *os.File) error {
-	for {
-		err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-		if !errors.Is(err, syscall.EINTR) {
-			return err
-		}
-	}
-}
+func flock(f *os.File) error { return lock.Exclusive(f) }

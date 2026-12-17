@@ -20,7 +20,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -219,23 +218,14 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 	c.Stdin = cmd.Stdin
 	c.ExtraFiles = cmd.ExtraFiles
 
-	// Setpgid puts the child in a new process group whose ID equals its
-	// PID, so the whole tree can be signalled at once.
-	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-
-	// signalGroup signals the group rather than the process. The negative
-	// PID is the kernel's convention for "this process group".
-	signalGroup := func(sig syscall.Signal) error {
-		if c.Process == nil {
-			return nil
-		}
-		if err := syscall.Kill(-c.Process.Pid, sig); err != nil {
-			// The group may already be gone; fall back to the
-			// process so the signal is not silently a no-op.
-			return c.Process.Signal(sig)
-		}
-		return nil
+	// The child runs in a tree of its own, so the whole tree can be
+	// stopped at once: a process group on Unix, a Job Object on Windows
+	// (RFC 0079 decision 10).
+	tree, treeErr := newGroup(c)
+	if treeErr != nil {
+		return Result{}, domain.RuntimeError(treeErr, "cannot start %s", strings.Join(safeArgv, " "))
 	}
+	defer tree.release()
 
 	// signalled records that this run's group was signalled -- by the
 	// context ending, or by a write failure below. It is the condition for
@@ -245,13 +235,33 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 	// leader and the kernel may have handed its pid to somebody else.
 	var signalled atomic.Bool
 
-	c.Cancel = func() error {
+	// waited is closed once Wait has returned, so the escalation below does
+	// not outlive the process it was watching.
+	waited := make(chan struct{})
+
+	// stop asks the group to stop, and kills it once the grace period is up.
+	// The kill is the group's, not only the child Go started: a descendant
+	// that ignores the stop and holds the output pipes open would otherwise
+	// keep the reads, and so Wait, blocked until it exits on its own.
+	stop := func() error {
 		signalled.Store(true)
-		return signalGroup(syscall.SIGTERM)
+		err := tree.stop()
+		go func() {
+			timer := time.NewTimer(grace)
+			defer timer.Stop()
+			select {
+			case <-waited:
+			case <-timer.C:
+				tree.kill()
+			}
+		}()
+		return err
 	}
 
+	c.Cancel = stop
+
 	// WaitDelay escalates to SIGKILL when the grace period expires. Go
-	// kills only the direct child, so the group is killed here too.
+	// kills only the direct child; stop kills the group then too.
 	c.WaitDelay = grace
 
 	stdoutPipe, err := c.StdoutPipe()
@@ -272,15 +282,11 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 		}
 		return Result{}, domain.RuntimeError(err, "cannot start %s", strings.Join(safeArgv, " "))
 	}
-
-	pgid := 0
-	if c.Process != nil {
-		pgid = c.Process.Pid
+	if err := tree.attach(); err != nil {
+		_ = c.Process.Kill()
+		_ = c.Wait()
+		return Result{}, domain.RuntimeError(err, "cannot start %s", strings.Join(safeArgv, " "))
 	}
-
-	// waited is closed once Wait has returned, so the escalation below does
-	// not outlive the process it was watching.
-	waited := make(chan struct{})
 
 	// terminate stops the group once a write failure has already decided the
 	// outcome of the run.
@@ -295,19 +301,7 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 	// SIGTERM first, because the child is usually `docker run` and killing
 	// it outright leaves the container behind; SIGKILL once the grace period
 	// is up, for the child that ignores that too.
-	terminate := func() {
-		signalled.Store(true)
-		_ = signalGroup(syscall.SIGTERM)
-		go func() {
-			timer := time.NewTimer(grace)
-			defer timer.Stop()
-			select {
-			case <-waited:
-			case <-timer.C:
-				_ = signalGroup(syscall.SIGKILL)
-			}
-		}()
-	}
+	terminate := func() { _ = stop() }
 
 	var (
 		wg        sync.WaitGroup
@@ -394,8 +388,8 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 	// The flag rather than ctx.Err(): a command can exit normally and its
 	// context end immediately afterwards, which would make a check here
 	// sweep a group nobody ever signalled -- exactly the reuse case.
-	if pgid > 0 && signalled.Load() {
-		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	if signalled.Load() {
+		tree.kill()
 	}
 
 	result := Result{
@@ -553,6 +547,10 @@ func BaseEnv(overrides map[string]string) []string {
 // FilteredEnv.
 var PassthroughEnv = []string{
 	"PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG",
+	// What a Windows program needs to start at all, SystemRoot above all
+	// (RFC 0079 decision 16). None is set on Linux or a Mac.
+	"SystemRoot", "windir", "ComSpec", "PATHEXT", "TEMP", "TMP",
+	"USERPROFILE", "ProgramData", "ProgramFiles", "SystemDrive",
 	"XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
 	// Docker's own client configuration: which daemon, which context,
 	// which certificates, and the agent socket for an ssh:// host.
@@ -575,18 +573,19 @@ var PassthroughEnv = []string{
 // deployment published on one port while preflight checked, and the health
 // probe asked for, another.
 //
-// Case-sensitive, and deliberately: HTTP_PROXY and http_proxy are both real
-// conventions and tools read them differently, so both are listed rather than
-// folded together.
+// Case-sensitive on Unix, and deliberately: HTTP_PROXY and http_proxy are both
+// real conventions and tools read them differently, so both are listed rather
+// than folded together. Windows has one variable for both, and spells PATH
+// Path, so there names match as Windows compares them.
 func FilteredEnv(passthrough []string, overrides map[string]string) []string {
 	allowed := make(map[string]bool, len(passthrough))
 	for _, key := range passthrough {
-		allowed[key] = true
+		allowed[envName(key)] = true
 	}
 
 	env := make([]string, 0, len(passthrough)+len(overrides))
 	for _, kv := range os.Environ() {
-		if k, _, ok := strings.Cut(kv, "="); ok && allowed[k] {
+		if k, _, ok := strings.Cut(kv, "="); ok && allowed[envName(k)] {
 			env = append(env, kv)
 		}
 	}

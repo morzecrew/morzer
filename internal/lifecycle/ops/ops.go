@@ -654,7 +654,7 @@ func (d *Deps) replaceableByOthers(path string, uid int) (string, error) {
 
 // unitsRun reports whether a supervisor runs this layout's units: the system's
 // and a user's own do, and under --root they are files in a tree nothing runs.
-func (d *Deps) unitsRun() bool { return d.Paths.Root() == "" || d.Paths.UserLayout() }
+func (d *Deps) unitsRun() bool { return d.Paths.SystemLayout() || d.Paths.UserLayout() }
 
 // unitUser is who the units run as: root, or for a user installation the user
 // who manages it (RFC 0023 row 26), with how a message names them.

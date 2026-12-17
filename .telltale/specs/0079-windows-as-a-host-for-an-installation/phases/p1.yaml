@@ -1,0 +1,608 @@
+# telltale: the log of phase 1 of spec 0079: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 79
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-16T17:07:50Z"
+  plan: |-
+    P1, the Windows build (§12). Every package builds and vets for windows/amd64; the host primitives get Windows forms; what P2 builds refuses on Windows, naming what is missing.
+
+    Files:
+    - justfile: windows-check (build and vet, every tag combination), in `just ci` (row 21).
+    - .github/workflows/ci.yml: a windows-latest "Test (Windows)" job (row 21).
+    - internal/domain/paths_windows.go, paths_default.go tagged !darwin && !windows: root %ProgramData%\morzer from FOLDERID_ProgramData, binary %ProgramFiles%\morzer\morzer.exe, RunDir on disk (rows 1, 17).
+    - internal/infra/lock: LockFileEx on the lock files, a lock file inside a directory for the directory lock, GetProcessTimes start time, OpenProcess + GetExitCodeProcess liveness with access denied counting as live (row 12). state/journal_trim.go and ops/remove.go take their flock through the same per-OS helper.
+    - internal/infra/exec (+ compose/stream.go): Job Object per child, killed when closed; CREATE_NEW_PROCESS_GROUP and CTRL_BREAK on cancel, the job terminated after the grace period (row 10). PassthroughEnv gains Windows' names (row 16).
+    - internal/infra/atomicfs: free space (GetDiskFreeSpaceEx); no-follow descent and opens (§5.3); replacing renames by handle with the bounded retry (row 29), in WriteFile and ReplaceSymlink; SyncDir a no-op (row 20); owner reads per OS. SwapDirs, the replaceability walk and the ACL comparison refuse on Windows until P2.
+    - internal/lifecycle/preflight: memory (GlobalMemoryStatusEx), filesystem type, the OS list, the socket option per OS.
+    - internal/cli: no user layout, no engine, no host runtime, a supervisor that refuses every change until P4, the secret prompt through x/term, SIGTSTP and Setpgid on Unix only, the writable check per OS.
+    - internal/lifecycle/ops (metrics, remove), adapters/verify/minisign, adapters/dirservice, test/contract: per-OS where they use POSIX calls.
+    - Tests: POSIX-only tests tagged !windows; Windows tests for locks, the job, the rename and its retry, no-follow opens, paths and free space.
+
+    Decisions the spec leaves (logged as decided when built):
+    1. The lane runs domain, atomicfs, lock and exec; preflight and cli join when their tests pass there, as the Mac lane widened.
+    2. The retry: 20 attempts 50 ms apart, as S1 and S2 measured.
+    3. The no-follow descent opens each component relative to its parent's handle (NtCreateFile with FILE_OPEN_REPARSE_POINT), openat's equivalent, not by full path.
+    4. A child is created suspended, assigned to its job, then resumed, so no grandchild starts outside the job.
+    5. Until P4 the supervisor on Windows refuses every change, naming Task Scheduler as not built yet, and reports nothing installed.
+    6. The secret prompt reads without echo through golang.org/x/term, already a dependency.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T17:46:19Z"
+  attempt: 1
+  claim: |-
+    the code told the system layout from a user tree by Root() being empty, and on Windows the system root is %ProgramData%\morzer
+  evidence: internal/domain/paths.go:81
+  action: decided
+  proposal: |-
+    ASSUMED: the system layout is told by Paths.SystemLayout(), its root being the machine's root ("" on Linux and macOS, %ProgramData%\morzer on Windows), never by Root() being empty
+  options:
+  - |-
+    keep Root()=="" and give Windows paths a root of "": every path would lose its drive
+  lean: SystemLayout()
+- n: 3
+  decision: 12
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T17:46:19Z"
+  attempt: 1
+  claim: |-
+    a Windows byte-range lock is mandatory, so a lock on the owner record's bytes would stop the reader that names the holder
+  evidence: internal/infra/lock/flock_windows.go:16
+  action: departed
+  proposal: |-
+    ASSUMED: LockFileEx locks one byte at offset 0x7FFFFFFFFFFFFFFE, past any content, so the owner record stays readable through another handle
+  options:
+  - "lock byte 0: the record cannot be read while held"
+  lean: a byte past any content
+- n: 4
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:46:19Z"
+  attempt: 1
+  claim: |-
+    row 10 does not say how a child is put in its job before it can start processes of its own
+  evidence: internal/infra/exec/group_windows.go:34
+  action: departed
+  proposal: |-
+    ASSUMED: a child is created suspended and in a process group of its own, assigned to its Job Object, then resumed with NtResumeProcess, Go's os/exec giving no thread handle for ResumeThread. A child that cannot be sent CTRL_BREAK is ended with its job
+  options:
+  - |-
+    assign after an unsuspended start: what the child starts at once escapes the job
+  lean: suspended, assigned, resumed
+- n: 5
+  decision: 29
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:46:19Z"
+  attempt: 1
+  claim: row 29 keys the retry on ERROR_SHARING_VIOLATION but does not bound it
+  evidence: internal/infra/atomicfs/owner_windows.go:63
+  action: departed
+  proposal: |-
+    ASSUMED: a replacing rename is tried 20 times, 50 ms apart, about a second in all; S2 measured one getting through on its 7th try once the holder let go
+  options:
+  - "retry for longer: a stuck holder holds the operation up longer"
+  lean: "20 x 50 ms"
+- n: 6
+  decision: 23
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:46:19Z"
+  attempt: 1
+  claim: |-
+    the descent that refuses links has no Windows form: openat and O_NOFOLLOW do not exist there
+  evidence: internal/infra/atomicfs/copy_windows.go:38
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows the no-follow descent opens each component with NtCreateFile relative to its parent's handle, with FILE_OPEN_REPARSE_POINT, and refuses a component that is a reparse point
+  options:
+  - |-
+    check each path with Lstat before opening: a swap between check and open is followed
+  lean: NtCreateFile relative to the parent
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T17:46:31Z"
+  attempt: 1
+  claim: |-
+    on Windows SO_REUSEADDR lets a bind take a port another socket holds, so the port probe with it set would find every port free
+  evidence: internal/lifecycle/preflight/host_windows.go:14
+  action: decided
+  proposal: |-
+    ASSUMED: the port probe sets SO_REUSEADDR on Linux and macOS only; on Windows it binds plainly
+  options:
+  - |-
+    SO_EXCLUSIVEADDRUSE: refuses ports a sharing socket holds, which Docker on Windows would not
+  lean: bind plainly
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T17:46:31Z"
+  attempt: 1
+  claim: |-
+    Windows has no access(2) that reads an ACL as the process would, and the console and doctor ask whether a directory is writable
+  evidence: internal/infra/atomicfs/owner_windows.go:143
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows a directory is writable when a file can be created in it and removed, which is what atomicfs.Writable does
+  options:
+  - "AccessCheck against the token: more code, the same answer"
+  lean: create and remove a file
+- n: 9
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T17:46:31Z"
+  attempt: 1
+  claim: |-
+    the secret prompt flips the terminal with termios ioctls, which Windows lacks
+  evidence: internal/cli/host_unix.go:26
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows the prompt turns echo off with SetConsoleMode, keeping line input and Ctrl+C processing, flipped and restored outside the reading goroutine as on Unix
+  options:
+  - |-
+    x/term.ReadPassword: flips inside the reader, the race the Unix prompt was written to avoid
+  lean: SetConsoleMode outside the reader
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T17:46:31Z"
+  attempt: 1
+  claim: |-
+    a release's minisign key file is opened without following a link, and Windows has no O_NOFOLLOW
+  evidence: internal/adapters/verify/minisign/open_windows.go:12
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows a key file that is a link or other reparse point is refused by Lstat before it is opened; only an administrator can swap one in between, in the protected tree
+  options:
+  - |-
+    NtCreateFile with FILE_OPEN_REPARSE_POINT: no window, more code for a file only administrators write
+  lean: Lstat, then open
+- n: 11
+  decision: 21
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T17:46:31Z"
+  attempt: 1
+  claim: |-
+    row 21 names a lane for the host packages' tests without naming them, and the tags windows-check covers
+  evidence: ".github/workflows/ci.yml:1"
+  action: departed
+  proposal: |-
+    ASSUMED: the windows-latest lane runs the tests of internal/domain, internal/infra/atomicfs, internal/infra/lock and internal/infra/exec; windows-check builds and vets with no tag, with docker and with podman; tests of POSIX behaviour live in files built for unix only
+  options:
+  - |-
+    the whole tree's tests: most assert POSIX modes and processes P2-P4 have not ported
+  lean: the four packages
+- n: 12
+  at: "2026-12-16T17:46:31Z"
+  note: |-
+    Built to refuse until its phase: SwapDirs and the replaceability walk refuse on Windows naming P2, GiveTree refuses (no uids), the service supervisor is never available and refuses every change naming P4, no container runtime is offered (decision 15), and disk encryption is not checked until P2 builds decision 5.
+- n: 13
+  decision: 2
+  grade: LOCKED
+  class: spec-gap
+  at: "2026-12-16T18:10:33Z"
+  attempt: 1
+  claim: |-
+    P1 builds no protection for %ProgramData%\morzer, yet the first lock or journal record would create it with ProgramData's inherited ACL
+  evidence: internal/cli/host_windows.go:120
+  action: halted
+  proposal: |-
+    ASSUMED: until P2 protects it, a command that would open %ProgramData%\morzer on Windows is refused before anything is written: 'morzer <command> would use <root>, which morzer does not protect on Windows yet', hint 'this build installs nothing on Windows; pass --root to use a tree elsewhere'. version, help, completion, release and the shell's completion run, as row 31 lists them
+  options:
+  - |-
+    refuse at each directory creation in atomicfs: ops create directories with os.MkdirAll too, so some writes would get through
+  lean: refuse the command at wiring
+- n: 14
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T18:10:33Z"
+  attempt: 1
+  claim: |-
+    the Windows build still constructs the Compose adapter as the default runtime, which row 15 says no Windows host drives
+  evidence: internal/cli/root.go:1097
+  action: departed
+  proposal: |-
+    ASSUMED: until P4 wires the service runtime, a Windows build constructs the Compose adapter as every build does; the gate on the unprotected tree keeps it off the system layout, and only a tree under --root can reach it
+  options:
+  - |-
+    drop Compose on Windows now: every path that reads the default runtime needs a stand-in first
+  lean: leave it until P4
+- n: 15
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T18:10:33Z"
+  attempt: 1
+  claim: |-
+    modes have no Windows meaning until the ACL templates exist, so P1's directory creation keeps only the read-only bit and CheckMode compares Go's emulated mode bits
+  evidence: internal/infra/atomicfs/atomicfs.go:540
+  action: departed
+  proposal: |-
+    ASSUMED: until P2 maps modes to ACL templates, a mode on Windows sets only the read-only attribute and CheckMode compares Go's emulated bits; nothing reaches the system tree before P2 because of the gate
+  options:
+  - |-
+    refuse every mode on Windows now: no tree under --root could be made, and the Windows tests could not run
+  lean: best effort until P2
+- n: 16
+  decision: 29
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T18:10:33Z"
+  attempt: 1
+  claim: |-
+    the rename by handle needs FILE_RENAME_FLAG_IGNORE_READONLY_ATTRIBUTE to go over a read-only file, which exists from Windows 10 1809 and Windows Server 2019
+  evidence: internal/infra/atomicfs/owner_windows.go:95-96
+  action: departed
+  proposal: |-
+    ASSUMED: a Windows host is Windows 10 1809 or later, or Windows Server 2019 or later, on NTFS: the replacing rename refuses on older builds rather than falling back to a rename that is not atomic over a held file
+  options:
+  - |-
+    fall back to FileRenameInfo without POSIX semantics, as Go's os.Root does: an older build then replaces a held file with ACCESS_DENIED again
+  lean: require 1809 or later
+- n: 17
+  decision: 29
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T18:10:34Z"
+  attempt: 1
+  claim: |-
+    row 29 covers every replacing rename, but P1 reaches only the renames a Windows host runs before P2
+  evidence: internal/infra/atomicfs/atomicfs.go:261
+  action: departed
+  proposal: |-
+    ASSUMED: P1 routes the file replacements reachable on Windows through atomicfs.Rename (atomic writes, the journal trim, metrics, the support bundle, signing keys). Rendered secrets (os.Root.Rename in WriteFileIn), release trees, the payload and self-update keep their renames until P2, P3 and P4 build those paths on Windows
+  options:
+  - |-
+    convert all 21 renames now: tree moves need a different call, and none of them runs on Windows before its phase
+  lean: the reachable ones now
+- n: 18
+  decision: 21
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T18:10:34Z"
+  attempt: 1
+  claim: |-
+    §6 names domain, atomicfs, lock, preflight, exec and cli for the Windows lane, but most preflight and cli tests assert POSIX paths, modes and terminals that later phases port
+  evidence: ".github/workflows/ci.yml:292"
+  action: departed
+  proposal: |-
+    ASSUMED: the Windows lane runs every test of domain, atomicfs, lock and exec, and the tests named Windows in preflight, minisign and cli; their other tests join the lane in the phase that ports what they test
+  options:
+  - |-
+    run all six packages now: dozens of POSIX tests to port before the first Windows run
+  lean: the Windows-named tests for now
+- n: 19
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-16T18:10:50Z"
+  attempt: 1
+  claim: |-
+    nothing in P1 writes %ProgramData%\morzer: a command that would open it is refused at wiring before any lock, journal or directory is made; the test that pins it runs only on Windows, in the Windows lane, and has not run yet
+  evidence: internal/cli/host_windows_test.go:14
+  action: decided
+- n: 20
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T18:10:50Z"
+  attempt: 1
+  claim: |-
+    no row says what a P1 build does with a command that would open the unprotected system tree on Windows
+  evidence: internal/cli/host_windows.go:120
+  action: decided
+  proposal: |-
+    ASSUMED: until P2 protects it, a command that would open %ProgramData%\morzer on Windows is refused before anything is written, as a preflight failure: 'morzer <command> would use <root>, which morzer does not protect on Windows yet', hint 'this build installs nothing on Windows; pass --root to use a tree elsewhere'. version, help, completion, release and the shell's completion run, as row 31 lists them
+  options:
+  - |-
+    refuse at each directory creation in atomicfs: ops also create directories with os.MkdirAll, so some writes would get through
+  lean: refuse the command at wiring
+- n: 21
+  at: "2026-12-16T18:10:50Z"
+  note: |-
+    p1#13 was logged against row 2 by mistake: the build complies with row 2 (p1#19 closes it out), and the gate's own behaviour is the unlisted proposal p1#20. p1#13 asks nothing of row 2 and can be declined.
+- n: 22
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T18:11:06Z"
+  attempt: 1
+  claim: |-
+    row 10 kills a job's tree when the job is closed, and the job is closed when its command returns, so a successful command's background children end with it on Windows while Unix leaves them
+  evidence: internal/infra/exec/group_windows.go:60
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows a command's Job Object is closed when the command returns, ending whatever it left running, success or not; on Unix only a signalled command's group is swept
+  options:
+  - |-
+    close the job only after a signal: a handle per detached child kept for the process's lifetime, and leftovers no command owns
+  lean: close it on return
+- n: 23
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T18:11:06Z"
+  attempt: 1
+  claim: |-
+    row 10 sends CTRL_BREAK and waits out the grace period, but does not say what happens when CTRL_BREAK cannot be sent
+  evidence: internal/infra/exec/group_windows.go:69
+  action: departed
+  proposal: |-
+    ASSUMED: a command that cannot be sent CTRL_BREAK (no console shared with it) has its job terminated at once: the grace period exists for it to act on the break
+  options:
+  - "wait out the grace anyway: a delay that changes nothing"
+  lean: terminate at once
+- n: 24
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T18:11:06Z"
+  attempt: 1
+  claim: |-
+    row 12 counts a process live on STILL_ACTIVE or when OpenProcess is denied, and says nothing of a failed GetExitCodeProcess
+  evidence: internal/infra/lock/flock_windows.go:70
+  action: departed
+  proposal: |-
+    ASSUMED: a process whose exit code cannot be read counts as alive, so its lock is never taken as abandoned on a guess
+  options:
+  - "count it dead: a live holder's lock could be broken"
+  lean: alive
+- n: 25
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T18:11:06Z"
+  attempt: 1
+  claim: |-
+    row 1 puts the root under %ProgramData% without saying how ProgramData is found
+  evidence: internal/domain/paths_windows.go:27
+  action: departed
+  proposal: |-
+    ASSUMED: ProgramData is SHGetKnownFolderPath(FOLDERID_ProgramData); the ProgramData environment variable only when the shell does not answer, then C:\ProgramData. The environment a caller hands the process does not move the tree
+  options:
+  - |-
+    the environment variable first: a caller could point an elevated morzer at a tree it controls
+  lean: the shell first
+- n: 26
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T18:11:06Z"
+  attempt: 1
+  claim: |-
+    before P3 builds system.os's Windows check, the OS check meets a release whose OS list names Linux distributions
+  evidence: internal/lifecycle/preflight/host_windows.go:10
+  action: decided
+  proposal: |-
+    ASSUMED: until P3 reads the Windows version and edition, system.os on Windows passes, saying 'the release's OS list names Linux distributions, and this host is Windows'; nothing installs on Windows before then
+  options:
+  - |-
+    fail it: every preflight on Windows fails before anything is installable anyway
+  lean: pass with the message until P3
+- n: 27
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-16T18:11:06Z"
+  attempt: 1
+  claim: |-
+    the console decides elevation by the effective uid, which is -1 on Windows, and would offer actions under sudo -n where VarDir is not writable; Windows 11 ships a sudo
+  evidence: internal/cli/tui_act.go:357
+  action: departed
+  proposal: |-
+    ASSUMED: until P2 reads elevation from the token (row 11), the console on Windows runs only on a tree under --root, which the gate leaves it, where VarDir is the user's and no action is offered under sudo
+  options:
+  - |-
+    refuse sudo on Windows in the console now: P2 replaces the whole check with the token's
+  lean: leave it to P2
+- n: 28
+  decision: 18
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-16T18:11:06Z"
+  attempt: 1
+  claim: |-
+    secrets.ephemeral-storage reads the Windows file system now, and says to mount a tmpfs until P2 wires disk encryption, whose branch says there is nothing to mount
+  evidence: internal/lifecycle/preflight/host_windows.go:43
+  action: departed
+  proposal: |-
+    ASSUMED: P2 sets the disk-encryption check on Windows, which turns secrets.ephemeral-storage's advice into 'nothing to mount'; until then doctor does not run on the system tree
+  options:
+  - |-
+    return no file system on Windows: the check would say it cannot tell, true of no Windows host
+  lean: "read it; P2 fixes the advice"
+- n: 29
+  at: "2026-12-16T18:11:06Z"
+  note: |-
+    Reversed after review: p1#7 (bind plainly) gave way to §5.10's SO_EXCLUSIVEADDRUSE, set on the probe's TCP and UDP sockets on Windows; p1#10 (Lstat, then open) gave way to §5.3's open with FILE_FLAG_OPEN_REPARSE_POINT, refusing a reparse point, a directory or a handle that is not a disk file, since a bundle's key file may sit anywhere.
+- n: 30
+  at: "2026-12-16T18:11:54Z"
+  review: |-
+    24 findings: 9 fixed (the unprotected tree gated, discovery at the machine root, replacing renames, the required gate, PATH, SO_EXCLUSIVEADDRUSE, the key file open, CTRL_BREAK and cross-process lock tests), 11 logged (p1#14-18, p1#20, p1#22-28), 4 already logged (p1#3, p1#5, p1#8, p1#9)
+- n: 31
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T18:22:52Z"
+  attempt: 1
+  claim: |-
+    a directory bundle's digest records each file's executable bit, which Windows does not keep, so a directory bundle digested on Windows does not match the digest Linux gives it when a hook is executable; an archive's digest is its bytes and matches
+  evidence: internal/infra/atomicfs/copy.go:362-366
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows, release commands verify archive bundles by their bytes; a directory bundle's digest is host-specific until a phase that publishes or verifies on Windows records the executable bit from the archive instead
+  options:
+  - |-
+    drop the executable bit from the digest everywhere: a hook that gains the right to run would verify against the old digest
+  lean: host-specific until then
+- n: 32
+  at: "2026-12-16T18:22:52Z"
+  note: |-
+    The first Windows run (CI run 49865052003) found, besides tests that assumed Unix: SyncFile needed write access to flush, a rooted path without a drive passed the containment check, an exclusive create over a directory answered EISDIR, and a timed-out command whose descendant ignored the stop (ping ignores CTRL_BREAK) ran to its end, because only the direct child was killed after the grace period. That last one held on Unix too, for a descendant that traps SIGTERM; all four are fixed (7784b140, c10d3ec5).
+- n: 33
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T20:07:53Z"
+  attempt: 1
+  claim: |-
+    on Windows an exclusive bind to one address succeeds beside a listener on every address, and an IPv4 bind beside a dual-stack one, so the port probe's bind found such ports free; Windows 11 measured both, and a bind to every address finds any holder of the family, a holder on another single address included
+  evidence: internal/lifecycle/preflight/host_windows.go:42-64
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows the port probe also dials a TCP port once its bind succeeds (the address, or loopback for every address) and reports it in use when anything answers; a UDP port held on every address still passes a probe for one address until the probe reads the UDP table (GetExtendedUdpTable)
+  options:
+  - |-
+    bind every address of the family too: refuses a port another single address holds, which publishing would not collide with
+  - |-
+    read the TCP and UDP tables (GetExtendedTcpTable, GetExtendedUdpTable): exact for both, about 80 lines of Win32 row parsing
+  lean: "dial for TCP; the UDP gap is rare and named"
+- n: 34
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T21:12:39Z"
+  attempt: 1
+  claim: |-
+    Go opens a file on Windows without delete sharing, and an O_APPEND handle without read access, which LockFileEx refuses; so every journal append failed to lock, the trim could not replace the journal it held, and a removal could not delete it
+  evidence: internal/infra/lock/flock_windows.go:42-74
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows a file its own lock is taken on (the operation journal) is opened by lock.OpenFile with read, write or append-data access and every share mode, delete included, so the trim replaces it and a removal deletes it while it is held, as on Unix
+  options:
+  - |-
+    release the lock before the rename: reopens the append race the lock exists to close
+  - |-
+    open with share-delete and read access: one opener, measured on Windows 11 (the journal tests hung before and pass now)
+  lean: |-
+    open with share-delete and read access: one opener, measured on Windows 11 (the journal tests hung before and pass now)
+- n: 35
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T21:12:39Z"
+  attempt: 1
+  claim: |-
+    a process group of its own keeps Ctrl+C from a console's run on Windows but leaves the run attached to the console, and closing the console's window ends every process attached to it; measured under a pseudoconsole, the run died with the group alone
+  evidence: internal/cli/host_windows.go:96-98
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows the console starts each run with CREATE_NEW_PROCESS_GROUP and CREATE_NO_WINDOW, so the run has a console of its own with no window, outlives the console's window, and what it starts opens no window either
+  options:
+  - |-
+    DETACHED_PROCESS: no console at all, so each console program the run starts opens a window of its own
+  - |-
+    CREATE_NO_WINDOW: a hidden console of its own that whatever the run starts shares
+  lean: |-
+    CREATE_NO_WINDOW: a hidden console of its own that whatever the run starts shares
+- n: 36
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-16T21:12:39Z"
+  attempt: 1
+  claim: |-
+    SystemLayout compared roots byte for byte, so the machine's root spelled in other case, or under a junction to ProgramData, was taken for a tree under --root and passed the gate on the unprotected tree
+  evidence: internal/domain/paths_windows.go:26-40
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows a root is the machine's root when it equals %ProgramData%\morzer without regard to case, or when its name is morzer without regard to case and the folder it sits in is ProgramData by file identity (a short name or a junction)
+  options:
+  - "case only: a junction or short name for ProgramData passes the gate"
+  - |-
+    case and the parent folder's identity: four lines, catches a junction and a short name
+  lean: |-
+    case and the parent folder's identity: four lines, catches a junction and a short name
+- n: 37
+  at: "2026-12-16T21:12:39Z"
+  note: |-
+    Review round 1 of #812 also: Compose's log stream is refused on Windows before it starts (row 15: no Compose driven there), since its cancel could end only the process it started; the port check matches Winsock's WSAEADDRINUSE and WSAEADDRNOTAVAIL; a tree copy reads at most what the size limits leave; a kill that comes after its Job Object was released does nothing, measured ending another job's process before. The UDP wildcard gap stays as p1#33 proposes.
+- n: 38
+  decision: 31
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-16T21:12:49Z"
+  attempt: 1
+  claim: |-
+    row 31 lets only release commands on a bundle on disk run without opening the tree, but the gate passed every release command, prune, fetch, ingest, list, show, diff, trust and source included, which read or change the installed release store; the gate now passes only new, verify, pack, build, sign, archive, push, index and key, as the row says
+  evidence: internal/cli/host_windows.go:120-129
+  action: departed
+- n: 39
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T21:39:04Z"
+  attempt: 1
+  claim: |-
+    p1#36's comparison rejected a root by its name before asking its identity, so a link to the machine's root itself under another name passed the gate; review of #812 found it
+  evidence: internal/domain/paths_windows.go:26-55
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows a root is the machine's root when it equals %ProgramData%\morzer without regard to case; or, when both exist, when it is the same directory by file identity, whatever its name; or, while the machine's root does not exist yet, when it is named morzer without regard to case and the folder it sits in is ProgramData by identity. Supersedes p1#36
+  options:
+  - "parent identity only (p1#36): a link to the root itself passes"
+  - |-
+    the root's identity when both exist, the parent's before: one more Stat pair
+  lean: |-
+    the root's identity when both exist, the parent's before: one more Stat pair
+- n: 40
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-16T21:39:04Z"
+  attempt: 1
+  claim: |-
+    Go's runtime makes every process long-path aware on Windows 10 1703 and later, and os passes a long path as it is; measured on Windows 11 with LongPathsEnabled 0, CreateFile, a rename by handle and GetDiskFreeSpaceEx with bare paths past 300 characters all work
+  evidence: internal/infra/atomicfs/replace_internal_windows_test.go:93-113
+  action: decided
+  proposal: |-
+    ASSUMED: Windows calls that take a path pass it bare, as os does on Windows 10 1703 and later, where Go's runtime makes the process long-path aware; no \\?\ prefix is added
+- n: 41
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-17T01:10:43Z"
+  attempt: 1
+  claim: |-
+    release fetch takes no deployment lock, so removing a failed fetch's copy from the store (3092c4c6) could remove the release a concurrent fetch of the same version had just finished; review of #812 found it
+  evidence: internal/lifecycle/ops/fetch.go:95-125
+  action: decided
+  proposal: |-
+    ASSUMED: a fetch into the release store writes into its own .fetch-* directory beside the store (in the directory that holds releases, so the move is a rename), verifies and loads the bundle there, syncs its tree, and renames it into place; a failure removes only that directory, and one a killed fetch left is removed after a day by the next fetch or update and named by doctor's storage.fetch-staging check, as staging's are
+  options:
+  - |-
+    fetch into the store's version directory and remove it on failure: a failure can remove another fetch's finished release
+  - |-
+    .fetch-* inside the store: the image and payload cleanups take it for a release and withhold collection
+  lean: own directory beside the store, renamed into place
+- n: 42
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-17T01:10:43Z"
+  attempt: 1
+  claim: |-
+    with publication by rename, a version directory with no manifest left by a fetch killed under the old fetch-in-place blocked every later fetch of that version, and moving it aside could race another fetch or an update moving a release in; review of #812 found both
+  evidence: internal/lifecycle/ops/fetch.go:178-210
+  action: decided
+  proposal: |-
+    ASSUMED: a tree at a release's path that will not load is moved aside as .staging-debris-<n> (one kept), by a fetch or by update's stage step, only under a release-store lock both take and after reading the tree again under it; a release found there is kept and its digest compared, and the installed release, by its record or by what current names, is never moved
+  options:
+  - |-
+    refuse and name the directory to remove: a retry fails until someone removes it by hand
+  - |-
+    move aside without a lock and put back a release found aside: the published path is absent meanwhile, and a crash strands it under the debris name
+  lean: move aside under the release-store lock, read again under it

@@ -77,12 +77,7 @@ func TestEveryRowSaysWhy(t *testing.T) {
 // moves. A literal list would keep passing while pointing at a directory that
 // no longer exists.
 func TestRefusedPathsResolveAgainstTheLayout(t *testing.T) {
-	paths := domain.Paths{
-		EtcDir: "/etc/morzer/acme",
-		VarDir: "/var/lib/morzer/acme",
-		RunDir: "/run/morzer/acme",
-		OptDir: "/opt/morzer/acme",
-	}
+	paths := domain.PathsUnder(t.TempDir(), "acme")
 
 	refused := domain.SupportRefusedPaths(paths)
 	require.NotEmpty(t, refused, "nothing is refused, so the enumeration guards nothing")

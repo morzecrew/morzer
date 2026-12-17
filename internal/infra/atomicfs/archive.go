@@ -550,7 +550,8 @@ func (r *tarRules) extractFile(tr *tar.Reader, root *os.Root, rel string, hdr *t
 		flags = os.O_CREATE | os.O_EXCL | os.O_WRONLY
 	}
 	out, err := root.OpenFile(rel, flags, mode)
-	if r.payload && errors.Is(err, fs.ErrExist) {
+	// Windows answers an exclusive create over a directory with EISDIR.
+	if r.payload && (errors.Is(err, fs.ErrExist) || errors.Is(err, syscall.EISDIR)) {
 		return 0, domain.ValidationError(err,
 			"%.120q is written twice in the payload's layers", rel).
 			WithHint("a native payload's layers may share a directory, never a file")

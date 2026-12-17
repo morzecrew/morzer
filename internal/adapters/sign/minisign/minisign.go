@@ -136,7 +136,7 @@ func (s *Signer) StageKey(ctx context.Context) (ports.PublicSigningKey, error) {
 // key goes with the rename: its signatures verify against the public half state
 // keeps, and nothing signs with it again.
 func (s *Signer) ActivateStagedKey(ctx context.Context) error {
-	if err := os.Rename(s.stagedPath(), s.keyPath); err != nil {
+	if err := atomicfs.Rename(s.stagedPath(), s.keyPath); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}

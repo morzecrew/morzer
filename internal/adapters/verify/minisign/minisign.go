@@ -284,7 +284,7 @@ const maxKeyFileSize = 4 << 10
 // swapped between the check and the read. Not following a symlink, and not
 // blocking, so a link or a FIFO is refused rather than followed or waited on.
 func readKeyFile(path string) (string, gominisign.PublicKey, error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := openKeyFile(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return "", gominisign.PublicKey{}, nil
