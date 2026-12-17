@@ -2815,6 +2815,12 @@ on the same disk, so FileVault has to be on:</p>
 <p><code>init --allow-unencrypted-disk</code> goes on regardless, and records
 <a href="../../reference/parameters/#installation-settings-are-not-parameters"><code>secrets.allow_unencrypted_disk</code></a>,
 which is journalled. <code>doctor</code> still fails while FileVault is off.</p>
+<p>Windows has no memory-backed filesystem either, and asks the same of
+BitLocker on the volume that holds the run directory and the age identity.
+Windows Home and Pro encrypt <code>C:</code> during setup but leave it with no key
+protector, which BitLocker reports as off;
+<a href="../../reference/commands/#on-windows"><code>secrets.disk-encryption</code></a> names the
+commands that turn it on.</p>
 <h2 id="nothing-routes-the-mac">Nothing routes the Mac<a class="headerlink" href="#nothing-routes-the-mac" title="Permanent link">&para;</a></h2>
 <p>A container's host network and <code>/dev/net/tun</code> are the VM's, not the Mac's. A
 VPN or TUN profile on a Mac would route the VM and look like success, so a

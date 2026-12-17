@@ -2106,6 +2106,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#hooks-for-some-platforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Hooks for some platforms
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3137,6 +3148,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Files for some platforms
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#hooks-for-some-platforms" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Hooks for some platforms
       </span>
     </span>
   </a>
@@ -4514,6 +4536,49 @@ narrow the profile instead. A runtime that never runs on a
 platform, Quadlet on a Mac, needs no <code>platforms</code> on its files. Either key needs
 <code>compatibility.min_manager_version</code> of at least <code>0.24.0</code>, because an older
 manager cannot decode it.</p>
+<h4 id="hooks-for-some-platforms">Hooks for some platforms<a class="headerlink" href="#hooks-for-some-platforms" title="Permanent link">&para;</a></h4>
+<p>An operation step, a preflight check and a health check can each name the
+platforms they run on. One that names none runs on every platform the release
+runs on. No hook runs on Windows yet, so a release that lists <code>windows</code> narrows
+each hook to the others:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">requirements</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">windows</span><span class="p p-Indicator">]</span>
+<span class="nt">operations</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">migrate</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hook</span>
+<span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">hooks/migrate</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">]</span>
+<span class="nt">health</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">checks</span><span class="p">:</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">api</span>
+<span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http</span>
+<span class="w">      </span><span class="nt">url</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">http://127.0.0.1:18080/health</span>
+<span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">queue</span>
+<span class="w">      </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">command</span>
+<span class="w">      </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">hooks/queue-depth</span><span class="p p-Indicator">]</span>
+<span class="w">      </span><span class="nt">platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">]</span>
+<span class="nt">compatibility</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">min_manager_version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.27.0"</span>
+</code></pre></div>
+<ul>
+<li><strong>A step, check or health check is skipped on a platform it does not
+  name.</strong> On Windows, the release above migrates nothing and checks only
+  <code>api</code>. A backup or a restore with no step that runs there is the same as
+  one the release does not declare.</li>
+<li><strong>A backup taken where its hook does not run holds no dump.</strong> Where the
+  release narrows its <code>backup</code> step and runs a <code>restore</code> hook, <code>morzer restore</code>
+  refuses such a backup before anything stops, since the hook would find
+  nothing to put back. <code>--component volumes</code> puts back its volumes alone.</li>
+<li><strong>A hook that would run on Windows is refused when the release loads.</strong>
+  That is a hook with no <code>platforms</code> in a release that lists <code>windows</code>, or
+  one whose <code>platforms</code> names <code>windows</code>. A health check of type <code>http</code> or
+  <code>tcp</code>, and a <code>runtime-service</code> step, are not hooks: they run on Windows
+  unnarrowed.</li>
+</ul>
+<p>Each list names <code>linux</code>, <code>darwin</code> or <code>windows</code>, at least one, each once, and
+stays within <code>requirements.platforms</code>. Any of them needs
+<code>compatibility.min_manager_version</code> of at least <code>0.27.0</code>, because an older
+manager refuses it as unknown.</p>
 <h3 id="ports">Ports<a class="headerlink" href="#ports" title="Permanent link">&para;</a></h3>
 <p>Each entry names a host port the way a Compose file publishes one, without the
 container side:</p>
@@ -4923,6 +4988,11 @@ would never run.</p>
 <td>bool</td>
 <td>For <code>restore</code> only: the hook, cut off part way, may be run again from the start, so <a href="../commands/#restore"><code>restore --resume</code></a> runs it again instead of refusing. Default <code>false</code>. Declared at all, <code>false</code> included, it needs <code>min_manager_version</code> 0.14.0: an older manager refuses the key.</td>
 </tr>
+<tr>
+<td><code>platforms</code></td>
+<td>list</td>
+<td>The platforms the step runs on. Absent, every platform the release runs on. See <a href="#hooks-for-some-platforms">Hooks for some platforms</a>.</td>
+</tr>
 </tbody>
 </table>
 <p>The two kinds are not collapsed into one field because their failure semantics
@@ -5165,6 +5235,12 @@ product needs, a host it must resolve, a driver.</p>
 <td>string</td>
 <td style="text-align: center;"></td>
 <td>What the operator should do about a failure, shown with it. One line of at most 200 characters, with no control or formatting characters.</td>
+</tr>
+<tr>
+<td><code>platforms</code></td>
+<td>list</td>
+<td style="text-align: center;"></td>
+<td>The platforms the check runs on. Absent, every platform the release runs on. See <a href="#hooks-for-some-platforms">Hooks for some platforms</a>.</td>
 </tr>
 </tbody>
 </table>
@@ -5660,7 +5736,8 @@ operation, records nothing: the facts kept stand until the bound passes, or
 until an operation runs the task.</p>
 <h2 id="health">health<a class="headerlink" href="#health" title="Permanent link">&para;</a></h2>
 <p><code>checks</code> is a list; each entry has a unique <code>name</code>, a <code>type</code>, a <code>timeout</code>
-(default <code>120s</code>) and an optional <code>start_period</code>.</p>
+(default <code>120s</code>), an optional <code>start_period</code>, and optional <code>platforms</code>, the
+platforms it runs on (see <a href="#hooks-for-some-platforms">Hooks for some platforms</a>).</p>
 <table>
 <thead>
 <tr>

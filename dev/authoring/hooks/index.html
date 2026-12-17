@@ -2789,7 +2789,10 @@ work. The command is resolved against the release root too: a hook named
 name.</p>
 <p>A hook runs on the host, as root. In a release made for a Mac it runs on macOS
 too, with macOS's tools; <a href="../running-on-a-mac/#write-hooks-for-both-hosts">Running a release on a
-Mac</a> says what that rules out.</p>
+Mac</a> says what that rules out.
+No hook runs on Windows yet: a release that lists <code>windows</code> gives each hook
+the <a href="../../reference/manifest/#hooks-for-some-platforms"><code>platforms</code></a> it runs
+on, <code>[linux]</code> say, and declares no hook that would run there.</p>
 <h2 id="what-a-hook-is-told">What a hook is told<a class="headerlink" href="#what-a-hook-is-told" title="Permanent link">&para;</a></h2>
 <p>Everything arrives as environment variables namespaced with your product name:</p>
 <div class="highlight"><pre><span></span><code><span class="s2">"</span><span class="si">${</span><span class="nv">DEMO_DATA_DIR</span><span class="p">:?DEMO_DATA_DIR is required</span><span class="si">}</span><span class="s2">"</span>

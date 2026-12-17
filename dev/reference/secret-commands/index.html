@@ -2839,7 +2839,9 @@ second and third lines of defence.</p>
 <p>Rendered configuration in <code>/etc</code> contains <em>paths</em> to secrets, never values.</p>
 <p>A Mac has no tmpfs: there the render directory is <code>/var/run/&lt;product&gt;/secrets</code>,
 on a disk FileVault has to encrypt, and the files are the user's who runs
-Docker Desktop. See <a href="../../explanation/platforms/#secrets-on-a-disk">Platforms</a>.</p>
+Docker Desktop. See <a href="../../explanation/platforms/#secrets-on-a-disk">Platforms</a>.
+Windows has none either: there it is under <code>%ProgramData%\morzer</code>, on a
+volume BitLocker has to protect.</p>
 <p>Every write rewrites the whole file, so writes take turns. The commands below
 that change a value or a recipient, <code>init</code>, <code>installation import</code>, and an update
 generating a secret its release adds each hold the <code>secrets</code> lock for the length

@@ -1901,6 +1901,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#on-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        On Windows
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#for-your-own-installation" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3104,6 +3115,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#on-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        On Windows
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#for-your-own-installation" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3804,7 +3826,7 @@ them with no installation.</p>
 </tr>
 <tr>
 <td><code>--allow-unencrypted-disk</code></td>
-<td>On a Mac, go on with FileVault off, and record <a href="../parameters/#installation-settings-are-not-parameters"><code>secrets.allow_unencrypted_disk</code></a>. Without it, <code>init</code> refuses there before it writes anything, exit 6. On Linux it records the setting, and nothing reads it.</td>
+<td>On a Mac, go on with FileVault off, and on Windows with BitLocker off, and record <a href="../parameters/#installation-settings-are-not-parameters"><code>secrets.allow_unencrypted_disk</code></a>. Without it, <code>init</code> refuses there before it writes anything, exit 6. On Linux it records the setting, and nothing reads it.</td>
 </tr>
 <tr>
 <td><code>--generate-secrets</code></td>
@@ -4552,6 +4574,35 @@ no tmpfs. <code>system.units</code> reads launchd's jobs, which only root can. I
 while the start at boot is held after an exit 12, until <code>sudo morzer apply</code>
 succeeds, and while a schedule is not loaded, which then runs at no time
 before the next boot.</p>
+<h3 id="on-windows">On Windows<a class="headerlink" href="#on-windows" title="Permanent link">&para;</a></h3>
+<p>Windows answers these checks its own way:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>secrets.disk-encryption</code></td>
+<td>Fails while BitLocker does not protect the volume that holds the run directory and the age identity, with <a href="../parameters/#installation-settings-are-not-parameters"><code>secrets.allow_unencrypted_disk</code></a> set or not. Windows Home and Pro encrypt <code>C:</code> during setup but leave it with no key protector, which BitLocker reports as off. The remedy names the three PowerShell commands that turn it on: <code>Enable-BitLocker -MountPoint C: -TpmProtector</code>, <code>Add-BitLockerKeyProtector -MountPoint C: -RecoveryPasswordProtector</code>, keeping the recovery password off the machine, and <code>Resume-BitLocker -MountPoint C:</code>. A data volume cannot take a TPM protector, so for one the remedy names <code>Enable-BitLocker -MountPoint D: -RecoveryPasswordProtector</code> and <code>Enable-BitLockerAutoUnlock -MountPoint D:</code>. A run directory or age identity on a volume mounted in a folder fails, since BitLocker is asked about drive letters.</td>
+</tr>
+<tr>
+<td><code>secrets.owner</code></td>
+<td>Warns while the release declares an <code>owner</code> for a secret: a uid names no account on Windows, so a rendered secret is readable by SYSTEM and Administrators.</td>
+</tr>
+<tr>
+<td><code>system.os</code></td>
+<td>Names the Windows edition, version and build. Warns below Windows 10 1809 or Windows Server 2019 (build 17763). The release's <code>os</code> list names Linux distributions and is not compared.</td>
+</tr>
+</tbody>
+</table>
+<p><code>secrets.ephemeral-storage</code>, above, warns on every run there too, since Windows
+has no memory-backed file system, and says there is nothing to mount. The
+other checks above answer as they do on Linux. <code>system.linger</code> and
+<code>runtime.engine-scope</code> are not run, as for a system installation on Linux,
+and neither is <code>system.boot-steps</code>, since boot steps run on Linux alone.</p>
 <h3 id="for-your-own-installation">For your own installation<a class="headerlink" href="#for-your-own-installation" title="Permanent link">&para;</a></h3>
 <p>An installation of a user other than root, in their own tree (see
 <a href="../../operating/running-as-your-own-user/">Running as your own user</a>), adds
