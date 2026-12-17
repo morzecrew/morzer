@@ -61,8 +61,12 @@ func TestAStartAtBootOnWindowsStopsTryingAtItsTimeout(t *testing.T) {
 	waited := 0
 	h.Deps.Sleep = func(ctx context.Context, _ time.Duration) error {
 		waited++
-		<-ctx.Done()
-		return ctx.Err()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Second):
+			return errors.New("the wait outlasted --timeout")
+		}
 	}
 	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{Startup: true, Timeout: 200 * time.Millisecond})
 	require.Error(t, err)
