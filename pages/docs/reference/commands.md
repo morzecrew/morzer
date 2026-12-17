@@ -677,6 +677,19 @@ while the start at boot is held after an exit 12, until `sudo morzer apply`
 succeeds, and while a schedule is not loaded, which then runs at no time
 before the next boot.
 
+### On Windows
+
+Windows answers these checks its own way:
+
+| Check | What it means |
+| --- | --- |
+| `secrets.disk-encryption` | Fails while BitLocker does not protect the volume that holds the run directory and the age identity, with [`secrets.allow_unencrypted_disk`](parameters.md#installation-settings-are-not-parameters) set or not. Windows Home and Pro encrypt `C:` during setup but leave it with no key protector, which BitLocker reports as off. The remedy names the three PowerShell commands that turn it on: `Enable-BitLocker -MountPoint C: -TpmProtector`, `Add-BitLockerKeyProtector -MountPoint C: -RecoveryPasswordProtector`, keeping the recovery password off the machine, and `Resume-BitLocker -MountPoint C:`. |
+| `secrets.owner` | Warns while the release declares an `owner` for a secret: a uid names no account on Windows, so a rendered secret is readable by SYSTEM and Administrators. |
+| `system.os` | Names the Windows edition, version and build. Warns below Windows 10 1809 or Windows Server 2019 (build 17763). The release's `os` list names Linux distributions and is not compared. |
+
+`secrets.ephemeral-storage`, above, warns on every run there too, since Windows
+has no memory-backed file system, and says there is nothing to mount.
+
 ### For your own installation
 
 An installation of a user other than root, in their own tree (see

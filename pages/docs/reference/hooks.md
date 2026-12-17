@@ -17,6 +17,10 @@ contract, and everything in it is deliberately conservative.
 - Hooks run **only from a release that has already been verified**.
 - A declared-but-missing hook, or one without the executable bit, is a
   validation error — caught before the deployment lock is taken.
+- **No hook runs on Windows yet.** A release whose `requirements.platforms`
+  lists `windows` narrows each hook to the other platforms with
+  [`platforms`](manifest.md#hooks-for-some-platforms), or is refused when it
+  loads.
 
 ## Environment
 

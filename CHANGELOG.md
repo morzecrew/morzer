@@ -21,6 +21,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a reserved device name, a `:`, a `\` or a name that differs from another
   only in case, is refused naming the entry. No runtime runs on Windows yet, so `init`
   there still refuses every release (RFC 0079 P2).
+- An operation step, a preflight check and a health check may name the
+  `platforms` they run on, with `compatibility.min_manager_version` of at
+  least `0.27.0`; on a platform it does not name, it is skipped. No hook runs
+  on Windows yet, so a release that lists `windows` is refused when it loads
+  while any hook would run there. On Windows, decrypted secrets and the age
+  identity need BitLocker on their volume: `init`, every render and `doctor`
+  refuse while it is off, naming the PowerShell commands that turn it on.
+  `doctor` names the Windows edition and build in `system.os`, warning below
+  Windows 10 1809, and warns in `secrets.owner` that a declared owner is not
+  enforced there. A `sops.exe` beside `morzer.exe` is found before any on
+  `PATH`, and a rendered secret is replaced even while a reader holds it
+  open (RFC 0079 P3).
 
 - `morzer rollback --restore` returns to the older release where a rollback is
   refused because the database moved past what it reads: it stops the
