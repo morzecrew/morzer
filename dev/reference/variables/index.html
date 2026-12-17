@@ -2692,7 +2692,7 @@ variable that is not here resolves to its <code>:-</code> fallback or to empty.<
 </tr>
 <tr>
 <td><code>&lt;PRODUCT&gt;_PLATFORM</code></td>
-<td>The host's platform: <code>linux</code> or <code>darwin</code>, the words <code>requirements.platforms</code> uses. Needs <a href="#where-the-release-runs">0.24.0</a>.</td>
+<td>The host's platform: <code>linux</code>, <code>darwin</code> or <code>windows</code>, the words <code>requirements.platforms</code> uses. Needs <a href="#where-the-release-runs">0.24.0</a>.</td>
 </tr>
 <tr>
 <td><code>&lt;PRODUCT&gt;_ARCHITECTURE</code></td>
@@ -2826,7 +2826,7 @@ available:</p>
 </tr>
 <tr>
 <td><code>.Host</code></td>
-<td><code>.Platform</code>, <code>linux</code> or <code>darwin</code>, and <code>.Architecture</code>, <code>amd64</code> or <code>arm64</code>: the machine the template renders on, and nothing that tells one machine from another.</td>
+<td><code>.Platform</code>, <code>linux</code>, <code>darwin</code> or <code>windows</code>, and <code>.Architecture</code>, <code>amd64</code> or <code>arm64</code>: the machine the template renders on, and nothing that tells one machine from another.</td>
 </tr>
 </tbody>
 </table>
@@ -2975,7 +2975,7 @@ what differs between them:</p>
 <tbody>
 <tr>
 <td><code>.Host.Platform</code></td>
-<td><code>linux</code> or <code>darwin</code></td>
+<td><code>linux</code>, <code>darwin</code> or <code>windows</code></td>
 </tr>
 <tr>
 <td><code>.Host.Architecture</code></td>
