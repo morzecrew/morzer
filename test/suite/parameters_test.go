@@ -181,7 +181,7 @@ func TestTheExampleBundleTiesItsPortToItsParameter(t *testing.T) {
 	assert.Equal(t, "9000/tcp", ports[0].String(),
 		"the bundle's requirements.ports must follow its http_port parameter")
 
-	checks, err := h.Release.Manifest.ResolveHealthChecks(params, nil)
+	checks, err := h.Release.Manifest.ResolveHealthChecks(params, nil, "linux")
 	require.NoError(t, err)
 
 	var api *string

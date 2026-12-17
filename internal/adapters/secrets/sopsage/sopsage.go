@@ -104,8 +104,8 @@ func WithRenderDirMode(mode func() fs.FileMode) Option {
 }
 
 // WithRenderGate asks gate first in every render, before the state is read or
-// a file is written: the FileVault gate on a Mac, where decrypted secrets land
-// on a disk (RFC 0055 decision 5). The store is the one place every render
+// a file is written: the disk-encryption gate on a Mac and on Windows, where
+// decrypted secrets land on a disk (RFC 0055 and 0079 decision 5). The store is the one place every render
 // passes through, so no path that writes plaintext can miss it.
 func WithRenderGate(gate func(context.Context) error) Option {
 	return func(s *Store) { s.renderGate = gate }

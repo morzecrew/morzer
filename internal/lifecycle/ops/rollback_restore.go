@@ -124,7 +124,7 @@ func returnWithBackup(
 					"if the database is kept there, return with a backup that captured it",
 				ref.ID, skipped, target.Version, leaving.Version))
 		}
-		_, declared := targetRel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore)
+		_, declared := targetRel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore, d.platform())
 		if err := manifest.CheckRestoreHook(opts.Components, target.Version, declared); err != nil {
 			return Result{}, err
 		}

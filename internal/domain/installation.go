@@ -901,7 +901,8 @@ type Policy struct {
 	RequireSignature bool `yaml:"require_signature" json:"require_signature"`
 
 	// AllowUnencryptedDisk lets secrets render where the disk is checked and
-	// found unencrypted: a Mac with FileVault off (RFC 0055 decision 5). A
+	// found unencrypted: a Mac with FileVault off (RFC 0055 decision 5), or
+	// Windows with BitLocker off (RFC 0079 decision 5). A
 	// setting, not a flag, because the renders that matter run with nobody
 	// there to pass one; setting it is a journalled downgrade.
 	AllowUnencryptedDisk bool `yaml:"allow_unencrypted_disk,omitempty" json:"allow_unencrypted_disk,omitempty"`

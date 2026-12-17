@@ -299,7 +299,9 @@ func newSecretRenderCommand(app *App) *cobra.Command {
 			"secrets directory under the run directory, with the mode the release\n" +
 			"declares. This is the only path by which a secret leaves the encrypted\n" +
 			"state. On Linux the run directory is /run, a tmpfs. On a Mac it is\n" +
-			"/var/run, on a disk FileVault must encrypt. Both are cleared at boot.\n\n" +
+			"/var/run, on a disk FileVault must encrypt. Both are cleared at boot.\n" +
+			"On Windows it is under %ProgramData%\\morzer, on a disk BitLocker must\n" +
+			"protect, and it is kept across a boot.\n\n" +
 			"Run by `apply` before the deployment starts. Running it by hand is for\n" +
 			"diagnosing a service that cannot read what it expects.",
 		Args: cobra.NoArgs,

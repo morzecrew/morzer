@@ -1038,7 +1038,7 @@ func (d *Deps) pullVolumeHelper(ctx context.Context, st *engine.State, cfg ports
 // pretending a rollback happened. That holds for every step in the list: the
 // steps before a failed one have run, and so has whatever they changed.
 func stepMigrate(d *Deps, inst domain.Installation, rel domain.Release, opts Options) engine.Step {
-	steps := rel.Manifest.OperationSteps(inst.RuntimeName(), domain.OpMigrate)
+	steps := rel.Manifest.OperationSteps(inst.RuntimeName(), domain.OpMigrate, d.platform())
 
 	// The step's budget is the sum of its parts, each of which also bounds
 	// itself, so one slow step cannot spend another's time.
@@ -1349,7 +1349,7 @@ func stepHealthChecks(d *Deps, inst domain.Installation, rel domain.Release, pro
 		OnFailure:   engine.Compensate,
 		Timeout:     15 * time.Minute,
 		Check: func(ctx context.Context, st *engine.State) (bool, error) {
-			return len(rel.Manifest.Health.Checks) == 0, nil
+			return len(rel.Manifest.HealthChecksOn(d.platform())) == 0, nil
 		},
 		Execute: func(ctx context.Context, st *engine.State) error {
 			// The operation running the check, as every hook is told
@@ -1389,7 +1389,7 @@ func (d *Deps) checkSpecs(
 	if err != nil {
 		return nil, err
 	}
-	checks, err := rel.Manifest.ResolveHealthChecks(params, profiles)
+	checks, err := rel.Manifest.ResolveHealthChecks(params, profiles, d.platform())
 	if err != nil {
 		return nil, err
 	}
@@ -1407,7 +1407,7 @@ func (d *Deps) checkSpecs(
 
 // stepSmokeTest runs the release's end-to-end check.
 func stepSmokeTest(d *Deps, inst domain.Installation, rel domain.Release, opts Options) engine.Step {
-	spec, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpSmokeTest)
+	spec, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpSmokeTest, d.platform())
 
 	return engine.Step{
 		ID:          "smoke-test",

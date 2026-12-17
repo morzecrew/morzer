@@ -239,14 +239,14 @@ func (m *Manifest) ResolvePorts(params Parameters, profiles []string) ([]PortReq
 	return out, nil
 }
 
-// ResolveHealthChecks renders the URL of every http check.
+// ResolveHealthChecks renders the URL of every http check a host on platform
+// runs.
 //
 // Address and command checks are returned untouched: a TCP address is a
 // host:port pair the manager does not publish, and a command is the vendor's
 // executable. Extending either is decision 5's "a third field is a new RFC".
-func (m *Manifest) ResolveHealthChecks(params Parameters, profiles []string) ([]HealthCheck, error) {
-	out := make([]HealthCheck, len(m.Health.Checks))
-	copy(out, m.Health.Checks)
+func (m *Manifest) ResolveHealthChecks(params Parameters, profiles []string, platform string) ([]HealthCheck, error) {
+	out := m.HealthChecksOn(platform)
 
 	for i := range out {
 		if out[i].Type != HealthHTTP || out[i].URL == "" {

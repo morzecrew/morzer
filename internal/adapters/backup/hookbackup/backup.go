@@ -19,6 +19,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -284,7 +285,7 @@ func (e *Engine) Create(ctx context.Context, scope ports.Scope, labels map[strin
 		components = ports.AllComponents
 	}
 
-	spec, hasHook := e.release.Manifest.Operation(e.installation.RuntimeName(), domain.OpBackup)
+	spec, hasHook := e.release.Manifest.Operation(e.installation.RuntimeName(), domain.OpBackup, goruntime.GOOS)
 	if hasHook && spec.Kind != domain.OperationKindHook {
 		return ports.BackupRef{}, domain.BackupError(domain.ErrUnsupported,
 			"the backup operation must be a hook, not %q", spec.Kind)
@@ -1084,7 +1085,7 @@ func (e *Engine) Restore(ctx context.Context, ref ports.BackupRef, opts ports.Re
 		}
 	}
 
-	spec, hasHook := e.release.Manifest.Operation(e.installation.RuntimeName(), domain.OpRestore)
+	spec, hasHook := e.release.Manifest.Operation(e.installation.RuntimeName(), domain.OpRestore, goruntime.GOOS)
 	// Whichever part this is, and before the volumes part writes anything:
 	// the lifecycle layer refuses first, but a resume of a restore journaled
 	// before that refusal existed reaches here without it.
@@ -1176,7 +1177,7 @@ func restoredBy(opts ports.RestoreOptions) func(ports.Component) bool {
 // the release declares one, this is not the volumes' part, and the restore
 // puts back the database or the files.
 func (e *Engine) runsHook(opts ports.RestoreOptions) bool {
-	_, declared := e.release.Manifest.Operation(e.installation.RuntimeName(), domain.OpRestore)
+	_, declared := e.release.Manifest.Operation(e.installation.RuntimeName(), domain.OpRestore, goruntime.GOOS)
 	return declared && opts.Part != ports.RestoreVolumes && ports.SelectsHookData(opts.Components)
 }
 

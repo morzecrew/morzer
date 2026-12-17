@@ -861,6 +861,11 @@ type OperationSpec struct {
 	// before RestartableRestoreMinManagerVersion refuses the key whatever
 	// it holds, so `restartable: false` needs the floor too.
 	Restartable *bool `yaml:"restartable" json:"restartable,omitempty"`
+
+	// Platforms are the platforms the step runs on, absent every one the
+	// release runs on. A hook runs on no Windows host yet, so a release
+	// that runs there narrows its hooks off it (RFC 0079 decision 6).
+	Platforms []Platform `yaml:"platforms" json:"platforms,omitempty"`
 }
 
 // IsRestartable is whether the step declares itself restartable.
@@ -1003,6 +1008,11 @@ const PlatformValuesMinManagerVersion = "0.24.0"
 // a configuration entry, which an older one cannot decode (RFC 0080 decision
 // 16). P1's and P2's minor when both ship in one.
 const PlatformFilesMinManagerVersion = "0.24.0"
+
+// HookPlatformsMinManagerVersion is the manager release that reads `platforms`
+// on an operation's step, a health check and a preflight check (RFC 0079
+// decision 6).
+const HookPlatformsMinManagerVersion = "0.27.0"
 
 // NativeRuntimesMinManagerVersion is the first manager that reads a native
 // runtime's service files and knows which platforms each runtime runs on (RFC
@@ -1618,6 +1628,10 @@ type PreflightCheck struct {
 
 	// Remedy is shown with a warning or a failure, in the vendor's words.
 	Remedy string `yaml:"remedy" json:"remedy,omitempty"`
+
+	// Platforms are the platforms the check runs on, absent every one the
+	// release runs on (RFC 0079 decision 6).
+	Platforms []Platform `yaml:"platforms" json:"platforms,omitempty"`
 }
 
 // A check's timeout, and what all of a bundle's checks may take together
@@ -1660,6 +1674,22 @@ func (c PreflightCheck) CommandLine() string {
 // PreflightNames returns the declared check names in the order they run.
 func (m *Manifest) PreflightNames() []string {
 	return slices.Sorted(maps.Keys(m.Preflight))
+}
+
+// PreflightOn is the names of the checks a host on platform runs, in the order
+// they run.
+func (m *Manifest) PreflightOn(platform string) []string {
+	return slices.DeleteFunc(m.PreflightNames(), func(name string) bool {
+		return !onPlatform(m.Preflight[name].Platforms, platform)
+	})
+}
+
+// HealthChecksOn is the health checks a host on platform runs, in the
+// manifest's order.
+func (m *Manifest) HealthChecksOn(platform string) []HealthCheck {
+	return slices.DeleteFunc(slices.Clone(m.Health.Checks), func(c HealthCheck) bool {
+		return !onPlatform(c.Platforms, platform)
+	})
 }
 
 // PreflightTotal is what the release's checks may take between them.
@@ -1873,6 +1903,11 @@ type HealthCheck struct {
 	// delay noticing the second. Zero means the waiter keeps trying for as
 	// long as the operation allows, which is what it has always done.
 	StartPeriod Duration `yaml:"start_period" json:"start_period,omitempty"`
+
+	// Platforms are the platforms the check runs on, absent every one the
+	// release runs on. A command check runs under the hook ABI, which no
+	// Windows host runs yet (RFC 0079 decision 6).
+	Platforms []Platform `yaml:"platforms" json:"platforms,omitempty"`
 }
 
 type Retention struct {
@@ -2332,6 +2367,12 @@ func (m *Manifest) Validate() error {
 			"must be at least %s, because a runtime declares requirements, which an older "+
 				"manager refuses as an unknown field", minimum)
 	}
+	if minimum := MustParseVersion(HookPlatformsMinManagerVersion); m.declaresHookPlatforms() &&
+		m.Compatibility.MinManagerVersion.LessThan(minimum) {
+		v.add("compatibility.min_manager_version",
+			"must be at least %s, because an operation, a health check or a preflight check names its "+
+				"platforms, which an older manager refuses as an unknown field", minimum)
+	}
 	if minimum := MustParseVersion(PlatformFilesMinManagerVersion); m.declaresPlatformFiles() &&
 		m.Compatibility.MinManagerVersion.LessThan(minimum) {
 		v.add("compatibility.min_manager_version",
@@ -2460,6 +2501,7 @@ func (m *Manifest) Validate() error {
 				field = fmt.Sprintf("operations.%s[%d]", name, i)
 			}
 			v.checkOperation(field, op)
+			v.checkHookPlatforms(field, op.Platforms, op.Kind == OperationKindHook, m)
 			// Only migrate dispatches on the kind. The others hand the
 			// step's command to the hook runner, and a runtime-service
 			// step has none.
@@ -2513,6 +2555,7 @@ func (m *Manifest) Validate() error {
 	// preflight
 	for _, name := range m.PreflightNames() {
 		v.checkPreflight("preflight."+name, name, m.Preflight[name])
+		v.checkHookPlatforms("preflight."+name, m.Preflight[name].Platforms, true, m)
 	}
 	if total := m.PreflightTotal(); total > MaxPreflightTotal {
 		v.add("preflight", "may take at most %s between its checks, and their timeouts add up to %s",
@@ -2671,6 +2714,7 @@ func (m *Manifest) Validate() error {
 		if c.StartPeriod < 0 {
 			v.add(field+".start_period", "must not be negative")
 		}
+		v.checkHookPlatforms(field, c.Platforms, c.Type == HealthCommand, m)
 	}
 
 	// compatibility
@@ -2750,9 +2794,10 @@ func (m *Manifest) Validate() error {
 	return v.err()
 }
 
-// Operation looks up a manifest-declared operation by name.
-func (m *Manifest) Operation(runtime, name string) (OperationSpec, bool) {
-	steps := m.OperationSteps(runtime, name)
+// Operation looks up a manifest-declared operation by name, for an
+// installation on runtime on a host on platform.
+func (m *Manifest) Operation(runtime, name, platform string) (OperationSpec, bool) {
+	steps := m.OperationSteps(runtime, name, platform)
 	if len(steps) == 0 {
 		return OperationSpec{}, false
 	}
@@ -2760,15 +2805,22 @@ func (m *Manifest) Operation(runtime, name string) (OperationSpec, bool) {
 }
 
 // OperationSteps returns every step of a named operation, in order, for an
-// installation on runtime. Only `migrate` may have more than one; for the rest
-// this is Operation as a list. A runtime that keeps no data finds no `backup`,
-// `restore` or `migrate`, as a release that declared none (RFC 0084 decision
-// 9).
-func (m *Manifest) OperationSteps(runtime, name string) []OperationSpec {
+// installation on runtime on a host on platform. Only `migrate` may have more
+// than one; for the rest this is Operation as a list. A runtime that keeps no
+// data finds no `backup`, `restore` or `migrate`, as a release that declared
+// none (RFC 0084 decision 9), and a step narrowed off platform is not there
+// (RFC 0079 decision 6).
+func (m *Manifest) OperationSteps(runtime, name, platform string) []OperationSpec {
 	if slices.Contains(dataOperations, name) && m.KeepsNoData(runtime) {
 		return nil
 	}
-	return m.Operations[name]
+	var steps []OperationSpec
+	for _, step := range m.Operations[name] {
+		if onPlatform(step.Platforms, platform) {
+			steps = append(steps, step)
+		}
+	}
+	return steps
 }
 
 // dataOperations are the operations about a product's data, which a release

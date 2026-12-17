@@ -788,7 +788,7 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// pointed at the fresh one, since a resume keeps its components.
 		if stoppedNothing(*prior) {
 			if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
-				_, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore)
+				_, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore, d.platform())
 				if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
 					return Result{}, domain.AsError(err).WithHint(
 						"restore again from the start under a release that declares a `restore` operation, "+
@@ -811,7 +811,7 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// A database with no restore hook to put it back, refused here and
 		// not in a step: before anything stops, and before the journal
 		// records a restore that never began.
-		_, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore)
+		_, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore, d.platform())
 		if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
 			return Result{}, err
 		}
@@ -1445,7 +1445,7 @@ func stepRestoreVolumes(d *Deps, inst domain.Installation, rel domain.Release, r
 func stepRunRestore(
 	d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions,
 ) engine.Step {
-	hook, _ := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore)
+	hook, _ := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore, d.platform())
 	return engine.Step{
 		ID:          "restore-data",
 		Description: "restore database and files",

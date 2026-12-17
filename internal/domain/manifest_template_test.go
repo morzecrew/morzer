@@ -41,7 +41,7 @@ func TestAChangedPortMovesEverythingTogether(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"9000/tcp"}, entries(required), "preflight must check the port that will be published")
 
-	checks, err := m.ResolveHealthChecks(params, nil)
+	checks, err := m.ResolveHealthChecks(params, nil, "linux")
 	require.NoError(t, err)
 	assert.Equal(t, "http://127.0.0.1:9000/health/ready", checks[0].URL,
 		"the probe must ask the port that will be published")
@@ -54,7 +54,7 @@ func TestAChangedPortMovesEverythingTogether(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"18080/tcp"}, entries(required))
 
-	checks, err = m.ResolveHealthChecks(defaults, nil)
+	checks, err = m.ResolveHealthChecks(defaults, nil, "linux")
 	require.NoError(t, err)
 	assert.Equal(t, "http://127.0.0.1:18080/health/ready", checks[0].URL)
 }
@@ -84,7 +84,7 @@ func TestNonHTTPChecksAreLeftAlone(t *testing.T) {
 	params, err := domain.ResolveParameters(m.Parameters, nil)
 	require.NoError(t, err)
 
-	checks, err := m.ResolveHealthChecks(params, nil)
+	checks, err := m.ResolveHealthChecks(params, nil, "linux")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"hooks/check-db"}, checks[1].Command,
 		"a command check is the vendor's executable, not a template")
@@ -101,7 +101,7 @@ func TestATypoInAManifestTemplateIsRefused(t *testing.T) {
 	params, err := domain.ResolveParameters(m.Parameters, nil)
 	require.NoError(t, err)
 
-	_, err = m.ResolveHealthChecks(params, nil)
+	_, err = m.ResolveHealthChecks(params, nil, "linux")
 	require.Error(t, err)
 	assert.Contains(t, domain.AsError(err).Hint, "http_port",
 		"the hint must name what is available")

@@ -359,11 +359,11 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Policy.SkipBackupBeforeUpdate = false },
 	},
 	"secrets.allow_unencrypted_disk": {
-		Description: "render secrets where the disk is checked and found unencrypted, a Mac with FileVault off",
+		Description: "render secrets where the disk is checked and found unencrypted: a Mac with FileVault off, or Windows with BitLocker off",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Policy.AllowUnencryptedDisk) },
 		// On, which is the less safe state, so it runs as a journalled
 		// operation (RFC 0055 decision 5), and `doctor` keeps failing
-		// while FileVault is off either way.
+		// while the disk is unencrypted either way.
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
 			v, err := strconv.ParseBool(strings.TrimSpace(raw))
 			if err != nil {

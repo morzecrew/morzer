@@ -186,3 +186,29 @@ func TestADocumentRepeatingAStoredSecretCanWithdrawTheOverride(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, installation(t, h).Policy.AllowUnencryptedDisk)
 }
+
+// On Windows the gate is BitLocker's, and what it refuses with names the
+// commands that protect the volume (RFC 0079 decision 5).
+func TestWindowsNamesBitLockerAndHowToTurnItOn(t *testing.T) {
+	h := runningHarness(t)
+	off := false
+	withFileVault(h, &off)
+	h.Deps.Platform = "windows"
+
+	err := h.Deps.RefuseUnencryptedDisk(context.Background())
+	require.Error(t, err)
+	assert.Equal(t, "BitLocker is off, and decrypted secrets would be written to an unencrypted disk",
+		domain.AsError(err).Message)
+	hint := domain.AsError(err).Hint
+	for _, step := range []string{"Enable-BitLocker -MountPoint C: -TpmProtector",
+		"Add-BitLockerKeyProtector -MountPoint C: -RecoveryPasswordProtector",
+		"Resume-BitLocker -MountPoint C:", "install media", "secrets.allow_unencrypted_disk=true"} {
+		assert.Contains(t, hint, step)
+	}
+
+	check := doctorCheck(t, h, "secrets.disk-encryption")
+	assert.Equal(t, events.CheckFail, check.Status)
+	assert.Contains(t, check.Message, "BitLocker is off")
+	assert.Contains(t, check.Remedy, "Resume-BitLocker -MountPoint C:")
+	assert.NotContains(t, check.Remedy, "FileVault")
+}

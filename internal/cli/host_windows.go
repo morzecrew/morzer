@@ -3,9 +3,11 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	osexec "os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -13,6 +15,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"github.com/morzecrew/morzer/internal/adapters/bitlocker"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -34,7 +37,36 @@ func ingestRelay(domain.Paths) compose.Option { return func(*compose.Runtime) {}
 
 var engineUser func() (uid, gid int, err error)
 
-func diskEncryption(exec.Runner) func(context.Context) (bool, error) { return nil }
+// diskEncryption reports whether BitLocker protects the volumes RunDir and the
+// age identity are on, where decrypted secrets rest between boots (RFC 0079
+// decisions 5 and 17), read by Windows PowerShell from System32, so PATH does
+// not choose what runs.
+//
+// ponytail: a volume mounted in a folder reads as the drive the folder is on;
+// GetVolumePathName and the volume's DeviceID would tell them apart.
+func diskEncryption(runner exec.Runner, paths domain.Paths) func(context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		var volumes []string
+		for _, p := range []string{paths.RunDir, paths.AgeIdentityFile()} {
+			abs, err := filepath.Abs(p)
+			if err != nil {
+				return false, err
+			}
+			v := strings.ToUpper(filepath.VolumeName(abs))
+			if len(v) != 2 || v[1] != ':' {
+				return false, fmt.Errorf("%s is on %s, which has no drive letter for BitLocker to report on", p, v)
+			}
+			if !slices.Contains(volumes, v) {
+				volumes = append(volumes, v)
+			}
+		}
+		system, err := windows.GetSystemDirectory()
+		if err != nil {
+			return false, err
+		}
+		return bitlocker.On(ctx, runner, filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe"), volumes)
+	}
+}
 
 func runDirWriters(exec.Runner) func(context.Context, string) ([]string, error) { return nil }
 

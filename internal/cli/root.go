@@ -1144,7 +1144,7 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 			return deps.RenderOwner()
 		}))
 	}
-	diskEncrypted := diskEncryption(runner)
+	diskEncrypted := diskEncryption(runner, paths)
 	if diskEncrypted != nil {
 		// The installation's setting is read at each render, through the
 		// deps built below.

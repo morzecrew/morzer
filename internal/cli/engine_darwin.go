@@ -52,7 +52,7 @@ var engineUser = dockerdesktop.User
 
 // diskEncryption reports whether FileVault encrypts the disk the secrets
 // render to, since a Mac has no memory-backed filesystem (decision 5).
-func diskEncryption(runner exec.Runner) func(context.Context) (bool, error) {
+func diskEncryption(runner exec.Runner, _ domain.Paths) func(context.Context) (bool, error) {
 	return func(ctx context.Context) (bool, error) { return filevault.On(ctx, runner) }
 }
 

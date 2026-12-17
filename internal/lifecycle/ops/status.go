@@ -372,7 +372,7 @@ func (d *Deps) readRuntime(ctx context.Context, inst domain.Installation, rel do
 	// Health probes are only meaningful once something is running.
 	// Probing a stopped deployment would report a wall of connection
 	// refusals that say nothing the service list has not already said.
-	if len(rel.Manifest.Health.Checks) == 0 || !anyRunning(services) || inst.Stopped != nil {
+	if len(rel.Manifest.HealthChecksOn(d.platform())) == 0 || !anyRunning(services) || inst.Stopped != nil {
 		return out
 	}
 

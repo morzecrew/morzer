@@ -53,13 +53,13 @@ func TestARuntimeThatKeepsNoDataIsAskedAboutItself(t *testing.T) {
 	assert.False(t, m.ExpectsOffMachine("native"))
 
 	for _, op := range []string{OpBackup, OpRestore, OpMigrate} {
-		_, declared := m.Operation(LegacyRuntimeName, op)
+		_, declared := m.Operation(LegacyRuntimeName, op, "linux")
 		assert.True(t, declared, op)
-		_, declared = m.Operation("native", op)
+		_, declared = m.Operation("native", op, "linux")
 		assert.False(t, declared, "%s is found on a runtime that keeps no data", op)
-		assert.Empty(t, m.OperationSteps("native", op), op)
+		assert.Empty(t, m.OperationSteps("native", op, "linux"), op)
 	}
-	_, declared := m.Operation("native", OpSmokeTest)
+	_, declared := m.Operation("native", OpSmokeTest, "linux")
 	assert.True(t, declared, "an operation about something other than data is everyone's")
 
 	assert.Equal(t, m.Compatibility, m.EffectiveCompatibility(LegacyRuntimeName))
