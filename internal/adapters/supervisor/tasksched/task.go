@@ -296,9 +296,23 @@ func calendarTriggers(intervals []calendar.Interval) []calendarTrigger {
 // as long as the task exists. Task Scheduler repeats at whole minutes, so the
 // interval is rounded up to one, and is at least one (p4#8).
 func everyTrigger(every time.Duration) *timeTrigger {
-	minutes := max(1, int((every+time.Minute-1)/time.Minute))
-	return &timeTrigger{Repetition: repetition{Interval: fmt.Sprintf("PT%dM", minutes)},
+	return &timeTrigger{Repetition: repetition{Interval: fmt.Sprintf("PT%dM", repeatsEvery(every)/time.Minute)},
 		StartBoundary: "2000-01-01T00:00:00"}
+}
+
+// repeatsEvery is an interval as its trigger repeats it: in whole minutes,
+// rounded up.
+func repeatsEvery(every time.Duration) time.Duration {
+	return time.Duration(max(1, int((every+time.Minute-1)/time.Minute))) * time.Minute
+}
+
+// lastRepetition is the latest time at or before now an interval task's
+// trigger fired: Task Scheduler counts the repetitions from its start
+// boundary, in now's location.
+func lastRepetition(every time.Duration, now time.Time) time.Time {
+	start := time.Date(2000, time.January, 1, 0, 0, 0, 0, now.Location())
+	n := repeatsEvery(every)
+	return start.Add(now.Sub(start) / n * n)
 }
 
 // quoteArgs joins argv as the C runtime splits a command line, which is what

@@ -70,8 +70,8 @@ func (s *Supervisor) CatchUp(ctx context.Context, p ports.UnitParams) ([]string,
 			continue
 		}
 		due := calendar.Latest(times, now)
-		if every := periods[name]; every > 0 && !since.Add(every).After(now) {
-			due = since.Add(every)
+		if every := periods[name]; every > 0 {
+			due = lastRepetition(every, now)
 		}
 		if installed && !due.IsZero() && due.After(since) {
 			overdue = append(overdue, overdueJob{name, c.job, c.stamp, due})

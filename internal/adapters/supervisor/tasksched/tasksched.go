@@ -370,11 +370,13 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 			rollback()
 			return domain.Internal(err, "cannot render task %s", u.Name)
 		}
+		// Counted before it runs: a registration that reports a failure
+		// may still have registered the task.
+		registered = append(registered, u.Name)
 		if err := s.register(ctx, u.Name, data); err != nil {
 			rollback()
 			return err
 		}
-		registered = append(registered, u.Name)
 	}
 	return nil
 }
@@ -420,8 +422,16 @@ func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 		if _, err := os.Stat(s.storePath(name)); os.IsNotExist(err) {
 			continue
 		}
-		// Ended first, so a run in progress does not outlive its task.
-		_ = s.schtask(ctx, "/End", "/TN", name)
+		// Ended first, so a run in progress does not outlive its task. /End
+		// succeeds on a task that is not running, so a failure is kept
+		// unless the task is seen not to run.
+		if err := s.schtask(ctx, "/End", "/TN", name); err != nil {
+			product, job := splitName(name)
+			all, serr := s.states(ctx, product)
+			if st, listed := all[job]; serr != nil || (listed && st.State == stateRunning) {
+				return err
+			}
+		}
 		if err := s.schtask(ctx, "/Delete", "/TN", name, "/F"); err != nil {
 			if _, serr := os.Stat(s.storePath(name)); !os.IsNotExist(serr) {
 				return err
