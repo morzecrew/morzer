@@ -63,10 +63,22 @@ func TestHookPlatformsAreValidatedAndNeedTheirFloor(t *testing.T) {
 	m = manifestWithHooks([]Platform{PlatformLinux}, []Platform{})
 	assert.ErrorContains(t, m.Validate(), "operations.migrate.platforms: must list at least one platform")
 
-	m = manifestWithHooks([]Platform{PlatformLinux, PlatformDarwin}, []Platform{PlatformLinux})
-	m.Compatibility.MinManagerVersion = MustParseVersion(PlatformsMinManagerVersion)
-	assert.ErrorContains(t, m.Validate(), "compatibility.min_manager_version: must be at least "+
-		HookPlatformsMinManagerVersion+", because an operation, a health check or a preflight check names its platforms")
+	// Each kind alone needs the floor.
+	for kind, narrow := range map[string]func(*Manifest){
+		"operation": func(m *Manifest) { m.Operations[OpMigrate][0].Platforms = []Platform{PlatformLinux} },
+		"preflight": func(m *Manifest) {
+			c := m.Preflight["disk"]
+			c.Platforms = []Platform{PlatformLinux}
+			m.Preflight["disk"] = c
+		},
+		"health": func(m *Manifest) { m.Health.Checks[0].Platforms = []Platform{PlatformLinux} },
+	} {
+		m = manifestWithHooks([]Platform{PlatformLinux, PlatformDarwin}, nil)
+		m.Compatibility.MinManagerVersion = MustParseVersion(PlatformsMinManagerVersion)
+		narrow(&m)
+		assert.ErrorContains(t, m.Validate(), "compatibility.min_manager_version: must be at least "+
+			HookPlatformsMinManagerVersion+", because an operation, a health check or a preflight check names its platforms", kind)
+	}
 
 	m = manifestWithHooks([]Platform{PlatformLinux, PlatformDarwin}, nil)
 	m.Compatibility.MinManagerVersion = MustParseVersion(PlatformsMinManagerVersion)
