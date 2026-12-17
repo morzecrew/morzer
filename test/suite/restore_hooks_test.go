@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	goruntime "runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -331,7 +330,7 @@ func TestARestoreThatWouldSkipTheDatabaseIsRefusedBeforeAnythingChanges(t *testi
 // so a backup taken here holds the volumes and nothing the hook wrote.
 func backupHookElsewhere(t *testing.T, dir string) {
 	other := "darwin"
-	if goruntime.GOOS == "darwin" {
+	if runtime.GOOS == "darwin" {
 		other = "linux"
 	}
 	madeForDarwin(t, dir)

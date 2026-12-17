@@ -672,6 +672,10 @@ compatibility:
   name.** On Windows, the release above migrates nothing and checks only
   `api`. A backup or a restore with no step that runs there is the same as
   one the release does not declare.
+- **A backup taken where its hook does not run holds no dump.** Where the
+  release narrows its `backup` step and runs a `restore` hook, `morzer restore`
+  refuses such a backup before anything stops, since the hook would find
+  nothing to put back. `--component volumes` puts back its volumes alone.
 - **A hook that would run on Windows is refused when the release loads.**
   That is a hook with no `platforms` in a release that lists `windows`, or
   one whose `platforms` names `windows`. A health check of type `http` or
