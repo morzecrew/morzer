@@ -130,7 +130,7 @@ func (f *scheduler) schtasks(argv []string) error {
 }
 
 var (
-	taskPath     = regexp.MustCompile(`-TaskPath '([^']*)'`)
+	taskPath     = regexp.MustCompile(`GetFolder\('([^']*)'\)\.GetTasks`)
 	deleteFolder = regexp.MustCompile(`GetFolder\('([^']*)'\)\.DeleteFolder\('([^']*)'`)
 )
 
@@ -142,6 +142,7 @@ func (f *scheduler) powershell(script string) (exec.Result, error) {
 	if m == nil {
 		return exec.Result{}, fmt.Errorf("unexpected script %s", script)
 	}
+	m[1] += `\`
 	entries, _ := os.ReadDir(f.path(m[1]))
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -432,7 +433,7 @@ func TestCatchUpStartsNothingWhileAStateCannotBeRead(t *testing.T) {
 	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
 	f.now = time.Date(2026, time.December, 17, 12, 0, 0, 0, time.Local)
 	f.stampAt(t, domain.StampBackup, f.now.Add(-30*time.Hour))
-	f.sched.fail["Get-ScheduledTask"] = errors.New("Access is denied.")
+	f.sched.fail["GetTasks"] = errors.New("Access is denied.")
 
 	_, err := f.s.CatchUp(ctx, p)
 	require.Error(t, err)
@@ -455,6 +456,7 @@ func TestStatusReadsTheStateAsNumbers(t *testing.T) {
 		"ran fine":  {stateOf{State: 3, Result: 0}, "inactive", "waiting", 0},
 		"running":   {stateOf{State: 4, Result: 0x41301}, "active", "running", 0},
 		"failed":    {stateOf{State: 3, Result: 4}, "failed", "exited", 4},
+		"not found": {stateOf{State: 3, Result: -2147024894}, "failed", "exited", 0x80070002},
 		"cut short": {stateOf{State: 3, Result: 0x41301}, "inactive", "waiting", 0},
 		"stopped":   {stateOf{State: 3, Result: 0x41306}, "inactive", "waiting", 0},
 	} {

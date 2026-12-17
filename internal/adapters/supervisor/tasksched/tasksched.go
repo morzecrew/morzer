@@ -551,8 +551,8 @@ func (s *Supervisor) Stop(ctx context.Context, name string) error {
 	return s.schtask(ctx, "/End", "/TN", name)
 }
 
-// The numbers Get-ScheduledTask gives a task's state, and the results Task
-// Scheduler records for a task that has not run or is running
+// The numbers Task Scheduler gives a task's state, and the results it
+// records for a task that has not run or is running
 // (SCHED_S_TASK_HAS_NOT_RUN, SCHED_S_TASK_RUNNING).
 const (
 	stateRunning     = 4
@@ -573,17 +573,18 @@ type taskState struct {
 
 // states reads the state of every task in a product's folder, in one run of
 // Windows PowerShell, as numbers, never Task Scheduler's translated words
-// (decision 25).
+// (decision 25). It asks the Schedule.Service COM object, which answers in
+// about a fifth of the time Get-ScheduledTask takes, with the same numbers.
 func (s *Supervisor) states(ctx context.Context, product string) (map[string]taskState, error) {
 	// A folder Task Scheduler does not have holds no task; any other error
 	// is one, never an empty folder, since a state not read may be running
 	// (decision 25).
-	script := fmt.Sprintf("try { $t = @(Get-ScheduledTask -TaskPath '%s' -ErrorAction Stop) } "+
-		"catch { if ($_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound*') { $t = @() } else { throw } }; "+
-		"@($t | ForEach-Object { "+
-		"$i = $_ | Get-ScheduledTaskInfo; [pscustomobject]@{ Name = $_.TaskName; State = [int]$_.State; "+
-		"Result = [int64]$i.LastTaskResult; LastRun = $i.LastRunTime.ToUniversalTime().ToString('o') } }) | "+
-		"ConvertTo-Json -Compress", psQuote(folder+product+`\`))
+	script := fmt.Sprintf("$s = New-Object -ComObject Schedule.Service; $s.Connect(); "+
+		"try { $t = @($s.GetFolder('%s').GetTasks(1)) } "+
+		"catch { if ($_.Exception.HResult -in 0x80070002, 0x80070003) { $t = @() } else { throw } }; "+
+		"@($t | ForEach-Object { [pscustomobject]@{ Name = $_.Name; State = [int]$_.State; "+
+		"Result = [int64]$_.LastTaskResult; LastRun = $_.LastRunTime.ToUniversalTime().ToString('o') } }) | "+
+		"ConvertTo-Json -Compress", psQuote(folder+product))
 	out, err := s.ps(ctx, script)
 	if err != nil {
 		return nil, domain.Internal(err, "cannot read the state of %s's tasks", product)
@@ -611,6 +612,11 @@ func parseStates(out string) (map[string]taskState, error) {
 	}
 	m := make(map[string]taskState, len(list))
 	for _, st := range list {
+		// COM gives a result as a signed 32-bit number; Task Scheduler
+		// shows it unsigned, 0x80070002 and not -2147024894.
+		if st.Result < 0 {
+			st.Result += 1 << 32
+		}
 		m[st.Name] = st
 	}
 	return m, nil
