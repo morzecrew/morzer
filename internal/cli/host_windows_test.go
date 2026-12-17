@@ -3,11 +3,11 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/windows"
 
 	"github.com/morzecrew/morzer/internal/domain"
 )
@@ -83,7 +83,8 @@ func TestWindowsOffersNothingUnderSudo(t *testing.T) {
 func TestWindowsSearchesAsSystemDoes(t *testing.T) {
 	exe, err := os.Executable()
 	require.NoError(t, err)
-	machine := machinePath()
+	machine, read := machinePath()
+	require.True(t, read)
 	require.NotEmpty(t, machine)
 	t.Setenv("PATH", `C:\Users\someone\bin;`+machine)
 
@@ -116,7 +117,20 @@ func TestWindowsExpandsTheMachinePathAsSystemDoes(t *testing.T) {
 // the gate can tell a drive's own volume from one mounted in a folder.
 func TestWindowsFindsTheVolumeAPathIsOn(t *testing.T) {
 	dir := t.TempDir()
+	name, err := windows.UTF16PtrFromString(dir)
+	require.NoError(t, err)
+	buf := make([]uint16, windows.MAX_PATH)
+	require.NoError(t, windows.GetVolumePathName(name, &buf[0], uint32(len(buf))))
+
 	mount, err := volumeMount(filepath.Join(dir, "run", "demo"))
 	require.NoError(t, err)
-	assert.Equal(t, strings.ToUpper(filepath.VolumeName(dir))+`\`, strings.ToUpper(mount))
+	assert.Equal(t, windows.UTF16ToString(buf), mount)
+}
+
+// A machine PATH that was read and expanded to nothing is not one that could
+// not be read: the administrator's own PATH does not stand in for it.
+func TestWindowsKeepsAnEmptyMachinePath(t *testing.T) {
+	assert.Equal(t, `C:\morzer`, systemPath(`C:\morzer`, "", true, `C:\Users\me\bin`))
+	assert.Equal(t, `C:\morzer;C:\Users\me\bin`, systemPath(`C:\morzer`, "", false, `C:\Users\me\bin`))
+	assert.Equal(t, `C:\morzer;C:\Windows`, systemPath(`C:\morzer`, `c:\MORZER;C:\Windows;`, true, ""))
 }

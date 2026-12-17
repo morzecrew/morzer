@@ -49,30 +49,38 @@ func searchAsSystemDoes() {
 	if err != nil {
 		return
 	}
-	dir := filepath.Dir(exe)
-	rest := machinePath()
-	if rest == "" {
-		rest = os.Getenv("PATH")
+	machine, read := machinePath()
+	_ = os.Setenv("PATH", systemPath(filepath.Dir(exe), machine, read, os.Getenv("PATH")))
+}
+
+// systemPath is dir, then the machine's PATH, or the process's own where the
+// machine's could not be read. A machine PATH read and left empty, every entry
+// naming a per-user variable say, stays empty: dir alone.
+func systemPath(dir, machine string, read bool, process string) string {
+	if !read {
+		machine = process
 	}
-	if first, _, _ := strings.Cut(rest, string(os.PathListSeparator)); strings.EqualFold(first, dir) {
-		_ = os.Setenv("PATH", rest)
-		return
+	entries := []string{dir}
+	for _, e := range filepath.SplitList(machine) {
+		if e != "" && !strings.EqualFold(e, dir) {
+			entries = append(entries, e)
+		}
 	}
-	_ = os.Setenv("PATH", dir+string(os.PathListSeparator)+rest)
+	return strings.Join(entries, string(os.PathListSeparator))
 }
 
 // machinePath is the machine's PATH as the registry holds it, expanded as
-// SYSTEM would expand it, or "" when it cannot be read.
-func machinePath() string {
+// SYSTEM would expand it, and false when it cannot be read.
+func machinePath() (string, bool) {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE,
 		`SYSTEM\CurrentControlSet\Control\Session Manager\Environment`, registry.QUERY_VALUE)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	defer func() { _ = k.Close() }()
 	raw, _, err := k.GetStringValue("Path")
 	if err != nil {
-		return ""
+		return "", false
 	}
 	values := map[string]string{}
 	names, _ := k.ReadValueNames(0)
@@ -87,7 +95,7 @@ func machinePath() string {
 			folders[name] = v
 		}
 	}
-	return expandForSystem(raw, machineVars(values, folders))
+	return expandForSystem(raw, machineVars(values, folders)), true
 }
 
 // machineVars resolves the machine's variables, as Windows does at boot: the
@@ -202,8 +210,14 @@ func diskEncryption(runner exec.Runner, paths domain.Paths) func(context.Context
 // read from path's nearest ancestor that exists.
 func volumeMount(path string) (string, error) {
 	for {
-		if _, err := os.Lstat(path); err == nil {
+		_, err := os.Lstat(path)
+		if err == nil {
 			break
+		}
+		// Only past what is not there yet: a folder that cannot be read may
+		// be another volume's mount point, and the drive above it is not.
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
 		}
 		parent := filepath.Dir(path)
 		if parent == path {
