@@ -101,6 +101,15 @@ func TestWindowsExpandsTheMachinePathAsSystemDoes(t *testing.T) {
 	got := expandForSystem(`%SystemRoot%\system32;%USERPROFILE%\bin;C:\tools;;%systemroot%;%Missing%\x`,
 		map[string]string{"SYSTEMROOT": `C:\Windows`})
 	assert.Equal(t, `C:\Windows\system32;C:\tools;C:\Windows`, got)
+
+	// A machine variable naming another machine variable resolves, at any
+	// depth; one naming a per-user variable, or in a loop, does not.
+	vars := machineVars(map[string]string{
+		"Tool_Home": `%ProgramFiles%\Tool`, "TOOL_BIN": `%tool_home%\bin`, "Mine": `%USERPROFILE%\x`,
+		"A": "%B%", "B": "%A%", "ProgramFiles": `D:\not-this`,
+	}, map[string]string{"ProgramFiles": `C:\Program Files`})
+	assert.Equal(t, `C:\Program Files\Tool\bin;C:\Program Files\Tool`,
+		expandForSystem(`%TOOL_BIN%;%Mine%;%A%;%TOOL_HOME%`, vars))
 }
 
 // The volume a path is on is read from the nearest folder that exists, so

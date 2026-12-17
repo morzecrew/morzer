@@ -74,19 +74,48 @@ func machinePath() string {
 	if err != nil {
 		return ""
 	}
-	vars := map[string]string{}
+	values := map[string]string{}
 	names, _ := k.ReadValueNames(0)
 	for _, name := range names {
-		if v, _, err := k.GetStringValue(name); err == nil && !strings.Contains(v, "%") {
-			vars[strings.ToUpper(name)] = v
+		if v, _, err := k.GetStringValue(name); err == nil {
+			values[name] = v
 		}
 	}
+	folders := map[string]string{}
 	for _, name := range machineFolders {
 		if v := os.Getenv(name); v != "" {
-			vars[strings.ToUpper(name)] = v
+			folders[name] = v
 		}
 	}
-	return expandForSystem(raw, vars)
+	return expandForSystem(raw, machineVars(values, folders))
+}
+
+// machineVars resolves the machine's variables, as Windows does at boot: the
+// folders first, then each registry value once every variable it names is
+// resolved, %TOOL_HOME% = %ProgramFiles%\Tool say. A value naming a per-user
+// variable, or one in a loop, stays unresolved.
+func machineVars(values, folders map[string]string) map[string]string {
+	vars := map[string]string{}
+	for name, v := range folders {
+		vars[strings.ToUpper(name)] = v
+	}
+	pending := map[string]string{}
+	for name, v := range values {
+		if _, ok := vars[strings.ToUpper(name)]; !ok {
+			pending[strings.ToUpper(name)] = v
+		}
+	}
+	for progress := true; progress; {
+		progress = false
+		for name, v := range pending {
+			if expanded, ok := expandKnown(v, vars); ok {
+				vars[name] = expanded
+				delete(pending, name)
+				progress = true
+			}
+		}
+	}
+	return vars
 }
 
 // machineFolders are the variables Windows sets alike for every account,
@@ -104,17 +133,23 @@ var percentVar = regexp.MustCompile(`%([^%;]+)%`)
 func expandForSystem(raw string, vars map[string]string) string {
 	var kept []string
 	for _, entry := range strings.Split(raw, ";") {
-		known := true
-		expanded := percentVar.ReplaceAllStringFunc(entry, func(ref string) string {
-			v, ok := vars[strings.ToUpper(ref[1:len(ref)-1])]
-			known = known && ok
-			return v
-		})
-		if known && expanded != "" {
+		if expanded, ok := expandKnown(entry, vars); ok && expanded != "" {
 			kept = append(kept, expanded)
 		}
 	}
 	return strings.Join(kept, ";")
+}
+
+// expandKnown expands each %NAME% in s from vars, and is false when s names
+// one vars does not hold.
+func expandKnown(s string, vars map[string]string) (string, bool) {
+	known := true
+	expanded := percentVar.ReplaceAllStringFunc(s, func(ref string) string {
+		v, ok := vars[strings.ToUpper(ref[1:len(ref)-1])]
+		known = known && ok
+		return v
+	})
+	return expanded, known
 }
 
 func ingestRelay(domain.Paths) compose.Option { return func(*compose.Runtime) {} }
