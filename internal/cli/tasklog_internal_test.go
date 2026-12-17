@@ -88,3 +88,18 @@ func TestATaskLogPastItsLimitIsMovedAside(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "small", string(data))
 }
+
+// What a run writes before the guard passes is held, and reaches the log, in
+// order, once it is opened.
+func TestATaskLogKeepsWhatCameBeforeTheGuard(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "boot.log")
+	l := &taskLog{path: path}
+	_, _ = l.Write([]byte("before\n"))
+	assert.NoFileExists(t, path)
+	l.open()
+	_, _ = l.Write([]byte("after\n"))
+	l.close()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "before\nafter\n", string(data))
+}
