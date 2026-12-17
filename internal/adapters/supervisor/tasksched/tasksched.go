@@ -75,6 +75,10 @@ type Supervisor struct {
 
 	elevated func() bool
 
+	// underRoot is a tree outside the machine's, under --root: its own user
+	// may change it, so none of its jobs runs as SYSTEM (UnderRoot).
+	underRoot bool
+
 	// now, poll and startBudget are the catch-up's clock, as launchd's are.
 	now         func() time.Time
 	poll        time.Duration
@@ -90,6 +94,13 @@ func WithStore(dir string) Option { return func(s *Supervisor) { s.store = dir }
 // WithElevated says how to tell whether the process may write tasks: only an
 // elevated token or SYSTEM registers a task that runs as SYSTEM.
 func WithElevated(elevated func() bool) Option { return func(s *Supervisor) { s.elevated = elevated } }
+
+// UnderRoot says the installation's tree is not %ProgramData%\morzer but one
+// under --root, which its own user may change (RFC 0079 row 62). Task
+// Scheduler runs every task as SYSTEM and keeps one task set per product for
+// the whole machine, so such a tree gets no task, and never reads, starts or
+// replaces the machine installation's.
+func UnderRoot() Option { return func(s *Supervisor) { s.underRoot = true } }
 
 func withClock(now func() time.Time, poll, startBudget time.Duration) Option {
 	return func(s *Supervisor) { s.now, s.poll, s.startBudget = now, poll, startBudget }
@@ -126,6 +137,9 @@ var (
 // Available is true where schtasks runs and the token may register a task
 // that runs as SYSTEM.
 func (s *Supervisor) Available(context.Context) bool {
+	if s.underRoot {
+		return false
+	}
 	if _, err := os.Stat(s.schtasks); err != nil {
 		return false
 	}
@@ -314,6 +328,10 @@ func (s *Supervisor) InstalledUnit(name string) ([]byte, bool, error) {
 // one under EnableAll, is switched on (p4#5). A task already as rendered, and
 // as enabled, is left alone. Registering the boot task does not run it.
 func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope ports.EnableScope) error {
+	if s.underRoot {
+		return domain.Preflight(nil, "a tree under --root gets no scheduled task: Task Scheduler runs every task as SYSTEM, "+
+			"and only %%ProgramData%%\\morzer is protected for that")
+	}
 	if err := atomicfs.MkdirAll(s.logDir, 0o700); err != nil {
 		return err
 	}
@@ -492,6 +510,9 @@ func (s *Supervisor) ps(ctx context.Context, script string) (string, error) {
 
 // InstalledUnits reports which of a product's tasks the store has.
 func (s *Supervisor) InstalledUnits(_ context.Context, product string) ([]string, error) {
+	if s.underRoot {
+		return nil, nil
+	}
 	var out []string
 	for _, name := range TaskNames(product) {
 		switch _, err := os.Stat(s.storePath(name)); {

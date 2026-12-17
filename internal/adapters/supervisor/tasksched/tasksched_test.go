@@ -521,6 +521,38 @@ func TestAvailableNeedsSchtasksAndElevation(t *testing.T) {
 	assert.False(t, low.Available(context.Background()), "not elevated")
 }
 
+// A tree under --root gets no task, and never reads, starts or replaces the
+// machine installation's: Task Scheduler runs every task as SYSTEM and keeps
+// one set per product, and only the machine's tree is protected for that.
+func TestATreeUnderRootHasNoTasks(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	system := filepath.Join(f.root, "System32")
+	require.NoError(t, os.MkdirAll(system, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(system, "schtasks.exe"), nil, 0o644))
+	p := every()
+	p.FleetTimer, p.SyncTimer, p.MetricsDir, p.RotateLogs = false, false, "", false
+	us := units(t, f, p)
+	require.NoError(t, f.s.InstallUnits(ctx, us, ports.EnableNew))
+	f.stampAt(t, domain.StampBackup, f.now.Add(-30*24*time.Hour))
+	before := len(f.sched.calls)
+
+	r := tasksched.New(f.sched, f.paths, system, tasksched.WithElevated(func() bool { return true }),
+		tasksched.UnderRoot(), tasksched.WithClock(func() time.Time { return f.now }, time.Millisecond, 50*time.Millisecond))
+	assert.False(t, r.Available(ctx))
+	installed, err := r.InstalledUnits(ctx, "demo")
+	require.NoError(t, err)
+	assert.Empty(t, installed, "the machine installation's tasks read as this tree's")
+	ran, err := r.CatchUp(ctx, p)
+	require.NoError(t, err)
+	assert.Empty(t, ran)
+	err = r.InstallUnits(ctx, us, ports.EnableAll)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `a tree under --root gets no scheduled task: Task Scheduler runs every task as SYSTEM, `+
+		`and only %ProgramData%\morzer is protected for that`)
+	assert.Equal(t, before, len(f.sched.calls), "the machine installation's tasks were touched: %v", f.sched.calls[before:])
+}
+
 // stampAt writes a scheduled run's stamp, at a time.
 func (f *fixture) stampAt(t *testing.T, job string, at time.Time) {
 	t.Helper()

@@ -270,7 +270,11 @@ func newSupervisor(runner exec.Runner, paths domain.Paths) ports.Supervisor {
 	if err != nil {
 		system = `C:\Windows\System32`
 	}
-	return tasksched.New(runner, paths, system, tasksched.WithElevated(tokenElevated))
+	opts := []tasksched.Option{tasksched.WithElevated(tokenElevated)}
+	if !paths.SystemLayout() {
+		opts = append(opts, tasksched.UnderRoot())
+	}
+	return tasksched.New(runner, paths, system, opts...)
 }
 
 func initrdNetwork(exec.Runner) func(context.Context) string { return nil }

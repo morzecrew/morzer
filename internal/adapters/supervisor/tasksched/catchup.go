@@ -43,6 +43,9 @@ type overdueJob struct {
 // read, is reported, and the rest still run, though none while another may be
 // running.
 func (s *Supervisor) CatchUp(ctx context.Context, p ports.UnitParams) ([]string, error) {
+	if s.underRoot {
+		return nil, nil
+	}
 	jobs, err := s.jobs(p)
 	if err != nil {
 		return nil, err

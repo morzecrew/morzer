@@ -2427,6 +2427,9 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 				// not being able to ask is not the same as having none;
 				// on Windows only an administrator does.
 				switch {
+				case win && !d.unitsRun():
+					return preflight.OK("a tree under --root gets no scheduled tasks: Task Scheduler runs every task as SYSTEM, " +
+						"and only the machine's tree is protected for that")
 				case mac:
 					return preflight.Warn("run `sudo morzer doctor`",
 						"launchd's jobs can be read only as root; %s", doesWithout(ctx))

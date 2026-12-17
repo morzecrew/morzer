@@ -99,17 +99,18 @@ func TestAStartAtBootHeldOnWindowsNamesTheAdministratorsApply(t *testing.T) {
 	assert.Contains(t, units.Message, "`morzer apply` as administrator releases it")
 }
 
-// Windows' doctor reads its tasks as an administrator, and says what its tasks
-// do without, as a Mac's does.
-func TestWindowsDoctorReadsItsTasksAsAdministrator(t *testing.T) {
+// Windows' doctor says a tree under --root, as the suite's is, gets no
+// scheduled tasks, and what its tasks do without where it has them, as a
+// Mac's does. (ops' own tests read the machine's tree.)
+func TestWindowsDoctorReadsItsTasks(t *testing.T) {
 	h := windowsInstalled(t)
 	h.Deps.Supervisor = h.Supervisor
 	h.Supervisor.Present = false
 
 	units := doctorCheck(t, h, "system.units")
-	assert.Equal(t, events.CheckWarn, units.Status)
-	assert.Equal(t, "scheduled tasks that run as SYSTEM can be read only by an administrator; "+macGuarantees, units.Message)
-	assert.Equal(t, "run `morzer doctor` as administrator", units.Remedy)
+	assert.Equal(t, events.CheckOK, units.Status)
+	assert.Equal(t, "a tree under --root gets no scheduled tasks: Task Scheduler runs every task as SYSTEM, "+
+		"and only the machine's tree is protected for that", units.Message)
 
 	h.Supervisor.Present = true
 	all, err := h.Supervisor.Units(ports.UnitParams{Product: "demo"})
