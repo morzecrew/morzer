@@ -196,3 +196,12 @@ func TestWindowsCatchUpRunsAMissedSchedule(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "failed", st.Active, "the backup task did not run: %+v", st)
 }
+
+// A folder Task Scheduler does not have holds no task, and is not an error;
+// any other failure to read it is one (decision 25).
+func TestWindowsReadsAFolderItDoesNotHaveAsEmpty(t *testing.T) {
+	s, _, _ := realSupervisor(t)
+	n, err := tasksched.StateCount(context.Background(), s, "no-such-installation")
+	require.NoError(t, err)
+	assert.Zero(t, n)
+}

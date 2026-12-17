@@ -419,3 +419,7 @@ entries:
   at: "2026-12-17T20:04:28Z"
   note: |-
     Measured on Windows 11 Pro: schtasks /Create /F over a task while it runs leaves the run going (state 4 before and after, its process alive), so unlike launchd re-registering the sync task from its own tick does not stop the tick, and unitsDeferred stays a Mac's. A task's registration time, the store file's modification time that a catch-up counts from before a job's first stamp, is reset by each /Create /F that changes it, as launchd's plist time is by each rewrite.
+- n: 28
+  at: "2026-12-17T20:11:25Z"
+  note: |-
+    Measured on Windows 11 Pro: Get-ScheduledTask -ErrorAction Stop on a folder Task Scheduler does not have fails with CmdletizationQuery_NotFound_TaskPath, and SilentlyContinue returns nothing for it as for any other error. The state read catches that one error as an empty folder, so a task in the store that Task Scheduler does not list still reads as unloaded, and rethrows every other: no test produces a folder an elevated process cannot read, so the rethrow is tested only through the fake runner.

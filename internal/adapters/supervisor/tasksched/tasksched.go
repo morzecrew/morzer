@@ -565,9 +565,12 @@ type taskState struct {
 // Windows PowerShell, as numbers, never Task Scheduler's translated words
 // (decision 25).
 func (s *Supervisor) states(ctx context.Context, product string) (map[string]taskState, error) {
-	// -ErrorAction Stop: a folder that cannot be read is an error, never
-	// an empty one, since a state not read may be running (decision 25).
-	script := fmt.Sprintf("@(Get-ScheduledTask -TaskPath '%s' -ErrorAction Stop | ForEach-Object { "+
+	// A folder Task Scheduler does not have holds no task; any other error
+	// is one, never an empty folder, since a state not read may be running
+	// (decision 25).
+	script := fmt.Sprintf("try { $t = @(Get-ScheduledTask -TaskPath '%s' -ErrorAction Stop) } "+
+		"catch { if ($_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound*') { $t = @() } else { throw } }; "+
+		"@($t | ForEach-Object { "+
 		"$i = $_ | Get-ScheduledTaskInfo; [pscustomobject]@{ Name = $_.TaskName; State = [int]$_.State; "+
 		"Result = [int64]$i.LastTaskResult; LastRun = $i.LastRunTime.ToUniversalTime().ToString('o') } }) | "+
 		"ConvertTo-Json -Compress", psQuote(folder+product+`\`))
