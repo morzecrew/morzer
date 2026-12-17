@@ -1,4 +1,8 @@
-package launchd
+// Package calendar reads the systemd calendar expressions a schedule is stored
+// in, for a supervisor that runs a schedule at fixed fields, as launchd and Task
+// Scheduler do (RFC 0055 §5.6, RFC 0079 decision 7): the fields that start a job,
+// and the latest time they did.
+package calendar
 
 import (
 	"fmt"
@@ -6,26 +10,26 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/morzecrew/morzer/internal/domain"
 )
 
-// interval is one entry of a plist's StartCalendarInterval: the fields launchd
-// matches, all of them, each minute. An empty one matches every minute.
-type interval map[string]int
+// Interval is the fields a schedule starts a job at, all of them, each minute,
+// as a plist's StartCalendarInterval holds them. An empty one matches every
+// minute.
+type Interval map[string]int
 
-// The names launchd gives the fields, in the order a plist lists them.
+// The fields' names, launchd's, in the order a plist lists them.
 const (
-	keyMonth   = "Month"
-	keyDay     = "Day"
-	keyWeekday = "Weekday"
-	keyHour    = "Hour"
-	keyMinute  = "Minute"
+	Month   = "Month"
+	Day     = "Day"
+	Weekday = "Weekday"
+	Hour    = "Hour"
+	Minute  = "Minute"
 )
 
-var intervalKeys = []string{keyMonth, keyDay, keyWeekday, keyHour, keyMinute}
+// Keys are the fields in that order.
+var Keys = []string{Month, Day, Weekday, Hour, Minute}
 
-// shorthands are systemd's names for a calendar, each of which launchd can run
+// shorthands are systemd's names for a calendar, each of which both can run
 // (systemd.time(7)).
 var shorthands = map[string]string{
 	"minutely": "*-*-* *:*:00",
@@ -50,25 +54,26 @@ var weekdays = map[string]int{
 	"sat": 6, "saturday": 6,
 }
 
-// calendar translates an OnCalendar expression into the intervals that run it
-// at exactly the same times, or says why there are none (RFC 0055 §5.6).
+// Parse translates an OnCalendar expression into the intervals that run it at
+// exactly the same times, or says why there are none, naming supervisor (RFC
+// 0055 §5.6).
 //
 // The stored schedule keeps systemd's grammar on every platform, so an
-// installation reads the same wherever it runs, and a Mac takes the part of it
-// launchd can say: fixed minutes, hours, weekdays, days and months. Anything
+// installation reads the same wherever it runs, and a Mac or Windows takes the
+// part of it launchd or Task Scheduler can say: fixed minutes, hours, weekdays, days and months. Anything
 // else -- a repetition, a range of times, seconds, a year, a time zone -- would
 // run at other times than it names, and is refused at `config set` rather than
 // rounded to something nobody asked for.
-func calendar(expr string) ([]interval, error) {
+func Parse(expr, supervisor string) ([]Interval, error) {
 	fields := strings.Fields(expr)
 	if len(fields) == 1 {
 		if long, ok := shorthands[strings.ToLower(fields[0])]; ok {
 			fields = strings.Fields(long)
 		}
 		if months, ok := firstOfMonths[strings.ToLower(fields[0])]; ok {
-			out := make([]interval, 0, len(months))
+			out := make([]Interval, 0, len(months))
 			for _, m := range months {
-				out = append(out, interval{keyMonth: m, keyDay: 1, keyHour: 0, keyMinute: 0})
+				out = append(out, Interval{Month: m, Day: 1, Hour: 0, Minute: 0})
 			}
 			return out, nil
 		}
@@ -84,7 +89,7 @@ func calendar(expr string) ([]interval, error) {
 	month, day := -1, -1
 	if len(fields) == 2 {
 		var err error
-		if month, day, err = date(fields[0]); err != nil {
+		if month, day, err = date(fields[0], supervisor); err != nil {
 			return nil, err
 		}
 		fields = fields[1:]
@@ -92,28 +97,29 @@ func calendar(expr string) ([]interval, error) {
 	if len(fields) != 1 {
 		return nil, fmt.Errorf("it is not a weekday, a date and a time")
 	}
-	hour, minute, err := clock(fields[0])
+	hour, minute, err := clock(fields[0], supervisor)
 	if err != nil {
 		return nil, err
 	}
-	// launchd starts a job whose Day *or* Weekday matches, as cron does, and
-	// systemd runs one only when both do.
+	// systemd runs a job only when both its weekday and its day match:
+	// launchd starts one when either does, as cron does, and Task Scheduler
+	// has no trigger for both.
 	if days != nil && day >= 0 {
-		return nil, fmt.Errorf("launchd runs a weekday and a day of the month on either, not on both")
+		return nil, fmt.Errorf("%s cannot run a weekday only when it is also a given day of the month", supervisor)
 	}
 
-	base := interval{}
-	for key, value := range map[string]int{keyMonth: month, keyDay: day, keyHour: hour, keyMinute: minute} {
+	base := Interval{}
+	for key, value := range map[string]int{Month: month, Day: day, Hour: hour, Minute: minute} {
 		if value >= 0 {
 			base[key] = value
 		}
 	}
 	if days == nil {
-		return []interval{base}, nil
+		return []Interval{base}, nil
 	}
-	out := make([]interval, 0, len(days))
+	out := make([]Interval, 0, len(days))
 	for _, d := range days {
-		entry := interval{keyWeekday: d}
+		entry := Interval{Weekday: d}
 		for k, v := range base {
 			entry[k] = v
 		}
@@ -152,15 +158,15 @@ func weekdayList(text string) ([]int, error) {
 	return out, nil
 }
 
-// date reads `*-*-*`, `*-*-01` or `*-06-*`: launchd has no year, so the year is
+// date reads `*-*-*`, `*-*-01` or `*-06-*`: neither has a year, so the year is
 // every year.
-func date(text string) (month, day int, err error) {
+func date(text, supervisor string) (month, day int, err error) {
 	parts := strings.Split(text, "-")
 	if len(parts) != 3 {
 		return 0, 0, fmt.Errorf("%q is not a date", text)
 	}
 	if parts[0] != "*" {
-		return 0, 0, fmt.Errorf("launchd has no year")
+		return 0, 0, fmt.Errorf("%s has no year", supervisor)
 	}
 	if month, err = field(parts[1], 1, 12, "month"); err != nil {
 		return 0, 0, err
@@ -171,15 +177,15 @@ func date(text string) (month, day int, err error) {
 	return month, day, nil
 }
 
-// clock reads `02:30`, `02:30:00` or `*:15`. launchd starts a job at a minute,
+// clock reads `02:30`, `02:30:00` or `*:15`. Both start a job at a minute,
 // so the seconds are none.
-func clock(text string) (hour, minute int, err error) {
+func clock(text, supervisor string) (hour, minute int, err error) {
 	parts := strings.Split(text, ":")
 	if len(parts) < 2 || len(parts) > 3 {
 		return 0, 0, fmt.Errorf("%q is not a time", text)
 	}
 	if len(parts) == 3 && parts[2] != "00" && parts[2] != "0" {
-		return 0, 0, fmt.Errorf("launchd starts a job at a minute, so the seconds must be 00")
+		return 0, 0, fmt.Errorf("%s starts a job at a minute, so the seconds must be 00", supervisor)
 	}
 	if hour, err = field(parts[0], 0, 23, "hour"); err != nil {
 		return 0, 0, err
@@ -205,11 +211,11 @@ func field(text string, lo, hi int, what string) (int, error) {
 	return n, nil
 }
 
-// latest is the last minute at or before now at which intervals start a job,
-// in now's location, which is the one launchd reads them in. Zero when none did
+// Latest is the last minute at or before now at which intervals start a job, in
+// now's location, which is the one the supervisor reads them in. Zero when none did
 // in the last eight years, as far back as a leap day's schedule needs: 2100 has
 // none.
-func latest(intervals []interval, now time.Time) time.Time {
+func Latest(intervals []Interval, now time.Time) time.Time {
 	var out time.Time
 	for _, i := range intervals {
 		if t := i.latest(now); t.After(out) {
@@ -219,7 +225,7 @@ func latest(intervals []interval, now time.Time) time.Time {
 	return out
 }
 
-func (i interval) latest(now time.Time) time.Time {
+func (i Interval) latest(now time.Time) time.Time {
 	loc := now.Location()
 	y, m, d := now.Date()
 	for back := 0; back <= 8*366; back++ {
@@ -229,11 +235,11 @@ func (i interval) latest(now time.Time) time.Time {
 			continue
 		}
 		for h := 23; h >= 0; h-- {
-			if v, ok := i[keyHour]; ok && v != h {
+			if v, ok := i[Hour]; ok && v != h {
 				continue
 			}
 			for minute := 59; minute >= 0; minute-- {
-				if v, ok := i[keyMinute]; ok && v != minute {
+				if v, ok := i[Minute]; ok && v != minute {
 					continue
 				}
 				if t, ok := wallClock(day, h, minute, now); ok {
@@ -261,21 +267,12 @@ func wallClock(day time.Time, h, minute int, now time.Time) (time.Time, bool) {
 	return out, !out.IsZero()
 }
 
-// on is whether day is one the interval's date fields match.
-func (i interval) on(day time.Time) bool {
+// on is whether day is one the Interval's date fields match.
+func (i Interval) on(day time.Time) bool {
 	matches := func(key string, value int) bool {
 		v, ok := i[key]
 		return !ok || v == value
 	}
-	return matches(keyMonth, int(day.Month())) && matches(keyDay, day.Day()) &&
-		matches(keyWeekday, int(day.Weekday()))
-}
-
-// refuseSchedule is the error `config set` reports for a schedule launchd
-// cannot run as written.
-func refuseSchedule(expr string, why error) error {
-	return domain.ValidationError(nil, "launchd cannot run the schedule %q as written: %s", expr, why).
-		WithHint("a Mac runs a schedule at fixed times: `*-*-* 02:30` daily, `Sun *-*-* 04:00` " +
-			"weekly, `*-*-01 03:00` monthly, or `*:15` each hour; not a repetition, " +
-			"a range of times, seconds or a time zone")
+	return matches(Month, int(day.Month())) && matches(Day, day.Day()) &&
+		matches(Weekday, int(day.Weekday()))
 }
