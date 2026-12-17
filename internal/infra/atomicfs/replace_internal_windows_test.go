@@ -178,4 +178,10 @@ func TestAnOwnerIsNeitherSetNorComparedOnWindows(t *testing.T) {
 	assert.True(t, UnchangedIn(root, "db_password", []byte("x"), 0o400, 65532, 65532))
 	assert.False(t, UnchangedIn(root, "db_password", []byte("y"), 0o400, 65532, 65532))
 	assert.False(t, UnchangedIn(root, "db_password", []byte("x"), 0o600, 65532, 65532))
+
+	// A list widened to Users is written again, read-only bit or not.
+	require.NoError(t, applyTemplate(filepath.Join(root.Name(), "db_password"), 0o444, false))
+	assert.False(t, UnchangedIn(root, "db_password", []byte("x"), 0o400, 65532, 65532))
+	require.NoError(t, WriteFileInAs(root, "db_password", []byte("x"), 0o400, 65532, 65532))
+	assert.True(t, UnchangedIn(root, "db_password", []byte("x"), 0o400, 65532, 65532))
 }

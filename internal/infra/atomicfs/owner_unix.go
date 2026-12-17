@@ -69,7 +69,7 @@ func renameIn(root *os.Root, from, to string) error { return root.Rename(from, t
 const uidsNameAccounts = true
 
 // samePerm compares a file's mode with the one it should have.
-func samePerm(got, want fs.FileMode) bool { return got == want }
+func samePerm(_ string, got, want fs.FileMode) bool { return got == want }
 
 // available is the free space statfs reports for path.
 func available(path string) (int64, error) {

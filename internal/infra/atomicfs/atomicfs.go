@@ -277,8 +277,8 @@ func UnchangedIn(root *os.Root, rel string, data []byte, mode fs.FileMode, uid, 
 	// The size first, so a file of any size is read only when it is as long
 	// as data.
 	info, err := root.Lstat(rel)
-	if err != nil || !info.Mode().IsRegular() || !samePerm(info.Mode().Perm(), mode.Perm()) ||
-		info.Size() != int64(len(data)) {
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(data)) ||
+		!samePerm(filepath.Join(root.Name(), rel), info.Mode().Perm(), mode.Perm()) {
 		return false
 	}
 	if !uidsNameAccounts {

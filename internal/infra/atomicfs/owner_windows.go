@@ -17,10 +17,16 @@ import (
 // one is neither set nor compared (RFC 0079 decision 4).
 const uidsNameAccounts = false
 
-// samePerm compares what Go shows of a mode on Windows, the read-only
-// attribute: 0444 or 0666 whatever the mode set. The access list is the
-// template's, set at every write and compared by CheckMode.
-func samePerm(got, want fs.FileMode) bool { return (got&0o200 == 0) == (want&0o200 == 0) }
+// samePerm compares a file at path with the mode it should have: the
+// read-only attribute, all Go shows of a mode on Windows, and the access list
+// the mode names, so a file whose list was widened is written again.
+func samePerm(path string, got, want fs.FileMode) bool {
+	if (got&0o200 == 0) != (want&0o200 == 0) {
+		return false
+	}
+	_, detail, err := CheckMode(path, want)
+	return err == nil && detail == ""
+}
 
 // Owner is -1 for each: a Windows file has an owner SID, not a uid.
 func Owner(fs.FileInfo) (uid, gid int) { return -1, -1 }
