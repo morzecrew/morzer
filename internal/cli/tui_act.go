@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -379,8 +380,11 @@ func elevatable(exe string) error {
 // console does not have (decision 12): one in the system tree, which on a Mac
 // is every one, whose state the console's user cannot write. A tree under a
 // --root the user owns needs none. The console never elevates itself.
+// On Windows the console never runs sudo: the machine's tree admits only an
+// elevated console (RFC 0079 decision 31), and a tree under --root is the
+// user's.
 func needsSudo(paths domain.Paths) bool {
-	return effectiveUID() != 0 && !paths.UserLayout() && !writable(paths.VarDir)
+	return runtime.GOOS != "windows" && effectiveUID() != 0 && !paths.UserLayout() && !writable(paths.VarDir)
 }
 
 // offered is offer for one action: it is run only if the allowlist, read

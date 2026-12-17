@@ -4,11 +4,13 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -98,7 +100,7 @@ func ExtractTarZst(src, dst string, limits ExtractLimits) error {
 		return err
 	}
 
-	return (&tarRules{limits: limits}).extract(tr, root, src)
+	return (&tarRules{limits: limits, windows: runtime.GOOS == "windows"}).extract(tr, root, src)
 }
 
 // ExtractTarGzLayers extracts a native payload's gzip tar layers, in order,
@@ -123,7 +125,7 @@ func ExtractTarGzLayers(layers []string, dst string, limits ExtractLimits) error
 	}
 	defer func() { _ = root.Close() }()
 
-	rules := &tarRules{limits: limits, payload: true}
+	rules := &tarRules{limits: limits, payload: true, windows: runtime.GOOS == "windows"}
 	for _, layer := range layers {
 		if err := rules.extractGz(layer, root); err != nil {
 			return err
@@ -309,7 +311,7 @@ func writeManifestEntry(root *os.Root, rel string, data []byte, hdr *tar.Header)
 	if _, err := out.Write(data); err != nil {
 		return domain.ValidationError(err, "cannot write %.120q from the archive", rel)
 	}
-	if err := out.Chmod(mode); err != nil {
+	if err := chmodFile(out, filepath.Join(root.Name(), rel), mode); err != nil {
 		return domain.Internal(err, "cannot set mode on %.120q", rel)
 	}
 	// The same reason extractFile gives: the digest is verified against
@@ -388,6 +390,11 @@ type tarRules struct {
 	made    int // files and directories made, each directory once
 	total   int64
 	payload bool
+
+	// windows refuses what NTFS cannot hold as named (RFC 0079 decision
+	// 23); folded maps each path seen, folded to lower case, to its name.
+	windows bool
+	folded  map[string]string
 }
 
 func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
@@ -413,6 +420,11 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 		}
 		if rel == "" {
 			continue // the archive's own root entry
+		}
+		if r.windows {
+			if err := r.windowsName(rel); err != nil {
+				return err
+			}
 		}
 		if r.payload && strings.HasPrefix(path.Base(rel), ".wh.") {
 			// An OCI whiteout deletes what a lower layer wrote, and a
@@ -521,7 +533,11 @@ func (r *tarRules) mkdirs(root *os.Root, rel string, isDir bool) error {
 	}
 	r.made += len(missing) + files
 	for i := len(missing) - 1; i >= 0; i-- {
-		if err := root.Mkdir(missing[i], 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
+		err := root.Mkdir(missing[i], 0o755)
+		if err == nil {
+			err = applyTemplate(filepath.Join(root.Name(), missing[i]), 0o755, true)
+		}
+		if err != nil && !errors.Is(err, fs.ErrExist) {
 			return domain.Internal(err, "cannot create directory %.120q inside %s", missing[i], root.Name())
 		}
 	}
@@ -592,7 +608,7 @@ func (r *tarRules) extractFile(tr *tar.Reader, root *os.Root, rel string, hdr *t
 			WithHint("the archive expands to more than %d bytes, which no %s should",
 				limits.MaxTotalSize, r.what())
 	}
-	if err := out.Chmod(mode); err != nil {
+	if err := chmodFile(out, filepath.Join(root.Name(), rel), mode); err != nil {
 		return 0, domain.Internal(err, "cannot set mode on %.120q", rel)
 	}
 	// Fsync before the tree is promoted: the digest is verified against
@@ -781,4 +797,60 @@ func ReadFirstArchiveEntry(src, want string) ([]byte, error) {
 			"%s in %s is larger than %d bytes", want, src, maxManifestSize)
 	}
 	return data, nil
+}
+
+// windowsName refuses an entry whose name NTFS cannot hold as the archive
+// names it (RFC 0079 decision 23): a reserved device name, a character
+// Windows does not allow in a name (':' names an alternate data stream, '\\'
+// separates folders), a name ending in a dot or a space, which Windows drops,
+// or a path that is another entry's under case folding. A link was refused
+// before this, and a tar entry carries no other reparse point.
+func (r *tarRules) windowsName(rel string) error {
+	if why := windowsNameRefusal(rel); why != "" {
+		return domain.ValidationError(nil, "archive entry %.120q cannot be unpacked on Windows: %s", rel, why).
+			WithHint("a release that installs on Windows needs names NTFS can hold; rename the entry and rebuild it")
+	}
+	if r.folded == nil {
+		r.folded = map[string]string{}
+	}
+	// Each folder the path implies, and the path itself: A/x and a/y
+	// collide on the folder.
+	for p := rel; p != "."; p = path.Dir(p) {
+		key := strings.ToLower(p)
+		if seen, ok := r.folded[key]; ok && seen != p {
+			return domain.ValidationError(nil,
+				"archive entries %.120q and %.120q cannot be unpacked on Windows: their names differ only in case", seen, p).
+				WithHint("Windows names are not case-sensitive; rename one of them and rebuild the release")
+		}
+		r.folded[key] = p
+	}
+	return nil
+}
+
+// windowsNameRefusal says why NTFS cannot hold one of rel's names as written,
+// or "".
+func windowsNameRefusal(rel string) string {
+	for name := range strings.SplitSeq(rel, "/") {
+		for _, c := range name {
+			if c < 0x20 || strings.ContainsRune(`<>:"|?*\`, c) {
+				return fmt.Sprintf("%.120q holds %q, which Windows does not allow in a name", name, c)
+			}
+		}
+		if strings.HasSuffix(name, ".") || strings.HasSuffix(name, " ") {
+			return fmt.Sprintf("%.120q ends in a dot or a space, which Windows drops", name)
+		}
+		base, _, _ := strings.Cut(name, ".")
+		if slices.Contains(reservedNames, strings.ToUpper(strings.TrimRight(base, " "))) {
+			return fmt.Sprintf("%.120q is a device name Windows reserves", name)
+		}
+	}
+	return ""
+}
+
+// reservedNames are the device names Windows reserves in every folder, with
+// any extension.
+var reservedNames = []string{
+	"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+	"COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "COM¹", "COM²", "COM³",
+	"LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³",
 }

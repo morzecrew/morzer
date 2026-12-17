@@ -3,6 +3,7 @@
 package atomicfs
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -76,3 +77,14 @@ func Writable(dir string) error { return unix.Access(dir, unix.W_OK) }
 
 // openToSync opens path for fsync, which reading is enough for.
 func openToSync(path string) (*os.File, error) { return os.Open(path) }
+
+// applyTemplate does nothing on Unix, where the mode is the access list.
+func applyTemplate(string, fs.FileMode, bool) error { return nil }
+
+// modeDiffers says how path's mode differs from want, or "".
+func modeDiffers(_ string, info fs.FileInfo, want fs.FileMode) (string, error) {
+	if got := info.Mode().Perm(); got != want.Perm() {
+		return fmt.Sprintf("mode is %04o, expected %04o", got, want.Perm()), nil
+	}
+	return "", nil
+}

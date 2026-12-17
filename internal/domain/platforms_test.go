@@ -116,8 +116,8 @@ func TestPlatformsAreValidated(t *testing.T) {
 		want     string
 	}{
 		{"an empty list", []Platform{}, nil, "requirements.platforms: must list at least one platform"},
-		{"a value it does not take", []Platform{PlatformLinux, "windows"}, nil,
-			`requirements.platforms: "windows" is not a platform: it takes linux, darwin`},
+		{"a value it does not take", []Platform{PlatformLinux, "freebsd"}, nil,
+			`requirements.platforms: "freebsd" is not a platform: it takes linux, darwin, windows`},
 		{"a value twice", []Platform{PlatformDarwin, PlatformDarwin}, nil,
 			"requirements.platforms: lists darwin twice"},
 		{"a profile's empty list", both, map[string][]Platform{"xdns": {}},
@@ -181,4 +181,19 @@ func TestDarwinUnderOSIsNotAnOptIn(t *testing.T) {
 		yaml.Strict(), yaml.DisallowUnknownField())
 	require.Error(t, err)
 	assert.False(t, errors.Is(err, ErrValidation))
+}
+
+// A release that names windows needs a manager that knows it (RFC 0079
+// decision 14); one that names only linux and darwin does not.
+func TestWindowsNeedsItsFloor(t *testing.T) {
+	m := manifestForPlatforms([]Platform{PlatformLinux, PlatformWindows}, nil)
+	err := m.Validate()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "compatibility.min_manager_version: must be at least "+WindowsMinManagerVersion+
+		", because the release names the windows platform")
+
+	m.Compatibility.MinManagerVersion = MustParseVersion(WindowsMinManagerVersion)
+	require.NoError(t, m.Validate())
+	both := manifestForPlatforms([]Platform{PlatformLinux, PlatformDarwin}, nil)
+	require.NoError(t, both.Validate())
 }

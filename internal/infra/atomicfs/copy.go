@@ -270,7 +270,7 @@ func copyFileIn(srcDir dirHandle, root *os.Root, rel string, mode fs.FileMode, l
 			"bundle file %q grew past the size limits while it was copied", rel).
 			WithHint("copy the bundle from somewhere nothing writes to it")
 	}
-	if err := out.Chmod(mode); err != nil {
+	if err := chmodFile(out, filepath.Join(root.Name(), rel), mode); err != nil {
 		_ = out.Close()
 		return n, domain.Internal(err, "cannot set mode on %s", rel)
 	}
@@ -430,7 +430,11 @@ func MatchModes(src, dst string) error {
 		if err != nil || have.Mode().Type() != want.Mode().Type() || have.Mode().Perm() == want.Mode().Perm() {
 			return nil
 		}
-		if err := os.Chmod(target, want.Mode().Perm()); err != nil {
+		err = os.Chmod(target, want.Mode().Perm())
+		if err == nil {
+			err = applyTemplate(target, want.Mode().Perm(), want.IsDir())
+		}
+		if err != nil {
 			return domain.Internal(err, "cannot set the mode of %s", target)
 		}
 		return nil

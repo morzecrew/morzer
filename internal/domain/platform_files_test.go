@@ -176,8 +176,8 @@ func TestFilePlatformsAreValidated(t *testing.T) {
 	}{
 		{"an empty list", withFile(onBothPlatforms(), RuntimeFile{File: "compose/k.yaml", Platforms: []Platform{}}),
 			"runtimes.compose.files[1].platforms: must list at least one platform"},
-		{"a value it does not take", withFile(onBothPlatforms(), restricted("compose/k.yaml", "windows")),
-			`runtimes.compose.files[1].platforms: "windows" is not a platform: it takes linux, darwin`},
+		{"a value it does not take", withFile(onBothPlatforms(), restricted("compose/k.yaml", "freebsd")),
+			`runtimes.compose.files[1].platforms: "freebsd" is not a platform: it takes linux, darwin, windows`},
 		{"a value twice", withFile(onBothPlatforms(), restricted("compose/k.yaml", PlatformLinux, PlatformLinux)),
 			"runtimes.compose.files[1].platforms: lists linux twice"},
 		{"a platform the release is not made for", withFile(linuxOnly(), restricted("compose/k.yaml", PlatformDarwin)),

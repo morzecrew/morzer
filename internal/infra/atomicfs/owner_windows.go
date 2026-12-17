@@ -16,11 +16,12 @@ import (
 // Owner is -1 for each: a Windows file has an owner SID, not a uid.
 func Owner(fs.FileInfo) (uid, gid int) { return -1, -1 }
 
-// exactDir refuses a directory that is a link or another reparse point. A
-// mode has no Windows meaning until the ACL templates name one (RFC 0079
-// decision 3), and a uid owns nothing here.
-func exactDir(path string, _ fs.FileMode, _ int) error {
-	h, err := openNoFollow(path, windows.FILE_READ_ATTRIBUTES, windows.FILE_FLAG_BACKUP_SEMANTICS)
+// exactDir refuses a directory that is a link or another reparse point, and
+// gives it the access list its mode names through the handle it checked (RFC
+// 0079 decision 3). A uid owns nothing here.
+func exactDir(path string, mode fs.FileMode, _ int) error {
+	h, err := openNoFollow(path, windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL|windows.WRITE_DAC,
+		windows.FILE_FLAG_BACKUP_SEMANTICS)
 	if err != nil {
 		return domain.Internal(err, "%s is not a directory, or is a link", path)
 	}
@@ -32,6 +33,13 @@ func exactDir(path string, _ fs.FileMode, _ int) error {
 	if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 ||
 		info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
 		return domain.Internal(nil, "%s is not a directory, or is a link", path)
+	}
+	dacl, err := templateACL(path, mode, true)
+	if err != nil {
+		return err
+	}
+	if err := windows.SetSecurityInfo(h, windows.SE_FILE_OBJECT, setProtectedDACL, nil, nil, dacl, nil); err != nil {
+		return domain.Internal(err, "cannot set the access list of %s", path)
 	}
 	return nil
 }
@@ -46,13 +54,6 @@ func openNoFollow(path string, access, flags uint32) (windows.Handle, error) {
 	return windows.CreateFile(name, access,
 		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil,
 		windows.OPEN_EXISTING, flags|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
-}
-
-// replaceableByOthersHere is the Windows walk, which P2 builds (RFC 0079
-// decision 30). Until then nothing on Windows can say a binary is safe to run.
-func replaceableByOthersHere(path string, _ int) (string, error) {
-	return "", domain.Internal(nil,
-		"cannot check who can replace %s: the Windows check is not built yet (RFC 0079 P2)", path)
 }
 
 // Replacing renames retry while somebody holds the file without sharing

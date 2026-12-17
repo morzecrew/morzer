@@ -74,7 +74,7 @@ type TemplateData struct {
 // platform and the architecture, by the names Go gives them, and nothing that
 // tells one machine of a fleet from another (RFC 0080 decision 8).
 type HostInfo struct {
-	// Platform is a value of domain.KnownPlatforms: linux or darwin.
+	// Platform is a value of domain.KnownPlatforms: linux, darwin or windows.
 	Platform string `json:"platform"`
 
 	// Architecture is runtime.GOARCH as written: amd64 or arm64.

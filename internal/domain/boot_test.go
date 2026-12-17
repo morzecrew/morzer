@@ -65,7 +65,7 @@ func TestAMalformedStepIsRefusedByField(t *testing.T) {
 		"undeclared profile":    {with(func(s *BootStepSpec) { s.Profiles = []string{"wg"} }), `boot[0].profiles: names "wg", which no runtime's profiles declare`},
 		"profile twice":         {with(func(s *BootStepSpec) { s.Profiles = []string{"tun", "tun"} }), `boot[0].profiles: lists "tun" twice`},
 		"empty platforms":       {with(func(s *BootStepSpec) { s.Platforms = []Platform{} }), "boot[0].platforms: must list at least one platform"},
-		"unknown platform":      {with(func(s *BootStepSpec) { s.Platforms = []Platform{"windows"} }), `boot[0].platforms: "windows" is not a platform`},
+		"unknown platform":      {with(func(s *BootStepSpec) { s.Platforms = []Platform{"freebsd"} }), `boot[0].platforms: "freebsd" is not a platform`},
 		"platform not released": {with(func(s *BootStepSpec) { s.Platforms = []Platform{PlatformDarwin} }), "boot[0].platforms: lists darwin, which requirements.platforms does not"},
 		"darwin even if made":   {with(func(s *BootStepSpec) { s.Platforms = []Platform{PlatformDarwin} }), "boot[0].platforms: may name linux alone"},
 		"negative timeout":      {with(func(s *BootStepSpec) { s.Timeout = -1 }), "boot[0].timeout: must be positive"},

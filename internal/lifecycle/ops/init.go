@@ -1276,6 +1276,14 @@ func stepStageRelease(d *Deps, opts InitOptions, trust releaseTrust) engine.Step
 			}
 
 			dest := d.Paths.ReleaseDir(resolved.Version.String())
+			// A placement a crash cut short on Windows is undone first,
+			// so dest names a whole release again (RFC 0079 decision 27).
+			if kept, err := atomicfs.RecoverSwap(dest); err != nil {
+				return err
+			} else if kept != "" {
+				st.Warn("kept the release a placement replaced at %s, for the services still running from it; "+
+					"it can go once they are re-created", kept)
+			}
 			// On a repair, the installed release's own directory; on a
 			// first init, a directory there is a leftover to clear.
 			_, statErr := os.Stat(dest)
@@ -1409,7 +1417,7 @@ func stepStageRelease(d *Deps, opts InitOptions, trust releaseTrust) engine.Step
 
 			// MkdirTemp creates 0700; the release store is 0755, as
 			// CopyTree and ExtractTarZst would have made dest themselves.
-			if err := os.Chmod(staged, 0o755); err != nil {
+			if err := atomicfs.ChmodDir(staged, 0o755); err != nil {
 				return domain.Internal(err, "cannot set mode on the staged release")
 			}
 			// The installed release's own bundle again replaces nothing:

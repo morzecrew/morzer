@@ -1071,7 +1071,7 @@ func (a *App) wire(ctx context.Context, bus *events.Bus, redactor *logging.Redac
 	if err != nil {
 		return err
 	}
-	if err := refuseUnprotectedTree(a.command, paths); err != nil {
+	if err := guardMachineTree(a.command, paths); err != nil {
 		return err
 	}
 	return a.wireAt(ctx, paths, bus, redactor, logger)
