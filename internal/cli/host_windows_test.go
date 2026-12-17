@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -91,4 +92,22 @@ func TestWindowsSearchesAsSystemDoes(t *testing.T) {
 
 	assert.Equal(t, filepath.Dir(exe)+";"+machine, os.Getenv("PATH"))
 	assert.NotContains(t, os.Getenv("PATH"), `C:\Users\someone\bin`)
+}
+
+// The machine's PATH is expanded as SYSTEM would: an entry naming a per-user
+// variable, or one the machine does not set, is left out rather than
+// expanded as the administrator running the command.
+func TestWindowsExpandsTheMachinePathAsSystemDoes(t *testing.T) {
+	got := expandForSystem(`%SystemRoot%\system32;%USERPROFILE%\bin;C:\tools;;%systemroot%;%Missing%\x`,
+		map[string]string{"SYSTEMROOT": `C:\Windows`})
+	assert.Equal(t, `C:\Windows\system32;C:\tools;C:\Windows`, got)
+}
+
+// The volume a path is on is read from the nearest folder that exists, so
+// the gate can tell a drive's own volume from one mounted in a folder.
+func TestWindowsFindsTheVolumeAPathIsOn(t *testing.T) {
+	dir := t.TempDir()
+	mount, err := volumeMount(filepath.Join(dir, "run", "demo"))
+	require.NoError(t, err)
+	assert.Equal(t, strings.ToUpper(filepath.VolumeName(dir))+`\`, strings.ToUpper(mount))
 }

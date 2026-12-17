@@ -399,22 +399,60 @@ func (d *Deps) encryption() encryption {
 			remedy: "turn FileVault on in System Settings, Privacy & Security",
 		}
 	}
-	// The volume RunDir is on, C: for the machine's tree. Enable-BitLocker
-	// refuses while install media is in a drive (0x80310030), and a volume
-	// setup encrypted with no key protector stays at ProtectionStatus 0 until
+	// The volumes RunDir and the age identity are on, which the gate asks
+	// about, C: for the machine's tree. Enable-BitLocker refuses while
+	// install media is in a drive (0x80310030), and a volume setup encrypted
+	// with no key protector stays at ProtectionStatus 0 until
 	// Resume-BitLocker (RFC 0079 decision 5, spike S4).
-	vol := filepath.VolumeName(d.Paths.RunDir)
-	if vol == "" {
-		vol = "C:"
+	system := driveOf(os.Getenv("SystemDrive"))
+	if system == "" {
+		system = "C:"
+	}
+	var steps []string
+	var volumes []string
+	for _, p := range []string{d.Paths.RunDir, d.Paths.AgeIdentityFile()} {
+		vol := driveOf(p)
+		if vol == "" {
+			vol = system
+		}
+		if slices.Contains(volumes, vol) {
+			continue
+		}
+		volumes = append(volumes, vol)
+		steps = append(steps, bitLockerSteps(vol, system))
+	}
+	remedy := steps[0]
+	if len(steps) > 1 {
+		remedy = fmt.Sprintf("for %s, %s; and for %s, %s", volumes[0], steps[0], volumes[1], steps[1])
 	}
 	return encryption{
 		name:   "BitLocker",
-		status: fmt.Sprintf("run `Get-BitLockerVolume -MountPoint %s` in an elevated PowerShell to see what it reports", vol),
-		remedy: fmt.Sprintf("with any install media out of the drives, in an elevated PowerShell run "+
-			"`Enable-BitLocker -MountPoint %[1]s -TpmProtector`, then "+
-			"`Add-BitLockerKeyProtector -MountPoint %[1]s -RecoveryPasswordProtector`, keeping the "+
-			"recovery password it prints somewhere other than this machine, then `Resume-BitLocker -MountPoint %[1]s`", vol),
+		status: "run `Get-BitLockerVolume` in an elevated PowerShell to see what it reports",
+		remedy: "with any install media out of the drives, in an elevated PowerShell run " + remedy,
 	}
+}
+
+// driveOf is the drive a Windows path names, "D:" say, read from its text
+// whatever host this runs on, or "".
+func driveOf(path string) string {
+	if len(path) < 2 || path[1] != ':' {
+		return ""
+	}
+	return strings.ToUpper(path[:2])
+}
+
+// bitLockerSteps turns BitLocker on for vol: with the TPM on the system
+// volume, and on a data volume, which a TPM protector cannot be, with a
+// recovery password and unlocked at boot through the system volume's.
+func bitLockerSteps(vol, system string) string {
+	if vol == system {
+		return fmt.Sprintf("`Enable-BitLocker -MountPoint %[1]s -TpmProtector`, then "+
+			"`Add-BitLockerKeyProtector -MountPoint %[1]s -RecoveryPasswordProtector`, keeping the "+
+			"recovery password it prints somewhere other than this machine, then `Resume-BitLocker -MountPoint %[1]s`", vol)
+	}
+	return fmt.Sprintf("`Enable-BitLocker -MountPoint %[1]s -RecoveryPasswordProtector`, keeping the "+
+		"recovery password it prints somewhere other than this machine, then "+
+		"`Enable-BitLockerAutoUnlock -MountPoint %[1]s`, which needs the system volume protected first", vol)
 }
 
 // RenderSecrets renders the release's secrets into the secrets directory,

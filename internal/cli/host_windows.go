@@ -8,6 +8,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -60,8 +61,8 @@ func searchAsSystemDoes() {
 	_ = os.Setenv("PATH", dir+string(os.PathListSeparator)+rest)
 }
 
-// machinePath is the machine's PATH as the registry holds it, expanded, or ""
-// when it cannot be read.
+// machinePath is the machine's PATH as the registry holds it, expanded as
+// SYSTEM would expand it, or "" when it cannot be read.
 func machinePath() string {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE,
 		`SYSTEM\CurrentControlSet\Control\Session Manager\Environment`, registry.QUERY_VALUE)
@@ -73,11 +74,47 @@ func machinePath() string {
 	if err != nil {
 		return ""
 	}
-	path, err := registry.ExpandString(raw)
-	if err != nil {
-		return ""
+	vars := map[string]string{}
+	names, _ := k.ReadValueNames(0)
+	for _, name := range names {
+		if v, _, err := k.GetStringValue(name); err == nil && !strings.Contains(v, "%") {
+			vars[strings.ToUpper(name)] = v
+		}
 	}
-	return path
+	for _, name := range machineFolders {
+		if v := os.Getenv(name); v != "" {
+			vars[strings.ToUpper(name)] = v
+		}
+	}
+	return expandForSystem(raw, vars)
+}
+
+// machineFolders are the variables Windows sets alike for every account,
+// SYSTEM included.
+var machineFolders = []string{"SystemRoot", "SystemDrive", "windir", "ProgramData", "ALLUSERSPROFILE", "PUBLIC",
+	"ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432"}
+
+// percentVar is a %NAME% reference in a registry value.
+var percentVar = regexp.MustCompile(`%([^%;]+)%`)
+
+// expandForSystem expands each entry of a PATH with vars alone. An entry that
+// names any other variable, a per-user one such as %USERPROFILE% that SYSTEM
+// would expand to its own profile, is left out rather than expanded as the
+// user running the command.
+func expandForSystem(raw string, vars map[string]string) string {
+	var kept []string
+	for _, entry := range strings.Split(raw, ";") {
+		known := true
+		expanded := percentVar.ReplaceAllStringFunc(entry, func(ref string) string {
+			v, ok := vars[strings.ToUpper(ref[1:len(ref)-1])]
+			known = known && ok
+			return v
+		})
+		if known && expanded != "" {
+			kept = append(kept, expanded)
+		}
+	}
+	return strings.Join(kept, ";")
 }
 
 func ingestRelay(domain.Paths) compose.Option { return func(*compose.Runtime) {} }
@@ -103,6 +140,17 @@ func diskEncryption(runner exec.Runner, paths domain.Paths) func(context.Context
 			if len(v) != 2 || v[1] != ':' {
 				return false, fmt.Errorf("%s is on %s, which has no drive letter for BitLocker to report on", p, v)
 			}
+			// A folder on the way may be another volume's mount point, which
+			// the drive letter does not name: refuse rather than vouch for
+			// the volume that letter names.
+			mount, err := volumeMount(abs)
+			if err != nil {
+				return false, fmt.Errorf("cannot tell which volume %s is on: %w", p, err)
+			}
+			if !strings.EqualFold(strings.TrimSuffix(mount, `\`), v) {
+				return false, fmt.Errorf("%s is on the volume mounted at %s, which BitLocker is not asked about; "+
+					"keep it on a volume with a drive letter", p, mount)
+			}
 			if !slices.Contains(volumes, v) {
 				volumes = append(volumes, v)
 			}
@@ -113,6 +161,30 @@ func diskEncryption(runner exec.Runner, paths domain.Paths) func(context.Context
 		}
 		return bitlocker.On(ctx, runner, filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe"), volumes)
 	}
+}
+
+// volumeMount is the folder the volume holding path is mounted at, `C:\` say,
+// read from path's nearest ancestor that exists.
+func volumeMount(path string) (string, error) {
+	for {
+		if _, err := os.Lstat(path); err == nil {
+			break
+		}
+		parent := filepath.Dir(path)
+		if parent == path {
+			break
+		}
+		path = parent
+	}
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return "", err
+	}
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	if err := windows.GetVolumePathName(name, &buf[0], uint32(len(buf))); err != nil {
+		return "", err
+	}
+	return windows.UTF16ToString(buf), nil
 }
 
 func runDirWriters(exec.Runner) func(context.Context, string) ([]string, error) { return nil }
