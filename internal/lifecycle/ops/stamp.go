@@ -31,6 +31,9 @@ func (d *Deps) scheduledRun(ctx context.Context, job string, dryRun bool) error 
 	// Windows has no engine that starts at a login (RFC 0079 §5.9, row 15):
 	// a run that begins has reached what it runs.
 	if d.platform() == "windows" {
+		if ctx.Err() != nil {
+			return domain.Interrupted("interrupted before the scheduled %s began", job)
+		}
 		d.stamp(job)
 		return nil
 	}

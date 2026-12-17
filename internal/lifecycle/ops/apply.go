@@ -36,15 +36,21 @@ func Apply(ctx context.Context, d *Deps, opts Options) (Result, error) {
 			return Result{Summary: d.heldSummary(reason)}, nil
 		}
 	}
-	run := func() (Result, error) { return apply(ctx, d, opts, domain.OpTypeApply) }
 	var (
 		res Result
 		err error
 	)
 	if opts.Startup && !opts.DryRun && d.platform() == "windows" {
-		res, err = retryStartup(ctx, d, run)
+		// --timeout bounds the whole start at boot, its waits included.
+		rctx := ctx
+		if opts.Timeout > 0 {
+			var cancel context.CancelFunc
+			rctx, cancel = context.WithTimeout(ctx, opts.Timeout)
+			defer cancel()
+		}
+		res, err = retryStartup(rctx, d, func() (Result, error) { return apply(rctx, d, opts, domain.OpTypeApply) })
 	} else {
-		res, err = run()
+		res, err = apply(ctx, d, opts, domain.OpTypeApply)
 	}
 	if err == nil && opts.Startup && !opts.DryRun && res.Record.Status == domain.StatusSucceeded {
 		res.Summary += d.catchUp(ctx)

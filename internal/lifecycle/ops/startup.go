@@ -33,10 +33,12 @@ const startupRetry = 30 * time.Second
 // leaving it to the supervisor not to start the job again.
 func (d *Deps) holdsStartup() bool { return d.platform() == "darwin" || d.platform() == "windows" }
 
-// startsAgain is who starts a failed start at boot again, for a hint.
+// startsAgain is who starts a start at boot again after an exit 12 whose
+// record could not be written: launchd after 30 seconds, and on Windows, where
+// the retry ends at an exit 12, the next boot.
 func (d *Deps) startsAgain() string {
 	if d.platform() == "windows" {
-		return "this tries again in 30 seconds"
+		return "the next boot starts this again"
 	}
 	return "launchd starts this again in 30 seconds"
 }
@@ -52,7 +54,11 @@ func retryStartup(ctx context.Context, d *Deps, run func() (Result, error)) (Res
 		}
 		d.warnf("%s; trying again in %s", domain.AsError(err).Message, startupRetry)
 		if serr := d.sleep(ctx, startupRetry); serr != nil {
-			return res, err
+			if errors.Is(serr, context.DeadlineExceeded) {
+				return res, domain.Interrupted("timed out waiting to try the start at boot again").
+					WithHint("raise --timeout, or put right what the last attempt reported")
+			}
+			return res, domain.Interrupted("interrupted waiting to try the start at boot again")
 		}
 	}
 }
