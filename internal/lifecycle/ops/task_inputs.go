@@ -211,8 +211,12 @@ func stepStageInputs(d *Deps, inputs []openInput, budget int64) engine.Step {
 				st.SetFlag("input."+in.Name, fmt.Sprintf("%d sha256:%s", size, sum))
 			}
 			// Read-only from here: the bytes the task reads are the bytes
-			// whose digest is recorded.
-			if err := atomicfs.ChmodDir(dir, 0o555); err != nil {
+			// whose digest is recorded. Others are kept out by the 0700
+			// folders above, which on Windows, where a path is opened
+			// without traversing them, means keeping their access list:
+			// os.Chmod sets only the read-only attribute there (RFC 0079
+			// decision 3).
+			if err := os.Chmod(dir, 0o555); err != nil {
 				return domain.Internal(err, "cannot set the mode of %s", dir)
 			}
 			st.Set(keyStagedInputs, staged)
@@ -263,7 +267,8 @@ func copyInput(ctx context.Context, in openInput, dst string, bound int64) (int6
 			in.Name, domain.ByteSize(bound)).
 			WithHint("pass a file nothing is still writing, and free some space under the manager's directory")
 	}
-	if err := atomicfs.Chmod(dst, 0o444); err != nil {
+	// As its folder: read-only, and on Windows the 0700 list it inherits.
+	if err := os.Chmod(dst, 0o444); err != nil {
 		_ = os.Remove(dst)
 		return 0, "", domain.Internal(err, "cannot set the mode of %s", dst)
 	}

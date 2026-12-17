@@ -22,6 +22,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"sort"
 	"strings"
 	"time"
@@ -332,8 +333,16 @@ func (s *Store) missing(err error) error {
 			WithHint("install sops there, or point the manager at the sops it should run")
 	}
 	return domain.SecretsError(err, "sops is not installed, or not on PATH").
-		WithHint("install sops where the manager runs, on the PATH of the user running it; " +
-			"`morzer doctor` checks it")
+		WithHint("%s", installSops())
+}
+
+// installSops says where sops goes: on Windows beside morzer.exe, where a
+// task running as SYSTEM finds it too (RFC 0079 decision 24).
+func installSops() string {
+	if goruntime.GOOS == "windows" {
+		return "put sops.exe in the folder morzer.exe is in, where every command finds it; `morzer doctor` checks it"
+	}
+	return "install sops where the manager runs, on the PATH of the user running it; `morzer doctor` checks it"
 }
 
 // save encrypts and writes the document atomically.

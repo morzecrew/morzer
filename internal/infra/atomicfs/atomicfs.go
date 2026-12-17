@@ -212,8 +212,12 @@ func WriteFileIn(root *os.Root, rel string, data []byte, mode fs.FileMode) error
 // takes them: -1 leaves either one with the writer.
 //
 // The owner is set on the temp file, after the mode and before the rename, so
-// the file never exists at its final name with the wrong owner.
+// the file never exists at its final name with the wrong owner. On Windows a
+// uid names no account, and none is set (RFC 0079 decision 4).
 func WriteFileInAs(root *os.Root, rel string, data []byte, mode fs.FileMode, uid, gid int) error {
+	if !uidsNameAccounts {
+		uid, gid = -1, -1
+	}
 	rel, err := cleanRel(rel)
 	if err != nil {
 		return err
@@ -273,9 +277,12 @@ func UnchangedIn(root *os.Root, rel string, data []byte, mode fs.FileMode, uid, 
 	// The size first, so a file of any size is read only when it is as long
 	// as data.
 	info, err := root.Lstat(rel)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != mode.Perm() ||
+	if err != nil || !info.Mode().IsRegular() || !samePerm(info.Mode().Perm(), mode.Perm()) ||
 		info.Size() != int64(len(data)) {
 		return false
+	}
+	if !uidsNameAccounts {
+		uid, gid = -1, -1
 	}
 	if uid == -1 {
 		uid = os.Geteuid()

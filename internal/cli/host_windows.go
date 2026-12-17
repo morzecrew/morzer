@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 
 	"github.com/morzecrew/morzer/internal/adapters/bitlocker"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
@@ -30,26 +31,53 @@ import (
 func engineRunner(runner exec.Runner, _ domain.Paths) (
 	exec.Runner, func(context.Context) (ports.EngineCLI, error), func(context.Context, bool) error,
 ) {
-	putManagerFirstOnPath()
+	searchAsSystemDoes()
 	return runner, nil, nil
 }
 
-// putManagerFirstOnPath puts the directory morzer.exe runs from first on the
-// PATH this process searches and passes to what it starts, so the sops.exe
-// beside it is found whoever runs the command, a task running as SYSTEM
-// included, with no machine PATH changed (RFC 0079 decision 24). Only SYSTEM
-// and Administrators may write that directory: manager.binary walks it.
-func putManagerFirstOnPath() {
+// searchAsSystemDoes sets the PATH this process searches, and passes to what
+// it starts, to what a task running as SYSTEM searches: the directory
+// morzer.exe runs from, then the machine's PATH. The sops.exe beside morzer.exe
+// is found whoever runs the command (RFC 0079 decision 24), and one only on an
+// administrator's own PATH is found by no command, doctor included, as it is
+// not at boot (§9). Only SYSTEM and Administrators may write that directory:
+// manager.binary walks it. Where the machine's PATH cannot be read, the
+// process's own follows the directory.
+func searchAsSystemDoes() {
 	exe, err := os.Executable()
 	if err != nil {
 		return
 	}
 	dir := filepath.Dir(exe)
-	path := os.Getenv("PATH")
-	if first, _, _ := strings.Cut(path, string(os.PathListSeparator)); strings.EqualFold(first, dir) {
+	rest := machinePath()
+	if rest == "" {
+		rest = os.Getenv("PATH")
+	}
+	if first, _, _ := strings.Cut(rest, string(os.PathListSeparator)); strings.EqualFold(first, dir) {
+		_ = os.Setenv("PATH", rest)
 		return
 	}
-	_ = os.Setenv("PATH", dir+string(os.PathListSeparator)+path)
+	_ = os.Setenv("PATH", dir+string(os.PathListSeparator)+rest)
+}
+
+// machinePath is the machine's PATH as the registry holds it, expanded, or ""
+// when it cannot be read.
+func machinePath() string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE,
+		`SYSTEM\CurrentControlSet\Control\Session Manager\Environment`, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = k.Close() }()
+	raw, _, err := k.GetStringValue("Path")
+	if err != nil {
+		return ""
+	}
+	path, err := registry.ExpandString(raw)
+	if err != nil {
+		return ""
+	}
+	return path
 }
 
 func ingestRelay(domain.Paths) compose.Option { return func(*compose.Runtime) {} }

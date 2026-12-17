@@ -165,3 +165,17 @@ func TestChmodSetsAFilesTemplate(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, ok, detail)
 }
+
+// A uid names no account on Windows: a secret given to one is written, and
+// found unchanged at the next render rather than written again, though Go
+// shows its 0400 as 0444 (RFC 0079 decision 4).
+func TestAnOwnerIsNeitherSetNorComparedOnWindows(t *testing.T) {
+	root, err := OpenRoot(t.TempDir())
+	require.NoError(t, err)
+	defer func() { _ = root.Close() }()
+
+	require.NoError(t, WriteFileInAs(root, "db_password", []byte("x"), 0o400, 65532, 65532))
+	assert.True(t, UnchangedIn(root, "db_password", []byte("x"), 0o400, 65532, 65532))
+	assert.False(t, UnchangedIn(root, "db_password", []byte("y"), 0o400, 65532, 65532))
+	assert.False(t, UnchangedIn(root, "db_password", []byte("x"), 0o600, 65532, 65532))
+}

@@ -172,7 +172,7 @@ morzer init --release ./bundle --profile embedded --domain example.com \
 | `--recovery-recipient` | Offline age public key that can also decrypt the secret state. It must be the kind of key the machine's is: the kind `--suite` names, or the kind of an identity already at the path. A key of the other kind is refused before anything is created, since a set of recipients holds [one kind](../explanation/secrets.md#one-kind-of-key-per-set). |
 | `--no-recovery-recipient` | Proceed without one. Losing this machine then loses its secrets. |
 | `--suite` | The kind of machine key `init` makes: `x25519`, the default, or `hybrid` for a [hybrid post-quantum](../explanation/secrets.md#one-kind-of-key-per-set) one. With `hybrid`, the recovery key must be hybrid too, as `secret recipients generate-recovery-key --suite hybrid` makes, and the host's sops must round-trip a hybrid key, or `init` is refused before anything is created, exit 9. A hybrid installation's [fleet row](fleet.md#the-authoritys-schema) needs schema 8, which an authority on 0.23 or earlier refuses until it is updated. Refused when an identity of the other kind is already at the path, which `init` would keep. |
-| `--allow-unencrypted-disk` | On a Mac, go on with FileVault off, and record [`secrets.allow_unencrypted_disk`](parameters.md#installation-settings-are-not-parameters). Without it, `init` refuses there before it writes anything, exit 6. On Linux it records the setting, and nothing reads it. |
+| `--allow-unencrypted-disk` | On a Mac, go on with FileVault off, and on Windows with BitLocker off, and record [`secrets.allow_unencrypted_disk`](parameters.md#installation-settings-are-not-parameters). Without it, `init` refuses there before it writes anything, exit 6. On Linux it records the setting, and nothing reads it. |
 | `--generate-secrets` | Generate every secret the release declares a generator for. Default `true`. |
 | `--install-units` | Install the init system's units, systemd's, or launchd's jobs on a Mac, when it is available. Default `true`. |
 | `--backup-schedule` | systemd `OnCalendar` expression for scheduled backups. |
@@ -688,7 +688,10 @@ Windows answers these checks its own way:
 | `system.os` | Names the Windows edition, version and build. Warns below Windows 10 1809 or Windows Server 2019 (build 17763). The release's `os` list names Linux distributions and is not compared. |
 
 `secrets.ephemeral-storage`, above, warns on every run there too, since Windows
-has no memory-backed file system, and says there is nothing to mount.
+has no memory-backed file system, and says there is nothing to mount. The
+other checks above answer as they do on Linux. `system.linger` and
+`runtime.engine-scope` are not run, as for a system installation on Linux,
+and neither is `system.boot-steps`, since boot steps run on Linux alone.
 
 ### For your own installation
 

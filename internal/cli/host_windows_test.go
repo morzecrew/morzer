@@ -74,16 +74,21 @@ func TestWindowsOffersNothingUnderSudo(t *testing.T) {
 	assert.False(t, setupNeedsSudo(system))
 }
 
-// The directory morzer.exe runs from comes first on PATH, once however often
-// the CLI wires itself, so the sops.exe beside it is found by a task running
-// as SYSTEM too (RFC 0079 decision 24).
-func TestWindowsPutsTheManagersDirectoryFirstOnPath(t *testing.T) {
+// What a command searches is what a task running as SYSTEM searches: the
+// directory morzer.exe runs from, then the machine's PATH, once however often
+// the CLI wires itself. A directory only on an administrator's own PATH is
+// left out, so doctor does not find a sops the boot task would not
+// (RFC 0079 decision 24, §9).
+func TestWindowsSearchesAsSystemDoes(t *testing.T) {
 	exe, err := os.Executable()
 	require.NoError(t, err)
-	t.Setenv("PATH", `C:\Windows\System32`)
+	machine := machinePath()
+	require.NotEmpty(t, machine)
+	t.Setenv("PATH", `C:\Users\someone\bin;`+machine)
 
-	putManagerFirstOnPath()
-	putManagerFirstOnPath()
+	searchAsSystemDoes()
+	searchAsSystemDoes()
 
-	assert.Equal(t, filepath.Dir(exe)+`;C:\Windows\System32`, os.Getenv("PATH"))
+	assert.Equal(t, filepath.Dir(exe)+";"+machine, os.Getenv("PATH"))
+	assert.NotContains(t, os.Getenv("PATH"), `C:\Users\someone\bin`)
 }

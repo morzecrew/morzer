@@ -65,6 +65,12 @@ func replaceFile(from, to string) error { return os.Rename(from, to) }
 // renameIn is root's own rename, which refuses a name that leaves it.
 func renameIn(root *os.Root, from, to string) error { return root.Rename(from, to) }
 
+// uidsNameAccounts: a uid is an account here, set and compared.
+const uidsNameAccounts = true
+
+// samePerm compares a file's mode with the one it should have.
+func samePerm(got, want fs.FileMode) bool { return got == want }
+
 // available is the free space statfs reports for path.
 func available(path string) (int64, error) {
 	var stat syscall.Statfs_t

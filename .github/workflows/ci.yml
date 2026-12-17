@@ -293,13 +293,15 @@ jobs:
       # their phases port them: the port probe, memory and file system, the
       # Windows edition system.os names, the key file open, Compose's refusal,
       # the guard on the machine's tree (an elevated token, and a tree only init
-      # makes), and morzer.exe's folder first on PATH.
+      # makes), the PATH a task running as SYSTEM searches, and a hook loaded
+      # with no executable bit.
       - run: >-
           go test -run Windows
           ./internal/lifecycle/preflight/
           ./internal/adapters/verify/minisign/
           ./internal/adapters/runtime/compose/
           ./internal/cli/
+          ./internal/release/
 
       # The journal: appends and the trim share its lock, and the trim and a
       # removal replace or delete it while it is held.

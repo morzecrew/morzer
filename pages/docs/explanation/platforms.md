@@ -125,6 +125,13 @@ on the same disk, so FileVault has to be on:
 [`secrets.allow_unencrypted_disk`](../reference/parameters.md#installation-settings-are-not-parameters),
 which is journalled. `doctor` still fails while FileVault is off.
 
+Windows has no memory-backed filesystem either, and asks the same of
+BitLocker on the volume that holds the run directory and the age identity.
+Windows Home and Pro encrypt `C:` during setup but leave it with no key
+protector, which BitLocker reports as off;
+[`secrets.disk-encryption`](../reference/commands.md#on-windows) names the
+commands that turn it on.
+
 ## Nothing routes the Mac
 
 A container's host network and `/dev/net/tun` are the VM's, not the Mac's. A

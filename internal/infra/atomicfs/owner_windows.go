@@ -13,6 +13,15 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 )
 
+// uidsNameAccounts: a uid names no account on Windows, so an owner given as
+// one is neither set nor compared (RFC 0079 decision 4).
+const uidsNameAccounts = false
+
+// samePerm compares what Go shows of a mode on Windows, the read-only
+// attribute: 0444 or 0666 whatever the mode set. The access list is the
+// template's, set at every write and compared by CheckMode.
+func samePerm(got, want fs.FileMode) bool { return (got&0o200 == 0) == (want&0o200 == 0) }
+
 // Owner is -1 for each: a Windows file has an owner SID, not a uid.
 func Owner(fs.FileInfo) (uid, gid int) { return -1, -1 }
 

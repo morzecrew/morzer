@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	goruntime "runtime"
 	"slices"
 	"strings"
 
@@ -708,7 +709,9 @@ func checkExecutable(rel domain.Release, relPath, field string, missing *[]strin
 		*missing = append(*missing, fmt.Sprintf("%s: %s is not a regular file", field, relPath))
 		return
 	}
-	if info.Mode().Perm()&0o111 == 0 {
+	// Windows keeps no executable bit, and runs no hook: one that would run
+	// there is refused when the manifest is validated (RFC 0079 decision 6).
+	if goruntime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
 		*missing = append(*missing,
 			fmt.Sprintf("%s: %s is not executable (mode %04o)", field, relPath, info.Mode().Perm()))
 	}
