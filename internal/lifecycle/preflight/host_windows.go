@@ -33,17 +33,22 @@ func hostAnswer() (events.CheckResult, bool) {
 	defer func() { _ = k.Close() }()
 	product, _, _ := k.GetStringValue("ProductName")
 	display, _, _ := k.GetStringValue("DisplayVersion")
-	text, _, _ := k.GetStringValue("CurrentBuildNumber")
+	build, _, _ := k.GetStringValue("CurrentBuildNumber")
+	return windowsAnswer(product, display, build), true
+}
+
+// windowsAnswer is system.os for what the registry says.
+func windowsAnswer(product, display, text string) events.CheckResult {
 	build, err := strconv.Atoi(text)
 	if err != nil {
-		return Warn("", "cannot read the Windows build from the registry: %q", text), true
+		return Warn("", "cannot read the Windows build from the registry: %q", text)
 	}
 	name := windowsName(product, display, build)
 	if build < minWindowsBuild {
 		return Warn("upgrade to Windows 10 1809 or Windows Server 2019, or later",
-			"%s is older than Windows 10 1809 (build %d), the oldest morzer runs on", name, minWindowsBuild), true
+			"%s is older than Windows 10 1809 (build %d), the oldest morzer runs on", name, minWindowsBuild)
 	}
-	return OK("%s", name), true
+	return OK("%s", name)
 }
 
 // minWindowsBuild is Windows 10 1809's and Windows Server 2019's build.

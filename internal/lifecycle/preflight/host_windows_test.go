@@ -117,3 +117,13 @@ func TestWindowsNameReadsTheEditionByItsBuild(t *testing.T) {
 	assert.Equal(t, "Windows 10 Pro 22H2 (build 19045)", windowsName("Windows 10 Pro", "22H2", 19045))
 	assert.Equal(t, "Windows Server 2022 Datacenter (build 20348)", windowsName("Windows Server 2022 Datacenter", "", 20348))
 }
+
+// Below Windows 10 1809 the replacing rename cannot go over a read-only file,
+// so system.os warns (RFC 0079 decision 40); 1809 itself passes.
+func TestWindowsBelow1809IsWarnedAbout(t *testing.T) {
+	old := windowsAnswer("Windows 10 Pro", "", "17134")
+	assert.Equal(t, events.CheckWarn, old.Status)
+	assert.Equal(t, "Windows 10 Pro (build 17134) is older than Windows 10 1809 (build 17763), the oldest morzer runs on", old.Message)
+	assert.Equal(t, events.CheckOK, windowsAnswer("Windows Server 2019 Standard", "", "17763").Status)
+	assert.Equal(t, events.CheckWarn, windowsAnswer("Windows 10 Pro", "", "").Status)
+}
