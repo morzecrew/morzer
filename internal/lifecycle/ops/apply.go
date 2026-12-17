@@ -41,7 +41,9 @@ func Apply(ctx context.Context, d *Deps, opts Options) (Result, error) {
 		err error
 	)
 	if opts.Startup && !opts.DryRun && d.platform() == "windows" {
-		// --timeout bounds the whole start at boot, its waits included.
+		// --timeout bounds the start at boot's attempts and the waits
+		// between them. The catch-up after it is not bounded, as on a Mac:
+		// it waits on each job it starts, and no job has a time limit.
 		rctx := ctx
 		if opts.Timeout > 0 {
 			var cancel context.CancelFunc
