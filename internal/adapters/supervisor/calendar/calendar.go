@@ -237,6 +237,9 @@ func (i Interval) latest(now time.Time) time.Time {
 		if !i.on(day) {
 			continue
 		}
+		// Every time of the day is read: in an hour a clock change repeats,
+		// an earlier reading of the clock may be the later instant.
+		var out time.Time
 		for h := 23; h >= 0; h-- {
 			if v, ok := i[Hour]; ok && v != h {
 				continue
@@ -245,10 +248,13 @@ func (i Interval) latest(now time.Time) time.Time {
 				if v, ok := i[Minute]; ok && v != minute {
 					continue
 				}
-				if t, ok := wallClock(day, h, minute, now); ok {
-					return t
+				if t, ok := wallClock(day, h, minute, now); ok && t.After(out) {
+					out = t
 				}
 			}
+		}
+		if !out.IsZero() {
+			return out
 		}
 	}
 	return time.Time{}
