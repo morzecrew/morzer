@@ -366,8 +366,9 @@ func TestAFailedInstallPutsBackWhatItChanged(t *testing.T) {
 	before, _, err := f.s.InstalledUnit(backup)
 	require.NoError(t, err)
 
-	p.BackupSchedule, p.DoctorTimer = "*-*-* 05:00", true
-	f.sched.fail[`/Create /TN \Morzer\demo\doctor`] = errors.New("refused")
+	// Doctor is registered, then metrics is refused.
+	p.BackupSchedule, p.DoctorTimer, p.MetricsDir = "*-*-* 05:00", true, metricsDir
+	f.sched.fail[`/Create /TN \Morzer\demo\metrics`] = errors.New("refused")
 	err = f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew)
 	require.Error(t, err)
 
@@ -375,9 +376,10 @@ func TestAFailedInstallPutsBackWhatItChanged(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, ok)
 	assert.Equal(t, string(before), string(after), "the backup task is back as it was")
+	require.True(t, f.sched.ran(`/Create /TN \Morzer\demo\doctor`), "doctor was not registered first")
 	_, ok, err = f.s.InstalledUnit(tasksched.TaskName("demo", "doctor"))
 	require.NoError(t, err)
-	assert.False(t, ok)
+	assert.False(t, ok, "the task the call created stayed")
 }
 
 // Removing every task leaves no task and no folder behind, \Morzer\ included
@@ -422,6 +424,7 @@ func TestStatusReadsTheStateAsNumbers(t *testing.T) {
 		"ran fine":  {stateOf{State: 3, Result: 0}, "inactive", "waiting", 0},
 		"running":   {stateOf{State: 4, Result: 0x41301}, "active", "running", 0},
 		"failed":    {stateOf{State: 3, Result: 4}, "failed", "exited", 4},
+		"cut short": {stateOf{State: 3, Result: 0x41301}, "inactive", "waiting", 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f.sched.set(backup, tc.state)
@@ -541,25 +544,56 @@ func TestCatchUpWaitsForARunningJobButNotTheBootTask(t *testing.T) {
 	defer cancel()
 	f := newFixture(t)
 	p := every()
-	p.UpdateTimer, p.FleetTimer, p.SyncTimer, p.DoctorTimer, p.MetricsDir, p.RotateLogs = false, false, false, false, "", false
+	p.UpdateTimer, p.FleetTimer, p.SyncTimer, p.MetricsDir, p.RotateLogs = false, false, false, "", false
 	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
 	f.now = time.Date(2026, time.December, 17, 12, 0, 0, 0, time.Local)
 	f.stampAt(t, domain.StampBackup, f.now.Add(-30*time.Hour))
+	f.stampAt(t, domain.StampDoctor, f.now.Add(-time.Hour))
 	f.sched.set(tasksched.TaskName("demo", "boot"), stateOf{State: 4, Result: 0x41301})
-	f.sched.set(tasksched.TaskName("demo", "backup"), stateOf{State: 4, Result: 0x41301})
+	f.sched.set(tasksched.TaskName("demo", "doctor"), stateOf{State: 4, Result: 0x41301})
 
 	_, err := f.s.CatchUp(ctx, p)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
-	assert.False(t, f.sched.ran("/Run"), "nothing starts while backup runs")
+	assert.False(t, f.sched.ran("/Run"), "backup started while doctor ran")
 
-	f.sched.set(tasksched.TaskName("demo", "backup"), stateOf{State: 3, Result: 0})
+	f.sched.set(tasksched.TaskName("demo", "doctor"), stateOf{State: 3, Result: 0})
 	f.sched.onRun = func(name string) {
 		f.sched.set(name, stateOf{State: 3, Result: 0, LastRun: "2026-12-17T12:00:01Z"})
 		f.stampAt(t, domain.StampBackup, f.now)
 	}
 	ran, err := f.s.CatchUp(context.Background(), p)
 	require.NoError(t, err)
-	assert.Len(t, ran, 1, "the boot task running does not hold the catch-up up")
+	assert.Equal(t, []string{tasksched.TaskName("demo", "backup")}, ran,
+		"the boot task running does not hold the catch-up up")
+}
+
+// A job that has never run is due only from when its task was registered: a
+// schedule that passed before then was not missed (decision 28).
+func TestCatchUpCountsFromRegistrationBeforeTheFirstRun(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	p := every()
+	p.UpdateTimer, p.FleetTimer, p.SyncTimer, p.DoctorTimer, p.MetricsDir, p.RotateLogs = false, false, false, false, "", false
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+	f.now = time.Date(2026, time.December, 17, 12, 0, 0, 0, time.Local)
+	backup := filepath.Join(f.sched.store, "Morzer", "demo", "backup")
+	registered := f.now.Add(-time.Hour) // after 02:30's run
+	require.NoError(t, os.Chtimes(backup, registered, registered))
+
+	ran, err := f.s.CatchUp(ctx, p)
+	require.NoError(t, err)
+	assert.Empty(t, ran)
+	assert.False(t, f.sched.ran("/Run"))
+
+	registered = f.now.Add(-12 * time.Hour) // before it
+	require.NoError(t, os.Chtimes(backup, registered, registered))
+	f.sched.onRun = func(name string) {
+		f.sched.set(name, stateOf{State: 3, Result: 0, LastRun: "2026-12-17T12:00:01Z"})
+		f.stampAt(t, domain.StampBackup, f.now)
+	}
+	ran, err = f.s.CatchUp(ctx, p)
+	require.NoError(t, err)
+	assert.Len(t, ran, 1)
 }
 
 // quoteArgs is what the C runtime splits back into the same arguments.

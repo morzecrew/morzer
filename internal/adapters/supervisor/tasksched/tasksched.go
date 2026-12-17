@@ -626,9 +626,11 @@ func (s *Supervisor) Status(ctx context.Context, name string) (ports.UnitState, 
 		// In the store and not in Task Scheduler's own list: registered
 		// by something other than schtasks, and run at no time.
 		state.Sub = "unloaded"
-	case st.State == stateRunning || st.Result == resultRunning:
+	case st.State == stateRunning:
 		state.Active, state.Sub = "active", "running"
-	case st.Result != 0 && st.Result != resultNotRun:
+	// A run the machine went down under keeps "running" as its result,
+	// which is not a failure it reported.
+	case st.Result != 0 && st.Result != resultNotRun && st.Result != resultRunning:
 		state.ExitCode = int(st.Result)
 		state.Active, state.Sub = "failed", "exited"
 	}
