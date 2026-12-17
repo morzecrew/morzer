@@ -2823,6 +2823,12 @@ func (m *Manifest) OperationSteps(runtime, name, platform string) []OperationSpe
 	return steps
 }
 
+// NarrowsOperation is whether some step of the named operation is narrowed to
+// platforms, so that on some host it does not run.
+func (m *Manifest) NarrowsOperation(name string) bool {
+	return slices.ContainsFunc(m.Operations[name], func(s OperationSpec) bool { return s.Platforms != nil })
+}
+
 // dataOperations are the operations about a product's data, which a release
 // that keeps none does not declare (RFC 0063 decision 3).
 var dataOperations = []string{OpBackup, OpRestore, OpMigrate}

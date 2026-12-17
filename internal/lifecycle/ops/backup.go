@@ -815,6 +815,9 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
 			return Result{}, err
 		}
+		if err := manifest.CheckHookCapture(opts.Components, declared, rel.Manifest.NarrowsOperation(domain.OpBackup)); err != nil {
+			return Result{}, err
+		}
 	}
 
 	opID := d.newOpID()
