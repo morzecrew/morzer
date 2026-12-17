@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -133,4 +134,14 @@ func TestWindowsKeepsAnEmptyMachinePath(t *testing.T) {
 	assert.Equal(t, `C:\morzer`, systemPath(`C:\morzer`, "", true, `C:\Users\me\bin`))
 	assert.Equal(t, `C:\morzer;C:\Users\me\bin`, systemPath(`C:\morzer`, "", false, `C:\Users\me\bin`))
 	assert.Equal(t, `C:\morzer;C:\Windows`, systemPath(`C:\morzer`, `c:\MORZER;C:\Windows;`, true, ""))
+}
+
+// The lookup climbs only past folders that do not exist yet: any other error
+// fails it, since what it could not read may be another volume's mount point.
+// A name Windows refuses stands in for such an error; one denied by its access
+// list does not, as every account may traverse a folder it cannot read.
+func TestWindowsClimbsOnlyPastWhatIsNotThere(t *testing.T) {
+	_, err := volumeMount(filepath.Join(t.TempDir(), "bad?name", "run"))
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, fs.ErrNotExist)
 }
