@@ -1061,12 +1061,18 @@ func ValidateMetricsTextfile(raw string) error {
 		return ValidationError(nil, "the metrics directory %q is not an absolute, clean path", raw).
 			WithHint("name the node exporter's textfile directory, such as /var/lib/prometheus/node-exporter")
 	}
+	// Windows separates a path with backslashes, and its task's arguments
+	// carry them as written; Task Scheduler expands a %VAR% in them as
+	// systemd does a % specifier (RFC 0079 p4#11).
+	forbidden, unit, chars := "\"'\\%$", "a systemd unit", "whitespace, quotes, backslashes, % or $"
+	if filepath.Separator == '\\' {
+		forbidden, unit, chars = "\"'%$", "a scheduled task", "whitespace, quotes, % or $"
+	}
 	if strings.ContainsFunc(raw, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune("\"'\\%$", r)
+		return unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(forbidden, r)
 	}) {
-		return ValidationError(nil, "the metrics directory %q holds a character a systemd unit cannot carry", raw).
-			WithHint("it is written into the metrics unit's command line; choose a path without " +
-				"whitespace, quotes, backslashes, %% or $")
+		return ValidationError(nil, "the metrics directory %q holds a character %s cannot carry", raw, unit).
+			WithHint("it is written into the metrics job's command line; choose a path without %s", chars)
 	}
 	return nil
 }

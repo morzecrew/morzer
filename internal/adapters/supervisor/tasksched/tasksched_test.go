@@ -1,0 +1,585 @@
+package tasksched_test
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"unicode/utf16"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/adapters/supervisor/tasksched"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// Task Scheduler is a service CI runs only on its Windows lane: these tests pin
+// what this adapter decides -- what it registers, which schtasks commands it
+// issues, and what it makes of the answers -- against a scheduler that keeps
+// its tasks in a store directory as Task Scheduler does
+// (tasksched_windows_test.go runs the real one).
+
+var update = flag.Bool("update", false, "rewrite the golden files")
+
+// metricsDir is absolute wherever the tests run, as the metrics check needs.
+var metricsDir = filepath.Join(os.TempDir(), "node_exporter")
+
+// scheduler is Task Scheduler as far as this adapter sees it: schtasks
+// registers, changes and deletes the files of a store, and PowerShell reads
+// each task's state and deletes empty folders.
+type scheduler struct {
+	mu     sync.Mutex
+	store  string
+	calls  []string
+	states map[string]stateOf // by task name
+	fail   map[string]error   // by a substring of the command line
+	onRun  func(name string)  // what a run does, which a catch-up waits on
+}
+
+type stateOf struct {
+	State   int
+	Result  int64
+	LastRun string
+}
+
+func (f *scheduler) Run(ctx context.Context, cmd exec.Command) (exec.Result, error) {
+	f.mu.Lock()
+	line := strings.Join(cmd.Argv, " ")
+	f.calls = append(f.calls, line)
+	for match, err := range f.fail {
+		if strings.Contains(line, match) {
+			f.mu.Unlock()
+			return exec.Result{}, err
+		}
+	}
+	f.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return exec.Result{}, err
+	}
+	argv := cmd.Argv[1:]
+	switch filepath.Base(cmd.Argv[0]) {
+	case "schtasks.exe":
+		return exec.Result{}, f.schtasks(argv)
+	case "powershell.exe":
+		return f.powershell(argv[len(argv)-1])
+	}
+	return exec.Result{}, fmt.Errorf("unexpected %s", line)
+}
+
+func (f *scheduler) Look(name string) (string, error) { return name, nil }
+
+func (f *scheduler) path(name string) string {
+	return filepath.Join(append([]string{f.store}, strings.Split(strings.TrimPrefix(name, `\`), `\`)...)...)
+}
+
+func (f *scheduler) schtasks(argv []string) error {
+	name := argv[2]
+	switch argv[0] {
+	case "/Create":
+		data, err := os.ReadFile(argv[4])
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(f.path(name)), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(f.path(name), data, 0o644)
+	case "/Delete":
+		return os.Remove(f.path(name))
+	case "/Change":
+		data, err := os.ReadFile(f.path(name))
+		if err != nil {
+			return err
+		}
+		text := utf16Text(data)
+		from, to := "<Enabled>false</Enabled>", "<Enabled>true</Enabled>"
+		if argv[3] == "/DISABLE" {
+			from, to = to, from
+		}
+		return os.WriteFile(f.path(name), utf16Bytes(strings.Replace(text, from, to, 1)), 0o644)
+	case "/Run":
+		if f.onRun != nil {
+			f.onRun(name)
+		}
+	}
+	return nil
+}
+
+var (
+	taskPath     = regexp.MustCompile(`-TaskPath '([^']*)'`)
+	deleteFolder = regexp.MustCompile(`GetFolder\('([^']*)'\)\.DeleteFolder\('([^']*)'`)
+)
+
+func (f *scheduler) powershell(script string) (exec.Result, error) {
+	if m := deleteFolder.FindStringSubmatch(script); m != nil {
+		return exec.Result{}, os.Remove(f.path(strings.TrimSuffix(m[1], `\`) + `\` + m[2]))
+	}
+	m := taskPath.FindStringSubmatch(script)
+	if m == nil {
+		return exec.Result{}, fmt.Errorf("unexpected script %s", script)
+	}
+	entries, _ := os.ReadDir(f.path(m[1]))
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []map[string]any
+	for _, e := range entries {
+		st := f.states[m[1]+e.Name()]
+		if st.LastRun == "" {
+			st.LastRun = "1999-11-30T00:00:00.0000000Z"
+		}
+		if st.Result == 0 && st.State == 0 {
+			st.State, st.Result = 3, 0x41303
+		}
+		out = append(out, map[string]any{"Name": e.Name(), "State": st.State, "Result": st.Result, "LastRun": st.LastRun})
+	}
+	if len(out) == 1 {
+		data, err := json.Marshal(out[0])
+		return exec.Result{Stdout: string(data)}, err
+	}
+	if len(out) == 0 {
+		return exec.Result{}, nil
+	}
+	data, err := json.Marshal(out)
+	return exec.Result{Stdout: string(data)}, err
+}
+
+func (f *scheduler) set(name string, st stateOf) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.states[name] = st
+}
+
+func (f *scheduler) ran(match string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.calls {
+		if strings.Contains(c, match) {
+			return true
+		}
+	}
+	return false
+}
+
+func (f *scheduler) reset() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = nil
+}
+
+func utf16Text(data []byte) string {
+	units := make([]uint16, 0, len(data)/2)
+	for i := 2; i+1 < len(data); i += 2 {
+		units = append(units, binary.LittleEndian.Uint16(data[i:]))
+	}
+	return string(utf16.Decode(units))
+}
+
+func utf16Bytes(text string) []byte {
+	out := []byte{0xff, 0xfe}
+	for _, u := range utf16.Encode([]rune(text)) {
+		out = binary.LittleEndian.AppendUint16(out, u)
+	}
+	return out
+}
+
+type fixture struct {
+	root  string
+	paths domain.Paths
+	sched *scheduler
+	s     *tasksched.Supervisor
+	now   time.Time
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	root := t.TempDir()
+	f := &fixture{
+		root:  root,
+		paths: domain.PathsUnder(root, "demo"),
+		sched: &scheduler{store: filepath.Join(root, "System32", "Tasks"), states: map[string]stateOf{}, fail: map[string]error{}},
+		now:   time.Date(2026, time.December, 17, 12, 0, 0, 0, time.UTC),
+	}
+	f.s = tasksched.New(f.sched, f.paths, filepath.Join(root, "System32"),
+		tasksched.WithElevated(func() bool { return true }),
+		tasksched.WithClock(func() time.Time { return f.now }, time.Millisecond, 50*time.Millisecond))
+	return f
+}
+
+// every is a unit set with every job, as an installation that sets everything
+// has.
+func every() ports.UnitParams {
+	return ports.UnitParams{
+		Product: "demo", ManagerPath: `C:\Program Files\morzer\morzer.exe`,
+		ConfigPath:  `C:\ProgramData\morzer\etc\demo\installation.yaml`,
+		UpdateTimer: true, FleetTimer: true, SyncTimer: true, SyncInterval: 10 * time.Minute,
+		DoctorTimer: true, MetricsDir: metricsDir, RotateLogs: true,
+		UpdateSchedule: "Sat,Sun *-*-* 04:00:00",
+	}
+}
+
+func units(t *testing.T, f *fixture, p ports.UnitParams) []ports.Unit {
+	t.Helper()
+	out, err := f.s.Units(p)
+	require.NoError(t, err)
+	return out
+}
+
+func byName(us []ports.Unit, job string) ports.Unit {
+	for _, u := range us {
+		if u.Name == tasksched.TaskName("demo", job) {
+			return u
+		}
+	}
+	return ports.Unit{}
+}
+
+// Each task is pinned as a whole, so a setting dropped from one turns this red:
+// SYSTEM, no time limit, and the boot trigger above all (RFC 0079 §5.8).
+func TestEachTaskRendersAsItsGoldenFile(t *testing.T) {
+	f := newFixture(t)
+	logs := filepath.Join(f.paths.VarDir, "logs")
+	for _, u := range units(t, f, every()) {
+		job := strings.TrimPrefix(u.Name, `\Morzer\demo\`)
+		// The log is the fixture's own.
+		got := strings.ReplaceAll(string(u.Contents), filepath.Join(logs, job+".log"),
+			`C:\ProgramData\morzer\var\lib\demo\logs\`+job+".log")
+		got = strings.ReplaceAll(got, metricsDir, `C:\ProgramData\node_exporter`)
+		golden := filepath.Join("testdata", job+".xml")
+		if *update {
+			require.NoError(t, os.MkdirAll("testdata", 0o755))
+			require.NoError(t, os.WriteFile(golden, []byte(got), 0o644))
+		}
+		want, err := os.ReadFile(golden)
+		require.NoError(t, err, "run with -update to write %s", golden)
+		assert.Equal(t, string(want), got, job)
+	}
+}
+
+// What the boot task and every other task share: each runs as SYSTEM, writes
+// its output to its own log, and starts no missed run by itself, which the
+// catch-up does instead (decision 7, p4#2).
+func TestEveryTaskRunsAsSystemAndLogsItsOutput(t *testing.T) {
+	f := newFixture(t)
+	us := units(t, f, every())
+	require.Len(t, us, 8)
+	for _, u := range us {
+		text := string(u.Contents)
+		job := strings.TrimPrefix(u.Name, `\Morzer\demo\`)
+		assert.Contains(t, text, "<UserId>S-1-5-18</UserId>", job)
+		assert.Contains(t, text, "<RunLevel>HighestAvailable</RunLevel>", job)
+		assert.Contains(t, text, "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>", job)
+		assert.NotContains(t, text, "StartWhenAvailable", job)
+		assert.NotContains(t, text, "RestartOnFailure", job, "apply --startup tries again itself (p4#3)")
+		assert.Contains(t, text, "--task-log "+filepath.Join(f.paths.VarDir, "logs", job+".log"), job)
+		assert.True(t, u.Enable, job)
+	}
+	assert.Contains(t, string(byName(us, "boot").Contents), "<BootTrigger></BootTrigger>")
+	assert.Contains(t, string(byName(us, "boot").Contents), "apply --startup")
+}
+
+// A boot step has nowhere to run on Windows, as on a Mac.
+func TestBootStepsAreRefused(t *testing.T) {
+	f := newFixture(t)
+	p := every()
+	p.BootSteps = []ports.BootStep{{Name: "net"}}
+	_, err := f.s.Units(p)
+	require.ErrorIs(t, err, domain.ErrPreflight)
+	assert.Contains(t, err.Error(), "net")
+}
+
+// A fresh task is registered on, and the task store then holds what Units
+// rendered, read back as doctor reads it.
+func TestInstallRegistersEachTaskAndReadsItBack(t *testing.T) {
+	f := newFixture(t)
+	us := units(t, f, every())
+	require.NoError(t, f.s.InstallUnits(context.Background(), us, ports.EnableNew))
+
+	installed, err := f.s.InstalledUnits(context.Background(), "demo")
+	require.NoError(t, err)
+	assert.Len(t, installed, len(us))
+	for _, u := range us {
+		data, ok, err := f.s.InstalledUnit(u.Name)
+		require.NoError(t, err)
+		require.True(t, ok, u.Name)
+		assert.Equal(t, string(u.Contents), string(data), u.Name)
+		st, err := f.s.Status(context.Background(), u.Name)
+		require.NoError(t, err)
+		assert.True(t, st.Enabled, u.Name)
+		assert.True(t, st.Loaded, u.Name)
+	}
+	paths, err := f.s.UnitsManagerPaths(context.Background(), "demo")
+	require.NoError(t, err)
+	assert.Equal(t, []string{`C:\Program Files\morzer\morzer.exe`}, paths)
+}
+
+// Registering again leaves a task an operator disabled off, unless the call
+// enables every task, and leaves a task as rendered alone (RFC 0030, p4#5).
+func TestInstallKeepsWhatTheOperatorDisabled(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	p := every()
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+	backup := tasksched.TaskName("demo", "backup")
+	require.NoError(t, f.s.Disable(ctx, backup))
+
+	f.sched.reset()
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+	assert.False(t, f.sched.ran("/Create"), "nothing changed, so nothing is registered")
+
+	p.BackupSchedule = "*-*-* 05:00"
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+	assert.True(t, f.sched.ran(`/Create /TN \Morzer\demo\backup`))
+	st, err := f.s.Status(ctx, backup)
+	require.NoError(t, err)
+	assert.False(t, st.Enabled, "a new schedule keeps the operator's disable")
+	data, _, err := f.s.InstalledUnit(backup)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "2000-01-01T05:00:00")
+
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableAll))
+	st, err = f.s.Status(ctx, backup)
+	require.NoError(t, err)
+	assert.True(t, st.Enabled, "init --repair enables every task")
+}
+
+// A failed registration undoes the call: a task it created goes, and one it
+// replaced is put back as it was.
+func TestAFailedInstallPutsBackWhatItChanged(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	p := every()
+	p.UpdateTimer, p.FleetTimer, p.SyncTimer, p.DoctorTimer, p.MetricsDir, p.RotateLogs = false, false, false, false, "", false
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+	backup := tasksched.TaskName("demo", "backup")
+	before, _, err := f.s.InstalledUnit(backup)
+	require.NoError(t, err)
+
+	p.BackupSchedule, p.DoctorTimer = "*-*-* 05:00", true
+	f.sched.fail[`/Create /TN \Morzer\demo\doctor`] = errors.New("refused")
+	err = f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew)
+	require.Error(t, err)
+
+	after, ok, err := f.s.InstalledUnit(backup)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, string(before), string(after), "the backup task is back as it was")
+	_, ok, err = f.s.InstalledUnit(tasksched.TaskName("demo", "doctor"))
+	require.NoError(t, err)
+	assert.False(t, ok)
+}
+
+// Removing every task leaves no task and no folder behind, \Morzer\ included
+// once no installation is left in it (p4#7); another installation's folder
+// keeps \Morzer\.
+func TestRemoveLeavesNoTaskOrFolder(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, every()), ports.EnableNew))
+	other := every()
+	other.Product = "app-backup"
+	otherUnits, err := f.s.Units(other)
+	require.NoError(t, err)
+	require.NoError(t, f.s.InstallUnits(ctx, otherUnits, ports.EnableNew))
+
+	require.NoError(t, f.s.RemoveUnits(ctx, f.s.ManagedUnitNames("demo")))
+	assert.NoDirExists(t, filepath.Join(f.sched.store, "Morzer", "demo"))
+	assert.DirExists(t, filepath.Join(f.sched.store, "Morzer", "app-backup"))
+	installed, err := f.s.InstalledUnits(ctx, "app-backup")
+	require.NoError(t, err)
+	assert.Len(t, installed, len(otherUnits), "app and app-backup keep their tasks apart")
+
+	require.NoError(t, f.s.RemoveUnits(ctx, f.s.ManagedUnitNames("app-backup")))
+	assert.NoDirExists(t, filepath.Join(f.sched.store, "Morzer"))
+
+	// Nothing left to remove is not an error.
+	require.NoError(t, f.s.RemoveUnits(ctx, f.s.ManagedUnitNames("demo")))
+}
+
+// Status reads Task Scheduler's numbers, in systemd's words.
+func TestStatusReadsTheStateAsNumbers(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, every()), ports.EnableNew))
+	backup := tasksched.TaskName("demo", "backup")
+	for name, tc := range map[string]struct {
+		state       stateOf
+		active, sub string
+		exitCode    int
+	}{
+		"never ran": {stateOf{State: 3, Result: 0x41303}, "inactive", "waiting", 0},
+		"ran fine":  {stateOf{State: 3, Result: 0}, "inactive", "waiting", 0},
+		"running":   {stateOf{State: 4, Result: 0x41301}, "active", "running", 0},
+		"failed":    {stateOf{State: 3, Result: 4}, "failed", "exited", 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f.sched.set(backup, tc.state)
+			st, err := f.s.Status(ctx, backup)
+			require.NoError(t, err)
+			assert.Equal(t, tc.active, st.Active)
+			assert.Equal(t, tc.sub, st.Sub)
+			assert.Equal(t, tc.exitCode, st.ExitCode)
+		})
+	}
+
+	st, err := f.s.Status(ctx, tasksched.TaskName("demo", "metrics"))
+	require.NoError(t, err)
+	assert.True(t, st.Loaded)
+	require.NoError(t, f.s.RemoveUnits(ctx, []string{backup}))
+	st, err = f.s.Status(ctx, backup)
+	require.NoError(t, err)
+	assert.False(t, st.Loaded)
+}
+
+// A schedule Task Scheduler cannot run as written is refused naming it.
+func TestAScheduleTaskSchedulerCannotRunIsRefused(t *testing.T) {
+	f := newFixture(t)
+	err := f.s.ValidateSchedule(context.Background(), "Mon *-*-01 04:00")
+	require.ErrorIs(t, err, domain.ErrValidation)
+	assert.Contains(t, err.Error(), "Task Scheduler cannot run the schedule")
+	require.NoError(t, f.s.ValidateSchedule(context.Background(), "Sun *-*-* 04:00"))
+	require.NoError(t, f.s.ValidateSchedule(context.Background(), ""))
+	period, err := f.s.SchedulePeriod(context.Background(), "daily")
+	require.NoError(t, err)
+	assert.Zero(t, period, "no spread, as on a Mac (p4#9)")
+}
+
+// A name that is not \Morzer\<product>\<job> reaches neither the store's path
+// nor schtasks.
+func TestANameOutsideTheFolderIsRefused(t *testing.T) {
+	f := newFixture(t)
+	for _, name := range []string{`\Other\demo\boot`, `\Morzer\demo\shell`, `\Morzer\..\boot`, `\Morzer\a b\boot`, `\Morzer\\boot`} {
+		_, err := f.s.Status(context.Background(), name)
+		assert.Error(t, err, name)
+	}
+}
+
+// Available needs schtasks and a token that may register SYSTEM's tasks.
+func TestAvailableNeedsSchtasksAndElevation(t *testing.T) {
+	f := newFixture(t)
+	assert.False(t, f.s.Available(context.Background()), "no schtasks.exe")
+	require.NoError(t, os.MkdirAll(filepath.Join(f.root, "System32"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(f.root, "System32", "schtasks.exe"), nil, 0o644))
+	assert.True(t, f.s.Available(context.Background()))
+	low := tasksched.New(f.sched, f.paths, filepath.Join(f.root, "System32"))
+	assert.False(t, low.Available(context.Background()), "not elevated")
+}
+
+// stampAt writes a scheduled run's stamp, at a time.
+func (f *fixture) stampAt(t *testing.T, job string, at time.Time) {
+	t.Helper()
+	path := f.paths.StampFile(job)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, nil, 0o600))
+	require.NoError(t, os.Chtimes(path, at, at))
+}
+
+// A schedule that passed while the machine was off runs once at the start at
+// boot, its run reaching the engine; one an operator disabled does not, and
+// one whose stamp is newer than its schedule is not due (decisions 7 and 28).
+func TestCatchUpRunsWhatWasMissedOnce(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	p := every()
+	p.FleetTimer, p.SyncTimer, p.MetricsDir, p.RotateLogs = false, false, "", false
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+
+	// Backup was due at 02:30 today and last ran yesterday; update was due at
+	// 04:00 on Saturday, and is disabled; doctor ran at 06:00 today.
+	f.now = time.Date(2026, time.December, 17, 12, 0, 0, 0, time.Local)
+	f.stampAt(t, domain.StampBackup, f.now.Add(-30*time.Hour))
+	f.stampAt(t, domain.StampUpdate, f.now.Add(-30*24*time.Hour))
+	f.stampAt(t, domain.StampDoctor, f.now.Add(-5*time.Hour))
+	require.NoError(t, f.s.Disable(ctx, tasksched.TaskName("demo", "update")))
+
+	runs := 0
+	f.sched.onRun = func(name string) {
+		runs++
+		f.sched.set(name, stateOf{State: 3, Result: 0, LastRun: fmt.Sprintf("2026-12-17T12:00:0%dZ", runs)})
+		f.stampAt(t, domain.StampBackup, f.now)
+	}
+	ran, err := f.s.CatchUp(ctx, p)
+	require.NoError(t, err)
+	assert.Equal(t, []string{tasksched.TaskName("demo", "backup")}, ran)
+	assert.Equal(t, 1, runs)
+}
+
+// A caught-up run that did not reach the engine left its stamp, so the job is
+// still due, which the catch-up reports.
+func TestCatchUpReportsARunThatLeftItsStamp(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	p := every()
+	p.UpdateTimer, p.FleetTimer, p.SyncTimer, p.DoctorTimer, p.MetricsDir, p.RotateLogs = false, false, false, false, "", false
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+	f.now = time.Date(2026, time.December, 17, 12, 0, 0, 0, time.Local)
+	f.stampAt(t, domain.StampBackup, f.now.Add(-30*time.Hour))
+	f.sched.onRun = func(name string) {
+		f.sched.set(name, stateOf{State: 3, Result: 7, LastRun: "2026-12-17T12:00:01Z"})
+	}
+	ran, err := f.s.CatchUp(ctx, p)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "still due")
+	assert.Empty(t, ran)
+}
+
+// While a job a catch-up may start is running, nothing is started; the boot
+// task running is not waited on, since it is the one catching up (decision 28).
+func TestCatchUpWaitsForARunningJobButNotTheBootTask(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	f := newFixture(t)
+	p := every()
+	p.UpdateTimer, p.FleetTimer, p.SyncTimer, p.DoctorTimer, p.MetricsDir, p.RotateLogs = false, false, false, false, "", false
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+	f.now = time.Date(2026, time.December, 17, 12, 0, 0, 0, time.Local)
+	f.stampAt(t, domain.StampBackup, f.now.Add(-30*time.Hour))
+	f.sched.set(tasksched.TaskName("demo", "boot"), stateOf{State: 4, Result: 0x41301})
+	f.sched.set(tasksched.TaskName("demo", "backup"), stateOf{State: 4, Result: 0x41301})
+
+	_, err := f.s.CatchUp(ctx, p)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.False(t, f.sched.ran("/Run"), "nothing starts while backup runs")
+
+	f.sched.set(tasksched.TaskName("demo", "backup"), stateOf{State: 3, Result: 0})
+	f.sched.onRun = func(name string) {
+		f.sched.set(name, stateOf{State: 3, Result: 0, LastRun: "2026-12-17T12:00:01Z"})
+		f.stampAt(t, domain.StampBackup, f.now)
+	}
+	ran, err := f.s.CatchUp(context.Background(), p)
+	require.NoError(t, err)
+	assert.Len(t, ran, 1, "the boot task running does not hold the catch-up up")
+}
+
+// quoteArgs is what the C runtime splits back into the same arguments.
+func TestArgumentsAreQuotedAsWindowsSplitsThem(t *testing.T) {
+	f := newFixture(t)
+	p := every()
+	p.ConfigPath = `C:\Program Data\my "demo"\installation.yaml`
+	us := units(t, f, p)
+	assert.Contains(t, string(byName(us, "boot").Contents),
+		`--config &#34;C:\Program Data\my \&#34;demo\&#34;\installation.yaml&#34;`)
+}
+
+// A metrics directory goes into the task's arguments: one Task Scheduler would
+// expand, or split, is refused, and Windows' backslashes are not (p4#11).
+func TestAMetricsDirectoryTheArgumentsCannotCarryIsRefused(t *testing.T) {
+	f := newFixture(t)
+	for _, dir := range []string{filepath.Join(metricsDir, "%TEMP%"), filepath.Join(metricsDir, "a b"), filepath.Join(metricsDir, `a"b`)} {
+		p := every()
+		p.MetricsDir = dir
+		_, err := f.s.Units(p)
+		assert.Error(t, err, dir)
+	}
+}
