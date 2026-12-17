@@ -157,8 +157,165 @@ decisions:
   grade: ASSUMED
   text: |-
     **How deep decision 2's check of an existing tree goes.** `init` and `doctor` check the root (`%ProgramData%\morzer`) and the layout's folders: `etc`, `var`, `var\lib`, `run` and `opt` under it, and each installation's folder in each of them. Each must be owned by SYSTEM or Administrators, must not inherit its permissions, and must give no one else any right to write, add, delete or change permissions. Files and deeper folders are not walked: only an administrator can write inside a root that passes. A folder that fails is refused, never repaired in place, as decision 2 says. Ruled by the owner 2026-12-16, over walking the whole tree, which would be slow over large release trees.
+- id: 33
+  grade: ASSUMED
+  text: |-
+    the system layout is told by Paths.SystemLayout(), its root being the machine's root ("" on Linux and macOS, %ProgramData%\morzer on Windows), never by Root() being empty
+  from: p1#2
+- id: 34
+  grade: ASSUMED
+  text: |-
+    LockFileEx locks one byte at offset 0x7FFFFFFFFFFFFFFE, past any content, so the owner record stays readable through another handle
+  from: p1#3
+- id: 35
+  grade: ASSUMED
+  text: |-
+    a child is created suspended and in a process group of its own, assigned to its Job Object, then resumed with NtResumeProcess, Go's os/exec giving no thread handle for ResumeThread. A child that cannot be sent CTRL_BREAK is ended with its job
+  from: p1#4
+- id: 36
+  grade: ASSUMED
+  text: |-
+    a replacing rename is tried 20 times, 50 ms apart, about a second in all; S2 measured one getting through on its 7th try once the holder let go
+  from: p1#5
+- id: 37
+  grade: ASSUMED
+  text: |-
+    on Windows the no-follow descent opens each component with NtCreateFile relative to its parent's handle, with FILE_OPEN_REPARSE_POINT, and refuses a component that is a reparse point
+  from: p1#6
+- id: 38
+  grade: ASSUMED
+  text: |-
+    on Windows a directory is writable when a file can be created in it and removed, which is what atomicfs.Writable does
+  from: p1#8
+- id: 39
+  grade: ASSUMED
+  text: |-
+    on Windows the prompt turns echo off with SetConsoleMode, keeping line input and Ctrl+C processing, flipped and restored outside the reading goroutine as on Unix
+  from: p1#9
+- id: 40
+  grade: ASSUMED
+  text: |-
+    a Windows host is Windows 10 1809 or later, or Windows Server 2019 or later, on NTFS: the replacing rename refuses on older builds rather than falling back to a rename that is not atomic over a held file
+  from: p1#16
+- id: 41
+  grade: ASSUMED
+  text: |-
+    the windows-latest lane runs every test of internal/domain, internal/infra/atomicfs, internal/infra/lock and internal/infra/exec; the tests named Windows in internal/lifecycle/preflight, internal/adapters/verify/minisign, internal/adapters/runtime/compose and internal/cli; and the journal tests of internal/infra/state and internal/lifecycle/ops (appends, the trim, a replaced journal, a removal). Their other tests join the lane in the phase that ports what they test. windows-check builds and vets with no tag, with docker and with podman; tests of POSIX behaviour live in files built for unix only
+  from: p1#18
+- id: 42
+  grade: ASSUMED
+  text: |-
+    until P4 wires the service runtime, a Windows build constructs the Compose adapter as every build does; the gate on the unprotected tree keeps it off the system layout, and only a tree under --root can reach it
+  from: p1#14
+- id: 43
+  grade: ASSUMED
+  text: |-
+    until P2 maps modes to ACL templates, a mode on Windows sets only the read-only attribute and CheckMode compares Go's emulated bits; nothing reaches the system tree before P2 because of the gate
+  from: p1#15
+- id: 44
+  grade: ASSUMED
+  text: |-
+    P1 routes the file replacements reachable on Windows through atomicfs.Rename (atomic writes, the journal trim, metrics, the support bundle, signing keys). Rendered secrets (os.Root.Rename in WriteFileIn), release trees, the payload and self-update keep their renames until P2, P3 and P4 build those paths on Windows
+  from: p1#17
+- id: 45
+  grade: ASSUMED
+  text: |-
+    on Windows a command's Job Object is closed when the command returns, ending whatever it left running, success or not; on Unix only a signalled command's group is swept
+  from: p1#22
+- id: 46
+  grade: ASSUMED
+  text: |-
+    a command that cannot be sent CTRL_BREAK (no console shared with it) has its job terminated at once: the grace period exists for it to act on the break
+  from: p1#23
+- id: 47
+  grade: ASSUMED
+  text: |-
+    until P2 protects it, a command that would open %ProgramData%\morzer on Windows is refused before anything is written, as a preflight failure: 'morzer <command> would use <root>, which morzer does not protect on Windows yet', hint 'this build installs nothing on Windows; pass --root to use a tree elsewhere'. version, help, completion and the release commands row 31 lists (new, verify, pack, build, sign, archive, push, index, key) run
+  from: p1#20
+- id: 48
+  grade: ASSUMED
+  text: |-
+    a process whose exit code cannot be read counts as alive, so its lock is never taken as abandoned on a guess
+  from: p1#24
+- id: 49
+  grade: ASSUMED
+  text: |-
+    ProgramData is SHGetKnownFolderPath(FOLDERID_ProgramData); the ProgramData environment variable only when the shell does not answer, then C:\ProgramData. The environment a caller hands the process does not move the tree
+  from: p1#25
+- id: 50
+  grade: ASSUMED
+  text: |-
+    until P3 reads the Windows version and edition, system.os on Windows passes, saying 'the release's OS list names Linux distributions, and this host is Windows'; nothing installs on Windows before then
+  from: p1#26
+- id: 51
+  grade: ASSUMED
+  text: |-
+    until P2 reads elevation from the token (row 11), the console on Windows runs only on a tree under --root, which the gate leaves it, where VarDir is the user's and no action is offered under sudo
+  from: p1#27
+- id: 52
+  grade: ASSUMED
+  text: |-
+    P2 sets the disk-encryption check on Windows, which turns secrets.ephemeral-storage's advice into 'nothing to mount'; until then doctor does not run on the system tree
+  from: p1#28
+- id: 53
+  grade: ASSUMED
+  text: |-
+    on Windows, release commands verify archive bundles by their bytes; a directory bundle's digest is host-specific until a phase that publishes or verifies on Windows records the executable bit from the archive instead
+  from: p1#31
+- id: 54
+  grade: ASSUMED
+  text: |-
+    on Windows the port probe also dials a TCP port once its bind succeeds (the address, or loopback for every address) and reports it in use when anything answers; a UDP port held on every address still passes a probe for one address until the probe reads the UDP table (GetExtendedUdpTable)
+  from: p1#33
+- id: 55
+  grade: ASSUMED
+  text: |-
+    on Windows a file its own lock is taken on (the operation journal) is opened by lock.OpenFile with read, write or append-data access and every share mode, delete included, so the trim replaces it and a removal deletes it while it is held, as on Unix
+  from: p1#34
+- id: 56
+  grade: ASSUMED
+  text: |-
+    on Windows the console starts each run with CREATE_NEW_PROCESS_GROUP and CREATE_NO_WINDOW, so the run has a console of its own with no window, outlives the console's window, and what it starts opens no window either
+  from: p1#35
+- id: 57
+  grade: ASSUMED
+  text: |-
+    on Windows a root is the machine's root when it equals %ProgramData%\morzer without regard to case; or, when both exist, when it is the same directory by file identity, whatever its name; or, while the machine's root does not exist yet, when it is named morzer without regard to case and the folder it sits in is ProgramData by identity. Supersedes p1#36
+  from: p1#39
+- id: 58
+  grade: ASSUMED
+  text: |-
+    Windows calls that take a path pass it bare, as os does on Windows 10 1703 and later, where Go's runtime makes the process long-path aware; no \\?\ prefix is added
+  from: p1#40
+- id: 59
+  grade: ASSUMED
+  text: |-
+    a fetch into the release store writes into its own .fetch-* directory beside the store (in the directory that holds releases, so the move is a rename), verifies and loads the bundle there, syncs its tree, and renames it into place; a failure removes only that directory, and one a killed fetch left is removed after a day by the next fetch or update and named by doctor's storage.fetch-staging check, as staging's are
+  from: p1#41
+- id: 60
+  grade: ASSUMED
+  text: |-
+    a tree at a release's path that will not load is moved aside as .staging-debris-<n> (one kept), by a fetch or by update's stage step, only under a release-store lock both take and after reading the tree again under it; a release found there is kept and its digest compared, and the installed release, by its record or by what current names, is never moved
+  from: p1#42
 declined:
 - from: p1#13
   at: "2026-12-17T01:10:49Z"
   why: |-
     the owner, 2026-12-16: logged against row 2 by mistake; the build complies with it (p1#19)
+- from: p1#7
+  at: "2026-12-17T01:46:26Z"
+  why: |-
+    the owner, 2026-12-17: reversed in review of #812; the probe sets SO_EXCLUSIVEADDRUSE on Windows as §5.10 says
+- from: p1#10
+  at: "2026-12-17T01:46:26Z"
+  why: |-
+    the owner, 2026-12-17: reversed in review of #812; the key file is opened with FILE_FLAG_OPEN_REPARSE_POINT as §5.3 says
+- from: p1#36
+  at: "2026-12-17T01:46:26Z"
+  why: "the owner, 2026-12-17: superseded by p1#39"
+- from: p1#38
+  at: "2026-12-17T01:46:27Z"
+  why: "the owner, 2026-12-17: row 31 stands as written; the code now matches it"
+- from: p1#11
+  at: "2026-12-17T01:46:27Z"
+  why: "the owner, 2026-12-17: folded into the row answering p1#18"
