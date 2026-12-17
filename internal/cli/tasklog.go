@@ -24,20 +24,21 @@ const (
 )
 
 // taskLogPath is the value of --task-log in args, read before cobra parses
-// them, since the streams it replaces are set up first. Only flags before a
-// bare "--" count.
+// them, since the streams it replaces are set up first: the last one given, as
+// cobra reads it. Only flags before a bare "--" count.
 func taskLogPath(args []string) string {
+	path := ""
 	for i, arg := range args {
 		switch {
 		case arg == "--":
-			return ""
+			return path
 		case arg == "--"+taskLogFlag && i+1 < len(args):
-			return args[i+1]
+			path = args[i+1]
 		case strings.HasPrefix(arg, "--"+taskLogFlag+"="):
-			return strings.TrimPrefix(arg, "--"+taskLogFlag+"=")
+			path = strings.TrimPrefix(arg, "--"+taskLogFlag+"=")
 		}
 	}
-	return ""
+	return path
 }
 
 // taskLog is a run's output on its way to the task's log. The log is in the
