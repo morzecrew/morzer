@@ -18,19 +18,31 @@ import (
 // A scheduled task's run writes its output to the log the task names, each
 // line stamped, and nothing to the streams it was given (RFC 0079 p4#2).
 func TestATaskLogTakesTheRunsOutputStamped(t *testing.T) {
+	root := t.TempDir()
 	path := filepath.Join(t.TempDir(), "doctor.log")
 	require.NoError(t, os.WriteFile(path, []byte("an earlier run\n"), 0o600))
 	var out, errOut bytes.Buffer
 	code := ExecuteWith(context.Background(), BuildInfo{Version: "1.2.3"},
-		[]string{"version", "--task-log", path}, ui.Streams{Out: &out, Err: &errOut})
-	require.Equal(t, 0, code)
+		[]string{"--root", root, "ls", "--task-log", path}, ui.Streams{Out: &out, Err: &errOut})
 	assert.Empty(t, out.String())
 	assert.Empty(t, errOut.String())
 
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
-	assert.Regexp(t, regexp.MustCompile(`(?s)^an earlier run\n\d{4}-\d\d-\d\dT\S+ .*1\.2\.3`), string(data),
-		"appended, and stamped")
+	assert.Regexp(t, regexp.MustCompile(`(?s)^an earlier run\n\d{4}-\d\d-\d\dT\S+ \S`), string(data),
+		"appended, and stamped; exit %d", code)
+}
+
+// The log is in the machine's tree, written only once the tree's guard has
+// passed: a run that never reaches it writes nothing there (RFC 0079 row 69).
+func TestATaskLogIsWrittenOnlyPastTheGuard(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "boot.log")
+	var out, errOut bytes.Buffer
+	code := ExecuteWith(context.Background(), BuildInfo{Version: "1.2.3"},
+		[]string{"ls", "--no-such-flag", "--task-log", path}, ui.Streams{Out: &out, Err: &errOut})
+	require.Equal(t, 2, code)
+	assert.NoFileExists(t, path)
+	assert.Empty(t, out.String()+errOut.String())
 }
 
 // The value is read as cobra would read it, and only before a bare "--".

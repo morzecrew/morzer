@@ -1064,15 +1064,15 @@ func ValidateMetricsTextfile(raw string) error {
 	// Windows separates a path with backslashes, and its task's arguments
 	// carry them as written; Task Scheduler expands a %VAR% in them as
 	// systemd does a % specifier (RFC 0079 p4#11).
-	forbidden, unit, chars := "\"'\\%$", "a systemd unit", "whitespace, quotes, backslashes, % or $"
+	forbidden, unit, job, chars := "\"'\\%$", "a systemd unit", "unit", "whitespace, quotes, backslashes, % or $"
 	if filepath.Separator == '\\' {
-		forbidden, unit, chars = "\"'%$", "a scheduled task", "whitespace, quotes, % or $"
+		forbidden, unit, job, chars = "\"'%$", "a scheduled task", "task", "whitespace, quotes, % or $"
 	}
 	if strings.ContainsFunc(raw, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(forbidden, r)
 	}) {
 		return ValidationError(nil, "the metrics directory %q holds a character %s cannot carry", raw, unit).
-			WithHint("it is written into the metrics job's command line; choose a path without %s", chars)
+			WithHint("it is written into the metrics %s's command line; choose a path without %s", job, chars)
 	}
 	return nil
 }

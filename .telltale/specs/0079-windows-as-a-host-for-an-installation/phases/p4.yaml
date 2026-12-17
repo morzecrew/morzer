@@ -268,3 +268,154 @@ entries:
   at: "2026-12-17T19:16:29Z"
   note: |-
     Deliberately not built: completion of --product from Task Scheduler's folders on Windows (supervisedProducts stays empty). The task store is readable by administrators only, and completion already lists installations from <root>\etc.
+- n: 17
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T20:04:27Z"
+  attempt: 1
+  claim: |-
+    a scheduled task's --task-log is in the machine's tree; its output is held until the tree's guard passes and only then is the log opened, so a run that never passes the guard writes nothing there
+  evidence: |-
+    `go test -count=1 -v -run TaskLog ./internal/cli/` --- PASS: TestATaskLogIsWrittenOnlyPastTheGuard (0.00s)
+  action: decided
+- n: 18
+  decision: 25
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-17T20:04:27Z"
+  attempt: 1
+  claim: |-
+    the tasks' state is read with Get-ScheduledTask -ErrorAction Stop, so a folder that cannot be read is an error and the catch-up starts nothing while it lasts, never an empty folder read as idle
+  evidence: |-
+    `go test -count=1 -v -run StateCannotBeRead ./internal/adapters/supervisor/tasksched/` --- PASS: TestCatchUpStartsNothingWhileAStateCannotBeRead (0.05s)
+  action: decided
+- n: 19
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T20:04:27Z"
+  attempt: 1
+  claim: |-
+    p4#13 had the start at boot ask the engine first on Windows, but Windows runs no containers and no Docker Desktop (row 15, §8), so nothing there starts at a login; the build asks no engine on Windows instead, at boot or before a scheduled run
+  evidence: internal/lifecycle/ops/stamp.go:31-36
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows neither the start at boot nor a scheduled run asks an engine first: a scheduled run stamps as it begins, and the start at boot's retry covers what fails; this replaces p4#13
+  options:
+  - |-
+    ask the engine as on a Mac (p4#13): a deferral with a Docker Desktop hint on a host that has none
+  lean: ask no engine on Windows
+- n: 20
+  decision: 42
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T20:04:27Z"
+  attempt: 1
+  claim: |-
+    row 42 has the Compose adapter constructed on Windows until P4 wires the service runtime, but P4 is the supervisor and the Windows runtime is RFC 0074's P5 (§12), as p4#10 says of row 81
+  evidence: internal/cli/root.go:1115
+  action: departed
+  proposal: |-
+    ASSUMED: until RFC 0074's P5 wires the service runtime, a Windows build constructs the Compose adapter as every build does; the gate on the unprotected tree keeps it off the system layout, and only a tree under --root can reach it
+  options:
+  - "build a stand-in runtime in P4: a runtime nothing selects yet"
+  lean: "RFC 0074's P5"
+- n: 21
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T20:04:27Z"
+  attempt: 1
+  claim: |-
+    doctor's 'differs' compares a stored task re-rendered from the fields the adapter writes, so an element it does not model, a logon trigger or StartWhenAvailable added by hand, passes unseen
+  evidence: internal/adapters/supervisor/tasksched/task.go:20-30
+  action: departed
+  proposal: |-
+    ASSUMED: a task differs when what the adapter writes differs, read back from the store; elements Task Scheduler adds (URI, Principal ids) and any it does not write are not compared
+  options:
+  - |-
+    compare every element, less those Task Scheduler adds: needs the full list of what it adds on every Windows build, which no test has measured
+  lean: compare what the adapter writes
+- n: 22
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T20:04:27Z"
+  attempt: 1
+  claim: |-
+    §5.8 names seven tasks; launchd's adapter has an eighth job, logs, rotating a runtime's service logs hourly, which the Task Scheduler adapter keeps
+  evidence: internal/adapters/supervisor/tasksched/tasksched.go:269-271
+  action: departed
+  proposal: |-
+    ASSUMED: a runtime that rotates its services' logs gets an eighth task, \Morzer\<installation>\logs, running logs --rotate hourly, as launchd's job does
+  options:
+  - |-
+    leave it out until a Windows runtime rotates logs: a third job list differing from launchd's
+  lean: "keep launchd's list"
+- n: 23
+  decision: 25
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T20:04:27Z"
+  attempt: 1
+  claim: |-
+    row 25 names state 4 as running but not how a last result maps to systemd's words, and Task Scheduler records results that are not failures: not run yet (0x41303), running (0x41301, kept after the machine went down under a run) and ended by /End (0x41306)
+  evidence: internal/adapters/supervisor/tasksched/tasksched.go:625-640
+  action: departed
+  proposal: |-
+    ASSUMED: Status reads state 4 as active/running; a last result of 0, 0x41303, 0x41301 or 0x41306 as inactive/waiting; any other as failed/exited with that result as its exit code; a task in the store that Get-ScheduledTask does not list as unloaded
+  options:
+  - |-
+    read 0x41306 as failed: a run an operator stopped would read as a failure
+  lean: not failed
+- n: 24
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T20:04:27Z"
+  attempt: 1
+  claim: |-
+    §5.8 names SYSTEM, the highest run level and no StartWhenAvailable, and leaves a task's other settings to Task Scheduler's defaults, which stop a task after 72 hours and on battery
+  evidence: internal/adapters/supervisor/tasksched/task.go:104-128
+  action: departed
+  proposal: |-
+    ASSUMED: each task sets no time limit (PT0S), starts and keeps running on battery, and leaves Task Scheduler's default of ignoring a start while it runs
+  options:
+  - |-
+    Task Scheduler's defaults: a backup stopped at 72 hours, and nothing run on a laptop on battery
+  lean: no limit, battery allowed
+- n: 25
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T20:04:27Z"
+  attempt: 1
+  claim: |-
+    §5.8 removes a task with schtasks /Delete, which leaves a run in progress running after its task is gone
+  evidence: internal/adapters/supervisor/tasksched/tasksched.go:420-430
+  action: departed
+  proposal: |-
+    ASSUMED: removal ends each task's run with /End before /Delete; the task logs stay, as the journal does
+  options:
+  - "/Delete alone: a run outlives its task and its installation"
+  lean: /End first
+- n: 26
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T20:04:27Z"
+  attempt: 1
+  claim: |-
+    §7 asks for a pages/docs/operating/ page on running on Windows, but until a runtime runs there (RFC 0074's P5) init refuses every release, so the page would describe an installation nobody can make
+  evidence: pages/docs/explanation/platforms.md:248-258
+  action: decided
+  proposal: |-
+    ASSUMED: the operating page on running on Windows is written with the phase that first lets an installation be made there; P4 adds Task Scheduler to explanation/platforms.md and system.units to commands.md
+  options:
+  - "write it now: a page for a host that installs nothing"
+  lean: write it when Windows installs
+- n: 27
+  at: "2026-12-17T20:04:28Z"
+  note: |-
+    Measured on Windows 11 Pro: schtasks /Create /F over a task while it runs leaves the run going (state 4 before and after, its process alive), so unlike launchd re-registering the sync task from its own tick does not stop the tick, and unitsDeferred stays a Mac's. A task's registration time, the store file's modification time that a catch-up counts from before a job's first stamp, is reset by each /Create /F that changes it, as launchd's plist time is by each rewrite.

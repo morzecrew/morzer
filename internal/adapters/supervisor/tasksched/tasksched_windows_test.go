@@ -24,6 +24,11 @@ import (
 // that leaves no task or folder (RFC 0079 §6). GitHub's Windows runners run as
 // an administrator; each test uses an installation of its own name.
 func realSupervisor(t *testing.T) (*tasksched.Supervisor, ports.UnitParams, string) {
+	s, p, system, _ := realSupervisorAt(t)
+	return s, p, system
+}
+
+func realSupervisorAt(t *testing.T) (*tasksched.Supervisor, ports.UnitParams, string, domain.Paths) {
 	t.Helper()
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		t.Skip("registering a task that runs as SYSTEM needs an elevated token")
@@ -46,7 +51,7 @@ func realSupervisor(t *testing.T) (*tasksched.Supervisor, ports.UnitParams, stri
 		FleetSchedule: "Mon *-06-* 05:00",
 	}
 	require.True(t, s.Available(context.Background()))
-	return s, p, system
+	return s, p, system, paths
 }
 
 // Task Scheduler stores each task with fields of its own, and what this
@@ -131,4 +136,63 @@ func TestWindowsRemovesTasksAndFolders(t *testing.T) {
 	assert.Empty(t, installed)
 	_, err = os.Stat(filepath.Join(system, "Tasks", "Morzer", p.Product))
 	assert.True(t, os.IsNotExist(err), "the installation's folder is gone: %v", err)
+}
+
+// A task that runs reads as running, state 4, and one stopped then reads as
+// waiting, not failed (decision 25).
+func TestWindowsReadsARunningTaskAndAStoppedOne(t *testing.T) {
+	ctx := context.Background()
+	s, p, system := realSupervisor(t)
+	backup := tasksched.TaskName(p.Product, "backup")
+	// A task of this installation's name that runs a while.
+	_, err := exec.New().Run(ctx, exec.Command{CaptureOutput: true, Argv: []string{
+		filepath.Join(system, "schtasks.exe"), "/Create", "/TN", backup, "/RU", "SYSTEM", "/SC", "ONCE", "/ST", "23:59", "/F",
+		"/TR", filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe") + " -NoProfile -Command Start-Sleep 60",
+	}})
+	require.NoError(t, err)
+	require.NoError(t, s.Start(ctx, backup))
+
+	var st ports.UnitState
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
+		if st, err = s.Status(ctx, backup); err == nil && st.Sub == "running" {
+			break
+		}
+	}
+	require.NoError(t, err)
+	require.Equal(t, "running", st.Sub, "%+v", st)
+
+	require.NoError(t, s.Stop(ctx, backup))
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
+		if st, err = s.Status(ctx, backup); err == nil && st.Sub != "running" {
+			break
+		}
+	}
+	require.NoError(t, err)
+	assert.Equal(t, "waiting", st.Sub, "%+v", st)
+	assert.Equal(t, "inactive", st.Active, "a stopped run read as failed: %+v", st)
+}
+
+// The catch-up starts a missed schedule through the real Task Scheduler and
+// sees it run and end. The task here exits before it reaches the engine, so
+// its stamp stays, which the catch-up reports as still due.
+func TestWindowsCatchUpRunsAMissedSchedule(t *testing.T) {
+	ctx := context.Background()
+	s, p, _, paths := realSupervisorAt(t)
+	p.UpdateTimer, p.FleetTimer, p.SyncTimer, p.DoctorTimer, p.MetricsDir, p.RotateLogs = false, false, false, false, "", false
+	us, err := s.Units(p)
+	require.NoError(t, err)
+	require.NoError(t, s.InstallUnits(ctx, us, ports.EnableNew))
+	stamp := paths.StampFile(domain.StampBackup)
+	require.NoError(t, os.MkdirAll(filepath.Dir(stamp), 0o700))
+	require.NoError(t, os.WriteFile(stamp, nil, 0o600))
+	long := time.Now().Add(-90 * 24 * time.Hour)
+	require.NoError(t, os.Chtimes(stamp, long, long))
+
+	ran, err := s.CatchUp(ctx, p)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "still due")
+	assert.Empty(t, ran)
+	st, err := s.Status(ctx, tasksched.TaskName(p.Product, "backup"))
+	require.NoError(t, err)
+	assert.Equal(t, "failed", st.Active, "the backup task did not run: %+v", st)
 }

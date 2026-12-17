@@ -105,6 +105,9 @@ func Parse(expr, supervisor string) ([]Interval, error) {
 	// launchd starts one when either does, as cron does, and Task Scheduler
 	// has no trigger for both.
 	if days != nil && day >= 0 {
+		if supervisor == "launchd" {
+			return nil, fmt.Errorf("launchd runs a weekday and a day of the month on either, not on both")
+		}
 		return nil, fmt.Errorf("%s cannot run a weekday only when it is also a given day of the month", supervisor)
 	}
 

@@ -1981,11 +1981,15 @@ func stepAddRecoveryRecipient(d *Deps, opts InitOptions) engine.Step {
 	}
 }
 
-// stepInstallUnits writes the systemd units, or a Mac's launchd jobs.
+// stepInstallUnits writes the systemd units, a Mac's launchd jobs, or Windows'
+// scheduled tasks.
 func stepInstallUnits(d *Deps, product string, scope ports.EnableScope) engine.Step {
 	description := "install systemd units"
-	if d.platform() == "darwin" {
+	switch d.platform() {
+	case "darwin":
 		description = "install launchd jobs"
+	case "windows":
+		description = "register scheduled tasks"
 	}
 	return engine.Step{
 		ID:          "install-units",

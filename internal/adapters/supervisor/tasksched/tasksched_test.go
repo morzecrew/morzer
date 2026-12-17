@@ -383,30 +383,48 @@ func TestAFailedInstallPutsBackWhatItChanged(t *testing.T) {
 }
 
 // Removing every task leaves no task and no folder behind, \Morzer\ included
-// once no installation is left in it (p4#7); another installation's folder
-// keeps \Morzer\.
+// once no installation is left in it (p4#7). app and app-backup, the names one
+// is a prefix of, keep their tasks apart (§6).
 func TestRemoveLeavesNoTaskOrFolder(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
-	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, every()), ports.EnableNew))
-	other := every()
-	other.Product = "app-backup"
-	otherUnits, err := f.s.Units(other)
-	require.NoError(t, err)
-	require.NoError(t, f.s.InstallUnits(ctx, otherUnits, ports.EnableNew))
+	for _, product := range []string{"app", "app-backup"} {
+		p := every()
+		p.Product = product
+		us, err := f.s.Units(p)
+		require.NoError(t, err)
+		require.NoError(t, f.s.InstallUnits(ctx, us, ports.EnableNew))
+	}
 
-	require.NoError(t, f.s.RemoveUnits(ctx, f.s.ManagedUnitNames("demo")))
-	assert.NoDirExists(t, filepath.Join(f.sched.store, "Morzer", "demo"))
-	assert.DirExists(t, filepath.Join(f.sched.store, "Morzer", "app-backup"))
+	require.NoError(t, f.s.RemoveUnits(ctx, f.s.ManagedUnitNames("app")))
+	assert.NoDirExists(t, filepath.Join(f.sched.store, "Morzer", "app"))
 	installed, err := f.s.InstalledUnits(ctx, "app-backup")
 	require.NoError(t, err)
-	assert.Len(t, installed, len(otherUnits), "app and app-backup keep their tasks apart")
+	assert.Len(t, installed, 8, "removing app took app-backup's tasks")
 
 	require.NoError(t, f.s.RemoveUnits(ctx, f.s.ManagedUnitNames("app-backup")))
 	assert.NoDirExists(t, filepath.Join(f.sched.store, "Morzer"))
 
 	// Nothing left to remove is not an error.
-	require.NoError(t, f.s.RemoveUnits(ctx, f.s.ManagedUnitNames("demo")))
+	require.NoError(t, f.s.RemoveUnits(ctx, f.s.ManagedUnitNames("app")))
+}
+
+// A state that cannot be read may be running, so nothing is started while it
+// lasts, and the catch-up says why (decision 25).
+func TestCatchUpStartsNothingWhileAStateCannotBeRead(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	p := every()
+	p.UpdateTimer, p.FleetTimer, p.SyncTimer, p.DoctorTimer, p.MetricsDir, p.RotateLogs = false, false, false, false, "", false
+	require.NoError(t, f.s.InstallUnits(ctx, units(t, f, p), ports.EnableNew))
+	f.now = time.Date(2026, time.December, 17, 12, 0, 0, 0, time.Local)
+	f.stampAt(t, domain.StampBackup, f.now.Add(-30*time.Hour))
+	f.sched.fail["Get-ScheduledTask"] = errors.New("Access is denied.")
+
+	_, err := f.s.CatchUp(ctx, p)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot read the state of demo's tasks")
+	assert.False(t, f.sched.ran("/Run"))
 }
 
 // Status reads Task Scheduler's numbers, in systemd's words.
@@ -425,6 +443,7 @@ func TestStatusReadsTheStateAsNumbers(t *testing.T) {
 		"running":   {stateOf{State: 4, Result: 0x41301}, "active", "running", 0},
 		"failed":    {stateOf{State: 3, Result: 4}, "failed", "exited", 4},
 		"cut short": {stateOf{State: 3, Result: 0x41301}, "inactive", "waiting", 0},
+		"stopped":   {stateOf{State: 3, Result: 0x41306}, "inactive", "waiting", 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f.sched.set(backup, tc.state)

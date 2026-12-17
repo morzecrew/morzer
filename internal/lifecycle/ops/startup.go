@@ -108,8 +108,7 @@ func (d *Deps) recordStartup(opts Options, err error) {
 // engineAnswers asks the engine for the project's containers. A Mac's Docker
 // Desktop starts at login, and the boot job runs before one: an attempt that
 // cannot reach it exits 7 before the lock, so an operator's command never waits
-// on a login and nothing is journalled, and it is tried again in 30 seconds.
-// Docker Desktop on Windows starts at login too.
+// on a login and nothing is journalled, and launchd tries again in 30 seconds.
 func (d *Deps) engineAnswers(ctx context.Context, rel domain.Release, inst domain.Installation, profiles []string) error {
 	cfg, err := d.runtimeConfig(rel, inst, profiles)
 	if err != nil {
@@ -119,7 +118,7 @@ func (d *Deps) engineAnswers(ctx context.Context, rel domain.Release, inst domai
 		if errors.Is(err, domain.ErrInterrupted) {
 			return err
 		}
-		return err.WithHint("Docker Desktop starts at login; %s", d.startsAgain())
+		return err.WithHint("Docker Desktop starts at login; launchd starts this again in 30 seconds")
 	}
 	return nil
 }

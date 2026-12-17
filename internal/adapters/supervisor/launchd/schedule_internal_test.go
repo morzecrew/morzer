@@ -21,7 +21,7 @@ func TestACalendarLaunchdCannotRunIsRefusedSayingWhy(t *testing.T) {
 		"*-*-* 02..04:00":         `"02..04" is not one hour`,
 		"*-*-* 02,14:00":          `"02,14" is not one hour`,
 		"*-*-* 02:*":              "every minute of an hour",
-		"Mon *-*-01 04:00":        "only when it is also a given day of the month",
+		"Mon *-*-01 04:00":        "on either, not on both",
 		"Sat..Sun 09:00":          "runs past Saturday",
 		"Someday 09:00":           `"Someday" is not a weekday`,
 		"*-13-01 03:00":           `"13" is not one month`,

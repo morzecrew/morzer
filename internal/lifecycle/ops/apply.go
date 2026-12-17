@@ -96,7 +96,7 @@ func apply(ctx context.Context, d *Deps, opts Options, opType domain.OperationTy
 		return Result{}, err
 	}
 
-	if opts.Startup && d.holdsStartup() {
+	if opts.Startup && d.platform() == "darwin" {
 		if err := d.engineAnswers(ctx, rel, inst, opts.Profiles); err != nil {
 			return Result{}, err
 		}

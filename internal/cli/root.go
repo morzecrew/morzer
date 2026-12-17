@@ -115,6 +115,9 @@ type App struct {
 	// stampers time stdout's and stderr's lines, and are turned off for
 	// --json, whose envelope is one document.
 	stampers []*ui.Stamper
+	// taskLog is where a scheduled task's run writes, opened once the tree's
+	// guard passes; nil outside a task.
+	taskLog *taskLog
 
 	// bus and redactor are retained so a command that learns the product
 	// name only from its arguments -- `init` -- can rebuild the adapters
@@ -225,13 +228,12 @@ func ExecuteWith(ctx context.Context, build BuildInfo, args []string, streams ui
 	)
 	stamp := os.Getenv(domain.StampLinesEnv) == "1"
 	// A scheduled task's run on Windows writes its output, stamped, to the
-	// log the task names. One that cannot be opened leaves the output where
-	// it was: the run matters more than its log.
+	// log the task names, once the tree's guard passes.
+	var tasklog *taskLog
 	if path := taskLogPath(args); path != "" {
-		if f, err := openTaskLog(path); err == nil {
-			defer func() { _ = f.Close() }()
-			streams.Out, streams.Err, stamp = f, f, true
-		}
+		tasklog = &taskLog{path: path}
+		defer tasklog.close()
+		streams.Out, streams.Err, stamp = tasklog, tasklog, true
 	}
 	if stamp {
 		logTo = streams.Err
@@ -243,7 +245,7 @@ func ExecuteWith(ctx context.Context, build BuildInfo, args []string, streams ui
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	app := &App{Build: build, Stream: streams, cancelOperation: cancel, logTo: logTo, stampers: stampers}
+	app := &App{Build: build, Stream: streams, cancelOperation: cancel, logTo: logTo, stampers: stampers, taskLog: tasklog}
 
 	// Recorded before any manifest is read, so a release built for a newer
 	// manager reports that rather than an unknown field. A build with no
@@ -1086,6 +1088,9 @@ func (a *App) wire(ctx context.Context, bus *events.Bus, redactor *logging.Redac
 	}
 	if err := guardMachineTree(a.command, paths); err != nil {
 		return err
+	}
+	if a.taskLog != nil {
+		a.taskLog.open()
 	}
 	return a.wireAt(ctx, paths, bus, redactor, logger)
 }

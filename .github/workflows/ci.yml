@@ -310,7 +310,7 @@ jobs:
       # removal replace or delete it while it is held. And the start at boot,
       # which tries again itself where Task Scheduler does not.
       - run: >-
-          go test -run "Trim|Append|JournalReplaced|RacingATrim|RemovedJournalIsCompressed|StartAtBoot|ExitTwelveAtBoot"
+          go test -run "Trim|Append|JournalReplaced|RacingATrim|RemovedJournalIsCompressed|StartAtBoot|ExitTwelveAtBoot|ReplaceableManager"
           ./internal/infra/state/
           ./internal/lifecycle/ops/
 

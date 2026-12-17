@@ -19,9 +19,8 @@ import (
 // start at boot tries again itself, every 30 seconds, and keeps a Mac's record
 // of an exit 12 (RFC 0079 p4#3).
 
-// windowsInstalled is an installation on Windows: the Mac's release, whose
-// engine starts at a login as Docker Desktop does on Windows. Its preflight
-// refuses Windows, so only what comes before it is tested here.
+// windowsInstalled is an installation on Windows of the Mac's release, whose
+// preflight refuses Windows, so only what comes before it is tested here.
 func windowsInstalled(t *testing.T) *harness {
 	t.Helper()
 	h := darwinInstalled(t)
@@ -29,20 +28,30 @@ func windowsInstalled(t *testing.T) *harness {
 	return h
 }
 
-// The wait ends with the run: a stop or a shutdown while it waits ends the
-// start at boot with the attempt's error.
-func TestAStartAtBootOnWindowsStopsTryingWhenInterrupted(t *testing.T) {
+// Windows has no engine that starts at a login, so a start at boot asks none
+// first, and a scheduled run stamps as it begins, whatever the engine says
+// (RFC 0079 §5.9, row 15).
+func TestOnWindowsNothingWaitsForAnEngine(t *testing.T) {
 	h := windowsInstalled(t)
 	h.Runtime.Fail["Status"] = errors.New("no engine")
-	waited := 0
-	h.Deps.Sleep = func(context.Context, time.Duration) error {
-		waited++
-		return context.Canceled
-	}
+	h.Deps.Sleep = func(context.Context, time.Duration) error { return context.Canceled }
 	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{Startup: true})
-	assert.Equal(t, domain.ExitRuntime, domain.ExitCode(err), "%v", err)
-	assert.Contains(t, domain.AsError(err).Hint, "this tries again in 30 seconds")
-	assert.Equal(t, 1, waited)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "the engine does not answer yet")
+	assert.NotContains(t, domain.AsError(err).Hint, "Docker Desktop")
+
+	for _, s := range scheduledRuns {
+		t.Run(s.job, func(t *testing.T) {
+			h := windowsInstalled(t)
+			withCatchUp(h)
+			h.Runtime.Fail["Status"] = errors.New("no engine")
+			err := s.run(context.Background(), h.Deps)
+			if err != nil {
+				assert.NotContains(t, domain.AsError(err).Hint, "Docker Desktop", err.Error())
+			}
+			assert.True(t, stamped(h, s.job), "a scheduled run on Windows waited for an engine")
+		})
+	}
 }
 
 // A start at boot held by an exit 12 on Windows exits 0 and names the

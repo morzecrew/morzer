@@ -545,9 +545,10 @@ func (s *Supervisor) Stop(ctx context.Context, name string) error {
 // Scheduler records for a task that has not run or is running
 // (SCHED_S_TASK_HAS_NOT_RUN, SCHED_S_TASK_RUNNING).
 const (
-	stateRunning  = 4
-	resultNotRun  = 0x41303
-	resultRunning = 0x41301
+	stateRunning     = 4
+	resultNotRun     = 0x41303
+	resultRunning    = 0x41301
+	resultTerminated = 0x41306 // ended by /End, as `systemctl stop` ends a run
 )
 
 // taskState is one task's state as Task Scheduler reports it: the number of
@@ -564,7 +565,9 @@ type taskState struct {
 // Windows PowerShell, as numbers, never Task Scheduler's translated words
 // (decision 25).
 func (s *Supervisor) states(ctx context.Context, product string) (map[string]taskState, error) {
-	script := fmt.Sprintf("@(Get-ScheduledTask -TaskPath '%s' -ErrorAction SilentlyContinue | ForEach-Object { "+
+	// -ErrorAction Stop: a folder that cannot be read is an error, never
+	// an empty one, since a state not read may be running (decision 25).
+	script := fmt.Sprintf("@(Get-ScheduledTask -TaskPath '%s' -ErrorAction Stop | ForEach-Object { "+
 		"$i = $_ | Get-ScheduledTaskInfo; [pscustomobject]@{ Name = $_.TaskName; State = [int]$_.State; "+
 		"Result = [int64]$i.LastTaskResult; LastRun = $i.LastRunTime.ToUniversalTime().ToString('o') } }) | "+
 		"ConvertTo-Json -Compress", psQuote(folder+product+`\`))
@@ -628,9 +631,9 @@ func (s *Supervisor) Status(ctx context.Context, name string) (ports.UnitState, 
 		state.Sub = "unloaded"
 	case st.State == stateRunning:
 		state.Active, state.Sub = "active", "running"
-	// A run the machine went down under keeps "running" as its result,
-	// which is not a failure it reported.
-	case st.Result != 0 && st.Result != resultNotRun && st.Result != resultRunning:
+	// A run the machine went down under keeps "running" as its result, and
+	// one stopped is "terminated": neither is a failure the run reported.
+	case st.Result != 0 && st.Result != resultNotRun && st.Result != resultRunning && st.Result != resultTerminated:
 		state.ExitCode = int(st.Result)
 		state.Active, state.Sub = "failed", "exited"
 	}

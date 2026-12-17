@@ -166,10 +166,11 @@ func (d *Deps) settleIntervals(ctx context.Context, opts SyncOptions) {
 // unitsWritten clears the mark once the units are rewritten. Under the lock,
 // as every caller of refreshUnits is.
 // syncNowCommand is the command that rewrites units left waiting: with sudo on
-// a Mac, where only root reaches launchd's jobs.
+// a Mac, where only root reaches launchd's jobs, and as administrator on
+// Windows, where only an administrator reaches the scheduled tasks.
 func (d *Deps) syncNowCommand() string {
-	if d.platform() == "darwin" {
-		return "`sudo morzer sync now`"
+	if d.platform() == "darwin" || d.platform() == "windows" {
+		return d.asAdministrator("morzer sync now")
 	}
 	return "`morzer sync now`"
 }
