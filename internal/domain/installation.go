@@ -1164,6 +1164,23 @@ func (i Installation) IntervalsInForce() []IntervalInForce {
 // decision 8).
 func (i Installation) FleetTimerExists() bool { return i.Backup.HasTargets() || i.Sync.Git() }
 
+// tooLongForATask lists the interval fields set longer than MaxTaskInterval:
+// each one a timer ticks on, or the most a document may set it to.
+func tooLongForATask(i Installation) []string {
+	var out []string
+	for _, f := range []struct{ field, value string }{
+		{"policy.fleet_interval", i.Policy.FleetInterval},
+		{"policy.fleet_interval_max", i.Policy.FleetIntervalMax},
+		{"sync.interval", i.Sync.Interval},
+		{"sync.interval_max", i.Sync.IntervalMax},
+	} {
+		if d, err := time.ParseDuration(f.value); err == nil && d > MaxTaskInterval {
+			out = append(out, f.field)
+		}
+	}
+	return out
+}
+
 // ValidateIntervalBounds checks each bound a document's intervals are held
 // within, as `config set` and Validate both ask it of a whole installation:
 // a duration, a minimum no lower than its floor for the target kind
@@ -1490,6 +1507,13 @@ func (i Installation) Validate() error {
 		}
 		if i.Policy.FleetSchedule != "" {
 			v.add("policy.fleet_interval", "is set beside policy.fleet_schedule; the fleet timer runs on one")
+		}
+	}
+	// Task Scheduler repeats a task at most every 31 days, so on Windows no
+	// interval a timer ticks on may be longer (RFC 0079 p4#30).
+	if filepath.Separator == '\\' {
+		for _, field := range tooLongForATask(i) {
+			v.add(field, "is longer than 31 days, the longest Task Scheduler repeats a task at")
 		}
 	}
 	bounds := ValidateIntervalBounds(i)

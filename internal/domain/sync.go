@@ -160,11 +160,13 @@ const (
 	DefaultFleetIntervalMin    = time.Minute
 	DefaultFleetIntervalMax    = time.Hour
 	MinFleetInterval           = time.Minute
-	syncIntervalName           = "sync.interval"
-	syncHintIntervalName       = "sync.hint_interval"
-	fleetIntervalName          = "fleet.interval"
-	intervalBoundMin           = "min"
-	intervalBoundMax           = "max"
+	// MaxTaskInterval is the longest Task Scheduler repeats a task at.
+	MaxTaskInterval      = 31 * 24 * time.Hour
+	syncIntervalName     = "sync.interval"
+	syncHintIntervalName = "sync.hint_interval"
+	fleetIntervalName    = "fleet.interval"
+	intervalBoundMin     = "min"
+	intervalBoundMax     = "max"
 )
 
 // AllowsIntervals reports whether a document may set this machine's intervals.
