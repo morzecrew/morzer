@@ -33,6 +33,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   enforced there. A `sops.exe` beside `morzer.exe` is found before any on
   `PATH`, and a rendered secret is replaced even while a reader holds it
   open (RFC 0079 P3).
+- On Windows, `init` registers the installation's jobs as scheduled tasks in
+  Task Scheduler's folder `\Morzer\<installation>\`, run as SYSTEM: the start
+  at boot and one task for each schedule, each schedule at the time it names.
+  Each task writes its output, each line stamped, to its own log under the
+  installation's `logs` directory, moved aside past 10 MB with five kept. The
+  start at boot tries again itself every 30 seconds after a failure, and
+  holds after an exit 12, as on a Mac; then it runs each backup, update,
+  fleet publish and scheduled `doctor` missed while the machine was off.
+  `doctor`'s `system.units` reads the tasks. A task an operator disabled stays
+  disabled when the tasks are registered again (RFC 0079 P4).
 
 - `morzer rollback --restore` returns to the older release where a rollback is
   refused because the database moved past what it reads: it stops the

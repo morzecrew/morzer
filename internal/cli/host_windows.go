@@ -12,13 +12,13 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"time"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/morzecrew/morzer/internal/adapters/bitlocker"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
+	"github.com/morzecrew/morzer/internal/adapters/supervisor/tasksched"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/exec"
@@ -263,44 +263,21 @@ func hostRuntimes(exec.Runner, func(exec.Line), []string, int, domain.Paths, por
 	return nil
 }
 
-func newSupervisor(exec.Runner, domain.Paths) ports.Supervisor { return unbuiltSupervisor{} }
+// newSupervisor writes the installation's tasks to Task Scheduler (RFC 0079
+// §5.8), through the schtasks and Windows PowerShell in System32.
+func newSupervisor(runner exec.Runner, paths domain.Paths) ports.Supervisor {
+	system, err := windows.GetSystemDirectory()
+	if err != nil {
+		system = `C:\Windows\System32`
+	}
+	return tasksched.New(runner, paths, system, tasksched.WithElevated(tokenElevated))
+}
 
 func initrdNetwork(exec.Runner) func(context.Context) string { return nil }
 
+// supervisedProducts is empty on Windows: the task store is readable by
+// administrators only, and completion lists installations from <root>\etc.
 func supervisedProducts(string, bool) []string { return nil }
-
-// unbuiltSupervisor is the Windows service supervisor until P4: never
-// available, and every change refused.
-type unbuiltSupervisor struct{}
-
-func errUnbuilt() error {
-	return domain.Internal(nil, "Windows services are not managed yet (RFC 0079 P4)")
-}
-
-func (unbuiltSupervisor) Available(context.Context) bool { return false }
-func (unbuiltSupervisor) InstallUnits(context.Context, []ports.Unit, ports.EnableScope) error {
-	return errUnbuilt()
-}
-func (unbuiltSupervisor) RemoveUnits(context.Context, []string) error { return errUnbuilt() }
-func (unbuiltSupervisor) Enable(context.Context, string) error        { return errUnbuilt() }
-func (unbuiltSupervisor) Disable(context.Context, string) error       { return errUnbuilt() }
-func (unbuiltSupervisor) Start(context.Context, string) error         { return errUnbuilt() }
-func (unbuiltSupervisor) Stop(context.Context, string) error          { return errUnbuilt() }
-func (unbuiltSupervisor) Status(context.Context, string) (ports.UnitState, error) {
-	return ports.UnitState{}, errUnbuilt()
-}
-func (unbuiltSupervisor) ValidateSchedule(context.Context, string) error { return errUnbuilt() }
-func (unbuiltSupervisor) SchedulePeriod(context.Context, string) (time.Duration, error) {
-	return 0, errUnbuilt()
-}
-func (unbuiltSupervisor) Units(ports.UnitParams) ([]ports.Unit, error) { return nil, errUnbuilt() }
-func (unbuiltSupervisor) ManagedUnitNames(string) []string             { return nil }
-func (unbuiltSupervisor) InstalledUnits(context.Context, string) ([]string, error) {
-	return nil, errUnbuilt()
-}
-func (unbuiltSupervisor) UnitsManagerPaths(context.Context, string) ([]string, error) {
-	return nil, errUnbuilt()
-}
 
 // terminalKeys are the signals the console's keys raise.
 var terminalKeys = []os.Signal{os.Interrupt}

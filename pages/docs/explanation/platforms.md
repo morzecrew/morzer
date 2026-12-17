@@ -245,7 +245,18 @@ answered, as systemd catches up a missed run. A start that ends needing a human,
 at boot, and `doctor` says so under `system.units`, until `sudo morzer apply`
 succeeds.
 
-Four things are weaker than under systemd:
+On Windows the same jobs are scheduled tasks, in Task Scheduler's folder
+`\Morzer\<product>\`, and run as SYSTEM: `boot`, which runs `apply --startup`
+when the machine starts, and one for each schedule. Each task writes its
+output, each line stamped, to
+`%ProgramData%\morzer\var\lib\<product>\logs\<job>.log`, which is moved aside
+to `.1` once it is past 10 MB, five kept. Task Scheduler starts no task again
+after a failed exit, so the start at boot tries again itself every 30 seconds
+until it succeeds, ends needing a human, or is stopped. The rest is as on a
+Mac, the catch-up and the hold after an exit 12 included, which `morzer apply`
+run as administrator releases.
+
+Four things are weaker than under systemd, on a Mac and on Windows:
 
 - **A schedule runs at the time it names.** systemd delays each run, by a
   different amount on each machine, so machines that share a registry or a

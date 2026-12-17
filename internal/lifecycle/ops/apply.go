@@ -31,12 +31,21 @@ import (
 // nothing and says so. That property is what lets systemd call it at every
 // boot without it being a deployment.
 func Apply(ctx context.Context, d *Deps, opts Options) (Result, error) {
-	if opts.Startup && d.platform() == "darwin" {
+	if opts.Startup && d.holdsStartup() {
 		if reason, held := d.startupHeld(); held {
 			return Result{Summary: d.heldSummary(reason)}, nil
 		}
 	}
-	res, err := apply(ctx, d, opts, domain.OpTypeApply)
+	run := func() (Result, error) { return apply(ctx, d, opts, domain.OpTypeApply) }
+	var (
+		res Result
+		err error
+	)
+	if opts.Startup && !opts.DryRun && d.platform() == "windows" {
+		res, err = retryStartup(ctx, d, run)
+	} else {
+		res, err = run()
+	}
 	if err == nil && opts.Startup && !opts.DryRun && res.Record.Status == domain.StatusSucceeded {
 		res.Summary += d.catchUp(ctx)
 	}
@@ -87,7 +96,7 @@ func apply(ctx context.Context, d *Deps, opts Options, opType domain.OperationTy
 		return Result{}, err
 	}
 
-	if opts.Startup && d.platform() == "darwin" {
+	if opts.Startup && d.holdsStartup() {
 		if err := d.engineAnswers(ctx, rel, inst, opts.Profiles); err != nil {
 			return Result{}, err
 		}

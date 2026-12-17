@@ -20,6 +20,42 @@ import (
 // exits 0 without converging, and an operator's `apply` or `start` that
 // succeeds removes it (RFC 0055 §5.6, .telltale/logs/macos-host.md). Linux keeps
 // systemd's rule, and converges at every boot.
+//
+// Task Scheduler starts no task again after a failed exit, so on Windows the
+// start at boot tries again itself, every 30 seconds, as systemd and launchd
+// start it again, and keeps the Mac's record (RFC 0079 p4#3).
+
+// startupRetry is how long a start at boot waits before trying again: systemd's
+// RestartSec and launchd's ThrottleInterval.
+const startupRetry = 30 * time.Second
+
+// holdsStartup is whether this host records an exit 12 at boot, rather than
+// leaving it to the supervisor not to start the job again.
+func (d *Deps) holdsStartup() bool { return d.platform() == "darwin" || d.platform() == "windows" }
+
+// startsAgain is who starts a failed start at boot again, for a hint.
+func (d *Deps) startsAgain() string {
+	if d.platform() == "windows" {
+		return "this tries again in 30 seconds"
+	}
+	return "launchd starts this again in 30 seconds"
+}
+
+// retryStartup runs a start at boot until it succeeds, ends needing a human
+// (exit 12), or is interrupted, waiting startupRetry after each other failure.
+func retryStartup(ctx context.Context, d *Deps, run func() (Result, error)) (Result, error) {
+	for {
+		res, err := run()
+		code := domain.ExitCode(err)
+		if err == nil || code == domain.ExitManualIntervention || code == domain.ExitInterrupted || ctx.Err() != nil {
+			return res, err
+		}
+		d.warnf("%s; trying again in %s", domain.AsError(err).Message, startupRetry)
+		if serr := d.sleep(ctx, startupRetry); serr != nil {
+			return res, err
+		}
+	}
+}
 
 // startupHoldFile is the record, root's, beside the manager's locks.
 func (d *Deps) startupHoldFile() string { return filepath.Join(d.Paths.ManagerDir(), "startup-held") }
@@ -37,13 +73,22 @@ func (d *Deps) startupHeld() (string, bool) {
 // heldSummary is what a start at boot says while the record stands.
 func (d *Deps) heldSummary(reason string) string {
 	return fmt.Sprintf("%s's start at boot is held since it ended needing a human (%s); "+
-		"`sudo morzer apply` releases it once that is put right", d.Paths.Product, reason)
+		"%s releases it once that is put right", d.Paths.Product, reason, d.asAdministrator("morzer apply"))
+}
+
+// asAdministrator is a command as a person runs it with the rights it needs:
+// with sudo, or on Windows from a terminal opened as administrator.
+func (d *Deps) asAdministrator(command string) string {
+	if d.platform() == "windows" {
+		return "`" + command + "` as administrator"
+	}
+	return "`sudo " + command + "`"
 }
 
 // recordStartup writes the record when a start at boot ends in exit 12, and
 // removes it when an operator's run succeeds, under the lock that run holds.
 func (d *Deps) recordStartup(opts Options, err error) {
-	if opts.DryRun || d.platform() != "darwin" {
+	if opts.DryRun || !d.holdsStartup() {
 		return
 	}
 	switch {
@@ -51,8 +96,7 @@ func (d *Deps) recordStartup(opts Options, err error) {
 		reason := fmt.Sprintf("exit 12 at %s: %s",
 			time.Now().UTC().Format(time.RFC3339), domain.AsError(err).Message)
 		if werr := atomicfs.WriteFile(d.startupHoldFile(), []byte(reason+"\n"), 0o600); werr != nil {
-			d.warnf("cannot record the exit 12, so launchd starts this again in 30 seconds: %s",
-				domain.AsError(werr).Message)
+			d.warnf("cannot record the exit 12, so %s: %s", d.startsAgain(), domain.AsError(werr).Message)
 		}
 	case !opts.Startup && err == nil:
 		if rerr := os.Remove(d.startupHoldFile()); rerr != nil && !os.IsNotExist(rerr) {
@@ -64,7 +108,8 @@ func (d *Deps) recordStartup(opts Options, err error) {
 // engineAnswers asks the engine for the project's containers. A Mac's Docker
 // Desktop starts at login, and the boot job runs before one: an attempt that
 // cannot reach it exits 7 before the lock, so an operator's command never waits
-// on a login and nothing is journalled, and launchd tries again in 30 seconds.
+// on a login and nothing is journalled, and it is tried again in 30 seconds.
+// Docker Desktop on Windows starts at login too.
 func (d *Deps) engineAnswers(ctx context.Context, rel domain.Release, inst domain.Installation, profiles []string) error {
 	cfg, err := d.runtimeConfig(rel, inst, profiles)
 	if err != nil {
@@ -74,7 +119,7 @@ func (d *Deps) engineAnswers(ctx context.Context, rel domain.Release, inst domai
 		if errors.Is(err, domain.ErrInterrupted) {
 			return err
 		}
-		return err.WithHint("Docker Desktop starts at login; launchd starts this again in 30 seconds")
+		return err.WithHint("Docker Desktop starts at login; %s", d.startsAgain())
 	}
 	return nil
 }

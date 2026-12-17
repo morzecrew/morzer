@@ -223,7 +223,17 @@ func ExecuteWith(ctx context.Context, build BuildInfo, args []string, streams ui
 		logTo    io.Writer
 		stampers []*ui.Stamper
 	)
-	if os.Getenv(domain.StampLinesEnv) == "1" {
+	stamp := os.Getenv(domain.StampLinesEnv) == "1"
+	// A scheduled task's run on Windows writes its output, stamped, to the
+	// log the task names. One that cannot be opened leaves the output where
+	// it was: the run matters more than its log.
+	if path := taskLogPath(args); path != "" {
+		if f, err := openTaskLog(path); err == nil {
+			defer func() { _ = f.Close() }()
+			streams.Out, streams.Err, stamp = f, f, true
+		}
+	}
+	if stamp {
 		logTo = streams.Err
 		out, errOut := ui.StampLines(streams.Out, time.Now), ui.StampLines(streams.Err, time.Now)
 		streams.Out, streams.Err = out, errOut
@@ -660,6 +670,9 @@ func newRootCommand(app *App) *cobra.Command {
 	// root and without touching the host's /etc.
 	pf.StringVar(&f.root, "root", "", "prefix for all managed paths (for testing)")
 	_ = pf.MarkHidden("root")
+	// Read by ExecuteWith before parsing; declared so cobra accepts it.
+	pf.String(taskLogFlag, "", "append this run's output, its lines stamped, to a scheduled task's log")
+	_ = pf.MarkHidden(taskLogFlag)
 
 	// Stating the contract beats resolving the conflict silently: before
 	// this, `-v -q` meant quiet and nothing said so.

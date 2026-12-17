@@ -205,3 +205,66 @@ entries:
   - |-
     quote the directory in the task's arguments and allow anything: a % is still expanded by Task Scheduler
   lean: allow backslashes on Windows only
+- n: 12
+  decision: 78
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-17T19:16:28Z"
+  attempt: 1
+  claim: |-
+    system.units on Windows now reads the installation's scheduled tasks, as row 78 left to P4, with a Mac's statement of what they do without and the held start at boot
+  evidence: |-
+    `go test -count=1 -v -run "OnWindows|WindowsDoctor" ./test/suite/` --- PASS: TestWindowsDoctorReadsItsTasksAsAdministrator (0.02s)
+  action: decided
+- n: 13
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T19:16:29Z"
+  attempt: 1
+  claim: |-
+    the start at boot asks the engine before the lock only on a Mac, but Docker Desktop on Windows also starts at a login, after the boot task runs
+  evidence: internal/lifecycle/ops/apply.go:94-98
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows, as on a Mac, a start at boot asks the engine first and, while it does not answer, exits 7 before the lock with nothing journalled, and tries again in 30 seconds; the hint says 'Docker Desktop starts at login; this tries again in 30 seconds'
+  options:
+  - |-
+    ask nothing first: each attempt before a login takes the lock and journals a failed apply, every 30 seconds
+  lean: ask the engine first, as on a Mac
+- n: 14
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T19:16:29Z"
+  attempt: 1
+  claim: |-
+    the remedies for a held start at boot name 'sudo morzer apply', and on Windows the command runs from a terminal opened as administrator
+  evidence: internal/lifecycle/ops/startup.go:71-86
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows the held start at boot's summary and doctor's system.units name '`morzer apply` as administrator' where a Mac names '`sudo morzer apply`'
+  options:
+  - |-
+    name sudo on Windows too: Windows 11's sudo is off by default and absent before it
+  lean: "'as administrator' on Windows"
+- n: 15
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-17T19:16:29Z"
+  attempt: 1
+  claim: |-
+    a task's log that cannot be opened (a full disk, a log directory removed) would leave the run nowhere to write, and ending the run for that would stop the start at boot over its log
+  evidence: internal/cli/root.go:226-236
+  action: decided
+  proposal: |-
+    ASSUMED: a run whose --task-log cannot be opened runs on with its output where Task Scheduler leaves it, which is nowhere; the run matters more than its log
+  options:
+  - |-
+    exit with an error: the start at boot fails over its log, and is tried again every 30 seconds
+  lean: run on
+- n: 16
+  at: "2026-12-17T19:16:29Z"
+  note: |-
+    Deliberately not built: completion of --product from Task Scheduler's folders on Windows (supervisedProducts stays empty). The task store is readable by administrators only, and completion already lists installations from <root>\etc.
