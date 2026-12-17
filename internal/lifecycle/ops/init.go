@@ -1276,6 +1276,18 @@ func stepStageRelease(d *Deps, opts InitOptions, trust releaseTrust) engine.Step
 			}
 
 			dest := d.Paths.ReleaseDir(resolved.Version.String())
+			// A placement a crash cut short on Windows is undone first,
+			// so dest names a whole release again (RFC 0079 decision 27).
+			// What it replaced is kept for a repair, and a first init's
+			// leftover, which runs nothing, is removed.
+			if kept, err := atomicfs.RecoverSwap(dest); err != nil {
+				return err
+			} else if kept != "" && !opts.Repair {
+				_ = atomicfs.RemoveAll(kept)
+			} else if kept != "" {
+				st.Warn("kept the release a placement replaced at %s, for the services still running from it; "+
+					"it can go once they are re-created", kept)
+			}
 			// On a repair, the installed release's own directory; on a
 			// first init, a directory there is a leftover to clear.
 			_, statErr := os.Stat(dest)
@@ -1409,7 +1421,7 @@ func stepStageRelease(d *Deps, opts InitOptions, trust releaseTrust) engine.Step
 
 			// MkdirTemp creates 0700; the release store is 0755, as
 			// CopyTree and ExtractTarZst would have made dest themselves.
-			if err := os.Chmod(staged, 0o755); err != nil {
+			if err := atomicfs.ChmodDir(staged, 0o755); err != nil {
 				return domain.Internal(err, "cannot set mode on the staged release")
 			}
 			// The installed release's own bundle again replaces nothing:
@@ -1560,6 +1572,11 @@ func placeReleaseWith(staged, dest string, keep bool, swap func(a, b string) err
 			// Nothing was exchanged: from holds the bundle, which
 			// nothing runs from.
 			_ = atomicfs.RemoveAll(from)
+			// A refusal says why itself, and what to do, as a
+			// Windows placement does over a file held open.
+			if errors.Is(err, domain.ErrPreflight) {
+				return "", err
+			}
 			return "", domain.Internal(err, "cannot swap the staged release into place at %s", dest)
 		}
 	} else if err := os.Rename(staged, dest); err != nil {
@@ -1834,13 +1851,19 @@ func runtimeForRelease(r domain.Release, requested, platform string, adapters []
 	names := declared.Names()
 	if len(names) == 0 {
 		// Nothing declared runs on the legacy runtime, which naming
-		// changes nothing about.
-		if requested == "" || requested == (domain.Installation{}).RuntimeName() {
+		// changes nothing about, and which runs on Linux and a Mac
+		// alone: on Windows no adapter drives it (RFC 0079 decision 15).
+		legacy := (domain.Installation{}).RuntimeName()
+		if !slices.Contains(RuntimeRunsOn(legacy, adapters, r.Manifest.Requirements.RunsOn()), domain.Platform(platform)) {
+			return "", domain.IncompatibleError(nil,
+				"this release declares no runtime, so it runs on %s, which does not run on %s", legacy, platform).
+				WithHint("a release runs on %s only through a runtime that runs there", platform)
+		}
+		if requested == "" || requested == legacy {
 			return "", nil
 		}
 		return "", domain.ValidationError(nil,
-			"this release declares no runtime, so it runs on %s, not %s",
-			(domain.Installation{}).RuntimeName(), requested)
+			"this release declares no runtime, so it runs on %s, not %s", legacy, requested)
 	}
 	runsOn := func(name string) []domain.Platform {
 		return RuntimeRunsOn(name, adapters, r.Manifest.RuntimePlatforms(name))

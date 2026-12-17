@@ -1,0 +1,261 @@
+# telltale: the log of phase 2 of spec 0079: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 79
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-17T01:56:12Z"
+  plan: |-
+    Files:
+    1. internal/infra/atomicfs/acl_windows.go (new): the three ACL templates (row 3), each a protected DACL (inheritance off) applied wherever a mode is set today (MkdirAll, WriteFile, the copy and extraction modes), replacing P1's read-only bit (row 43); CheckMode compares a path's DACL with its mode's template (row 3).
+    2. internal/infra/atomicfs/replaceable_windows.go (new): ReplaceableByOthers' Windows walk from the volume root, as row 30 states it; tui_act.go keeps calling it before the console offers a run.
+    3. internal/infra/atomicfs/tree_windows.go (new): EnsureProtectedRoot, which creates %ProgramData%\morzer with inheritance off and full control for SYSTEM and Administrators (row 2, LOCKED), and CheckProtectedTree, which checks the root and the layout's folders as row 32 says and refuses one that fails, never repairing it.
+    4. internal/infra/atomicfs/swap_windows.go and internal/lifecycle/ops/init.go: placement by two renames with the destination-fixed aside name, the rename back on failure and on resume, the kept name for a repair, and the running-services refusal before the first rename (rows 19, 27, 29); ReplaceSymlink's rename becomes the rename by handle for current and previous (rows 13, 29, 44).
+    5. internal/infra/atomicfs/archive.go and copy_windows.go: extraction and copy refuse reparse points, reserved device names, names with ':' and names colliding under case folding, naming the entry (row 23).
+    6. internal/cli/host_windows.go and the composition root: P1's gate on the unprotected tree (row 47) is replaced by the elevation check, token elevated or SYSTEM, where the CLI first opens the machine's tree, with the same command list (rows 11, 31); the console reads elevation from the token (row 51).
+    7. internal/lifecycle/ops/init.go and doctor.go: init creates the protected root when absent and refuses an existing tree that fails, before anything else is written, and after the release's runtime refusal (row 15), so a refused init writes nothing; doctor runs CheckProtectedTree (row 32).
+    8. internal/domain/manifest.go and its validation: windows joins KnownPlatforms; a manifest naming windows needs min_manager_version 0.27.0, the minor after v0.26.0 (row 14); platforms_test.go and the manifest reference change with it.
+    9. Tests in the files' packages (the Windows lane runs atomicfs whole, row 41), the CLI's Windows tests for elevation, CHANGELOG and the docs pages row 14 and §7 name.
+
+    Decisions the spec does not settle, with leans:
+    A. A command other than init that finds %ProgramData%\morzer absent: rows 2 and 31 say only the installer or init creates it. Lean: it refuses before writing anything, naming init as administrator; nothing but init creates the root.
+    B. The shared template's 'installation's service accounts' before any supervisor names one: tasks run as SYSTEM (row 7). Lean: shared is private until RFC 0074's P5 names service accounts.
+    C. A tree under --root, which is not the machine's: the templates would lock out the unelevated user who made it. Lean: under a root that is not the machine's, each template also grants the token's user full control.
+    D. Row 52 says P2 sets the disk-encryption check; section 12 puts BitLocker in P3 with the other secrets work. Lean: P3, as section 12 says; logged as a departure from row 52.
+    E. Row 27's question to the service manager before a repair's first rename: no adapter drives a runtime on Windows yet (row 15), so init refuses first. Lean: the placement asks the runtime adapter it is given, and the failed first rename stays the backstop; the question gets its Windows answer in RFC 0074's P5.
+- n: 2
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T02:17:02Z"
+  attempt: 1
+  claim: |-
+    only init makes %ProgramData%\morzer, in one CreateDirectory with inheritance off and full control for SYSTEM and Administrators; every other command refuses an absent root before writing, and a root or layout folder anyone else can write is refused, never repaired
+  evidence: |-
+    `p2-cli.test.exe -test.run TestWindowsGuardsTheMachineTree; p2-atomicfs.test.exe -test.run "TestTheProtectedTreeIsMadeAndChecked|TestARootSomeoneElseMadeIsRefused"` on Windows 11 Pro: PASS
+  action: decided
+- n: 3
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T02:17:02Z"
+  attempt: 1
+  claim: |-
+    no supervisor names an installation's service accounts before RFC 0074's P5, and tasks run as SYSTEM, so the shared template has no accounts to grant read to
+  evidence: internal/infra/atomicfs/acl_windows.go:61-75
+  action: departed
+  proposal: |-
+    ASSUMED: until a supervisor names the installation's service accounts, the shared template (0750, 0640) grants what the private one does: SYSTEM and Administrators
+  options:
+  - |-
+    grant read to every local service account now: wider than any template asks for
+  - |-
+    refuse shared modes on Windows: every installation's 0750 state folder fails
+  lean: shared is private until accounts exist
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T02:17:03Z"
+  attempt: 1
+  claim: |-
+    the templates name SYSTEM and Administrators alone, which would lock an unelevated user out of a tree they made under --root, and out of their own test folders
+  evidence: internal/infra/atomicfs/acl_windows.go:61-75
+  action: decided
+  proposal: |-
+    ASSUMED: under a root that is not the machine's, every template also grants full control to the token's user, unless that user is SYSTEM; under %ProgramData%\morzer it does not
+  options:
+  - "no user ACE: a --root tree made unelevated cannot be read back"
+  - "skip templates under --root: CheckMode then has nothing to compare"
+  lean: "the user's ACE under a root that is not the machine's"
+- n: 5
+  decision: 27
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T02:17:17Z"
+  attempt: 1
+  claim: |-
+    no runtime adapter drives services on Windows before RFC 0074's P5, and init refuses every release there first (row 15), so a repair has no service manager to ask before its first rename
+  evidence: internal/infra/atomicfs/swap_windows.go:26-44
+  action: departed
+  proposal: |-
+    ASSUMED: the question to the service manager before a repair's first rename is built in the phase that wires a Windows runtime; until then the first rename failing on an open file is the only refusal, and it moves nothing
+  options:
+  - |-
+    ask the runtime adapter init is given: unreachable code on Windows until a runtime exists
+  lean: build it with the runtime
+- n: 6
+  decision: 27
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-17T02:17:18Z"
+  attempt: 1
+  claim: |-
+    placement is three renames by handle: the destination aside to .placing-<version>, fixed by the destination, the staged tree in, and the replaced tree to where the staged one was; a second rename that fails puts the destination back, and stage-release's first act on a run after a crash puts it back too, or keeps what it replaced as .staging-debris-<n>
+  evidence: |-
+    `p2-atomicfs.test.exe -test.run "TestAPlacementMovesNothingWhileAFileInItIsHeld|TestSwapDirsExchangesTwoDirectories"` on Windows 11 Pro: PASS
+  action: decided
+- n: 7
+  decision: 32
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T02:17:18Z"
+  attempt: 1
+  claim: |-
+    row 32 says init and doctor check the tree; the check runs once in the CLI, where every command first opens it, so doctor is refused naming the folder rather than reporting a finding
+  evidence: internal/cli/host_windows.go:152-170
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows every command that opens the machine's tree, doctor included, checks the root and its layout folders first and is refused naming the folder that fails; doctor reports no finding for it, since nothing read from such a tree can be trusted
+  options:
+  - |-
+    a doctor check that reports it: doctor then reads state from a tree anyone may have written
+  lean: refuse in the CLI for every command
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T02:17:18Z"
+  attempt: 1
+  claim: |-
+    init --dry-run on a machine with no %ProgramData%\morzer makes the protected root: the guard runs before the command knows it is a dry run, and a dry run that takes a lock would otherwise make the root by inheritance
+  evidence: internal/cli/host_windows.go:152-170
+  action: decided
+  proposal: |-
+    ASSUMED: init, a dry run included, makes the protected root when it is absent; it holds nothing until a real init writes there
+  options:
+  - |-
+    skip it on a dry run: the dry run's own lock then makes the root inherit ProgramData's access list
+  lean: make it on a dry run too
+- n: 9
+  decision: 52
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T02:17:28Z"
+  attempt: 1
+  claim: |-
+    section 12 puts BitLocker in P3 with the other secrets work, so P2 does not set the disk-encryption check; now that an elevated doctor runs on the machine's tree, its secrets.ephemeral-storage advice still says to mount a tmpfs on Windows until P3
+  evidence: |-
+    .telltale/specs/0079-windows-as-a-host-for-an-installation/design.md:666-691
+  action: departed
+  proposal: |-
+    ASSUMED: P3 sets the disk-encryption check on Windows, which turns secrets.ephemeral-storage's advice into 'nothing to mount'; from P2 to P3 doctor runs on the machine's tree and gives the tmpfs advice
+  options:
+  - |-
+    wire the BitLocker check in P2 as row 52 says: P3's secrets work then lands in two phases
+  lean: P3, as section 12 says
+- n: 10
+  decision: 14
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-17T02:17:28Z"
+  attempt: 1
+  claim: |-
+    windows joins KnownPlatforms; a release naming it in requirements.platforms needs min_manager_version 0.27.0, the minor after v0.26.0; every other platform list narrows that one
+  evidence: |-
+    `go test ./internal/domain/ -run "TestWindowsNeedsItsFloor|TestReleasePlatforms"` ok
+  action: decided
+- n: 11
+  decision: 51
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-17T02:17:28Z"
+  attempt: 1
+  claim: |-
+    the console reads elevation through the CLI's guard: on the machine's tree it runs only elevated, and on Windows it never offers an action under sudo
+  evidence: internal/cli/tui_act.go:383-388
+  action: decided
+- n: 12
+  decision: 23
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-17T02:17:35Z"
+  attempt: 1
+  claim: |-
+    row 23 names reserved names, ':' and case-fold collisions; NTFS also refuses <>"|?* and control characters, treats '\\' as a separator, and drops a trailing dot or space, so such a name would land under another name; a tar entry carries no reparse point but a link, which every host already refuses
+  evidence: internal/infra/atomicfs/archive.go:808-856
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows extraction also refuses a name holding <>:"|?*\\ or a control character, and one ending in a dot or a space, naming the entry; reserved names include CONIN$, CONOUT$, COM0, LPT0 and the superscript ¹²³ forms, with any extension; a folder a path implies counts in the case-fold check
+  options:
+  - |-
+    only row 23's list: a name with '\\' unpacks into a folder the archive never named
+  lean: every name NTFS cannot hold
+- n: 13
+  decision: 31
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-17T02:17:45Z"
+  attempt: 1
+  claim: |-
+    the guard runs once where the CLI first opens the machine's tree: without an elevated or SYSTEM token every command but version, help, completion and the bundle-only release commands is refused naming Run as administrator, and the P1 gate on the unprotected tree (row 47) is gone
+  evidence: |-
+    `p2-cli.test.exe -test.run TestWindows -test.v` on Windows 11 Pro: --- PASS: TestWindowsKnowsWhichCommandsOpenTheTree, --- PASS: TestWindowsGuardsTheMachineTree
+  action: decided
+- n: 14
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T02:35:15Z"
+  attempt: 1
+  claim: |-
+    a mode set outside atomicfs names no template on Windows: task inputs (0700, 0555, 0444), the identity a recovery moves aside (0400) and the notify outbox inherit their folder's access list, and MatchModes compares Go's emulated bits, so it never puts a template back
+  evidence: internal/lifecycle/ops/task_inputs.go:185-213
+  action: departed
+  proposal: |-
+    ASSUMED: until the phase that ports each path (P3 for task inputs, the identity and secrets), a mode set outside atomicfs on Windows inherits the access list of the folder it is in, which under the machine's tree is SYSTEM and Administrators alone; release trees, state, locks and every file atomicfs writes carry their template from P2
+  options:
+  - |-
+    route every os.Chmod and os.MkdirAll through atomicfs now: touches paths no Windows host reaches before P3
+  lean: port each with its phase
+- n: 15
+  decision: 31
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T02:35:15Z"
+  attempt: 1
+  claim: |-
+    the CLI lists <root>\etc to find the installations before the guard runs, and shell completion reads the tree with no guard; both only read, and everything that writes comes after the guard
+  evidence: internal/cli/root.go:1511
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows, finding the installations under the machine's root and completing a command's values read the tree before the guard; an unelevated read fails with Access is denied, and nothing is written before the guard passes
+  options:
+  - |-
+    run the guard before resolving the layout: the guard then cannot tell the machine's layout from a --root one
+  lean: reads before the guard, writes after
+- n: 16
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T02:35:15Z"
+  attempt: 1
+  claim: |-
+    installation import, the console's first setup and every command but init are refused on a machine with no %ProgramData%\morzer, as row 2 has only the installer or init make it; the installer comes in P4
+  evidence: internal/cli/host_windows.go:160-170
+  action: decided
+- n: 17
+  decision: 43
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T02:35:15Z"
+  attempt: 1
+  claim: |-
+    a mode that grants no write (0400, 0444, 0555) still sets the read-only attribute beside its template, since chmodFile calls os.File.Chmod first
+  evidence: internal/infra/atomicfs/atomicfs.go:328-335
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows a mode sets its template and, where it grants no write, the read-only attribute too; the replacing rename ignores the attribute (row 29)
+  options:
+  - |-
+    skip f.Chmod on Windows: a second code path for one bit no reader depends on
+  lean: keep both
+- n: 18
+  at: "2026-12-17T02:35:15Z"
+  note: |-
+    Followed row 30 over §5.3's prose: an inherit-only CREATOR OWNER ACE on a folder passes the walk, since it applies to children only. Tests not built in P2: protectedDiffers' owner branch, since giving a folder to another owner needs SeRestorePrivilege, and stage-release's RecoverSwap call in ops, whose tests are POSIX's until a later phase ports them; atomicfs's SwapDirs and RecoverSwap tests run on the Windows lane. Docs: explanation/platforms.md and the authoring pages gain a Windows section in the phase where init installs on Windows; P2 lists windows where platform values are listed.
+- n: 19
+  at: "2026-12-17T02:35:19Z"
+  review: |-
+    21 findings: 6 fixed (Compose refused for a runtime-less release on Windows, manifest schema regenerated, a refused placement keeps its hint, an alias of the machine root takes its templates, no sudo anywhere in the Windows console, a first init's leftover removed after a crash), 7 logged (p2#14-18, with partial fixes for the update twin, the second-rename test and the variables and hooks pages), 7 already logged (p2#3-5, p2#7-9, p2#12), 1 outside the change (uncommitted .claude files)

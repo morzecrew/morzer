@@ -77,7 +77,8 @@
             "items": {
               "enum": [
                 "linux",
-                "darwin"
+                "darwin",
+                "windows"
               ],
               "type": "string"
             },
@@ -194,7 +195,8 @@
             "items": {
               "enum": [
                 "linux",
-                "darwin"
+                "darwin",
+                "windows"
               ],
               "type": "string"
             },
@@ -688,7 +690,8 @@
           "items": {
             "enum": [
               "linux",
-              "darwin"
+              "darwin",
+              "windows"
             ],
             "type": "string"
           },
@@ -778,7 +781,8 @@
                       "items": {
                         "enum": [
                           "linux",
-                          "darwin"
+                          "darwin",
+                          "windows"
                         ],
                         "type": "string"
                       },
@@ -808,7 +812,8 @@
               "items": {
                 "enum": [
                   "linux",
-                  "darwin"
+                  "darwin",
+                  "windows"
                 ],
                 "type": "string"
               },
@@ -836,7 +841,8 @@
                         "items": {
                           "enum": [
                             "linux",
-                            "darwin"
+                            "darwin",
+                            "windows"
                           ],
                           "type": "string"
                         },
@@ -881,7 +887,8 @@
             "items": {
               "enum": [
                 "linux",
-                "darwin"
+                "darwin",
+                "windows"
               ],
               "type": "string"
             },

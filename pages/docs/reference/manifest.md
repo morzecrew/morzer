@@ -497,7 +497,7 @@ Checked in preflight and reported by `doctor`.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `architectures` | list | Accepted machine architectures, e.g. `[amd64, arm64]`. |
-| `platforms` | list | The operating systems the release is made for: `linux`, `darwin`. Absent, `[linux]`. See [Platforms](#platforms). |
+| `platforms` | list | The operating systems the release is made for: `linux`, `darwin`, `windows`. Absent, `[linux]`. See [Platforms](#platforms). |
 | `os` | list | The distributions the release was tested on. Each entry has an `id` and a `version` constraint. A mismatch warns. |
 | `tools` | map | Version constraints for external tools, e.g. `docker: ">=24"`. |
 | `memory` | size | Minimum RAM, e.g. `2GiB`. |
@@ -579,10 +579,12 @@ compatibility:
   container's host network and `/dev/net/tun` are the VM's. A TUN profile
   there would route the VM and look like success.
 
-Each list names `linux` or `darwin`, at least one, each once. A profile's
-list stays within the release's, and names a profile the runtime declares.
-Either key needs `compatibility.min_manager_version` of at least `0.18.0`,
-because an older manager refuses it as unknown. `release verify` checks the
+Each list names `linux`, `darwin` or `windows`, at least one, each once. A
+profile's list stays within the release's, and names a profile the runtime
+declares. Either key needs `compatibility.min_manager_version` of at least
+`0.18.0`, because an older manager refuses it as unknown. A release that names
+`windows` needs at least `0.27.0`, the first manager that knows it. No runtime
+runs on Windows yet, so `init` there refuses every release. `release verify` checks the
 shape. It cannot check that a release works on a Mac; [Running a release on a
 Mac](../authoring/running-on-a-mac.md) lists what decides that.
 

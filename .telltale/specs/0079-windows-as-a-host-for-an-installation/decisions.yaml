@@ -297,6 +297,56 @@ decisions:
   text: |-
     a tree at a release's path that will not load is moved aside as .staging-debris-<n> (one kept), by a fetch or by update's stage step, only under a release-store lock both take and after reading the tree again under it; a release found there is kept and its digest compared, and the installed release, by its record or by what current names, is never moved
   from: p1#42
+- id: 61
+  grade: ASSUMED
+  text: |-
+    until a supervisor names the installation's service accounts, the shared template (0750, 0640) grants what the private one does: SYSTEM and Administrators
+  from: p2#3
+- id: 62
+  grade: ASSUMED
+  text: |-
+    under a root that is not the machine's, every template also grants full control to the token's user, unless that user is SYSTEM; under %ProgramData%\morzer it does not
+  from: p2#4
+- id: 63
+  grade: ASSUMED
+  text: |-
+    the question to the service manager before a repair's first rename is built in the phase that wires a Windows runtime; until then the first rename failing on an open file is the only refusal, and it moves nothing
+  from: p2#5
+- id: 64
+  grade: ASSUMED
+  text: |-
+    on Windows every command that opens the machine's tree, doctor included, checks the root and its layout folders first and is refused naming the folder that fails; doctor reports no finding for it, since nothing read from such a tree can be trusted
+  from: p2#7
+- id: 65
+  grade: ASSUMED
+  text: |-
+    init, a dry run included, makes the protected root when it is absent; it holds nothing until a real init writes there
+  from: p2#8
+- id: 66
+  grade: ASSUMED
+  text: |-
+    P3 sets the disk-encryption check on Windows, which turns secrets.ephemeral-storage's advice into 'nothing to mount'; from P2 to P3 doctor runs on the machine's tree and gives the tmpfs advice
+  from: p2#9
+- id: 67
+  grade: ASSUMED
+  text: |-
+    on Windows extraction also refuses a name holding <>:"|?*\\ or a control character, and one ending in a dot or a space, naming the entry; reserved names include CONIN$, CONOUT$, COM0, LPT0 and the superscript ¹²³ forms, with any extension; a folder a path implies counts in the case-fold check
+  from: p2#12
+- id: 68
+  grade: ASSUMED
+  text: |-
+    until the phase that ports each path (P3 for task inputs, the identity and secrets), a mode set outside atomicfs on Windows inherits the access list of the folder it is in, which under the machine's tree is SYSTEM and Administrators alone; release trees, state, locks and every file atomicfs writes carry their template from P2
+  from: p2#14
+- id: 69
+  grade: ASSUMED
+  text: |-
+    on Windows, finding the installations under the machine's root and completing a command's values read the tree before the guard; an unelevated read fails with Access is denied, and nothing is written before the guard passes
+  from: p2#15
+- id: 70
+  grade: ASSUMED
+  text: |-
+    on Windows a mode sets its template and, where it grants no write, the read-only attribute too; the replacing rename ignores the attribute (row 29)
+  from: p2#17
 declined:
 - from: p1#13
   at: "2026-12-17T01:10:49Z"

@@ -2,8 +2,11 @@ package cli
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	osexec "os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -12,6 +15,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -124,18 +128,53 @@ var treeFree = []string{
 	"morzer release key",
 }
 
-// refuseUnprotectedTree refuses a command that would open %ProgramData%\morzer.
-// Nothing protects that tree on Windows until RFC 0079 P2, and decision 2
-// forbids writing to it before it is protected.
-func refuseUnprotectedTree(command string, paths domain.Paths) error {
-	if !paths.SystemLayout() || command == "morzer" {
+// guardMachineTree runs once, where a command first opens %ProgramData%\morzer
+// (RFC 0079 decisions 2, 11, 31 and 32). The command needs an elevated or
+// SYSTEM token; `init` makes the tree protected when it is absent, and no
+// other command makes it; and a tree that anyone else can write is refused,
+// never repaired in place. A tree under --root is the user's, and passes.
+func guardMachineTree(command string, paths domain.Paths) error {
+	if !paths.SystemLayout() || opensNoTree(command) {
 		return nil
 	}
-	for _, free := range treeFree {
-		if command == free || strings.HasPrefix(command, free+" ") {
-			return nil
-		}
-	}
-	return domain.Preflight(nil, "%s would use %s, which morzer does not protect on Windows yet", command, paths.Root()).
-		WithHint("this build installs nothing on Windows; pass --root to use a tree elsewhere")
+	atomicfs.UseMachineRoot(paths.Root())
+	return guardTree(command, paths.Root(), tokenElevated())
 }
+
+// opensNoTree reports whether command is one that never opens the machine's
+// tree.
+func opensNoTree(command string) bool {
+	return command == "morzer" || slices.ContainsFunc(treeFree, func(free string) bool {
+		return command == free || strings.HasPrefix(command, free+" ")
+	})
+}
+
+// guardTree is guardMachineTree for the machine's root at root.
+func guardTree(command, root string, elevated bool) error {
+	if !elevated {
+		return domain.Preflight(nil, "%s opens %s, which only an administrator may open", command, root).
+			WithHint("Run as administrator: open the terminal with Run as administrator and run the command again")
+	}
+	if command == "morzer init" {
+		return atomicfs.EnsureProtectedRoot(root)
+	}
+	if _, err := os.Lstat(root); errors.Is(err, fs.ErrNotExist) {
+		return domain.Preflight(nil, "%s does not exist: morzer is not set up on this machine", root).
+			WithHint("run `morzer init` from a terminal opened with Run as administrator")
+	}
+	return atomicfs.CheckProtectedTree(root)
+}
+
+// tokenElevated reports whether the process's token is elevated, or is SYSTEM's.
+func tokenElevated() bool {
+	token := windows.GetCurrentProcessToken()
+	if token.IsElevated() {
+		return true
+	}
+	user, err := token.GetTokenUser()
+	return err == nil && user.User.Sid.IsWellKnown(windows.WinLocalSystemSid)
+}
+
+// consoleUID is 0: the console never runs sudo on Windows (RFC 0079 decision
+// 31), where the machine's tree admits only an elevated one.
+func consoleUID() int { return 0 }

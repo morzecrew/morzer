@@ -357,3 +357,21 @@ func TestARuntimeNamedThatDoesNotRunHereIsRefused(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "launchd", got)
 }
+
+// A release that declares no runtime runs on the legacy runtime, which no adapter drives
+// on Windows: there it is refused, where on Linux and a Mac it is the legacy
+// runtime it always was (RFC 0079 decision 15).
+func TestAReleaseWithNoRuntimeIsRefusedWhereTheLegacyRuntimeDoesNotRun(t *testing.T) {
+	rel := releaseDeclaring(nil)
+	rel.Manifest.Requirements.Platforms = []domain.Platform{domain.PlatformLinux, domain.PlatformDarwin, domain.PlatformWindows}
+
+	for _, platform := range []string{"linux", "darwin"} {
+		got, err := runtimeForRelease(rel, "", platform, everyAdapter)
+		require.NoError(t, err, platform)
+		assert.Empty(t, got, platform)
+	}
+	_, err := runtimeForRelease(rel, "", "windows", everyAdapter)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "this release declares no runtime, so it runs on compose, which does not run on windows")
+	assert.ErrorIs(t, err, domain.ErrIncompatible)
+}

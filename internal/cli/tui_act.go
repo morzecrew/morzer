@@ -352,9 +352,11 @@ func (c *consoleScopes) machinePaths(context.Context) []domain.Paths {
 }
 
 // effectiveUID and writable are the console's user and what it may write,
-// seams for the tests.
+// seams for the tests. On Windows the user counts as root: the machine's tree
+// admits only an elevated console (RFC 0079 decision 31), and a tree under
+// --root is the user's, so nothing there is ever offered under sudo.
 var (
-	effectiveUID = os.Geteuid
+	effectiveUID = consoleUID
 	writable     = func(dir string) bool { return atomicfs.Writable(dir) == nil }
 )
 

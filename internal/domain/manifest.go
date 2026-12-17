@@ -955,13 +955,20 @@ const FactsRefreshEveryMinManagerVersion = "0.24.0"
 type Platform string
 
 const (
-	PlatformLinux  Platform = "linux"
-	PlatformDarwin Platform = "darwin"
+	PlatformLinux   Platform = "linux"
+	PlatformDarwin  Platform = "darwin"
+	PlatformWindows Platform = "windows"
 )
 
-// KnownPlatforms is every value `platforms` takes. Windows has none until a
-// design gives it one (RFC 0055 §4).
-var KnownPlatforms = []Platform{PlatformLinux, PlatformDarwin}
+// KnownPlatforms is every value `platforms` takes. `windows` joined in RFC
+// 0079 decision 14; a release still runs on Linux alone unless it names
+// another.
+var KnownPlatforms = []Platform{PlatformLinux, PlatformDarwin, PlatformWindows}
+
+// WindowsMinManagerVersion is the manager release that knows the `windows`
+// platform, which an older one refuses as not a platform (RFC 0079 decision
+// 14).
+const WindowsMinManagerVersion = "0.27.0"
 
 // StampLinesEnv is the variable that, set to 1, puts its time on every line the
 // manager writes. A launchd job's plist sets it: launchd writes the output to
@@ -1138,6 +1145,13 @@ func (m Manifest) declaresRuntimeBackup() bool {
 
 // declaresPlatforms reports whether the manifest writes either platforms key,
 // empty included: an older manager refuses the key, not its contents.
+// namesWindows reports whether the release names the windows platform. Every
+// other list of platforms narrows requirements.platforms, so a release that
+// names it anywhere names it there.
+func (m Manifest) namesWindows() bool {
+	return slices.Contains(m.Requirements.Platforms, PlatformWindows)
+}
+
 func (m Manifest) declaresPlatforms() bool {
 	if m.Requirements.Platforms != nil {
 		return true
@@ -2288,6 +2302,12 @@ func (m *Manifest) Validate() error {
 		v.add("compatibility.min_manager_version",
 			"must be at least %s, because the release declares platforms, which an older "+
 				"manager refuses as an unknown field", minimum)
+	}
+	if minimum := MustParseVersion(WindowsMinManagerVersion); m.namesWindows() &&
+		m.Compatibility.MinManagerVersion.LessThan(minimum) {
+		v.add("compatibility.min_manager_version",
+			"must be at least %s, because the release names the windows platform, which an older "+
+				"manager refuses", minimum)
 	}
 	if minimum := MustParseVersion(RuntimePlatformsMinManagerVersion); m.declaresRunsOn() &&
 		m.Compatibility.MinManagerVersion.LessThan(minimum) {

@@ -40,8 +40,8 @@ func TestRunsOnIsValidated(t *testing.T) {
 		want    string
 	}{
 		{"an empty list", both, []Platform{}, "runtimes.compose.runs_on: must list at least one platform"},
-		{"a value it does not take", both, []Platform{"windows"},
-			`runtimes.compose.runs_on: "windows" is not a platform: it takes linux, darwin`},
+		{"a value it does not take", both, []Platform{"freebsd"},
+			`runtimes.compose.runs_on: "freebsd" is not a platform: it takes linux, darwin, windows`},
 		{"a value twice", both, []Platform{PlatformLinux, PlatformLinux}, "runtimes.compose.runs_on: lists linux twice"},
 		{"a platform the release is not made for", nil, []Platform{PlatformDarwin},
 			"runtimes.compose.runs_on: lists darwin, which requirements.platforms does not"},

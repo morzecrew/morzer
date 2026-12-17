@@ -54,7 +54,7 @@ func WriteFile(path string, data []byte, mode fs.FileMode) error {
 	// state passes through here. os.CreateTemp opens at 0600, so the window
 	// is narrower than the final mode rather than wider -- but only until
 	// this widens it, which must happen before the file has its real name.
-	if err := t.Chmod(mode); err != nil {
+	if err := chmodFile(t, t.Name(), mode); err != nil {
 		return domain.Internal(err, "cannot set mode %04o on temporary file for %s", mode.Perm(), path)
 	}
 	if _, err := t.Write(data); err != nil {
@@ -122,7 +122,7 @@ func CreateExclusive(path string, data []byte, mode fs.FileMode) (bool, error) {
 	// The link is what keeps the file; the temporary name always goes.
 	defer func() { _ = os.Remove(tmp.Name()) }()
 
-	writeErr := tmp.Chmod(mode)
+	writeErr := chmodFile(tmp, tmp.Name(), mode)
 	if writeErr == nil {
 		_, writeErr = tmp.Write(data)
 	}
@@ -238,7 +238,7 @@ func WriteFileInAs(root *os.Root, rel string, data []byte, mode fs.FileMode, uid
 		return domain.Internal(err, "cannot write %s", rel)
 	}
 	// Create honours mode only modulo umask, so set it explicitly.
-	if err := f.Chmod(mode); err != nil {
+	if err := chmodFile(f, filepath.Join(root.Name(), tmp), mode); err != nil {
 		cleanup()
 		return domain.Internal(err, "cannot set mode on %s", rel)
 	}
@@ -311,10 +311,37 @@ func parentDirMode(mode fs.FileMode) fs.FileMode {
 // creates. Existing directories keep their permissions: `init` sets them, and
 // a later `apply` has no business widening what an operator narrowed.
 func MkdirAll(path string, mode fs.FileMode) error {
+	created := missingAncestors(path)
 	if err := os.MkdirAll(path, mode); err != nil {
 		return domain.Internal(err, "cannot create directory %s", path)
 	}
+	// On Windows a new directory would inherit its parent's access list
+	// rather than take the one its mode names. The last is the ancestor
+	// that already existed.
+	for _, dir := range created[:max(len(created)-1, 0)] {
+		if err := applyTemplate(dir, mode, true); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// chmodFile sets an open file's mode, and on Windows the access list the mode
+// names (RFC 0079 decision 3).
+func chmodFile(f *os.File, path string, mode fs.FileMode) error {
+	if err := f.Chmod(mode); err != nil {
+		return err
+	}
+	return applyTemplate(path, mode, false)
+}
+
+// ChmodDir is os.Chmod for a directory, and on Windows the access list the
+// mode names.
+func ChmodDir(path string, mode fs.FileMode) error {
+	if err := os.Chmod(path, mode); err != nil {
+		return err
+	}
+	return applyTemplate(path, mode, true)
 }
 
 // Rename renames from over to, replacing what is there: rename(2) on Unix, and
@@ -358,7 +385,7 @@ func MkdirFresh(path string, mode fs.FileMode) error {
 		return domain.Internal(err, "cannot create directory %s", path)
 	}
 	// Mkdir honours mode only modulo umask.
-	if err := os.Chmod(path, mode); err != nil {
+	if err := ChmodDir(path, mode); err != nil {
 		return domain.Internal(err, "cannot set mode %04o on %s", mode.Perm(), path)
 	}
 	return nil
@@ -368,10 +395,10 @@ func MkdirFresh(path string, mode fs.FileMode) error {
 // exists. Used for the directories whose permissions are a security property:
 // the 0700 secret render directory above all.
 func MkdirExact(path string, mode fs.FileMode) error {
-	if err := os.MkdirAll(path, mode); err != nil {
-		return domain.Internal(err, "cannot create directory %s", path)
+	if err := MkdirAll(path, mode); err != nil {
+		return err
 	}
-	if err := os.Chmod(path, mode); err != nil {
+	if err := ChmodDir(path, mode); err != nil {
 		return domain.Internal(err, "cannot set mode %04o on %s", mode.Perm(), path)
 	}
 	return nil
@@ -400,9 +427,10 @@ func MkdirMineNoFollow(path string, mode fs.FileMode) error {
 // mkdirExactNoFollow refuses a directory owner does not own, unless owner is
 // negative.
 func mkdirExactNoFollow(path string, mode fs.FileMode, owner int) error {
-	//nolint:gosec // on the way to a bind, which a Mac's Docker Desktop user passes through (RFC 0055 decision 16)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return domain.Internal(err, "cannot create directory %s", filepath.Dir(path))
+	// On the way to a bind, which a Mac's Docker Desktop user passes through
+	// (RFC 0055 decision 16).
+	if err := MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
 	}
 	if err := os.Mkdir(path, mode); err != nil && !errors.Is(err, fs.ErrExist) {
 		return domain.Internal(err, "cannot create directory %s", path)
@@ -428,6 +456,9 @@ func mkdirAllIn(root *os.Root, rel string, mode fs.FileMode) error {
 		}
 		if err == nil {
 			err = root.Chmod(cur, mode)
+		}
+		if err == nil {
+			err = applyTemplate(filepath.Join(root.Name(), cur), mode, true)
 		}
 		if err != nil {
 			return domain.Internal(err, "cannot create directory %s inside %s", cur, root.Name())
@@ -550,11 +581,8 @@ func CheckMode(path string, want fs.FileMode) (ok bool, detail string, err error
 	if !info.IsDir() && want.IsDir() {
 		return false, "is not a directory", nil
 	}
-	got := info.Mode().Perm()
-	if got != want.Perm() {
-		return false, fmt.Sprintf("mode is %04o, expected %04o", got, want.Perm()), nil
-	}
-	return true, "", nil
+	detail, err = modeDiffers(path, info, want)
+	return detail == "", detail, err
 }
 
 // CheckOwner verifies a path's owner the way CheckMode verifies its mode. A

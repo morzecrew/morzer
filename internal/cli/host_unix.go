@@ -38,6 +38,10 @@ func quietTerminal(fd int) (restore func() error, err error) {
 	return func() error { return unix.IoctlSetTermios(fd, setTermios, saved) }, nil
 }
 
-// refuseUnprotectedTree refuses nothing: the system layout's directories are
-// protected by their modes as they are made.
-func refuseUnprotectedTree(string, domain.Paths) error { return nil }
+// guardMachineTree refuses nothing: the system layout's directories are
+// protected by their modes as they are made, and a command that needs root
+// says so where it writes.
+func guardMachineTree(string, domain.Paths) error { return nil }
+
+// consoleUID is the console's effective uid.
+func consoleUID() int { return os.Geteuid() }

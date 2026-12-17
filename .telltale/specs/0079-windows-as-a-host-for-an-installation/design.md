@@ -2,7 +2,8 @@
 
 - **Status:** 🚧 In progress. Spikes S1–S5 ran on windows-latest and on
   Windows 11 Home and Pro under QEMU, merged in #808; P1 (the build
-  and its host primitives) merged in #812; P2 (the tree) is next. Proposed 2026-12-05 for #534 and ruled by the author
+  and its host primitives) merged in #812; P2 (the protected tree, elevation and the windows platform) is in review
+  in #817. Proposed 2026-12-05 for #534 and ruled by the author
   the same day: decisions 1 and 3–14, each its lean. Decision 2 is `LOCKED`.
   Rows from 24 on were proposed by review of #554 and ruled as leaned. A
   Windows machine runs a release only once RFC 0074's P5, the SCM adapter, is
