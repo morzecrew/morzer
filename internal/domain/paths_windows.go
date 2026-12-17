@@ -14,8 +14,9 @@ import (
 const runRoot = "/run"
 
 // sharedDirMode is the mode of the managed directories a service passes
-// through: the shared template, which adds read for the installation's
-// services (RFC 0079 decision 3).
+// through: the shared template, which is the private one until a supervisor
+// names the installation's service accounts, and then adds read for them
+// (RFC 0079 decision 3).
 const sharedDirMode = 0o750
 
 // machineRoot is the root of the production layout, `%ProgramData%\morzer`

@@ -1441,7 +1441,7 @@ func stepStageUpdate(d *Deps, from domain.ReleaseRecord, source, staged domain.R
 			// MkdirTemp creates 0700; the release store is 0755, as
 			// CopyTree and ExtractTarZst would have made the final
 			// path themselves.
-			if err := os.Chmod(tmp, 0o755); err != nil {
+			if err := atomicfs.ChmodDir(tmp, 0o755); err != nil {
 				return domain.Internal(err, "cannot set mode on the staged release")
 			}
 			// Every directory entry inside the tree, then the tree's

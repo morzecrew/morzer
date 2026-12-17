@@ -137,6 +137,7 @@ func guardMachineTree(command string, paths domain.Paths) error {
 	if !paths.SystemLayout() || opensNoTree(command) {
 		return nil
 	}
+	atomicfs.UseMachineRoot(paths.Root())
 	return guardTree(command, paths.Root(), tokenElevated())
 }
 
@@ -173,3 +174,7 @@ func tokenElevated() bool {
 	user, err := token.GetTokenUser()
 	return err == nil && user.User.Sid.IsWellKnown(windows.WinLocalSystemSid)
 }
+
+// consoleUID is 0: the console never runs sudo on Windows (RFC 0079 decision
+// 31), where the machine's tree admits only an elevated one.
+func consoleUID() int { return 0 }

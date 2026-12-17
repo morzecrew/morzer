@@ -40,7 +40,7 @@ variable that is not here resolves to its `:-` fallback or to empty.
 | `<PRODUCT>_VERSION` | The release version. |
 | `<PRODUCT>_PROFILE` | The active deployment profiles, comma-joined in layering order: one name for one, empty for none. |
 | `<PRODUCT>_DOMAIN` | The canonical domain. **Absent** when the installation has none, so carry a `:-` fallback. |
-| `<PRODUCT>_PLATFORM` | The host's platform: `linux` or `darwin`, the words `requirements.platforms` uses. Needs [0.24.0](#where-the-release-runs). |
+| `<PRODUCT>_PLATFORM` | The host's platform: `linux`, `darwin` or `windows`, the words `requirements.platforms` uses. Needs [0.24.0](#where-the-release-runs). |
 | `<PRODUCT>_ARCHITECTURE` | The host's architecture: `amd64` or `arm64`, the words `requirements.architectures` uses. Needs [0.24.0](#where-the-release-runs). |
 
 Three families take their names from your release:
@@ -129,7 +129,7 @@ available:
 | `.Secrets` | Secret name → the **path** of its rendered file. Never a value. |
 | `.Domains` | Every configured domain, first one canonical. |
 | `.Parameters` | Every declared [parameter](parameters.md), holding the operator's value or the release's default. |
-| `.Host` | `.Platform`, `linux` or `darwin`, and `.Architecture`, `amd64` or `arm64`: the machine the template renders on, and nothing that tells one machine from another. |
+| `.Host` | `.Platform`, `linux`, `darwin` or `windows`, and `.Architecture`, `amd64` or `arm64`: the machine the template renders on, and nothing that tells one machine from another. |
 
 ```yaml
 server:
@@ -282,7 +282,7 @@ what differs between them:
 
 | Name | Values |
 | --- | --- |
-| `.Host.Platform` | `linux` or `darwin` |
+| `.Host.Platform` | `linux`, `darwin` or `windows` |
 | `.Host.Architecture` | `amd64` or `arm64` |
 | `.Installation.Runtime` | `compose` or `quadlet`; `compose` for an installation from before runtimes were recorded |
 

@@ -60,3 +60,11 @@ func TestWindowsGuardsTheMachineTree(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "inherits its permissions")
 }
+
+// The console never offers an action under sudo on Windows, where Windows 11
+// ships one: the machine's tree admits only an elevated console.
+func TestWindowsOffersNothingUnderSudo(t *testing.T) {
+	system := domain.DefaultPaths("acme")
+	assert.False(t, needsSudo(system))
+	assert.False(t, setupNeedsSudo(system))
+}

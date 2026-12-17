@@ -15,8 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inheritance off and full control for SYSTEM and Administrators alone, and
   refuses a tree anyone else can write rather than repairing it. Every
   command that opens the tree needs a terminal opened with Run as
-  administrator. File modes map to three access lists: private, shared and
-  readable by Users. A release that unpacks to a name Windows cannot hold, a
+  administrator. File modes map to access lists: SYSTEM and Administrators
+  alone, and for a mode others may read, Users too. A release that unpacks to a name Windows cannot hold, a
   reserved device name, a `:` or a name that differs from another only in
   case, is refused naming the entry. No runtime runs on Windows yet, so `init`
   there still refuses every release (RFC 0079 P2).

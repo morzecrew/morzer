@@ -193,3 +193,69 @@ entries:
   evidence: |-
     `p2-cli.test.exe -test.run TestWindows -test.v` on Windows 11 Pro: --- PASS: TestWindowsKnowsWhichCommandsOpenTheTree, --- PASS: TestWindowsGuardsTheMachineTree
   action: decided
+- n: 14
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T02:35:15Z"
+  attempt: 1
+  claim: |-
+    a mode set outside atomicfs names no template on Windows: task inputs (0700, 0555, 0444), the identity a recovery moves aside (0400) and the notify outbox inherit their folder's access list, and MatchModes compares Go's emulated bits, so it never puts a template back
+  evidence: internal/lifecycle/ops/task_inputs.go:185-213
+  action: departed
+  proposal: |-
+    ASSUMED: until the phase that ports each path (P3 for task inputs, the identity and secrets), a mode set outside atomicfs on Windows inherits the access list of the folder it is in, which under the machine's tree is SYSTEM and Administrators alone; release trees, state, locks and every file atomicfs writes carry their template from P2
+  options:
+  - |-
+    route every os.Chmod and os.MkdirAll through atomicfs now: touches paths no Windows host reaches before P3
+  lean: port each with its phase
+- n: 15
+  decision: 31
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T02:35:15Z"
+  attempt: 1
+  claim: |-
+    the CLI lists <root>\etc to find the installations before the guard runs, and shell completion reads the tree with no guard; both only read, and everything that writes comes after the guard
+  evidence: internal/cli/root.go:1511
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows, finding the installations under the machine's root and completing a command's values read the tree before the guard; an unelevated read fails with Access is denied, and nothing is written before the guard passes
+  options:
+  - |-
+    run the guard before resolving the layout: the guard then cannot tell the machine's layout from a --root one
+  lean: reads before the guard, writes after
+- n: 16
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-17T02:35:15Z"
+  attempt: 1
+  claim: |-
+    installation import, the console's first setup and every command but init are refused on a machine with no %ProgramData%\morzer, as row 2 has only the installer or init make it; the installer comes in P4
+  evidence: internal/cli/host_windows.go:160-170
+  action: decided
+- n: 17
+  decision: 43
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T02:35:15Z"
+  attempt: 1
+  claim: |-
+    a mode that grants no write (0400, 0444, 0555) still sets the read-only attribute beside its template, since chmodFile calls os.File.Chmod first
+  evidence: internal/infra/atomicfs/atomicfs.go:328-335
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows a mode sets its template and, where it grants no write, the read-only attribute too; the replacing rename ignores the attribute (row 29)
+  options:
+  - |-
+    skip f.Chmod on Windows: a second code path for one bit no reader depends on
+  lean: keep both
+- n: 18
+  at: "2026-12-17T02:35:15Z"
+  note: |-
+    Followed row 30 over §5.3's prose: an inherit-only CREATOR OWNER ACE on a folder passes the walk, since it applies to children only. Tests not built in P2: protectedDiffers' owner branch, since giving a folder to another owner needs SeRestorePrivilege, and stage-release's RecoverSwap call in ops, whose tests are POSIX's until a later phase ports them; atomicfs's SwapDirs and RecoverSwap tests run on the Windows lane. Docs: explanation/platforms.md and the authoring pages gain a Windows section in the phase where init installs on Windows; P2 lists windows where platform values are listed.
+- n: 19
+  at: "2026-12-17T02:35:19Z"
+  review: |-
+    21 findings: 6 fixed (Compose refused for a runtime-less release on Windows, manifest schema regenerated, a refused placement keeps its hint, an alias of the machine root takes its templates, no sudo anywhere in the Windows console, a first init's leftover removed after a crash), 7 logged (p2#14-18, with partial fixes for the update twin, the second-rename test and the variables and hooks pages), 7 already logged (p2#3-5, p2#7-9, p2#12), 1 outside the change (uncommitted .claude files)

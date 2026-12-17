@@ -292,3 +292,29 @@ func TestAPlacementMovesNothingWhileAFileInItIsHeld(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, kept, "nothing left to undo")
 }
+
+// A second rename that fails, here over a file held open in the staged tree,
+// puts the tree it set aside back before it returns (RFC 0079 decision 27).
+func TestAPlacementPutsTheTreeBackWhenTheSecondRenameFails(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, ".staging-1"), filepath.Join(dir, "1.0.0")
+	require.NoError(t, os.MkdirAll(a, 0o755))
+	require.NoError(t, os.MkdirAll(b, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(a, "from"), []byte("new"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(b, "from"), []byte("old"), 0o600))
+
+	held, err := os.Open(filepath.Join(a, "from"))
+	require.NoError(t, err)
+	err = SwapDirs(a, b)
+	_ = held.Close()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "which is back as it was")
+
+	got, err := os.ReadFile(filepath.Join(b, "from"))
+	require.NoError(t, err)
+	assert.Equal(t, "old", string(got))
+	got, err = os.ReadFile(filepath.Join(a, "from"))
+	require.NoError(t, err)
+	assert.Equal(t, "new", string(got))
+	assert.NoDirExists(t, asideName(b))
+}

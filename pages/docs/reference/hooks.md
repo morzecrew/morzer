@@ -50,7 +50,7 @@ is the release's name whatever the installation is called, so an installation
 | `<PRODUCT>_DRY_RUN` | `1` during a plan, `0` otherwise. |
 | `<PRODUCT>_RESULT_FD` | The descriptor to write the structured result to. Always `3`. |
 | `<PRODUCT>_BOOT_STAGE` | The stage a [boot step](#a-boot-step) runs at, `before-network` or `before-services`. Absent from every hook. |
-| `<PRODUCT>_PLATFORM` | The host's platform, `linux` or `darwin`, as a template's `.Host.Platform`. |
+| `<PRODUCT>_PLATFORM` | The host's platform, `linux`, `darwin` or `windows`, as a template's `.Host.Platform`. |
 | `<PRODUCT>_ARCHITECTURE` | The host's architecture, `amd64` or `arm64`, as a template's `.Host.Architecture`. |
 | `<PRODUCT>_RUNTIME` | The runtime the installation runs under, `compose` or `quadlet`, as a template's `.Installation.Runtime`. |
 

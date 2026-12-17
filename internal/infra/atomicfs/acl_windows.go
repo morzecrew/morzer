@@ -83,9 +83,16 @@ var currentUser = sync.OnceValue(func() string {
 	return user.User.Sid.String()
 })
 
-// machineRoot is %ProgramData%\morzer, a seam for the tests, which cannot
-// make that tree their own.
+// machineRoot is %ProgramData%\morzer as the paths in use spell it, which
+// UseMachineRoot sets, and a seam for the tests, which cannot make that tree
+// their own.
 var machineRoot = domain.MachineRoot
+
+// UseMachineRoot names root as the machine's tree for the templates, spelled
+// as the layout in use spells it: by another case, a short name or a junction
+// it is the same tree, which no template grants its user (RFC 0079 decision
+// 57).
+func UseMachineRoot(root string) { machineRoot = func() string { return root } }
 
 // inMachineTree reports whether path is the machine's root or under it.
 func inMachineTree(path string) bool {
