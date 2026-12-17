@@ -570,3 +570,39 @@ entries:
   action: decided
   proposal: |-
     ASSUMED: Windows calls that take a path pass it bare, as os does on Windows 10 1703 and later, where Go's runtime makes the process long-path aware; no \\?\ prefix is added
+- n: 41
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-17T01:10:43Z"
+  attempt: 1
+  claim: |-
+    release fetch takes no deployment lock, so removing a failed fetch's copy from the store (3092c4c6) could remove the release a concurrent fetch of the same version had just finished; review of #812 found it
+  evidence: internal/lifecycle/ops/fetch.go:95-125
+  action: decided
+  proposal: |-
+    ASSUMED: a fetch into the release store writes into its own .fetch-* directory beside the store (in the directory that holds releases, so the move is a rename), verifies and loads the bundle there, syncs its tree, and renames it into place; a failure removes only that directory, and one a killed fetch left is removed after a day by the next fetch or update and named by doctor's storage.fetch-staging check, as staging's are
+  options:
+  - |-
+    fetch into the store's version directory and remove it on failure: a failure can remove another fetch's finished release
+  - |-
+    .fetch-* inside the store: the image and payload cleanups take it for a release and withhold collection
+  lean: own directory beside the store, renamed into place
+- n: 42
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-17T01:10:43Z"
+  attempt: 1
+  claim: |-
+    with publication by rename, a version directory with no manifest left by a fetch killed under the old fetch-in-place blocked every later fetch of that version, and moving it aside could race another fetch or an update moving a release in; review of #812 found both
+  evidence: internal/lifecycle/ops/fetch.go:178-210
+  action: decided
+  proposal: |-
+    ASSUMED: a tree at a release's path that will not load is moved aside as .staging-debris-<n> (one kept), by a fetch or by update's stage step, only under a release-store lock both take and after reading the tree again under it; a release found there is kept and its digest compared, and the installed release, by its record or by what current names, is never moved
+  options:
+  - |-
+    refuse and name the directory to remove: a retry fails until someone removes it by hand
+  - |-
+    move aside without a lock and put back a release found aside: the published path is absent meanwhile, and a crash strands it under the debris name
+  lean: move aside under the release-store lock, read again under it

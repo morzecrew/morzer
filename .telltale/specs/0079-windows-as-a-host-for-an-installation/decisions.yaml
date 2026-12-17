@@ -157,3 +157,8 @@ decisions:
   grade: ASSUMED
   text: |-
     **How deep decision 2's check of an existing tree goes.** `init` and `doctor` check the root (`%ProgramData%\morzer`) and the layout's folders: `etc`, `var`, `var\lib`, `run` and `opt` under it, and each installation's folder in each of them. Each must be owned by SYSTEM or Administrators, must not inherit its permissions, and must give no one else any right to write, add, delete or change permissions. Files and deeper folders are not walked: only an administrator can write inside a root that passes. A folder that fails is refused, never repaired in place, as decision 2 says. Ruled by the owner 2026-12-16, over walking the whole tree, which would be slow over large release trees.
+declined:
+- from: p1#13
+  at: "2026-12-17T01:10:49Z"
+  why: |-
+    the owner, 2026-12-16: logged against row 2 by mistake; the build complies with it (p1#19)
