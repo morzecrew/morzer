@@ -17,27 +17,40 @@ func asideName(b string) string {
 	return filepath.Join(filepath.Dir(b), ".placing-"+filepath.Base(b))
 }
 
+// swapRename is the rename SwapDirs makes, a seam for the tests, which cannot
+// make a rename into a name just vacated fail.
+var swapRename = replaceFile
+
 // SwapDirs exchanges a and b with three renames, since NTFS has no atomic
 // exchange (RFC 0079 decisions 19 and 27): b goes aside, a comes in, and what
 // was b goes to a. A first rename that fails moves nothing, which is how a
 // repair is refused while a running process holds a file in b open. A second
-// that fails puts b back before it returns. Between the two, b is missing; a
-// crash there is undone by RecoverSwap when the step runs again.
+// or a third that fails undoes the ones before it, so an error means nothing
+// was exchanged. Between the renames, a crash is undone by RecoverSwap when
+// the step runs again.
 func SwapDirs(a, b string) error {
 	aside := asideName(b)
-	if err := replaceFile(b, aside); err != nil {
+	if err := swapRename(b, aside); err != nil {
 		return domain.Preflight(err, "cannot move %s aside, so nothing has moved: a running process may hold a file in it open", b).
 			WithHint("stop the installation's services, then run the command again")
 	}
-	if err := replaceFile(a, b); err != nil {
-		if back := replaceFile(aside, b); back != nil {
+	if err := swapRename(a, b); err != nil {
+		if back := swapRename(aside, b); back != nil {
 			return domain.Internal(errors.Join(err, back),
 				"cannot move %s into place, nor %s back from %s; running the command again puts it back", a, b, aside)
 		}
 		return domain.Internal(err, "cannot move %s into place at %s, which is back as it was", a, b)
 	}
-	if err := replaceFile(aside, a); err != nil {
-		return domain.Internal(err, "placed %s, but cannot move what it replaced from %s to %s", b, aside, a)
+	if err := swapRename(aside, a); err != nil {
+		if back := swapRename(b, a); back != nil {
+			return domain.Internal(errors.Join(err, back),
+				"placed %s, but cannot move what it replaced from %s to %s, nor take the placement back", b, aside, a)
+		}
+		if back := swapRename(aside, b); back != nil {
+			return domain.Internal(errors.Join(err, back),
+				"cannot put %s back from %s; running the command again puts it back", b, aside)
+		}
+		return domain.Internal(err, "cannot move what %s held to %s, so %s is back as it was", b, a, b)
 	}
 	return nil
 }

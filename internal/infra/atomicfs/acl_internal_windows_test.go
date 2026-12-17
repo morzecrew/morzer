@@ -3,6 +3,8 @@ package atomicfs
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -47,28 +49,56 @@ func TestAModeSetsTheTemplateItNames(t *testing.T) {
 		mode  fs.FileMode
 		users bool
 	}{{0o600, false}, {0o640, false}, {0o644, true}, {0o400, false}} {
-		path := filepath.Join(dir, "sub", tc.mode.String())
-		require.NoError(t, WriteFile(path, []byte("x"), tc.mode))
+		t.Run(fmt.Sprintf("%04o", tc.mode), func(t *testing.T) {
+			path := filepath.Join(dir, tc.mode.String())
+			require.NoError(t, WriteFile(path, []byte("x"), tc.mode))
 
-		isProtected, aces := daclOf(t, path)
-		assert.True(t, isProtected, "%s: inheritance off", tc.mode)
-		assert.True(t, grants(aces, sidSystem), "%s: SYSTEM", tc.mode)
-		assert.True(t, grants(aces, sidAdministrators), "%s: Administrators", tc.mode)
-		assert.True(t, grants(aces, currentUser()), "%s: the tree's own user", tc.mode)
-		assert.Equal(t, tc.users, grants(aces, sidUsers), "%s: Users", tc.mode)
+			isProtected, aces := daclOf(t, path)
+			assert.True(t, isProtected, "inheritance off")
+			assert.True(t, grants(aces, sidSystem), "SYSTEM")
+			assert.True(t, grants(aces, sidAdministrators), "Administrators")
+			assert.True(t, grants(aces, currentUser()), "the tree's own user")
+			assert.Equal(t, tc.users, grants(aces, sidUsers), "Users")
 
-		ok, detail, err := CheckMode(path, tc.mode)
-		require.NoError(t, err)
-		assert.True(t, ok, "%s: %s", tc.mode, detail)
+			ok, detail, err := CheckMode(path, tc.mode)
+			require.NoError(t, err)
+			assert.True(t, ok, detail)
+		})
 	}
 
-	ok, detail, err := CheckMode(filepath.Join(dir, "sub", fs.FileMode(0o600).String()), 0o644)
-	require.NoError(t, err)
-	assert.False(t, ok)
-	assert.Equal(t, "access list is not the public template of mode 0644", detail)
+	t.Run("another mode's template", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "secret")
+		require.NoError(t, WriteFile(path, []byte("x"), 0o600))
+		ok, detail, err := CheckMode(path, 0o644)
+		require.NoError(t, err)
+		assert.False(t, ok)
+		assert.Equal(t, "access list is not the public template of mode 0644", detail)
+	})
 
-	// The folder WriteFile made for a 0600 file is private, inheritance off.
-	ok, detail, err = CheckMode(filepath.Join(dir, "sub"), 0o700)
+	t.Run("the folder a first write makes", func(t *testing.T) {
+		sub := filepath.Join(t.TempDir(), "sub")
+		require.NoError(t, WriteFile(filepath.Join(sub, "secret"), []byte("x"), 0o600))
+		ok, detail, err := CheckMode(sub, 0o700)
+		require.NoError(t, err)
+		assert.True(t, ok, "private, inheritance off: %s", detail)
+	})
+}
+
+// MatchModes gives a file the template its source's mode names even where the
+// mode bits Go shows already match, as they do for any file without the
+// read-only attribute.
+func TestMatchModesPutsTheTemplateBack(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(src, "app"), []byte("x"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dst, "app"), []byte("x"), 0o644))
+	info, err := os.Stat(filepath.Join(src, "app"))
+	require.NoError(t, err)
+	ok, _, err := CheckMode(filepath.Join(dst, "app"), info.Mode().Perm())
+	require.NoError(t, err)
+	require.False(t, ok, "a file os made inherits its folder's access list")
+
+	require.NoError(t, MatchModes(src, dst))
+	ok, detail, err := CheckMode(filepath.Join(dst, "app"), info.Mode().Perm())
 	require.NoError(t, err)
 	assert.True(t, ok, detail)
 }
@@ -143,6 +173,9 @@ func TestTheWalkJudgesOneEntryByItsOwnerAndItsAccessList(t *testing.T) {
 		{"Users may delete a folder's child", "O:BAD:(A;;FA;;;BA)(A;;0x40;;;BU)", true, "can be replaced by"},
 		{"Everyone has full control", "O:BAD:(A;;FA;;;WD)", false, "can be replaced by"},
 		{"a denial is not a grant", "O:BAD:(A;;FA;;;BA)(D;;FA;;;BU)", false, ""},
+		{"a conditional grant is a grant", "O:BAD:(A;;FA;;;BA)(XA;;FA;;;BU;(Member_of {SID(BA)}))", false, "can be replaced by"},
+		{"an object grant is a grant", "O:BAD:(A;;FA;;;BA)(OA;;WD;bf967aba-0de6-11d0-a285-00aa003049e2;;BU)", false, "can be replaced by"},
+		{"a conditional denial is not a grant", "O:BAD:(A;;FA;;;BA)(XD;;FA;;;BU;(Member_of {SID(BA)}))", false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sd, err := windows.SecurityDescriptorFromString(tc.sddl)
@@ -228,6 +261,16 @@ func TestTheProtectedTreeIsMadeAndChecked(t *testing.T) {
 
 	require.NoError(t, os.Symlink(t.TempDir(), run))
 	refused(run + " is a link or junction")
+	require.NoError(t, os.Remove(run))
+
+	// A conditional grant is a grant: no allow type is taken as harmless.
+	require.NoError(t, MkdirAll(run, 0o700))
+	sd, err = windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(XA;;0x2;;;BU;(Member_of {SID(BA)}))")
+	require.NoError(t, err)
+	dacl, _, err = sd.DACL()
+	require.NoError(t, err)
+	require.NoError(t, windows.SetNamedSecurityInfo(run, windows.SE_FILE_OBJECT, setProtectedDACL, nil, nil, dacl, nil))
+	refused(run + " can be written by")
 	require.NoError(t, os.Remove(run))
 
 	require.NoError(t, CheckProtectedTree(root))
@@ -316,5 +359,34 @@ func TestAPlacementPutsTheTreeBackWhenTheSecondRenameFails(t *testing.T) {
 	got, err = os.ReadFile(filepath.Join(a, "from"))
 	require.NoError(t, err)
 	assert.Equal(t, "new", string(got))
+	assert.NoDirExists(t, asideName(b))
+}
+
+// A placement whose last rename fails, putting what b held at a, takes the
+// first two back, so its error still means nothing was exchanged.
+func TestAPlacementPutsBothTreesBackWhenTheLastRenameFails(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, ".staging-1"), filepath.Join(dir, "1.0.0")
+	require.NoError(t, os.MkdirAll(a, 0o755))
+	require.NoError(t, os.MkdirAll(b, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(a, "from"), []byte("new"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(b, "from"), []byte("old"), 0o600))
+	calls := 0
+	swapRename = func(from, to string) error {
+		if calls++; calls == 3 {
+			return errors.New("the third rename fails")
+		}
+		return replaceFile(from, to)
+	}
+	t.Cleanup(func() { swapRename = replaceFile })
+
+	err := SwapDirs(a, b)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is back as it was")
+	for path, want := range map[string]string{a: "new", b: "old"} {
+		got, err := os.ReadFile(filepath.Join(path, "from"))
+		require.NoError(t, err)
+		assert.Equal(t, want, string(got), path)
+	}
 	assert.NoDirExists(t, asideName(b))
 }

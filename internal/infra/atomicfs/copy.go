@@ -427,7 +427,14 @@ func MatchModes(src, dst string) error {
 		}
 		target := filepath.Join(dst, rel)
 		have, err := os.Lstat(target)
-		if err != nil || have.Mode().Type() != want.Mode().Type() || have.Mode().Perm() == want.Mode().Perm() {
+		if err != nil || have.Mode().Type() != want.Mode().Type() {
+			return nil
+		}
+		// What the host checks a mode by: its bits, or on Windows the
+		// access list it names, which bits that match do not show.
+		if why, err := modeDiffers(target, have, want.Mode().Perm()); err != nil {
+			return err
+		} else if why == "" {
 			return nil
 		}
 		err = os.Chmod(target, want.Mode().Perm())

@@ -19,13 +19,13 @@ func TestWindowsKnowsWhichCommandsOpenTheTree(t *testing.T) {
 		"morzer release prune", "morzer release trust add", "morzer release list", "morzer release fetch",
 		"morzer versions",
 	} {
-		assert.False(t, opensNoTree(command), command)
+		t.Run(command, func(t *testing.T) { assert.False(t, opensNoTree(command)) })
 	}
 	for _, command := range []string{
 		"morzer", "morzer version", "morzer help", "morzer release verify", "morzer release sign",
 		"morzer completion powershell",
 	} {
-		assert.True(t, opensNoTree(command), command)
+		t.Run(command, func(t *testing.T) { assert.True(t, opensNoTree(command)) })
 	}
 	assert.NoError(t, guardMachineTree("morzer status", domain.PathsUnder(t.TempDir(), "acme")),
 		"a tree under --root is the user's")
@@ -47,6 +47,11 @@ func TestWindowsGuardsTheMachineTree(t *testing.T) {
 	assert.Contains(t, err.Error(), "does not exist")
 	assert.NoDirExists(t, root, "only init makes the tree")
 
+	// Making the tree sets its owner to Administrators, which only an
+	// elevated token may.
+	if !tokenElevated() {
+		t.Skip("the rest makes the tree, which needs an elevated token")
+	}
 	require.NoError(t, guardTree("morzer init", root, true))
 	assert.DirExists(t, root)
 	require.NoError(t, guardTree("morzer status", root, true), "the tree init made passes")

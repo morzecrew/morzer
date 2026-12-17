@@ -139,11 +139,27 @@ func modeDiffers(path string, info fs.FileInfo, want fs.FileMode) (string, error
 }
 
 type winACE struct {
+	kind  byte
 	allow bool
 	flags byte
 	mask  uint32
 	sid   string
 }
+
+// The ACE types that deny: plain, object, callback and callback object. Every
+// other type in an access list counts as a grant, so one this code does not
+// know, a conditional allow among them, is never taken as harmless.
+func denies(kind byte) bool {
+	switch kind {
+	case windows.ACCESS_DENIED_ACE_TYPE, 0x6, 0xa, 0xc:
+		return true
+	}
+	return false
+}
+
+// objectACE says the ACE carries a flags field and up to two GUIDs between its
+// mask and its SID: the allow and deny object types, and their callback forms.
+func objectACE(kind byte) bool { return kind == 0x5 || kind == 0x6 || kind == 0xb || kind == 0xc }
 
 // acesOf lists a security descriptor's DACL.
 func acesOf(sd *windows.SECURITY_DESCRIPTOR) ([]winACE, error) {
@@ -160,8 +176,16 @@ func acesOf(sd *windows.SECURITY_DESCRIPTOR) ([]winACE, error) {
 		if err := windows.GetAce(dacl, i, &a); err != nil {
 			return nil, err
 		}
-		sid := (*windows.SID)(unsafe.Pointer(&a.SidStart)) //nolint:gosec // the SID follows the ACE header in the ACL
-		out = append(out, winACE{allow: a.Header.AceType == windows.ACCESS_ALLOWED_ACE_TYPE,
+		start := unsafe.Pointer(&a.SidStart) //nolint:gosec // the SID follows the ACE's mask in the ACL
+		if kind := a.Header.AceType; objectACE(kind) {
+			// The object types put a flags field where the SID would be,
+			// then an object type GUID and an inherited one, each only
+			// when its flag is set.
+			guids := *(*uint32)(start) //nolint:gosec // the flags field of an object ACE
+			start = unsafe.Add(start, 4+16*int(guids&1)+16*int(guids>>1&1))
+		}
+		sid := (*windows.SID)(start)
+		out = append(out, winACE{kind: a.Header.AceType, allow: !denies(a.Header.AceType),
 			flags: a.Header.AceFlags, mask: uint32(a.Mask), sid: sid.String()})
 	}
 	return out, nil
@@ -194,7 +218,7 @@ func templateDiffers(path string, want fs.FileMode, dir bool) (string, error) {
 	norm := func(aces []winACE) []string {
 		out := make([]string, 0, len(aces))
 		for _, a := range aces {
-			out = append(out, fmt.Sprintf("%t %s 0x%x 0x%x", a.allow, a.sid, a.mask, a.flags&^aceInherited))
+			out = append(out, fmt.Sprintf("%d %s 0x%x 0x%x", a.kind, a.sid, a.mask, a.flags&^aceInherited))
 		}
 		slices.Sort(out)
 		return out
@@ -414,20 +438,7 @@ func EnsureProtectedRoot(root string) error {
 // give no one else any right to write, add, delete or change permissions. A
 // folder that fails is refused, never repaired in place (decision 2).
 func CheckProtectedTree(root string) error {
-	entries := []string{root}
-	for _, sub := range []string{"etc", "var", `var\lib`, "run", "opt"} {
-		entries = append(entries, filepath.Join(root, sub))
-	}
-	for _, sub := range []string{"etc", `var\lib`, "run", "opt"} {
-		children, err := os.ReadDir(filepath.Join(root, sub))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return domain.Internal(err, "cannot list %s", filepath.Join(root, sub))
-		}
-		for _, c := range children {
-			entries = append(entries, filepath.Join(root, sub, c.Name()))
-		}
-	}
-	for _, p := range entries {
+	check := func(p string) error {
 		why, err := protectedDiffers(p)
 		if err != nil {
 			return err
@@ -436,6 +447,28 @@ func CheckProtectedTree(root string) error {
 			return domain.Preflight(nil, "%s %s, so morzer will not use the tree at %s", p, why, root).
 				WithHint("whoever could write it may have left something there: move %s aside, check it, and run "+
 					"`morzer init` again from an elevated prompt", root)
+		}
+		return nil
+	}
+	// The root and the layout's folders first, so none is listed before
+	// it is known not to be a link or junction to somewhere else.
+	if err := check(root); err != nil {
+		return err
+	}
+	for _, sub := range []string{"etc", "var", `var\lib`, "run", "opt"} {
+		if err := check(filepath.Join(root, sub)); err != nil {
+			return err
+		}
+	}
+	for _, sub := range []string{"etc", `var\lib`, "run", "opt"} {
+		children, err := os.ReadDir(filepath.Join(root, sub))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return domain.Internal(err, "cannot list %s", filepath.Join(root, sub))
+		}
+		for _, c := range children {
+			if err := check(filepath.Join(root, sub, c.Name())); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

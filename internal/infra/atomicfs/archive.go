@@ -95,12 +95,21 @@ func ExtractTarZst(src, dst string, limits ExtractLimits) error {
 	// The budget is read from the stream before the rest of it is
 	// committed to. It cannot be read from the extracted tree, because
 	// extracting the tree is what it bounds.
+	negotiated := limits.FirstEntry != "" && limits.Budget != nil
 	limits, err = negotiateLimits(tr, root, dst, src, limits)
 	if err != nil {
 		return err
 	}
 
-	return (&tarRules{limits: limits, windows: runtime.GOOS == "windows"}).extract(tr, root, src)
+	rules := &tarRules{limits: limits, windows: windowsNames}
+	if negotiated && rules.windows {
+		// The manifest negotiation already wrote counts among the names
+		// the rest may not fold onto.
+		if err := rules.windowsName(limits.FirstEntry); err != nil {
+			return err
+		}
+	}
+	return rules.extract(tr, root, src)
 }
 
 // ExtractTarGzLayers extracts a native payload's gzip tar layers, in order,
@@ -125,7 +134,7 @@ func ExtractTarGzLayers(layers []string, dst string, limits ExtractLimits) error
 	}
 	defer func() { _ = root.Close() }()
 
-	rules := &tarRules{limits: limits, payload: true, windows: runtime.GOOS == "windows"}
+	rules := &tarRules{limits: limits, payload: true, windows: windowsNames}
 	for _, layer := range layers {
 		if err := rules.extractGz(layer, root); err != nil {
 			return err
@@ -414,6 +423,12 @@ func (r *tarRules) extract(tr *tar.Reader, root *os.Root, src string) error {
 			return r.overLimit()
 		}
 
+		// Before the name is cleaned, which on Windows reads '\' as '/':
+		// such an entry would land in a folder the archive never named.
+		if r.windows && strings.Contains(hdr.Name, `\`) {
+			return domain.ValidationError(nil, "archive entry %.120q cannot be unpacked on Windows: "+
+				"it holds '\\', which Windows reads as a folder separator", hdr.Name).WithHint(windowsNameHint)
+		}
 		rel, err := archiveEntryPath(hdr.Name)
 		if err != nil {
 			return err
@@ -808,7 +823,7 @@ func ReadFirstArchiveEntry(src, want string) ([]byte, error) {
 func (r *tarRules) windowsName(rel string) error {
 	if why := windowsNameRefusal(rel); why != "" {
 		return domain.ValidationError(nil, "archive entry %.120q cannot be unpacked on Windows: %s", rel, why).
-			WithHint("a release that installs on Windows needs names NTFS can hold; rename the entry and rebuild it")
+			WithHint(windowsNameHint)
 	}
 	if r.folded == nil {
 		r.folded = map[string]string{}
@@ -846,6 +861,12 @@ func windowsNameRefusal(rel string) string {
 	}
 	return ""
 }
+
+// windowsNames says extraction holds names to what NTFS can hold (RFC 0079
+// decision 67), a seam for the tests, which check it on every host.
+var windowsNames = runtime.GOOS == "windows"
+
+const windowsNameHint = "a release that installs on Windows needs names NTFS can hold; rename the entry and rebuild it"
 
 // reservedNames are the device names Windows reserves in every folder, with
 // any extension.
