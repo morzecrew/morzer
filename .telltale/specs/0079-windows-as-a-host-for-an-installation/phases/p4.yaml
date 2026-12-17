@@ -423,3 +423,7 @@ entries:
   at: "2026-12-17T20:11:25Z"
   note: |-
     Measured on Windows 11 Pro: Get-ScheduledTask -ErrorAction Stop on a folder Task Scheduler does not have fails with CmdletizationQuery_NotFound_TaskPath, and SilentlyContinue returns nothing for it as for any other error. The state read catches that one error as an empty folder, so a task in the store that Task Scheduler does not list still reads as unloaded, and rethrows every other: no test produces a folder an elevated process cannot read, so the rethrow is tested only through the fake runner.
+- n: 29
+  at: "2026-12-17T20:11:34Z"
+  review: |-
+    22 findings: 10 fixed (p4#17-19, p4#23 record them), 6 logged (p4#20-22, p4#24-26), 6 already logged (p4#2-4, p4#7-8, p4#15)
