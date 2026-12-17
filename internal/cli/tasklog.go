@@ -28,12 +28,14 @@ const (
 // cobra reads it. Only flags before a bare "--" count.
 func taskLogPath(args []string) string {
 	path := ""
-	for i, arg := range args {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
 		switch {
 		case arg == "--":
 			return path
 		case arg == "--"+taskLogFlag && i+1 < len(args):
-			path = args[i+1]
+			i++ // the value, whatever it looks like, as cobra takes it
+			path = args[i]
 		case strings.HasPrefix(arg, "--"+taskLogFlag+"="):
 			path = strings.TrimPrefix(arg, "--"+taskLogFlag+"=")
 		}

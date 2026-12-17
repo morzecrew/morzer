@@ -53,6 +53,7 @@ func TestTheTaskLogIsReadFromTheArguments(t *testing.T) {
 	assert.Empty(t, taskLogPath([]string{"backup", "--task-log"}))
 	assert.Empty(t, taskLogPath([]string{"exec", "--", "--task-log", "x"}))
 	assert.Equal(t, "b", taskLogPath([]string{"--task-log", "a", "backup", "--task-log=b", "--", "--task-log", "c"}))
+	assert.Equal(t, "--task-log=b", taskLogPath([]string{"--task-log", "--task-log=b"}))
 }
 
 // A log past its limit moves to .1, each older one up, and the oldest goes.
