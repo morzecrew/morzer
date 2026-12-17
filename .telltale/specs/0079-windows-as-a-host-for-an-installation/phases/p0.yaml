@@ -123,3 +123,21 @@ entries:
   - |-
     the refusal names only Enable-BitLocker: the operator runs it, C: stays at 0, and init still refuses with no reason the operator can see
   lean: decision 5 unchanged on Home, with the remedy named
+- n: 16
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T14:37:24Z"
+  attempt: 1
+  claim: |-
+    from #818's review: a backup taken where the backup hook is narrowed off holds no database capture, and nothing records that the hook was left out, so a restore of it on a platform where the hook runs puts the volumes back and leaves the database as it is; no backup can be taken on Windows until a runtime runs there
+  evidence: internal/domain/manifest.go:2813-2826
+  action: decided
+  proposal: |-
+    ASSUMED: a backup records the platform it was taken on; a restore on a platform where the release runs a backup or restore hook that did not run when the backup was taken refuses, naming both platforms, unless --volumes-only is given. Built in the phase that runs a runtime on Windows
+  options:
+  - |-
+    record nothing: a cross-platform restore silently leaves the database behind
+  - |-
+    record the platform and refuse a restore that would skip a hook: one field in the backup's manifest
+  lean: record the platform and refuse a restore that would skip a hook
