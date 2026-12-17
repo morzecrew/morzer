@@ -347,6 +347,76 @@ decisions:
   text: |-
     on Windows a mode sets its template and, where it grants no write, the read-only attribute too; the replacing rename ignores the attribute (row 29)
   from: p2#17
+- id: 71
+  grade: ASSUMED
+  text: |-
+    a restore, or a rollback --restore, refuses before anything stops a backup holding no database or files where the release runs a restore hook and narrows its backup hook with platforms; --component volumes restores its volumes alone. A release whose backup hook names no platforms is not affected
+  from: p0#17
+- id: 72
+  grade: ASSUMED
+  text: |-
+    Manifest.Operation, OperationSteps, ResolveHealthChecks, PreflightOn and HealthChecksOn take the platform and leave out what does not name it; a step, check or health check left out is as if undeclared, so a backup or restore with no step for the host has no hook; the backup adapter passes runtime.GOOS, every ops caller the Deps platform
+  from: p3#2
+- id: 73
+  grade: ASSUMED
+  text: |-
+    on Windows a file written inside an os.Root (the rendered secrets) is put in place by the rename by handle and its retry, on the root's directory joined to the cleaned names; a junction swapped in for the root's own directory is followed, which only SYSTEM and Administrators can do in the trees it renders into
+  from: p3#3
+- id: 74
+  grade: ASSUMED
+  text: |-
+    a release that lists windows in requirements.platforms is refused by manifest validation, on every host, while an operation step of kind hook, a preflight check or a command health check would run there: one with no platforms ('runs on windows, which requirements.platforms lists and where no hook runs yet; its platforms narrow it to the others') or one whose platforms name windows ('lists windows, where no hook runs yet')
+  from: p3#4
+- id: 75
+  grade: ASSUMED
+  text: |-
+    BitLocker is asked about the volumes of the run directory and of the age identity, through Windows PowerShell by its System32 path with PSModulePath dropped; status 1 on every one is protected, 0 or a volume Win32_EncryptableVolume does not list is unprotected, and any other status (2, cannot tell) is an error naming it, which init and every render refuse on as they refuse an unencrypted disk
+  from: p3#5
+- id: 76
+  grade: ASSUMED
+  text: |-
+    on Windows, as on a Mac, every render and every secret change refuses while BitLocker does not protect the volume, exit 6, unless secrets.allow_unencrypted_disk is set
+  from: p3#16
+- id: 77
+  grade: ASSUMED
+  text: |-
+    on Windows system.os reads ProductName, DisplayVersion and CurrentBuildNumber from HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion, names the host '<product> <display> (build <n>)' with 'Windows 10' read as 'Windows 11' from build 22000, passes from build 17763 and warns below it ('upgrade to Windows 10 1809 or Windows Server 2019, or later'), and does not compare the release's os list; this replaces row 50
+  from: p3#6
+- id: 78
+  grade: ASSUMED
+  text: |-
+    on Windows, doctor adds the checks a Linux system installation adds, with the Windows answers for system.os, secrets.disk-encryption, secrets.owner and secrets.ephemeral-storage; checks a system installation never adds stay unadded. Until P4 gives it the installation's tasks, system.units is added on Windows and passes saying 'systemd is not in use on this host'; boot.steps is added on Linux alone
+  from: p3#7
+- id: 79
+  grade: ASSUMED
+  text: |-
+    on Windows task inputs carry the private template of their 0700 folders (InputsDir and the operation's own, set by ChmodDir), which the 0444 files and the 0555 folder inherit; their own modes set only the read-only attribute
+  from: p3#9
+- id: 80
+  grade: ASSUMED
+  text: |-
+    on Windows every command searches what a task running as SYSTEM searches: the folder morzer.exe is in, then the machine's PATH from HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment, expanded; an administrator's own PATH entries are left out. Where the machine's PATH cannot be read, the process's own follows the folder
+  from: p3#10
+- id: 81
+  grade: ASSUMED
+  text: |-
+    until a runtime runs on Windows (P4), a hook is refused when the release lists windows, whatever runtime a Windows host would select; P4 narrows the refusal to what the selected runtime would run
+  from: p3#13
+- id: 82
+  grade: ASSUMED
+  text: |-
+    on Windows atomicfs neither sets nor compares a uid or gid owner, and compares a file's mode by its read-only attribute and by CheckMode against its template, the access list being set at each write
+  from: p3#12
+- id: 83
+  grade: ASSUMED
+  text: |-
+    platforms is accepted on every operation step and every health check, hooks or not, and on every preflight check; only a hook is refused on Windows
+  from: p3#14
+- id: 84
+  grade: ASSUMED
+  text: |-
+    platforms on an operation step, a preflight check or a health check needs compatibility.min_manager_version 0.27.0, each kind alone, refused as 'must be at least 0.27.0, because an operation, a health check or a preflight check names its platforms, which an older manager refuses as an unknown field'
+  from: p3#15
 declined:
 - from: p1#13
   at: "2026-12-17T01:10:49Z"
@@ -369,3 +439,11 @@ declined:
 - from: p1#11
   at: "2026-12-17T01:46:27Z"
   why: "the owner, 2026-12-17: folded into the row answering p1#18"
+- from: p0#16
+  at: "2026-12-17T17:53:48Z"
+  why: |-
+    the owner, 2026-12-17: p0#17's check covers it, a backup taken where its hook is narrowed off included, with no new field in the backup's manifest
+- from: p3#11
+  at: "2026-12-17T17:54:21Z"
+  why: |-
+    the owner, 2026-12-17: row 18 stands; system.units saying systemd is not in use is the check saying it does not apply, until P4 gives it the installation's tasks
