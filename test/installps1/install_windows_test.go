@@ -110,6 +110,17 @@ func TestInstallPs1RefusesAnInstallFolderAnotherCanWrite(t *testing.T) {
 		assert.Contains(t, res.stderr, m.dir+` can be written by BUILTIN\Users`)
 		assert.Empty(t, r.requests(), "the script downloaded before it refused the folder")
 	})
+	// What it already holds is judged too: morzer looks for sops.exe beside
+	// itself.
+	t.Run("holding a file users may write", func(t *testing.T) {
+		r, m := newRelease(t, version, nil), newMachine(t)
+		mkdirSDDL(t, m.dir, "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+		writeSDDL(t, filepath.Join(m.dir, "sops.exe"), "O:BAD:(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1301bf;;;BU)")
+		res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+		require.Equal(t, 1, res.code, res.all())
+		assert.Contains(t, res.stderr, m.dir+` holds sops.exe, which can be written by BUILTIN\Users`)
+		assert.Empty(t, r.requests(), "the script downloaded before it refused the folder")
+	})
 	// Whoever can delete what a folder above holds can put another folder in
 	// its place after the install.
 	t.Run("in a folder users may empty", func(t *testing.T) {

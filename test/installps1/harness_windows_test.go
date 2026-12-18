@@ -181,6 +181,20 @@ func mkdirSDDL(t *testing.T, path, sddl string) {
 	require.NoError(t, windows.CreateDirectory(p, &sa), path)
 }
 
+// writeSDDL creates an empty file at path with the security descriptor sddl.
+func writeSDDL(t *testing.T, path, sddl string) {
+	t.Helper()
+	sd, err := windows.SecurityDescriptorFromString(sddl)
+	require.NoError(t, err)
+	p, err := windows.UTF16PtrFromString(path)
+	require.NoError(t, err)
+	sa := windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(sa))
+	h, err := windows.CreateFile(p, windows.GENERIC_WRITE, 0, &sa, windows.CREATE_NEW, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	require.NoError(t, err, path)
+	require.NoError(t, windows.CloseHandle(h))
+}
+
 // userSID is the SID of the account the tests run as, an administrator who is
 // neither SYSTEM nor the Administrators group.
 func userSID(t *testing.T) string {

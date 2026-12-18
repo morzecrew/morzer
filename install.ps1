@@ -134,11 +134,12 @@ function SumsDigestOf([string]$Sums, [string]$Name) {
 # any right to write it, add to it or change it, nor to write what is made in
 # it. -Protected also asks for inheritance off, as the tree's root has
 # (decision 2). -Above judges a folder that holds it instead: no one else may
-# replace it or what it holds. The folders inside the tree are morzer's to
-# check, which every command does.
-function FolderProblem([string]$Path, [string[]]$Allowed, [switch]$Protected, [switch]$Above) {
+# replace it or what it holds. -Held judges a file or folder the install
+# folder already holds as the folder is judged. The folders inside the tree
+# are morzer's to check, which every command does.
+function FolderProblem([string]$Path, [string[]]$Allowed, [switch]$Protected, [switch]$Above, [switch]$Held) {
     $item = Get-Item -LiteralPath $Path -Force
-    if (-not $item.PSIsContainer) { return 'is not a folder' }
+    if (-not $item.PSIsContainer -and -not $Held) { return 'is not a folder' }
     if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return 'is a link or junction' }
     $acl = Get-Acl -LiteralPath $Path
     $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
@@ -168,6 +169,14 @@ function FolderProblem([string]$Path, [string[]]$Allowed, [switch]$Protected, [s
 # would choose what a task running as SYSTEM runs (decision 24).
 function AssertInstallDir {
     $why = FolderProblem $Dir ($Trusted + $Installer)
+    # And what it already holds, sops.exe say, which a rule of its own may
+    # let others write.
+    if (-not $why) {
+        foreach ($child in Get-ChildItem -LiteralPath $Dir -Force) {
+            $held = FolderProblem $child.FullName ($Trusted + $Installer) -Held
+            if ($held) { $why = "holds $($child.Name), which $held"; break }
+        }
+    }
     # And every folder above it, which whoever could replace could put
     # another folder in its place.
     for ($p = Split-Path -Parent $Dir; $p -and -not $why; $p = Split-Path -Parent $p) {

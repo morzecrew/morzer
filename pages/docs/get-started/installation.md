@@ -179,9 +179,9 @@ does today.
     `-NoModifyPath` leaves `PATH` alone, `-Dir` installs elsewhere, and
     `-PrintOnly` says what it would do and changes nothing. `Get-Help
     .\install.ps1 -Detailed` lists every parameter. A folder that anyone but
-    SYSTEM and Administrators can write, or that sits in a folder they could
-    replace, is refused for `-Dir`: it goes on the machine's `PATH`, and
-    morzer's scheduled tasks run as SYSTEM.
+    SYSTEM and Administrators can write, that holds a file they can write, or
+    that sits in a folder they could replace, is refused for `-Dir`: it goes
+    on the machine's `PATH`, and morzer's scheduled tasks run as SYSTEM.
 
 3. Put `sops.exe` beside `morzer.exe`. morzer looks for it in its own folder
    first, whoever runs it, so the tasks that run as SYSTEM find it there:
