@@ -282,6 +282,7 @@ function Main {
         $sums = Join-Path $work 'SHA256SUMS'
         try { Fetch "$base/$archive" $zip }
         catch {
+            $cause = $_.Exception.Message
             # A release with no Windows archive, as one without its
             # acceptance record has none, is told from one that is not
             # published: its checksum file is there, without the line.
@@ -291,7 +292,7 @@ function Main {
                 Fail "release $Version publishes no windows/amd64 archive
        name a release that does with -Version: https://github.com/$Repo/releases"
             }
-            Fail "cannot download $base/$archive
+            Fail "cannot download $base/${archive}: $cause
        check the version exists: https://github.com/$Repo/releases"
         }
         $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()

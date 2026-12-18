@@ -47,8 +47,19 @@ type release struct {
 	files   map[string][]byte
 	srv     *httptest.Server
 
-	mu   sync.Mutex
-	hits []string
+	mu       sync.Mutex
+	hits     []string
+	redirect map[string]string // a file's name, to the URL it is redirected to
+}
+
+// redirectTo sends requests for name to url instead of serving it.
+func (r *release) redirectTo(name, url string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.redirect == nil {
+		r.redirect = map[string]string{}
+	}
+	r.redirect[name] = url
 }
 
 func (r *release) archive() string { return "morzer_" + r.version + "_windows_amd64.zip" }
@@ -95,6 +106,13 @@ func newRelease(t *testing.T, version string, mutate func(files map[string][]byt
 		r.mu.Unlock()
 		if req.URL.Path == "/repos/morzecrew/morzer/releases/latest" {
 			_, _ = fmt.Fprintf(w, `{"tag_name":"v%s"}`, version)
+			return
+		}
+		r.mu.Lock()
+		to := r.redirect[strings.TrimPrefix(req.URL.Path, prefix)]
+		r.mu.Unlock()
+		if to != "" {
+			http.Redirect(w, req, to, http.StatusFound)
 			return
 		}
 		body, ok := r.files[strings.TrimPrefix(req.URL.Path, prefix)]

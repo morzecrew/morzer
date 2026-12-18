@@ -1,8 +1,11 @@
 package installps1
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -151,6 +154,33 @@ func TestInstallPs1ReplacesARunningManager(t *testing.T) {
 	require.Equal(t, 0, res.code, res.all())
 	assert.Equal(t, "morzer 1.5.0", reports(t, m.target(), "1.5.0"))
 	assert.FileExists(t, m.target()+".old", "the running binary was not kept aside")
+
+	// The one aside still runs, so a third install cannot move the second
+	// aside, and refuses with it still in place.
+	third := newRelease(t, "1.6.0", nil)
+	res = run(t, "powershell", script(t, third, m), "1.6.0", nil, "-Version", "1.6.0", "-Dir", m.dir, "-NoModifyPath")
+	require.Equal(t, 1, res.code, res.all())
+	assert.Contains(t, res.stderr, "cannot remove "+m.target()+".old, which the last update moved aside")
+	assert.Equal(t, "morzer 1.5.0", reports(t, m.target(), "1.5.0"))
+	staged, err := filepath.Glob(filepath.Join(m.dir, ".morzer.install.*"))
+	require.NoError(t, err)
+	assert.Empty(t, staged, "the refused install left its copy behind")
+}
+
+// A download redirected off https is refused: SHA256SUMS served beside the
+// file it describes vouches for nothing once either can come from anywhere.
+func TestInstallPs1RefusesARedirectOffHttps(t *testing.T) {
+	r, m := newRelease(t, version, nil), newMachine(t)
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(r.files[r.archive()])
+	}))
+	t.Cleanup(plain.Close)
+	r.redirectTo(r.archive(), plain.URL+"/"+r.archive())
+
+	res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+	require.Equal(t, 1, res.code, res.all())
+	assert.Contains(t, res.stderr, "which is not https")
+	assert.NoFileExists(t, m.target())
 }
 
 // Power lost between the two renames leaves only morzer.exe.old, and no task
