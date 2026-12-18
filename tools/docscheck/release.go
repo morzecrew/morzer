@@ -148,7 +148,10 @@ func archivePattern(root string) (archiveNames, error) {
 	// somebody else's business, and yaml ignores what it is not asked for.
 	var config struct {
 		ProjectName string `yaml:"project_name"`
-		Archives    []struct {
+		Builds      []struct {
+			Goos []string `yaml:"goos"`
+		} `yaml:"builds"`
+		Archives []struct {
 			NameTemplate    string   `yaml:"name_template"`
 			Formats         []string `yaml:"formats"`
 			FormatOverrides []struct {
@@ -157,7 +160,9 @@ func archivePattern(root string) (archiveNames, error) {
 			} `yaml:"format_overrides"`
 		} `yaml:"archives"`
 	}
-	if err := yaml.Unmarshal(data, &config); err != nil {
+	// A build that merges another with `<<` and sets its own id repeats
+	// the key, as YAML's merge allows.
+	if err := yaml.UnmarshalWithOptions(data, &config, yaml.AllowDuplicateMapKey()); err != nil {
 		return archiveNames{}, fmt.Errorf("cannot parse %s: %w", goreleaserConfig, err)
 	}
 	if config.ProjectName == "" {
@@ -179,15 +184,35 @@ func archivePattern(root string) (archiveNames, error) {
 		if len(formats) == 0 {
 			formats = []string{goreleaserDefaultFormat}
 		}
-		alt, err := archiveAlternative(archive.NameTemplate, config.ProjectName, `[a-z0-9]+`, formats)
+		// An override publishes its own formats for one OS, as the
+		// Windows zip is, and the archive's formats only for the others.
+		overridden := map[string]bool{}
+		for _, o := range archive.FormatOverrides {
+			overridden[o.Goos] = true
+		}
+		base := `[a-z0-9]+`
+		if len(overridden) > 0 {
+			var others []string
+			unknown := len(config.Builds) == 0
+			for _, b := range config.Builds {
+				unknown = unknown || len(b.Goos) == 0
+				for _, goos := range b.Goos {
+					if !overridden[goos] {
+						others = append(others, regexp.QuoteMeta(goos))
+					}
+				}
+			}
+			// A build that lists no OS gets goreleaser's defaults, which
+			// this does not know: every OS matches then, as before.
+			if len(others) > 0 && !unknown {
+				base = `(?:` + strings.Join(others, "|") + `)`
+			}
+		}
+		alt, err := archiveAlternative(archive.NameTemplate, config.ProjectName, base, formats)
 		if err != nil {
 			return archiveNames{}, fmt.Errorf("%s: archive %d: %w", goreleaserConfig, i, err)
 		}
 		alternatives = append(alternatives, alt)
-		// An override publishes its own formats for one OS, as the
-		// Windows zip is. ponytail: the archive's own formats still match
-		// for that OS too, so a page naming a Windows tar.zst passes;
-		// exclude the OS from the base alternative if that ever matters.
 		for _, o := range archive.FormatOverrides {
 			alt, err := archiveAlternative(archive.NameTemplate, config.ProjectName, regexp.QuoteMeta(o.Goos), o.Formats)
 			if err != nil {

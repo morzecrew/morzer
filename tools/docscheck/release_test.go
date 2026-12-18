@@ -257,6 +257,9 @@ archives:
 func TestAFormatOverrideIsPublishedForItsOS(t *testing.T) {
 	root := withConfig(t, `
 project_name: morzer
+builds:
+  - goos: [linux]
+  - goos: [windows]
 archives:
   - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     formats: [tar.zst]
@@ -272,5 +275,8 @@ archives:
 	}
 	if got := problems(t, root, "morzer_1.0.0_linux_amd64.zip"); len(got) == 0 {
 		t.Error("a zip for linux, which no override publishes, was not reported")
+	}
+	if got := problems(t, root, "morzer_1.0.0_windows_amd64.tar.zst"); len(got) == 0 {
+		t.Error("a tar.zst for windows, which its override replaces with a zip, was not reported")
 	}
 }
