@@ -250,3 +250,27 @@ archives:
 		t.Errorf("a base URL was read as an asset: %v", got)
 	}
 }
+
+// TestAFormatOverrideIsPublishedForItsOS. goreleaser's `format_overrides` gives
+// one OS its own formats, as the Windows zip is, and a page naming it names
+// something the pipeline publishes.
+func TestAFormatOverrideIsPublishedForItsOS(t *testing.T) {
+	root := withConfig(t, `
+project_name: morzer
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.zst]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+`)
+
+	for _, name := range []string{"morzer_1.0.0_linux_amd64.tar.zst", "morzer_${VERSION}_windows_amd64.zip"} {
+		if got := problems(t, root, name); len(got) != 0 {
+			t.Errorf("%s is published and was reported: %v", name, got)
+		}
+	}
+	if got := problems(t, root, "morzer_1.0.0_linux_amd64.zip"); len(got) == 0 {
+		t.Error("a zip for linux, which no override publishes, was not reported")
+	}
+}
