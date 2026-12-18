@@ -191,6 +191,7 @@ func archivePattern(root string) (archiveNames, error) {
 			overridden[o.Goos] = true
 		}
 		base := `[a-z0-9]+`
+		everyOS := false
 		if len(overridden) > 0 {
 			var others []string
 			unknown := len(config.Builds) == 0
@@ -203,16 +204,24 @@ func archivePattern(root string) (archiveNames, error) {
 				}
 			}
 			// A build that lists no OS gets goreleaser's defaults, which
-			// this does not know: every OS matches then, as before.
-			if len(others) > 0 && !unknown {
+			// this does not know: every OS matches then, as before. When
+			// every OS built has its own formats, the archive's publish
+			// nothing.
+			switch {
+			case unknown:
+			case len(others) == 0:
+				everyOS = true
+			default:
 				base = `(?:` + strings.Join(others, "|") + `)`
 			}
 		}
-		alt, err := archiveAlternative(archive.NameTemplate, config.ProjectName, base, formats)
-		if err != nil {
-			return archiveNames{}, fmt.Errorf("%s: archive %d: %w", goreleaserConfig, i, err)
+		if !everyOS {
+			alt, err := archiveAlternative(archive.NameTemplate, config.ProjectName, base, formats)
+			if err != nil {
+				return archiveNames{}, fmt.Errorf("%s: archive %d: %w", goreleaserConfig, i, err)
+			}
+			alternatives = append(alternatives, alt)
 		}
-		alternatives = append(alternatives, alt)
 		for _, o := range archive.FormatOverrides {
 			alt, err := archiveAlternative(archive.NameTemplate, config.ProjectName, regexp.QuoteMeta(o.Goos), o.Formats)
 			if err != nil {

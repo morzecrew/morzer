@@ -280,3 +280,28 @@ archives:
 		t.Error("a tar.zst for windows, which its override replaces with a zip, was not reported")
 	}
 }
+
+// TestAnOverrideForEveryOSLeavesNoBaseFormat. When every OS built has its own
+// formats, the archive's own formats publish nothing.
+func TestAnOverrideForEveryOSLeavesNoBaseFormat(t *testing.T) {
+	root := withConfig(t, `
+project_name: morzer
+builds:
+  - goos: [windows]
+archives:
+  - name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.zst]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+`)
+
+	if got := problems(t, root, "morzer_1.0.0_windows_amd64.zip"); len(got) != 0 {
+		t.Errorf("the zip is published and was reported: %v", got)
+	}
+	for _, name := range []string{"morzer_1.0.0_windows_amd64.tar.zst", "morzer_1.0.0_linux_amd64.tar.zst"} {
+		if got := problems(t, root, name); len(got) == 0 {
+			t.Errorf("%s, which nothing publishes, was not reported", name)
+		}
+	}
+}
