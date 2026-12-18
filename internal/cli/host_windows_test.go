@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/windows"
 
+	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/exec"
 )
@@ -174,4 +175,16 @@ func TestWindowsClimbsOnlyPastWhatIsNotThere(t *testing.T) {
 	_, err := volumeMount(filepath.Join(t.TempDir(), "bad?name", "run"))
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, fs.ErrNotExist)
+}
+
+// Every start removes the binary the last self-update moved aside, once no
+// manager runs it (RFC 0079 decision 8): Windows renames a running morzer.exe
+// but never removes it, so the update leaves it behind.
+func TestWindowsStartRemovesTheManagerTheLastUpdateMovedAside(t *testing.T) {
+	old := systemd.ManagerPath() + ".old"
+	require.NoError(t, os.WriteFile(old, []byte("the manager before the update"), 0o600))
+	t.Cleanup(func() { _ = os.Remove(old) })
+
+	Execute(context.Background(), BuildInfo{Version: "1.2.3"}, []string{"version"})
+	assert.NoFileExists(t, old)
 }
