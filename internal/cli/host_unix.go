@@ -43,5 +43,9 @@ func quietTerminal(fd int) (restore func() error, err error) {
 // says so where it writes.
 func guardMachineTree(string, domain.Paths) error { return nil }
 
+// removeOldManager does nothing: a self-update on Linux or a Mac replaces the
+// binary with one rename and leaves nothing aside.
+func removeOldManager() {}
+
 // consoleUID is the console's effective uid.
 func consoleUID() int { return os.Geteuid() }

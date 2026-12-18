@@ -26,3 +26,15 @@ func TestAChildDoesNotInheritLineStamping(t *testing.T) {
 	assert.Contains(t, env, "MORZER_PROBE_KEPT=yes")
 	assert.Contains(t, env, "PROBE_OVERRIDE=1")
 }
+
+// Windows PowerShell keeps where its module analysis cache is; Compose does
+// not see it, so no file interpolates it.
+func TestOnlyWindowsPowerShellKeepsItsModuleCache(t *testing.T) {
+	t.Setenv("PSModuleAnalysisCachePath", `C:\cache`)
+
+	assert.Contains(t, exec.FilteredEnv(exec.PowerShellEnv, nil), `PSModuleAnalysisCachePath=C:\cache`)
+	for _, kv := range exec.FilteredEnv(exec.PassthroughEnv, nil) {
+		assert.NotContains(t, kv, "PSModuleAnalysisCachePath")
+	}
+	assert.Len(t, exec.PassthroughEnv, len(exec.PowerShellEnv)-1, "PowerShellEnv grew PassthroughEnv in place")
+}

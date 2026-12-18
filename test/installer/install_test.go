@@ -23,14 +23,17 @@ func TestTheEmbeddedKeyIsTheOneTheRepositoryPublishes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := os.ReadFile(filepath.Join(root, "install.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, line := range strings.Split(strings.TrimSpace(string(published)), "\n") {
-		if !strings.Contains(string(body), strings.TrimSpace(line)) {
-			t.Errorf("install.sh does not carry this line of morzer.pub:\n  %s", line)
+	// install.ps1 is the same script for Windows, carrying the same key
+	// (RFC 0079 decision 9).
+	for _, script := range []string{"install.sh", "install.ps1"} {
+		body, err := os.ReadFile(filepath.Join(root, script))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(strings.TrimSpace(string(published)), "\n") {
+			if !strings.Contains(string(body), strings.TrimSpace(line)) {
+				t.Errorf("%s does not carry this line of morzer.pub:\n  %s", script, line)
+			}
 		}
 	}
 }

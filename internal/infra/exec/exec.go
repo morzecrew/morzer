@@ -562,6 +562,12 @@ var PassthroughEnv = []string{
 	"http_proxy", "https_proxy", "no_proxy",
 }
 
+// PowerShellEnv is what Windows PowerShell inherits: PassthroughEnv, and where
+// a host keeps its module analysis cache, as GitHub's Windows images do.
+// Without it every call rebuilds the cache, 11 seconds or more each there.
+// Compose does not get it, so a file cannot interpolate it.
+var PowerShellEnv = append(slices.Clip(PassthroughEnv), "PSModuleAnalysisCachePath")
+
 // FilteredEnv builds a child environment from an allow-list plus explicit
 // overrides, instead of inheriting whatever the operator's shell happened to
 // hold.

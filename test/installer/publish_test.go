@@ -56,6 +56,7 @@ func newPublishRepo(t *testing.T) *publishRepo {
 	// The schemas sit beside install.sh in a checkout, untracked here for the
 	// same reason it is: the source tree, not the branch being written.
 	r.write("schemas/selfhost-v1alpha1-manifest.json", `{"title":"manifest"}`)
+	r.write("install.ps1", "Write-Output one\r\n")
 	return r
 }
 
@@ -264,5 +265,29 @@ func TestASchemaNoLongerShippedStopsBeingServed(t *testing.T) {
 	}
 	if _, ok := r.publishedAt("schemas/selfhost-v1alpha1-manifest.json"); !ok {
 		t.Error("the schemas that remain were removed with it")
+	}
+}
+
+// install.ps1 is served beside install.sh, so a Windows operator fetches it
+// from the same root (RFC 0079 decision 9), byte for byte.
+func TestTheWindowsInstallerIsPublishedAtTheRoot(t *testing.T) {
+	r := newPublishRepo(t)
+	r.write("install.sh", "#!/bin/sh\necho one\n")
+	r.publish()
+
+	body, ok := r.publishedAt("install.ps1")
+	if !ok {
+		t.Fatal("install.ps1 is not on the branch after publishing")
+	}
+	if body != "Write-Output one\r\n" {
+		t.Errorf("published bytes are not the source's: %q", body)
+	}
+
+	r.write("install.ps1", "Write-Output two\r\n")
+	if out := r.publish(); strings.Contains(out, "already these bytes") {
+		t.Errorf("a changed install.ps1 was reported as already published:\n%s", out)
+	}
+	if body, _ := r.publishedAt("install.ps1"); body != "Write-Output two\r\n" {
+		t.Errorf("the changed install.ps1 was not published: %q", body)
 	}
 }

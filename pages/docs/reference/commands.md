@@ -1312,13 +1312,16 @@ order:
    case another `self-update` finished first.
 6. It renames the new binary over this one. An operation already running
    finishes on the old file, and the next one any unit starts is the new
-   manager.
+   manager. Windows renames a running `morzer.exe` but never replaces it, so
+   there it moves this one aside to `morzer.exe.old` first, then renames the
+   new one in, and puts the old one back if that fails. The next `morzer` to
+   start removes `morzer.exe.old`.
 7. It records a `manager-update` operation, with the old and new versions, in
    each installation's journal, then releases the locks.
 
 It only moves forward. A release older than this one, named with `--to` or
 carried by `--from`, is refused at exit 2. Moving back is a re-run of
-`install.sh` (see [upgrading the manager](../operating/upgrading-the-manager.md#going-back)).
+`install.sh`, or of `install.ps1` on Windows (see [upgrading the manager](../operating/upgrading-the-manager.md#going-back)).
 When nothing newer is published, or `--to` names the running release, nothing
 changes and it exits 0.
 
@@ -1332,7 +1335,9 @@ It refuses:
   would run as root whatever they put there, so it prints how to install one
   for root instead;
 - a platform no release is published for: only `linux/amd64`,
-  `linux/arm64` and `darwin/arm64` are;
+  `linux/arm64`, `darwin/arm64` and `windows/amd64` are;
+- on Windows, a `morzer.exe.old` it cannot remove, exit 4: a manager started
+  before the last update still runs it. Run it again once that one ends;
 - a release that publishes no archive for this platform, as one that ships
   no macOS archive on a Mac. It names the release, and `--to` names one
   that does.

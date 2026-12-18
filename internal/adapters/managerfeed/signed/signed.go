@@ -11,6 +11,7 @@
 package signed
 
 import (
+	"archive/zip"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -83,6 +84,10 @@ type Unpacker struct {
 	// roots are the ML-DSA keys a release's signature set is verified
 	// against: RootKey, in every build but a test's.
 	roots []domain.PublicKey
+
+	// goos is the platform whose archive is read: this binary's, in every
+	// build but a test's.
+	goos string
 }
 
 // New verifies against ReleaseKey and RootKey.
@@ -92,7 +97,7 @@ func New(runner exec.Runner) *Unpacker { return ForKey(releaseKey, runner, root)
 // what tests sign with. Nothing outside tests calls it: decision 6 is that a
 // self-update trusts the one key this binary was built with.
 func ForKey(key string, runner exec.Runner, roots ...domain.PublicKey) *Unpacker {
-	return &Unpacker{key: key, runner: runner, roots: roots}
+	return &Unpacker{key: key, runner: runner, roots: roots, goos: runtime.GOOS}
 }
 
 var _ ports.ManagerUnpacker = (*Unpacker)(nil)
@@ -112,7 +117,7 @@ func (u *Unpacker) Target(dir string) (domain.Version, error) {
 	if err != nil {
 		return domain.Version{}, err
 	}
-	suffix := "_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.zst"
+	suffix := "_" + u.goos + "_" + runtime.GOARCH + ports.ManagerArchiveExt(u.goos)
 	var found []domain.Version
 	for name := range lines {
 		middle, ok := strings.CutPrefix(name, "morzer_")
@@ -124,14 +129,14 @@ func (u *Unpacker) Target(dir string) (domain.Version, error) {
 		}
 		// Build metadata compares equal to the release it decorates, so a
 		// name carrying it does not say which release it is.
-		if v, err := domain.ParseVersion(middle); err == nil && v.Metadata() == "" && ports.ManagerArchive(v) == name {
+		if v, err := domain.ParseVersion(middle); err == nil && v.Metadata() == "" && u.archive(v) == name {
 			found = append(found, v)
 		}
 	}
 	switch len(found) {
 	case 0:
 		return domain.Version{}, domain.ValidationError(nil,
-			"%s names no morzer archive for %s/%s", filepath.Join(dir, ports.SumsFileName), runtime.GOOS, runtime.GOARCH).
+			"%s names no morzer archive for %s/%s", filepath.Join(dir, ports.SumsFileName), u.goos, runtime.GOARCH).
 			WithHint("download the release's morzer_<version>%s, %s and %s into one directory",
 				suffix, ports.SumsFileName, ports.SignatureFileName)
 	case 1:
@@ -139,7 +144,7 @@ func (u *Unpacker) Target(dir string) (domain.Version, error) {
 	default:
 		return domain.Version{}, domain.ValidationError(nil,
 			"%s names more than one morzer archive for %s/%s, so it is not one release's",
-			filepath.Join(dir, ports.SumsFileName), runtime.GOOS, runtime.GOARCH).
+			filepath.Join(dir, ports.SumsFileName), u.goos, runtime.GOARCH).
 			WithHint("use the %s published with the release", ports.SumsFileName)
 	}
 }
@@ -153,13 +158,13 @@ func (u *Unpacker) Unpack(ctx context.Context, dir string, v domain.Version, dst
 		return err
 	}
 
-	archive := ports.ManagerArchive(v)
+	archive := u.archive(v)
 	// The archive's own line, never the whole file: SHA256SUMS covers every
 	// platform's archive, and only this one was fetched.
 	want, ok := parseSums(signed)[archive]
 	if !ok {
 		return domain.ValidationError(nil, "%s has no line for %s", ports.SumsFileName, archive).
-			WithHint("the release does not carry an archive for %s/%s", runtime.GOOS, runtime.GOARCH)
+			WithHint("the release does not carry an archive for %s/%s", u.goos, runtime.GOARCH)
 	}
 
 	work, err := os.MkdirTemp("", "morzer-self-update-")
@@ -190,14 +195,50 @@ func (u *Unpacker) Unpack(ctx context.Context, dir string, v domain.Version, dst
 		return err
 	}
 	unpacked := filepath.Join(work, "unpacked")
-	if err := atomicfs.ExtractTarZst(private, unpacked, atomicfs.DefaultExtractLimits()); err != nil {
+	binary := filepath.Join(unpacked, "morzer")
+	if u.goos == "windows" {
+		binary += ".exe"
+		err = unzipOne(private, filepath.Base(binary), binary, maxArchive)
+	} else {
+		err = atomicfs.ExtractTarZst(private, unpacked, atomicfs.DefaultExtractLimits())
+	}
+	if err != nil {
 		return err
 	}
-	binary := filepath.Join(unpacked, "morzer")
 	if _, err := os.Stat(binary); err != nil {
 		return domain.ValidationError(err, "the archive does not contain a morzer binary")
 	}
 	return copyFile(binary, dst, 0o755, maxArchive)
+}
+
+func (u *Unpacker) archive(v domain.Version) string {
+	return ports.ManagerArchiveFor(v, u.goos, runtime.GOARCH)
+}
+
+// unzipOne writes the entry of the zip at src named name, at the archive's
+// top level, to dst, no larger than any release file. Only that entry is read:
+// the binary is the one file the manager needs from its archive.
+func unzipOne(src, name, dst string, limit int64) error {
+	zr, err := zip.OpenReader(src)
+	if err != nil {
+		return domain.ValidationError(err, "%s is not a zip archive", filepath.Base(src))
+	}
+	defer func() { _ = zr.Close() }()
+	for _, f := range zr.File {
+		if f.Name != name {
+			continue
+		}
+		in, err := f.Open()
+		if err != nil {
+			return domain.ValidationError(err, "cannot read %s in %s", name, filepath.Base(src))
+		}
+		defer func() { _ = in.Close() }()
+		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+			return domain.Internal(err, "cannot make a directory to unpack into")
+		}
+		return writeBounded(in, dst, 0o600, limit, name)
+	}
+	return nil
 }
 
 // verifiedSums reads SumsFileName and checks SignatureFileName over it with
@@ -377,6 +418,12 @@ func copyFile(src, dst string, mode os.FileMode, limit int64) error {
 		return domain.ValidationError(err, "cannot read %s", src)
 	}
 	defer func() { _ = in.Close() }()
+	return writeBounded(in, dst, mode, limit, src)
+}
+
+// writeBounded writes r, no larger than limit, to dst, which must not exist,
+// and syncs it; src names what r reads, for a message.
+func writeBounded(in io.Reader, dst string, mode os.FileMode, limit int64, src string) error {
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // the binary is an executable, which is the point
 	if err != nil {
 		return domain.Internal(err, "cannot write %s", dst)

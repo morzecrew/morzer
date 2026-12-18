@@ -26,7 +26,7 @@ const script = "Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEn
 func On(ctx context.Context, runner exec.Runner, powershell string, volumes []string) (bool, error) {
 	res, err := runner.Run(ctx, exec.Command{
 		Argv:          []string{powershell, "-NoProfile", "-NonInteractive", "-Command", script},
-		Env:           exec.FilteredEnv(exec.PassthroughEnv, nil),
+		Env:           exec.FilteredEnv(exec.PowerShellEnv, nil),
 		Timeout:       time.Minute,
 		CaptureOutput: true,
 	})

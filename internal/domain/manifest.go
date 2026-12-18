@@ -1054,8 +1054,9 @@ type RuntimeBackup struct {
 
 // ManagerBuilds is every platform/architecture a manager is released for: what
 // `self-update` can fetch, and what `release verify --render-check` renders a
-// template for (RFC 0080 decision 6). No Intel Mac (RFC 0055 decision 12).
-var ManagerBuilds = []string{"linux/amd64", "linux/arm64", "darwin/arm64"}
+// template for (RFC 0080 decision 6). No Intel Mac (RFC 0055 decision 12);
+// Windows on amd64 alone, for now (RFC 0079 decision 21).
+var ManagerBuilds = []string{"linux/amd64", "linux/arm64", "darwin/arm64", "windows/amd64"}
 
 // JoinPlatforms names platforms in a sentence, in the order given.
 func JoinPlatforms(platforms []Platform) string {

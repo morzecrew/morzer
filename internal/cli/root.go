@@ -206,6 +206,7 @@ func CommandTree() *cobra.Command {
 // type cannot accidentally acquire a new exit code by being handled somewhere
 // else.
 func Execute(ctx context.Context, build BuildInfo, args []string) int {
+	removeOldManager()
 	return ExecuteWith(ctx, build, args, ui.DefaultStreams())
 }
 

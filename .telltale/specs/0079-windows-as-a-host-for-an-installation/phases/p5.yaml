@@ -1,0 +1,270 @@
+# telltale: the log of phase 5 of spec 0079: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 79
+phase: 5
+entries:
+- n: 1
+  at: "2026-12-18T04:32:08Z"
+  plan: |-
+    P5, the installer and self-update (decisions 2, 8, 9, 21, 26).
+    Files:
+    - internal/domain/manifest.go: ManagerBuilds gains windows/amd64 (5.1).
+    - internal/ports/manager.go: ManagerArchive names a .zip on Windows (decision 9).
+    - internal/adapters/managerfeed/signed/signed.go: Target and Unpack read the platform's archive; a zip yields morzer.exe, read as one entry with the archive bound. Platform is a field so Linux tests cover the zip.
+    - internal/lifecycle/ops/self_update.go and a self_update_windows.go swap: staged beside, running morzer.exe renamed to morzer.exe.old, staged renamed in, each through atomicfs.Rename with its sharing-violation retry; a failed second rename undoes the first; a failed undo returns an error naming both files and both remedies and leaves both (decisions 8, 26). Linux keeps its one rename. Windows hints name an elevated terminal and install.ps1.
+    - internal/cli: the next start on Windows removes <ManagerPath>.old, ignoring a failure; guardTree lets self-update run when the machine root is absent.
+    - install.ps1 (new): elevated only; creates %ProgramData%\morzer first with the protected access list (row 2), refuses an existing root another can write; resolves the version, downloads the zip and SHA256SUMS, Get-FileHash, minisign when present, -RequireSignature, runs morzer.exe version, installs to %ProgramFiles%\morzer by the same two renames (decision 9).
+    - .goreleaser.yaml, .github/workflows/release.yaml: a windows/amd64 build and zip only beside .github/windows-acceptance/<tag>.txt; install.ps1 in SHA256SUMS and the release (decision 21).
+    - .github/scripts/publish-site-root.sh, nightly: install.ps1 at the site root beside install.sh.
+    - tests: unpacker zip cases (Linux); self-update swap, undo, failed undo, held .old and the next start's cleanup on windows-latest; install.ps1 driven against a fixture release over TLS on windows-latest; install.ps1's embedded key equals morzer.pub.
+    - docs: installation.md's Windows section, RELEASING.md, CHANGELOG.
+    Unsettled: how install.ps1 checks an existing root; whether it edits the machine PATH; install.ps1 at the site root; its parameter names; a held morzer.exe.old; self-update with no machine root.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T04:36:04Z"
+  attempt: 1
+  claim: |-
+    §5.1 installs morzer.exe to %ProgramFiles%\morzer, which is not on PATH, and says nothing of PATH, where install.sh edits it by default
+  evidence: install.sh:698-720
+  action: decided
+  proposal: |-
+    ASSUMED: install.ps1 appends its folder to the machine Path once, read raw from HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment and written back as REG_EXPAND_SZ, so no %SystemRoot% entry is expanded; -NoModifyPath prints how instead
+  options:
+  - "print it only: every operator types the full path or edits PATH by hand"
+  lean: "append to the machine Path; asked of the owner, who chose it"
+- n: 3
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T04:36:04Z"
+  attempt: 1
+  claim: |-
+    decision 9 names install.ps1 but not where an operator fetches it; install.sh is served at the site root by publish-site-root.sh and checked nightly against the newest tag
+  evidence: ".github/scripts/publish-site-root.sh:26-52"
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 is published at the site root beside install.sh, by the same script, checked by the same nightly job, and ships as a release asset covered by SHA256SUMS
+  options:
+  - |-
+    release asset only: the URL needs a version, and nothing serves a newest one
+  lean: "the site root; asked of the owner, who chose it"
+- n: 4
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T04:36:04Z"
+  attempt: 1
+  claim: |-
+    decision 9 names -RequireSignature and no other parameter of install.ps1, which is a public interface
+  evidence: install.sh:55-80
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 takes -Version, -Dir, -Digest, -RequireSignature, -NoVerifySignature, -NoModifyPath and -PrintOnly, mirroring install.sh, reads MORZER_VERSION and MORZER_INSTALL_DIR when the parameter is absent, and installs no completions, since morzer completion install has no PowerShell target
+  options:
+  - "only -Version, -Dir and -RequireSignature: the rest added when asked"
+  lean: "mirror install.sh; asked of the owner, who chose it"
+- n: 5
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:36:04Z"
+  attempt: 1
+  claim: |-
+    row 2 has the installer refuse a root another can write; install.ps1 checks an existing %ProgramData%\morzer itself, before downloading: owner SYSTEM or Administrators, inheritance off, no one else with write, append, delete, change-permissions or take-ownership; the layout's folders below stay the check every morzer command runs. Asked of the owner, who chose it
+  evidence: internal/infra/atomicfs/acl_windows.go:406-430
+  action: decided
+- n: 6
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T04:36:12Z"
+  attempt: 1
+  claim: |-
+    decision 8 renames the running morzer.exe to morzer.exe.old, but a morzer.exe.old left by the last update and still running (a console or a long task started before it) cannot be removed or renamed over
+  evidence: internal/lifecycle/ops/self_update.go:257-262
+  action: departed
+  proposal: |-
+    ASSUMED: self-update removes a morzer.exe.old left beside the binary before its first rename, and when that fails refuses before any rename, naming the file as a manager started before the last self-update that is still running
+  options:
+  - "rename aside to morzer.exe.old.<n>: files pile up that no start removes"
+  lean: remove it first, refuse if it is held
+- n: 7
+  decision: 31
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T04:36:12Z"
+  attempt: 1
+  claim: |-
+    guardTree refuses every command but init when %ProgramData%\morzer is absent, which would refuse self-update on a machine where only the binary is installed, though self-update has no installation to lock there
+  evidence: internal/cli/host_windows.go:346-361
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows self-update runs with no machine root, as it does on Linux with no /etc/morzer, locking no installation; it still needs an elevated token, and a root that exists is still checked
+  options:
+  - "refuse until init: an operator cannot update the binary before init"
+  lean: run with no root
+- n: 8
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T05:10:17Z"
+  attempt: 1
+  claim: |-
+    decision 9 says an elevated PowerShell but not which: every Windows has Windows PowerShell 5.1, and only some have PowerShell 7
+  evidence: test/installps1/harness_windows_test.go:200-210
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 runs in Windows PowerShell 5.1, which every Windows has, and in PowerShell 7; its tests run in each the machine has
+  options:
+  - |-
+    PowerShell 7 only: a stock Windows would need it installed before the installer could run
+  lean: both
+- n: 9
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T05:10:17Z"
+  attempt: 1
+  claim: |-
+    decision 9 trusts SHA256SUMS fetched beside the zip, which vouches for nothing if a redirect may take either off https
+  evidence: |-
+    `go test ./test/installps1 -run RedirectOff` on Windows 11: --- PASS: TestInstallPs1RefusesARedirectOffHttps
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 refuses a download that a redirect took off https, naming where it went, and installs nothing
+  options:
+  - |-
+    follow it: the checksum still matches, but only the signature, when minisign is there, says anything
+  lean: refuse it
+- n: 10
+  decision: 21
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T05:10:17Z"
+  attempt: 1
+  claim: |-
+    row 21 gates the Windows archive on an acceptance record but names neither its path nor what writes it, and the Windows acceptance run comes only with RFC 0074's P5
+  evidence: ".github/workflows/release.yaml:110-120"
+  action: departed
+  proposal: |-
+    ASSUMED: a release builds the windows/amd64 zip only when the tagged tree has .github/windows-acceptance/<tag>.txt, as darwin's has .github/macos-acceptance/<tag>.txt; the recipe that writes it comes with the acceptance run in RFC 0074's P5, so no release ships the zip before then, and the release notes name the zip only beside the record
+  options:
+  - "write a recipe now: there is no Windows acceptance run for it to record"
+  lean: gate now, recipe with the run
+- n: 11
+  decision: 21
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-18T05:10:17Z"
+  attempt: 1
+  claim: |-
+    adding windows/amd64 to the manager's builds also makes render pairs include it, so a release whose runtime runs on windows renders its templates there
+  evidence: internal/cli/render_pairs.go:48-58
+  action: departed
+  proposal: |-
+    ASSUMED: ManagerBuilds lists windows/amd64, so self-update accepts that platform, release commands name it, and templates render for it, and for no other Windows architecture
+  options:
+  - "a separate list for self-update: two lists of the same fact"
+  lean: one list
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T05:10:17Z"
+  attempt: 1
+  claim: |-
+    §7 lists docs pages but not the installation page; row 101 defers the operating page until an installation can be made on Windows, while install.ps1 already installs the binary
+  evidence: pages/docs/get-started/installation.md:158-205
+  action: decided
+  proposal: |-
+    ASSUMED: the installation page documents install.ps1 now, saying no release's services run on Windows yet and no release ships the zip until its acceptance run; the operating page waits as row 101 says
+  options:
+  - "wait with all of it: a published script nobody documents"
+  lean: document the install now
+- n: 13
+  decision: 24
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T05:25:05Z"
+  attempt: 1
+  claim: |-
+    row 24 says the installer changes no machine PATH; the owner chose in this phase that install.ps1 adds its folder, so morzer runs by name, which p5#2 logged as unlisted
+  evidence: install.ps1:415-425
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 appends its folder once to the machine PATH, read raw and written back as REG_EXPAND_SZ, unless -NoModifyPath is given; the folder must be one only SYSTEM, Administrators and TrustedInstaller can write, add to or change, or it is refused, since morzer looks for sops.exe there first
+  options:
+  - |-
+    no PATH change, as row 24 says: every operator types the full path or edits PATH by hand
+  lean: add it, as the owner chose
+- n: 14
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T05:25:06Z"
+  attempt: 1
+  claim: |-
+    decision 8 has the next start remove morzer.exe.old, but not which start, nor what an install does with one
+  evidence: internal/cli/root.go:208-211
+  action: departed
+  proposal: |-
+    ASSUMED: every start of any command removes morzer.exe.old beside the running binary, before the tree's guard, and ignores a failure; install.ps1 refuses while one it cannot remove is held, as self-update does, and removes it after its own swap and on a first install
+  options:
+  - |-
+    remove it only in elevated commands: an unelevated start cannot remove it anyway, and the cost of trying is one failed call
+  lean: every start
+- n: 15
+  decision: 29
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T05:25:06Z"
+  attempt: 1
+  claim: |-
+    self-update's three renames retry a sharing violation through atomicfs.Rename; install.ps1's are plain Move-Item calls
+  evidence: install.ps1:392-410
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 renames with Move-Item and no retry: none of its renames replaces a file, which row 29 lets stay plain, and one that fails is undone or names both files, so running the script again is the retry
+  options:
+  - |-
+    retry each Move-Item on a sharing violation: a loop no test can drive without timing a scanner
+  lean: no retry
+- n: 16
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T05:25:06Z"
+  attempt: 1
+  claim: |-
+    the nightly job runs the published install.sh against the newest release; it cannot run install.ps1, which needs Windows and a release that ships the zip
+  evidence: ".github/scripts/installer-drift.sh:101-116"
+  action: departed
+  proposal: |-
+    ASSUMED: the nightly job compares install.ps1's release asset and site copy with install.ps1 at the newest tag, from the first tag that carries it, and runs no install; running it waits for a release with the zip and a Windows runner in that job
+  options:
+  - |-
+    a Windows job in the nightly now: it would install nothing, since no release ships the zip
+  lean: compare bytes now
+- n: 17
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T05:25:06Z"
+  attempt: 1
+  claim: |-
+    decision 9 names the checks install.ps1 shares with install.sh but not the refusals each script adds of its own
+  evidence: install.ps1:196-215
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 -PrintOnly runs unelevated and changes nothing; install.ps1 refuses a root that is a link or junction, a morzer.exe that is a link or a folder, and a downloaded binary whose version output does not name the release, as install.sh refuses the same
+  options:
+  - |-
+    refuse -PrintOnly unelevated too: it reads only, and an operator checking a plan need not elevate
+  lean: as built
+- n: 18
+  at: "2026-12-18T05:25:06Z"
+  review: |-
+    21 findings: 7 fixed (install folder check, Server claim, sops and BitLocker docs, upgrade hint, 32-bit Program Files, a real failed second rename, the root's refusals), 7 logged (p5#13-17), 7 already logged (p5#3-5, p5#7-8, p5#10-12)

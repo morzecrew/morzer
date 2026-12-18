@@ -391,3 +391,12 @@ func TestAPlacementPutsBothTreesBackWhenTheLastRenameFails(t *testing.T) {
 	}
 	assert.NoDirExists(t, asideName(b))
 }
+
+// install.ps1 makes the machine's root before anything else (RFC 0079
+// decision 2), with the access list init makes it with, which is the one
+// this package then accepts.
+func TestInstallPs1MakesTheRootInitMakes(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join("..", "..", "..", "install.ps1"))
+	require.NoError(t, err)
+	assert.Contains(t, string(body), "$RootSddl = '"+protectedRootSDDL+"'")
+}

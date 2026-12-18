@@ -97,3 +97,7 @@ func modeDiffers(_ string, info fs.FileInfo, want fs.FileMode) (string, error) {
 	}
 	return "", nil
 }
+
+// HeldOpen reports whether err is Windows refusing a file another handle
+// holds; nothing is refused for that here.
+func HeldOpen(error) bool { return false }

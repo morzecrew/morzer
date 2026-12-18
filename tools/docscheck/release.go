@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -147,12 +148,21 @@ func archivePattern(root string) (archiveNames, error) {
 	// somebody else's business, and yaml ignores what it is not asked for.
 	var config struct {
 		ProjectName string `yaml:"project_name"`
-		Archives    []struct {
-			NameTemplate string   `yaml:"name_template"`
-			Formats      []string `yaml:"formats"`
+		Builds      []struct {
+			Goos []string `yaml:"goos"`
+		} `yaml:"builds"`
+		Archives []struct {
+			NameTemplate    string   `yaml:"name_template"`
+			Formats         []string `yaml:"formats"`
+			FormatOverrides []struct {
+				Goos    string   `yaml:"goos"`
+				Formats []string `yaml:"formats"`
+			} `yaml:"format_overrides"`
 		} `yaml:"archives"`
 	}
-	if err := yaml.Unmarshal(data, &config); err != nil {
+	// A build that merges another with `<<` and sets its own id repeats
+	// the key, as YAML's merge allows.
+	if err := yaml.UnmarshalWithOptions(data, &config, yaml.AllowDuplicateMapKey()); err != nil {
 		return archiveNames{}, fmt.Errorf("cannot parse %s: %w", goreleaserConfig, err)
 	}
 	if config.ProjectName == "" {
@@ -170,27 +180,55 @@ func archivePattern(root string) (archiveNames, error) {
 			return archiveNames{}, fmt.Errorf(
 				"%s: archive %d declares no name_template", goreleaserConfig, i)
 		}
-		pattern, err := templatePattern(archive.NameTemplate, config.ProjectName)
-		if err != nil {
-			return archiveNames{}, err
-		}
-
 		formats := archive.Formats
 		if len(formats) == 0 {
 			formats = []string{goreleaserDefaultFormat}
 		}
-		exts := make([]string, 0, len(formats))
-		for _, f := range formats {
-			if f = strings.TrimSpace(f); f != "" {
-				exts = append(exts, regexp.QuoteMeta(f))
+		// An override publishes its own formats for one OS, as the
+		// Windows zip is, and the archive's formats only for the others.
+		overridden := map[string]bool{}
+		for _, o := range archive.FormatOverrides {
+			overridden[o.Goos] = true
+		}
+		base := `[a-z0-9]+`
+		everyOS := false
+		if len(overridden) > 0 {
+			var others []string
+			unknown := len(config.Builds) == 0
+			for _, b := range config.Builds {
+				unknown = unknown || len(b.Goos) == 0
+				for _, goos := range b.Goos {
+					if !overridden[goos] {
+						others = append(others, regexp.QuoteMeta(goos))
+					}
+				}
+			}
+			// A build that lists no OS gets goreleaser's defaults, which
+			// this does not know: every OS matches then, as before. When
+			// every OS built has its own formats, the archive's publish
+			// nothing.
+			switch {
+			case unknown:
+			case len(others) == 0:
+				everyOS = true
+			default:
+				base = `(?:` + strings.Join(others, "|") + `)`
 			}
 		}
-		if len(exts) == 0 {
-			return archiveNames{}, fmt.Errorf(
-				"%s: archive %d declares an empty formats list", goreleaserConfig, i)
+		if !everyOS {
+			alt, err := archiveAlternative(archive.NameTemplate, config.ProjectName, base, formats)
+			if err != nil {
+				return archiveNames{}, fmt.Errorf("%s: archive %d: %w", goreleaserConfig, i, err)
+			}
+			alternatives = append(alternatives, alt)
 		}
-
-		alternatives = append(alternatives, pattern+`\.(?:`+strings.Join(exts, "|")+`)`)
+		for _, o := range archive.FormatOverrides {
+			alt, err := archiveAlternative(archive.NameTemplate, config.ProjectName, regexp.QuoteMeta(o.Goos), o.Formats)
+			if err != nil {
+				return archiveNames{}, fmt.Errorf("%s: archive %d, override for %s: %w", goreleaserConfig, i, o.Goos, err)
+			}
+			alternatives = append(alternatives, alt)
+		}
 	}
 
 	exact, err := regexp.Compile(`^(?:` + strings.Join(alternatives, "|") + `)$`)
@@ -211,8 +249,28 @@ func archivePattern(root string) (archiveNames, error) {
 	return archiveNames{mention: mention, exact: exact}, nil
 }
 
-// templatePattern turns one goreleaser name template into a regular expression.
-func templatePattern(template, project string) (string, error) {
+// archiveAlternative is the pattern for one archive's names: its template with
+// the OS taking goos, ending in one of formats.
+func archiveAlternative(template, project, goos string, formats []string) (string, error) {
+	pattern, err := templatePattern(template, project, goos)
+	if err != nil {
+		return "", err
+	}
+	exts := make([]string, 0, len(formats))
+	for _, f := range formats {
+		if f = strings.TrimSpace(f); f != "" {
+			exts = append(exts, regexp.QuoteMeta(f))
+		}
+	}
+	if len(exts) == 0 {
+		return "", errors.New("an empty formats list")
+	}
+	return pattern + `\.(?:` + strings.Join(exts, "|") + `)`, nil
+}
+
+// templatePattern turns one goreleaser name template into a regular expression,
+// the OS taking goos.
+func templatePattern(template, project, goos string) (string, error) {
 	// Every field the template may carry, as the pattern that field can
 	// take. A template growing a field this does not know produces a
 	// leftover `{{`, which fails below by name rather than silently
@@ -222,7 +280,7 @@ func templatePattern(template, project string) (string, error) {
 		// A literal semantic version, or the shell variable the
 		// documented instructions build the name from.
 		{".Version", `(?:[0-9][0-9A-Za-z.+-]*|\$\{?VERSION\}?)`},
-		{".Os", `[a-z0-9]+`},
+		{".Os", goos},
 		{".Arch", `[a-z0-9]+`},
 	}
 

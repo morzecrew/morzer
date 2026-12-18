@@ -298,3 +298,32 @@ func TestOnlyAReleaseWithAMacRecordNamesItsMacArchive(t *testing.T) {
 		}
 	}
 }
+
+// Windows likewise: the notes name its zip only on the record release.yaml
+// builds it on (RFC 0079 decision 21).
+func TestOnlyAReleaseWithAWindowsRecordNamesItsWindowsArchive(t *testing.T) {
+	records := t.TempDir()
+	t.Setenv("WINDOWS_ACCEPTANCE_DIR", records)
+	const archive = "morzer_1.2.0_windows_amd64.zip"
+
+	out, _, code := run(t, changelog, "v1.2.0")
+	if code != 0 {
+		t.Fatalf("exit %d, want 0", code)
+	}
+	if strings.Contains(out, archive) {
+		t.Errorf("a release with no acceptance record names %s:\n%s", archive, out)
+	}
+
+	if err := os.WriteFile(filepath.Join(records, "v1.2.0.txt"), []byte("passed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, _, code = run(t, changelog, "v1.2.0")
+	if code != 0 {
+		t.Fatalf("exit %d, want 0", code)
+	}
+	for _, want := range []string{archive, "install.ps1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("a release with an acceptance record does not carry %q:\n%s", want, out)
+		}
+	}
+}

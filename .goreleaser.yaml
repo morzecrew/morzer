@@ -47,9 +47,24 @@ builds:
     goarch: [arm64]
     skip: '{{ ne (index .Env "MORZER_DARWIN") "true" }}'
 
+  # amd64 alone for now, and only when the release run finds the record of the
+  # acceptance run on a Windows 11 machine in the tagged tree (RFC 0079
+  # decision 21). The binary is morzer.exe.
+  - <<: *build
+    id: morzer-windows
+    goos: [windows]
+    goarch: [amd64]
+    skip: '{{ ne (index .Env "MORZER_WINDOWS") "true" }}'
+
 archives:
   - id: morzer
     formats: [tar.zst]
+    # A stock Windows opens a zip with Expand-Archive and has no zstd, and
+    # the archive's format is a runtime dependency of the installer (RFC
+    # 0079 decision 9).
+    format_overrides:
+      - goos: windows
+        formats: [zip]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - LICENSE
@@ -66,6 +81,7 @@ checksum:
   # release can verify the script that installs it against the signed sums.
   extra_files:
     - glob: install.sh
+    - glob: install.ps1
 
 # Signing is what makes the checksums worth anything: without it, whoever can
 # replace a binary can replace the sums file beside it.
@@ -137,6 +153,7 @@ release:
   # same bytes, which the nightly job checks rather than assumes.
   extra_files:
     - glob: install.sh
+    - glob: install.ps1
   # A release an operator installs is a release a human looked at first. The
   # draft is published after checking the notes, by the Publish workflow,
   # which refuses it without the post-quantum root's SHA256SUMS.sigs.

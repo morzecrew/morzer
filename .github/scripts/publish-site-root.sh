@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Publish install.sh and schemas/ at the gh-pages root, beside mike's version
-# directories.
+# Publish install.sh, install.ps1 and schemas/ at the gh-pages root, beside
+# mike's version directories.
 #
 # The site is versioned: mike deploys each minor into its own subdirectory and
 # owns the root, where it writes index.html and versions.json. A URL under a
@@ -23,7 +23,7 @@ set -euo pipefail
 
 branch="${1:-gh-pages}"
 
-for path in install.sh schemas; do
+for path in install.sh install.ps1 schemas; do
 	if [ ! -e "$path" ]; then
 		echo "error: $path is not here; run this from the repository root" >&2
 		exit 1
@@ -50,6 +50,7 @@ git worktree add --force "$work" "origin/${branch}" >/dev/null
 
 cp install.sh "${work}/install.sh"
 chmod 0755 "${work}/install.sh"
+cp install.ps1 "${work}/install.ps1"
 # Replaced whole rather than copied over, so a schema the repository stops
 # publishing stops answering at its URL.
 rm -rf "${work}/schemas"
@@ -66,12 +67,12 @@ cd "$work"
 #
 # Staging makes all three cases the same question: absent stages as a new file
 # and differs, changed differs, unchanged does not.
-git add -A install.sh schemas
-if git diff --cached --quiet -- install.sh schemas; then
-	echo "install.sh and schemas/ at the site root are already these bytes"
+git add -A install.sh install.ps1 schemas
+if git diff --cached --quiet -- install.sh install.ps1 schemas; then
+	echo "install.sh, install.ps1 and schemas/ at the site root are already these bytes"
 	exit 0
 fi
 
-git commit -m "🔧 chore(docs): publish install.sh and schemas at the site root"
+git commit -m "🔧 chore(docs): publish the installers and schemas at the site root"
 git push origin "HEAD:${branch}"
-echo "published install.sh and schemas/ to the ${branch} root"
+echo "published install.sh, install.ps1 and schemas/ to the ${branch} root"
