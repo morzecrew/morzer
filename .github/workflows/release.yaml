@@ -103,7 +103,20 @@ jobs:
             echo "MORZER_DARWIN=true" >> "$GITHUB_ENV"
             echo "building darwin/arm64: ${record} is in the tagged tree"
           else
-            echo "building Linux alone: the tagged tree has no ${record}"
+            echo "building no macOS archive: the tagged tree has no ${record}"
+          fi
+
+      # Windows likewise, beside the record of the acceptance run on a
+      # Windows 11 machine (RFC 0079 decision 21).
+      - name: Build Windows only beside its acceptance record
+        run: |
+          set -euo pipefail
+          record=".github/windows-acceptance/${GITHUB_REF_NAME}.txt"
+          if [ -f "$record" ]; then
+            echo "MORZER_WINDOWS=true" >> "$GITHUB_ENV"
+            echo "building windows/amd64: ${record} is in the tagged tree"
+          else
+            echo "building no Windows archive: the tagged tree has no ${record}"
           fi
 
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7

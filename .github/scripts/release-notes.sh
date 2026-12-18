@@ -75,6 +75,17 @@ On a Mac the archive is \`morzer_${version}_darwin_arm64.tar.zst\`, and
 "
 fi
 
+# Windows likewise, on the record release.yaml builds its archive on (RFC 0079
+# decision 21).
+windows=""
+if [ -f "${WINDOWS_ACCEPTANCE_DIR:-.github/windows-acceptance}/${tag}.txt" ]; then
+	windows="
+On Windows the archive is \`morzer_${version}_windows_amd64.zip\`, which
+\`install.ps1\` downloads and checks, from a PowerShell opened with Run as
+administrator.
+"
+fi
+
 # The post-quantum root's fingerprint, published here as one of the channels
 # that do not share the release mirror (RFC 0078 decision 12): SHA-256 of the
 # suite, a NUL and the key's bytes, the value `morzer version` prints. A root
@@ -118,7 +129,7 @@ curl -fsSLO https://raw.githubusercontent.com/morzecrew/morzer/main/morzer.pub
 minisign -Vm SHA256SUMS -p morzer.pub
 grep " \${ARCHIVE}\$" SHA256SUMS | sha256sum -c -
 \`\`\`
-${mac}
+${mac}${windows}
 \`SHA256SUMS\` covers every architecture, so checking it whole fails on the
 archives you did not download — and \`--ignore-missing\`, the usual way
 around that, reports \`OK\` when *no* archive is present at all. Pulling out

@@ -1,0 +1,232 @@
+package installps1
+
+import (
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/windows/registry"
+
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+)
+
+const version = "1.4.0"
+
+// An install makes the machine's tree protected before anything else, lands
+// the binary, and says where (RFC 0079 decisions 2 and 9).
+func TestInstallPs1InstallsAndProtectsTheTree(t *testing.T) {
+	for _, shell := range shells(t) {
+		t.Run(shell, func(t *testing.T) {
+			r, m := newRelease(t, version, nil), newMachine(t)
+			res := run(t, shell, script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+			require.Equal(t, 0, res.code, res.all())
+
+			assert.Equal(t, "morzer "+version, reports(t, m.target(), version))
+			assert.Contains(t, res.stdout, "morzer "+version+" installed")
+			assert.Contains(t, res.stdout, m.target())
+			require.DirExists(t, m.root)
+			assert.NoError(t, atomicfs.CheckProtectedTree(m.root), "the tree the script made is not the one morzer accepts")
+			assert.Contains(t, res.stderr, "minisign is not installed")
+			assert.NoFileExists(t, m.target()+".old")
+		})
+	}
+}
+
+// A tree that already exists and that someone else can write is refused,
+// never adopted, and before anything is downloaded (decision 2).
+func TestInstallPs1RefusesATreeAnotherCanWrite(t *testing.T) {
+	for _, shell := range shells(t) {
+		t.Run(shell, func(t *testing.T) {
+			r, m := newRelease(t, version, nil), newMachine(t)
+			// Made as any folder is, so it inherits its permissions.
+			require.NoError(t, os.Mkdir(m.root, 0o700))
+
+			res := run(t, shell, script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+			require.Equal(t, 1, res.code, res.all())
+			assert.Contains(t, res.stderr, m.root+" inherits its permissions, so morzer will not use it")
+			assert.Empty(t, r.requests(), "the script downloaded before it refused the tree")
+			assert.NoFileExists(t, m.target())
+		})
+	}
+}
+
+// What does not verify is refused, and nothing is installed.
+func TestInstallPs1RefusesWhatItCannotTrust(t *testing.T) {
+	for _, shell := range shells(t) {
+		t.Run(shell, func(t *testing.T) {
+			cases := map[string]struct {
+				mutate func(map[string][]byte)
+				path   []string
+				args   []string
+				says   string
+				before bool // refused before anything is downloaded
+			}{
+				"checksum mismatch": {
+					mutate: func(f map[string][]byte) {
+						f["SHA256SUMS"] = []byte(strings.Repeat("1", 64) + "  morzer_" + version + "_windows_amd64.zip\n")
+					},
+					says: "checksum mismatch for morzer_" + version + "_windows_amd64.zip",
+				},
+				"no line for the archive": {
+					mutate: func(f map[string][]byte) { f["SHA256SUMS"] = []byte(strings.Repeat("1", 64) + "  other.zip\n") },
+					says:   "SHA256SUMS has no line for",
+				},
+				"a pinned digest that differs": {
+					args: []string{"-Digest", "sha256:" + strings.Repeat("a", 64)},
+					says: "-Digest does not match what was downloaded",
+				},
+				"signature required, no minisign": {
+					args: []string{"-RequireSignature"}, says: "-RequireSignature was given and minisign is not on PATH", before: true,
+				},
+				"a signature that does not verify": {
+					path: []string{minisignThat(t, false)}, says: "the signature does not verify against the key this script carries",
+				},
+				"contradictory flags": {
+					args: []string{"-RequireSignature", "-NoVerifySignature"}, says: "contradict each other", before: true,
+				},
+				"no windows archive in the release": {
+					mutate: func(f map[string][]byte) {
+						delete(f, "morzer_"+version+"_windows_amd64.zip")
+						f["SHA256SUMS"] = []byte(strings.Repeat("1", 64) + "  morzer_" + version + "_linux_amd64.tar.zst\n")
+					},
+					says: "release " + version + " publishes no windows/amd64 archive",
+				},
+			}
+			for name, c := range cases {
+				t.Run(name, func(t *testing.T) {
+					r, m := newRelease(t, version, c.mutate), newMachine(t)
+					args := append([]string{"-Version", version, "-Dir", m.dir, "-NoModifyPath"}, c.args...)
+					res := run(t, shell, script(t, r, m), version, c.path, args...)
+					require.Equal(t, 1, res.code, res.all())
+					assert.Contains(t, res.stderr, c.says)
+					assert.NoFileExists(t, m.target())
+					if c.before {
+						assert.Empty(t, r.requests(), "the script downloaded before it refused")
+					}
+				})
+			}
+		})
+	}
+}
+
+// A minisign that verifies is what the script says it checked.
+func TestInstallPs1ChecksTheSignatureWhenMinisignIsThere(t *testing.T) {
+	r, m := newRelease(t, version, nil), newMachine(t)
+	res := run(t, "powershell", script(t, r, m), version, []string{minisignThat(t, true)},
+		"-Version", version, "-Dir", m.dir, "-NoModifyPath", "-RequireSignature")
+	require.Equal(t, 0, res.code, res.all())
+	assert.Contains(t, res.stderr, "signature verifies against the key this script carries")
+	assert.Contains(t, r.requests(), "/morzecrew/morzer/releases/download/v"+version+"/SHA256SUMS.minisig")
+}
+
+// The version comes from the release API when nobody names one, and is the
+// one the script installs.
+func TestInstallPs1ResolvesTheNewestRelease(t *testing.T) {
+	r, m := newRelease(t, version, nil), newMachine(t)
+	res := run(t, "powershell", script(t, r, m), version, nil, "-Dir", m.dir, "-NoModifyPath")
+	require.Equal(t, 0, res.code, res.all())
+	assert.Equal(t, "/repos/morzecrew/morzer/releases/latest", r.requests()[0])
+	assert.Equal(t, "morzer "+version, reports(t, m.target(), version))
+}
+
+// Windows renames a running morzer.exe but never replaces it, so an install
+// over one that runs moves it aside and leaves it for morzer's next start
+// (decision 8).
+func TestInstallPs1ReplacesARunningManager(t *testing.T) {
+	m := newMachine(t)
+	first := newRelease(t, version, nil)
+	res := run(t, "powershell", script(t, first, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+	require.Equal(t, 0, res.code, res.all())
+
+	running := exec.Command(m.target(), "linger") //nolint:gosec // the binary the script installed
+	running.Env = append(os.Environ(), "MORZER_FAKE_MANAGER="+version)
+	require.NoError(t, running.Start())
+	t.Cleanup(func() { _ = running.Process.Kill(); _ = running.Wait() })
+
+	second := newRelease(t, "1.5.0", nil)
+	res = run(t, "powershell", script(t, second, m), "1.5.0", nil, "-Version", "1.5.0", "-Dir", m.dir, "-NoModifyPath")
+	require.Equal(t, 0, res.code, res.all())
+	assert.Equal(t, "morzer 1.5.0", reports(t, m.target(), "1.5.0"))
+	assert.FileExists(t, m.target()+".old", "the running binary was not kept aside")
+}
+
+// Power lost between the two renames leaves only morzer.exe.old, and no task
+// can start a manager to repair it; running the script again does (§6).
+func TestInstallPs1RestoresAManagerLostBetweenTheRenames(t *testing.T) {
+	m := newMachine(t)
+	r := newRelease(t, version, nil)
+	res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+	require.Equal(t, 0, res.code, res.all())
+	require.NoError(t, os.Rename(m.target(), m.target()+".old"))
+
+	res = run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+	require.Equal(t, 0, res.code, res.all())
+	assert.Equal(t, "morzer "+version, reports(t, m.target(), version))
+	assert.NoFileExists(t, m.target()+".old")
+}
+
+// The install folder is added to the machine's PATH once, the PATH written
+// back as REG_EXPAND_SZ with what it held unexpanded.
+func TestInstallPs1AddsItsFolderToThePathOnce(t *testing.T) {
+	m := newMachine(t)
+	key, _, err := registry.CreateKey(registry.CURRENT_USER, m.pathKey, registry.ALL_ACCESS)
+	require.NoError(t, err)
+	const before = `%SystemRoot%\system32;C:\Tools`
+	require.NoError(t, key.SetExpandStringValue("Path", before))
+	require.NoError(t, key.Close())
+
+	r := newRelease(t, version, nil)
+	for range 2 {
+		res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir)
+		require.Equal(t, 0, res.code, res.all())
+	}
+
+	key, err = registry.OpenKey(registry.CURRENT_USER, m.pathKey, registry.QUERY_VALUE)
+	require.NoError(t, err)
+	defer func() { _ = key.Close() }()
+	_, kind, err := key.GetValue("Path", nil)
+	require.NoError(t, err)
+	assert.Equal(t, uint32(registry.EXPAND_SZ), kind)
+	raw, _, err := key.GetStringValue("Path")
+	require.NoError(t, err)
+	assert.Equal(t, before+";"+m.dir, raw)
+}
+
+// -PrintOnly says what it would do and changes nothing: no tree, no binary,
+// no PATH, no download.
+func TestInstallPs1PrintOnlyChangesNothing(t *testing.T) {
+	r, m := newRelease(t, version, nil), newMachine(t)
+	res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-PrintOnly")
+	require.Equal(t, 0, res.code, res.all())
+	for _, want := range []string{
+		"archive         morzer_" + version + "_windows_amd64.zip",
+		"install to      " + m.target(),
+		"tree            " + m.root + " (absent: would be created, protected)",
+		"PATH            added to the machine PATH",
+		"signature       skipped: minisign is not installed",
+	} {
+		assert.Contains(t, res.stdout, want)
+	}
+	assert.NoDirExists(t, m.root)
+	assert.NoDirExists(t, m.dir)
+	assert.Empty(t, r.requests())
+	_, err := registry.OpenKey(registry.CURRENT_USER, m.pathKey, registry.QUERY_VALUE)
+	assert.Error(t, err, "-PrintOnly made the PATH key")
+}
+
+// A failure exits 1 run as a file, and as a script block in an operator's
+// session it says so without closing that session.
+func TestInstallPs1FailsWithoutClosingTheSession(t *testing.T) {
+	r, m := newRelease(t, version, nil), newMachine(t)
+	path := script(t, r, m)
+	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", //nolint:gosec // the test's own copy
+		"& ([scriptblock]::Create((Get-Content -Raw -LiteralPath '"+path+"'))) -RequireSignature -NoVerifySignature; "+
+			"'still here, exit '+$LASTEXITCODE")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	assert.Contains(t, string(out), "contradict each other")
+	assert.Contains(t, string(out), "still here, exit 1")
+}
