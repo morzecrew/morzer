@@ -566,6 +566,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#on-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        On Windows
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#in-github-actions" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2532,6 +2543,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#on-windows" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        On Windows
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#in-github-actions" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2838,6 +2860,64 @@ so the manager refuses a <code>sops</code> it finds only there, and names it.</p
 exit 137. Download with <code>curl</code>, as the script does, or take the attribute off
 the installed binary with <code>sudo xattr -d com.apple.quarantine
 /usr/local/bin/morzer</code>.</p>
+<h2 id="on-windows">On Windows<a class="headerlink" href="#on-windows" title="Permanent link">&para;</a></h2>
+<p>morzer is built for Windows 10 1809 and later, on amd64. It keeps everything under <code>%ProgramData%\morzer</code>, which only SYSTEM and
+Administrators can read or write, so every command that opens it runs from a
+terminal opened with <strong>Run as administrator</strong>. No release's services run on
+Windows yet; <a href="../../explanation/platforms/">Platforms</a> says what a Windows host
+does today.</p>
+<ol>
+<li>Open PowerShell with <strong>Run as administrator</strong>.</li>
+<li>
+<p>Download the install script and run it, naming the release:</p>
+<div class="highlight"><pre><span></span><code><span class="nb">irm </span><span class="n">https</span><span class="p">://</span><span class="n">morzecrew</span><span class="p">.</span><span class="n">github</span><span class="p">.</span><span class="n">io</span><span class="p">/</span><span class="n">morzer</span><span class="p">/</span><span class="n">install</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-OutFile</span> <span class="n">install</span><span class="p">.</span><span class="n">ps1</span>
+<span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">Bypass</span> <span class="o">-File</span> <span class="n">install</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-Version</span> <span class="p">&lt;</span><span class="n">version</span><span class="p">&gt;</span> <span class="n">-RequireSignature</span>
+</code></pre></div>
+<p>It creates <code>%ProgramData%\morzer</code> with that access list before it
+downloads anything, installs <code>morzer.exe</code> into <code>%ProgramFiles%\morzer</code>, and
+adds that folder to the machine's <code>PATH</code>. <code>-RequireSignature</code> needs
+<code>minisign</code> on <code>PATH</code>. Without the flag, a machine without <code>minisign</code> gets
+the checksum checked and a warning that the signature was not.
+<code>-NoModifyPath</code> leaves <code>PATH</code> alone, <code>-Dir</code> installs elsewhere, and
+<code>-PrintOnly</code> says what it would do and changes nothing. <code>Get-Help
+.\install.ps1 -Detailed</code> lists every parameter. A folder that anyone but
+SYSTEM, Administrators and TrustedInstaller can write, that holds a file or
+folder directly inside it they can write, or that sits in a folder they
+could replace, is refused for <code>-Dir</code>: it goes on the machine's <code>PATH</code>, and
+morzer's scheduled tasks run as SYSTEM.</p>
+</li>
+<li>
+<p>Put <code>sops.exe</code> beside <code>morzer.exe</code>. morzer looks for it in its own folder
+   first, whoever runs it, so the tasks that run as SYSTEM find it there:</p>
+<div class="highlight"><pre><span></span><code><span class="nv">$sops</span> <span class="p">=</span> <span class="s1">'3.13.3'</span>
+<span class="nv">$base</span> <span class="p">=</span> <span class="s2">"https://github.com/getsops/sops/releases/download/v$sops"</span>
+<span class="nb">irm </span><span class="s2">"$base/sops-v$sops.amd64.exe"</span> <span class="n">-OutFile</span> <span class="n">sops</span><span class="p">.</span><span class="n">exe</span>
+<span class="nb">irm </span><span class="s2">"$base/sops-v$sops.checksums.txt"</span> <span class="n">-OutFile</span> <span class="n">sops</span><span class="p">.</span><span class="n">checksums</span><span class="p">.</span><span class="n">txt</span>
+<span class="nv">$want</span> <span class="p">=</span> <span class="p">((</span><span class="nb">Select-String</span> <span class="n">-Path</span> <span class="n">sops</span><span class="p">.</span><span class="n">checksums</span><span class="p">.</span><span class="n">txt</span> <span class="n">-Pattern</span> <span class="s2">" sops-v$sops.amd64.exe$"</span><span class="p">).</span><span class="n">Line</span> <span class="n">-split</span> <span class="s1">' '</span><span class="p">)[</span><span class="n">0</span><span class="p">]</span>
+<span class="k">if</span> <span class="p">((</span><span class="nb">Get-FileHash</span> <span class="n">sops</span><span class="p">.</span><span class="n">exe</span><span class="p">).</span><span class="n">Hash</span> <span class="o">-ne</span> <span class="nv">$want</span><span class="p">)</span> <span class="p">{</span> <span class="k">throw</span> <span class="s1">'sops.exe does not match its checksum'</span> <span class="p">}</span>
+<span class="nb">Move-Item</span> <span class="n">sops</span><span class="p">.</span><span class="n">exe</span> <span class="s2">"$env:ProgramFiles\morzer\sops.exe"</span>
+</code></pre></div>
+</li>
+<li>
+<p>Turn BitLocker on for the volume that holds <code>%ProgramData%\morzer</code>.
+   Decrypted secrets and the machine's age identity are on disk on Windows,
+   and <code>init</code> refuses without it.
+   <a href="../../reference/commands/#on-windows"><code>secrets.disk-encryption</code></a> names
+   the commands that turn it on.</p>
+</li>
+<li>
+<p>Open a new terminal, as administrator, and check it runs:</p>
+<div class="highlight"><pre><span></span><code><span class="n">morzer</span> <span class="n">version</span>
+</code></pre></div>
+</li>
+</ol>
+<p>A <code>%ProgramData%\morzer</code> that already exists and that anyone but SYSTEM and
+Administrators can write is refused, before anything is downloaded, and never
+repaired: whoever could write it may have left something there. Move it
+aside, check what it holds, and run the script again.</p>
+<p>A release ships a Windows archive only when its acceptance run has passed on
+Windows 11, and none has yet. For a release without one, <code>install.ps1</code> says
+the release publishes no <code>windows/amd64</code> archive.</p>
 <h2 id="in-github-actions">In GitHub Actions<a class="headerlink" href="#in-github-actions" title="Permanent link">&para;</a></h2>
 <p>A workflow that builds or tests a bundle installs morzer with the action in this
 repository:</p>

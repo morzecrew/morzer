@@ -5387,13 +5387,16 @@ order:</p>
    case another <code>self-update</code> finished first.</li>
 <li>It renames the new binary over this one. An operation already running
    finishes on the old file, and the next one any unit starts is the new
-   manager.</li>
+   manager. Windows renames a running <code>morzer.exe</code> but never replaces it, so
+   there it moves this one aside to <code>morzer.exe.old</code> first, then renames the
+   new one in, and puts the old one back if that fails. The next <code>morzer</code> to
+   start removes <code>morzer.exe.old</code>.</li>
 <li>It records a <code>manager-update</code> operation, with the old and new versions, in
    each installation's journal, then releases the locks.</li>
 </ol>
 <p>It only moves forward. A release older than this one, named with <code>--to</code> or
 carried by <code>--from</code>, is refused at exit 2. Moving back is a re-run of
-<code>install.sh</code> (see <a href="../../operating/upgrading-the-manager/#going-back">upgrading the manager</a>).
+<code>install.sh</code>, or of <code>install.ps1</code> on Windows (see <a href="../../operating/upgrading-the-manager/#going-back">upgrading the manager</a>).
 When nothing newer is published, or <code>--to</code> names the running release, nothing
 changes and it exits 0.</p>
 <p>It refuses:</p>
@@ -5406,7 +5409,9 @@ changes and it exits 0.</p>
   would run as root whatever they put there, so it prints how to install one
   for root instead;</li>
 <li>a platform no release is published for: only <code>linux/amd64</code>,
-  <code>linux/arm64</code> and <code>darwin/arm64</code> are;</li>
+  <code>linux/arm64</code>, <code>darwin/arm64</code> and <code>windows/amd64</code> are;</li>
+<li>on Windows, a <code>morzer.exe.old</code> it cannot remove, exit 4: a manager started
+  before the last update still runs it. Run it again once that one ends;</li>
 <li>a release that publishes no archive for this platform, as one that ships
   no macOS archive on a Mac. It names the release, and <code>--to</code> names one
   that does.</li>
