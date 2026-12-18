@@ -106,8 +106,23 @@ function Fail([string]$Message) { throw [System.Exception]::new($Message) }
 
 # Fetch downloads $Url to $OutFile, refusing a redirect off https, where a
 # checksum served beside the file it describes would no longer help.
+# PowerShell 7 follows no redirect from https to http. Windows PowerShell
+# does, and back again, so there each redirect is followed here and every
+# hop checked, not only the one the download ends on.
 function Fetch([string]$Url, [string]$OutFile) {
-    $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $OutFile -PassThru
+    $uri = [Uri]$Url
+    $hops = if ($PSVersionTable.PSEdition -eq 'Core') { @{} } else { @{ MaximumRedirection = 0; ErrorAction = 'SilentlyContinue' } }
+    for ($hop = 0; ; $hop++) {
+        if ($uri.Scheme -ne 'https') {
+            Remove-Item -LiteralPath $OutFile -Force -ErrorAction SilentlyContinue
+            throw "$Url was redirected to $uri, which is not https"
+        }
+        if ($hop -gt 5) { throw "$Url was redirected more than 5 times" }
+        $response = Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $OutFile -PassThru @hops
+        $status = [int]$response.StatusCode
+        if ($status -lt 300 -or $status -ge 400) { break }
+        $uri = [Uri]::new($uri, [string]$response.Headers['Location'])
+    }
     $final = if ($response.BaseResponse.PSObject.Properties['ResponseUri']) {
         $response.BaseResponse.ResponseUri
     } else {

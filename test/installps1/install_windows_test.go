@@ -315,6 +315,31 @@ func TestInstallPs1RefusesARedirectOffHttps(t *testing.T) {
 	assert.NoFileExists(t, m.target())
 }
 
+// A redirect through http and back to https is refused too: the hop that left
+// https is where someone on the path could have sent the download anywhere.
+// Windows PowerShell follows such a chain to its end, which is https.
+func TestInstallPs1RefusesARedirectThroughHttp(t *testing.T) {
+	for _, shell := range shells(t) {
+		t.Run(shell, func(t *testing.T) {
+			r, m := newRelease(t, version, nil), newMachine(t)
+			r.files["back.zip"] = r.files[r.archive()]
+			plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				http.Redirect(w, req, r.srv.URL+"/morzecrew/morzer/releases/download/v"+version+"/back.zip", http.StatusFound)
+			}))
+			t.Cleanup(plain.Close)
+			r.redirectTo(r.archive(), plain.URL+"/"+r.archive())
+
+			res := run(t, shell, script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+			require.Equal(t, 1, res.code, res.all())
+			assert.Contains(t, res.stderr, "cannot download "+r.srv.URL)
+			if shell == "powershell" {
+				assert.Contains(t, res.stderr, "was redirected to "+plain.URL+"/"+r.archive()+", which is not https")
+			}
+			assert.NoFileExists(t, m.target())
+		})
+	}
+}
+
 // Power lost between the two renames leaves only morzer.exe.old, and no task
 // can start a manager to repair it; running the script again does (§6).
 func TestInstallPs1RestoresAManagerLostBetweenTheRenames(t *testing.T) {
