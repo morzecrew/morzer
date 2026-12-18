@@ -118,7 +118,14 @@ decisions:
 - id: 25
   grade: ASSUMED
   text: |-
-    **What the catch-up reads to see a task running.** Decision 7's catch-up starts each overdue job once none of the installation's jobs is running, as launchd's waits on the state `launchctl print` reports ([`catchup.go:179-200`](../../../internal/adapters/supervisor/launchd/catchup.go)). But `schtasks /Query /XML` returns a task's definition, not whether it runs, and `schtasks`' status column is localised. **Lean:** the adapter reads each task's state in the installation's folder as the number `Get-ScheduledTask` returns, through PowerShell and `ConvertTo-Json`, where 4 is running, as decision 5 reads BitLocker's numeric `ProtectionStatus`. A state it cannot read counts as running, and nothing is started while it lasts, as on launchd. The wait stays: without it a backup and an update started together leave one refused by the deployment lock until its next run. S5 measures a running task's state. Proposed by review 2026-12-05, see #554; ruled by the author the same day: as leaned. *(Which jobs it waits on, and the window a calendar trigger leaves: decision 28.)*
+    **What the catch-up reads to see a task running.** Decision 7's catch-up starts each overdue job once none of the installation's jobs is running, as launchd's waits on the state `launchctl print` reports ([`catchup.go:179-200`](../../../internal/adapters/supervisor/launchd/catchup.go)). But `schtasks /Query /XML` returns a task's definition, not whether it runs, and `schtasks`' status column is localised. **Lean:** the adapter reads each task's state in the installation's folder as the number Task Scheduler's Schedule.Service COM object returns (row 87), through PowerShell and `ConvertTo-Json`, where 4 is running, as decision 5 reads BitLocker's numeric `ProtectionStatus`. A state it cannot read counts as running, and nothing is started while it lasts, as on launchd. The wait stays: without it a backup and an update started together leave one refused by the deployment lock until its next run. S5 measures a running task's state. Proposed by review 2026-12-05, see #554; ruled by the author the same day: as leaned. *(Which jobs it waits on, and the window a calendar trigger leaves: decision 28.)*
+  history:
+  - at: "2026-12-18T04:24:46Z"
+    field: text
+    was: |-
+      **What the catch-up reads to see a task running.** Decision 7's catch-up starts each overdue job once none of the installation's jobs is running, as launchd's waits on the state `launchctl print` reports ([`catchup.go:179-200`](../../../internal/adapters/supervisor/launchd/catchup.go)). But `schtasks /Query /XML` returns a task's definition, not whether it runs, and `schtasks`' status column is localised. **Lean:** the adapter reads each task's state in the installation's folder as the number `Get-ScheduledTask` returns, through PowerShell and `ConvertTo-Json`, where 4 is running, as decision 5 reads BitLocker's numeric `ProtectionStatus`. A state it cannot read counts as running, and nothing is started while it lasts, as on launchd. The wait stays: without it a backup and an update started together leave one refused by the deployment lock until its next run. S5 measures a running task's state. Proposed by review 2026-12-05, see #554; ruled by the author the same day: as leaned. *(Which jobs it waits on, and the window a calendar trigger leaves: decision 28.)*
+    why: |-
+      the owner, 2026-12-18: row 87 reads task state through the Schedule.Service COM object
 - id: 26
   grade: ASSUMED
   text: |-
@@ -509,8 +516,15 @@ decisions:
 - id: 98
   grade: ASSUMED
   text: |-
-    Status reads state 4 as active/running; a last result of 0, 0x41303, 0x41301 or 0x41306 as inactive/waiting; any other as failed/exited with that result as its exit code; a task in the store that Get-ScheduledTask does not list as unloaded
+    Status reads state 4 as active/running; a last result of 0, 0x41303, 0x41301 or 0x41306 as inactive/waiting; any other as failed/exited with that result as its exit code; a task in the store that the COM object's GetTasks does not list as unloaded
   from: p4#23
+  history:
+  - at: "2026-12-18T04:24:46Z"
+    field: text
+    was: |-
+      Status reads state 4 as active/running; a last result of 0, 0x41303, 0x41301 or 0x41306 as inactive/waiting; any other as failed/exited with that result as its exit code; a task in the store that Get-ScheduledTask does not list as unloaded
+    why: |-
+      the owner, 2026-12-18: row 87 reads task state through the Schedule.Service COM object
 - id: 99
   grade: ASSUMED
   text: |-
