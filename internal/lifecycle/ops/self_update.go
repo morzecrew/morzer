@@ -345,7 +345,7 @@ func (d *Deps) swapManager(staged, path string) (kept bool, err error) {
 func (d *Deps) reinstallManager(v domain.Version, dir string) string {
 	if d.platform() == "windows" {
 		return fmt.Sprintf("moving back is a re-run of install.ps1 with -Version %s -Dir %s, from a terminal opened "+
-			"with Run as administrator", v, domain.ShellQuote(dir))
+			"with Run as administrator", v, domain.PowerShellQuote(dir))
 	}
 	return fmt.Sprintf("moving back is a re-run of install.sh with --version %s --dir %s", v, domain.ShellQuote(dir))
 }

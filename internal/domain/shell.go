@@ -11,3 +11,9 @@ func ShellQuote(s string) string {
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
+
+// PowerShellQuote quotes a value for PowerShell, in single quotes, where only
+// an apostrophe is special and is written twice.
+func PowerShellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+}

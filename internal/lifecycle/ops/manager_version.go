@@ -67,13 +67,13 @@ func CheckManager(ctx context.Context, d *Deps) (ManagerCheck, error) {
 	line := newest.Version.MinorLine()
 	out.Supported = running.MinorLine().Equal(line) && !running.LessThan(line)
 	if out.Outdated {
-		script, version, signed, dir := "install.sh", " --version ", " --require-signature", " --dir "
+		script, version, signed, dir, quote := "install.sh", " --version ", " --require-signature", " --dir ", domain.ShellQuote
 		if d.platform() == "windows" {
-			script, version, signed, dir = "install.ps1", " -Version ", " -RequireSignature", " -Dir "
+			script, version, signed, dir, quote = "install.ps1", " -Version ", " -RequireSignature", " -Dir ", domain.PowerShellQuote
 		}
 		out.Upgrade = script + version + out.Newest + signed
 		if d.ManagerPath != "" {
-			out.Upgrade += dir + domain.ShellQuote(filepath.Dir(d.ManagerPath))
+			out.Upgrade += dir + quote(filepath.Dir(d.ManagerPath))
 		}
 	}
 	return out, nil

@@ -22,9 +22,10 @@ func (newestFeed) Newest(context.Context) (ports.ManagerRelease, error) {
 // install.ps1 on Windows, install.sh elsewhere, into the folder it runs from.
 func TestTheUpgradeNamesThePlatformsInstaller(t *testing.T) {
 	// The folder is read with this host's separators, so one path serves both.
-	path := filepath.Join("opt", "morzer", "morzer")
+	// PowerShell writes the apostrophe twice inside single quotes.
+	path := filepath.Join("opt", "o'brien", "morzer")
 	for platform, want := range map[string]string{
-		"windows": "install.ps1 -Version 1.3.0 -RequireSignature -Dir " + domain.ShellQuote(filepath.Dir(path)),
+		"windows": "install.ps1 -Version 1.3.0 -RequireSignature -Dir '" + filepath.Join("opt", "o''brien") + "'",
 		"linux":   "install.sh --version 1.3.0 --require-signature --dir " + domain.ShellQuote(filepath.Dir(path)),
 	} {
 		d := &Deps{Platform: platform, ManagerFeed: newestFeed{}, ManagerVersion: domain.MustParseVersion("1.2.0"),

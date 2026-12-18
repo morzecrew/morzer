@@ -125,6 +125,10 @@ func TestGoingBackNamesThePlatformsInstaller(t *testing.T) {
 	v := domain.MustParseVersion("1.2.0")
 	assert.Equal(t, `moving back is a re-run of install.ps1 with -Version 1.2.0 -Dir 'C:\Program Files\morzer', from a terminal opened with Run as administrator`,
 		(&Deps{Platform: "windows"}).reinstallManager(v, `C:\Program Files\morzer`))
+	// PowerShell writes an apostrophe twice inside single quotes; a POSIX
+	// shell's '\'' does not parse there.
+	assert.Contains(t, (&Deps{Platform: "windows"}).reinstallManager(v, `C:\Tools\O'Brien\morzer`),
+		`-Dir 'C:\Tools\O''Brien\morzer',`)
 	assert.Equal(t, "moving back is a re-run of install.sh with --version 1.2.0 --dir /usr/local/bin",
 		(&Deps{Platform: "linux"}).reinstallManager(v, "/usr/local/bin"))
 }
