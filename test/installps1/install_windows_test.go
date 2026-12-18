@@ -323,19 +323,44 @@ func TestInstallPs1RestoresAManagerLostBetweenTheRenames(t *testing.T) {
 // back as REG_EXPAND_SZ with what it held unexpanded.
 func TestInstallPs1AddsItsFolderToThePathOnce(t *testing.T) {
 	m := newMachine(t)
-	key, _, err := registry.CreateKey(registry.CURRENT_USER, m.pathKey, registry.ALL_ACCESS)
-	require.NoError(t, err)
 	const before = `%SystemRoot%\system32;C:\Tools`
-	require.NoError(t, key.SetExpandStringValue("Path", before))
-	require.NoError(t, key.Close())
+	writeMachinePath(t, m, before)
 
 	r := newRelease(t, version, nil)
 	for range 2 {
 		res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir)
 		require.Equal(t, 0, res.code, res.all())
 	}
+	assert.Equal(t, before+";"+m.dir, readMachinePath(t, m))
+}
 
-	key, err = registry.OpenKey(registry.CURRENT_USER, m.pathKey, registry.QUERY_VALUE)
+// An entry that names the folder only through this session's variables is
+// not one a task running as SYSTEM finds it by, so the folder is added as
+// itself.
+func TestInstallPs1AddsItsFolderWhereOnlyThisSessionFindsIt(t *testing.T) {
+	m := newMachine(t)
+	t.Setenv("INSTALLPS1_SESSION_DIR", m.dir)
+	const before = `%SystemRoot%\system32;%INSTALLPS1_SESSION_DIR%`
+	writeMachinePath(t, m, before)
+
+	res := run(t, "powershell", script(t, newRelease(t, version, nil), m), version, nil, "-Version", version, "-Dir", m.dir)
+	require.Equal(t, 0, res.code, res.all())
+	assert.Equal(t, before+";"+m.dir, readMachinePath(t, m))
+}
+
+func writeMachinePath(t *testing.T, m *machine, v string) {
+	t.Helper()
+	key, _, err := registry.CreateKey(registry.CURRENT_USER, m.pathKey, registry.ALL_ACCESS)
+	require.NoError(t, err)
+	defer func() { _ = key.Close() }()
+	require.NoError(t, key.SetExpandStringValue("Path", v))
+}
+
+// readMachinePath is the PATH the script wrote, which must stay REG_EXPAND_SZ
+// with what it held unexpanded.
+func readMachinePath(t *testing.T, m *machine) string {
+	t.Helper()
+	key, err := registry.OpenKey(registry.CURRENT_USER, m.pathKey, registry.QUERY_VALUE)
 	require.NoError(t, err)
 	defer func() { _ = key.Close() }()
 	_, kind, err := key.GetValue("Path", nil)
@@ -343,7 +368,7 @@ func TestInstallPs1AddsItsFolderToThePathOnce(t *testing.T) {
 	assert.Equal(t, uint32(registry.EXPAND_SZ), kind)
 	raw, _, err := key.GetStringValue("Path")
 	require.NoError(t, err)
-	assert.Equal(t, before+";"+m.dir, raw)
+	return raw
 }
 
 // -PrintOnly says what it would do and changes nothing: no tree, no binary,

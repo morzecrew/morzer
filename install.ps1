@@ -193,14 +193,14 @@ function NewProtectedRoot {
     }
 }
 
-# OnPath says whether $Folder is an entry of the raw machine PATH, expanded or
-# not, without regard to case or a trailing backslash.
+# OnPath says whether $Folder is an entry of the raw machine PATH, without
+# regard to case or a trailing backslash. Entries are compared as written:
+# expanded here, one could name the folder through this session's variables,
+# which a task running as SYSTEM does not have.
 function OnPath([string]$Raw, [string]$Folder) {
     $want = $Folder.TrimEnd('\')
     foreach ($entry in $Raw -split ';') {
-        if ($entry -eq '') { continue }
-        $expanded = [Environment]::ExpandEnvironmentVariables($entry).TrimEnd('\')
-        if ($entry.TrimEnd('\') -ieq $want -or $expanded -ieq $want) { return $true }
+        if ($entry.TrimEnd('\') -ieq $want) { return $true }
     }
     return $false
 }
