@@ -1,0 +1,108 @@
+# telltale: the log of phase 5 of spec 0079: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 79
+phase: 5
+entries:
+- n: 1
+  at: "2026-12-18T04:32:08Z"
+  plan: |-
+    P5, the installer and self-update (decisions 2, 8, 9, 21, 26).
+    Files:
+    - internal/domain/manifest.go: ManagerBuilds gains windows/amd64 (5.1).
+    - internal/ports/manager.go: ManagerArchive names a .zip on Windows (decision 9).
+    - internal/adapters/managerfeed/signed/signed.go: Target and Unpack read the platform's archive; a zip yields morzer.exe, read as one entry with the archive bound. Platform is a field so Linux tests cover the zip.
+    - internal/lifecycle/ops/self_update.go and a self_update_windows.go swap: staged beside, running morzer.exe renamed to morzer.exe.old, staged renamed in, each through atomicfs.Rename with its sharing-violation retry; a failed second rename undoes the first; a failed undo returns an error naming both files and both remedies and leaves both (decisions 8, 26). Linux keeps its one rename. Windows hints name an elevated terminal and install.ps1.
+    - internal/cli: the next start on Windows removes <ManagerPath>.old, ignoring a failure; guardTree lets self-update run when the machine root is absent.
+    - install.ps1 (new): elevated only; creates %ProgramData%\morzer first with the protected access list (row 2), refuses an existing root another can write; resolves the version, downloads the zip and SHA256SUMS, Get-FileHash, minisign when present, -RequireSignature, runs morzer.exe version, installs to %ProgramFiles%\morzer by the same two renames (decision 9).
+    - .goreleaser.yaml, .github/workflows/release.yaml: a windows/amd64 build and zip only beside .github/windows-acceptance/<tag>.txt; install.ps1 in SHA256SUMS and the release (decision 21).
+    - .github/scripts/publish-site-root.sh, nightly: install.ps1 at the site root beside install.sh.
+    - tests: unpacker zip cases (Linux); self-update swap, undo, failed undo, held .old and the next start's cleanup on windows-latest; install.ps1 driven against a fixture release over TLS on windows-latest; install.ps1's embedded key equals morzer.pub.
+    - docs: installation.md's Windows section, RELEASING.md, CHANGELOG.
+    Unsettled: how install.ps1 checks an existing root; whether it edits the machine PATH; install.ps1 at the site root; its parameter names; a held morzer.exe.old; self-update with no machine root.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-18T04:36:04Z"
+  attempt: 1
+  claim: |-
+    §5.1 installs morzer.exe to %ProgramFiles%\morzer, which is not on PATH, and says nothing of PATH, where install.sh edits it by default
+  evidence: install.sh:698-720
+  action: decided
+  proposal: |-
+    ASSUMED: install.ps1 appends its folder to the machine Path once, read raw from HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment and written back as REG_EXPAND_SZ, so no %SystemRoot% entry is expanded; -NoModifyPath prints how instead
+  options:
+  - "print it only: every operator types the full path or edits PATH by hand"
+  lean: "append to the machine Path; asked of the owner, who chose it"
+- n: 3
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T04:36:04Z"
+  attempt: 1
+  claim: |-
+    decision 9 names install.ps1 but not where an operator fetches it; install.sh is served at the site root by publish-site-root.sh and checked nightly against the newest tag
+  evidence: ".github/scripts/publish-site-root.sh:26-52"
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 is published at the site root beside install.sh, by the same script, checked by the same nightly job, and ships as a release asset covered by SHA256SUMS
+  options:
+  - |-
+    release asset only: the URL needs a version, and nothing serves a newest one
+  lean: "the site root; asked of the owner, who chose it"
+- n: 4
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T04:36:04Z"
+  attempt: 1
+  claim: |-
+    decision 9 names -RequireSignature and no other parameter of install.ps1, which is a public interface
+  evidence: install.sh:55-80
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 takes -Version, -Dir, -Digest, -RequireSignature, -NoVerifySignature, -NoModifyPath and -PrintOnly, mirroring install.sh, reads MORZER_VERSION and MORZER_INSTALL_DIR when the parameter is absent, and installs no completions, since morzer completion install has no PowerShell target
+  options:
+  - "only -Version, -Dir and -RequireSignature: the rest added when asked"
+  lean: "mirror install.sh; asked of the owner, who chose it"
+- n: 5
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-18T04:36:04Z"
+  attempt: 1
+  claim: |-
+    row 2 has the installer refuse a root another can write; install.ps1 checks an existing %ProgramData%\morzer itself, before downloading: owner SYSTEM or Administrators, inheritance off, no one else with write, append, delete, change-permissions or take-ownership; the layout's folders below stay the check every morzer command runs. Asked of the owner, who chose it
+  evidence: internal/infra/atomicfs/acl_windows.go:406-430
+  action: decided
+- n: 6
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T04:36:12Z"
+  attempt: 1
+  claim: |-
+    decision 8 renames the running morzer.exe to morzer.exe.old, but a morzer.exe.old left by the last update and still running (a console or a long task started before it) cannot be removed or renamed over
+  evidence: internal/lifecycle/ops/self_update.go:257-262
+  action: departed
+  proposal: |-
+    ASSUMED: self-update removes a morzer.exe.old left beside the binary before its first rename, and when that fails refuses before any rename, naming the file as a manager started before the last self-update that is still running
+  options:
+  - "rename aside to morzer.exe.old.<n>: files pile up that no start removes"
+  lean: remove it first, refuse if it is held
+- n: 7
+  decision: 31
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-18T04:36:12Z"
+  attempt: 1
+  claim: |-
+    guardTree refuses every command but init when %ProgramData%\morzer is absent, which would refuse self-update on a machine where only the binary is installed, though self-update has no installation to lock there
+  evidence: internal/cli/host_windows.go:346-361
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows self-update runs with no machine root, as it does on Linux with no /etc/morzer, locking no installation; it still needs an elevated token, and a root that exists is still checked
+  options:
+  - "refuse until init: an operator cannot update the binary before init"
+  lean: run with no root

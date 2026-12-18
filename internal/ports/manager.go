@@ -34,7 +34,22 @@ type ManagerRelease struct {
 // ManagerArchive is the name the release pipeline gives release v's archive
 // for the platform this binary was built for.
 func ManagerArchive(v domain.Version) string {
-	return fmt.Sprintf("morzer_%s_%s_%s.tar.zst", v, runtime.GOOS, runtime.GOARCH)
+	return ManagerArchiveFor(v, runtime.GOOS, runtime.GOARCH)
+}
+
+// ManagerArchiveFor is ManagerArchive for another platform: a zip on Windows,
+// which a stock Windows opens with Expand-Archive and has no zstd for (RFC 0079
+// decision 9), a tar.zst everywhere else.
+func ManagerArchiveFor(v domain.Version, goos, goarch string) string {
+	return fmt.Sprintf("morzer_%s_%s_%s%s", v, goos, goarch, ManagerArchiveExt(goos))
+}
+
+// ManagerArchiveExt is the extension of goos's manager archive.
+func ManagerArchiveExt(goos string) string {
+	if goos == "windows" {
+		return ".zip"
+	}
+	return ".tar.zst"
 }
 
 // ManagerUnpacker turns a manager release's files into a binary this machine

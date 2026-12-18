@@ -18,6 +18,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/bitlocker"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
+	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/tasksched"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -353,11 +354,21 @@ func guardTree(command, root string, elevated bool) error {
 		return atomicfs.EnsureProtectedRoot(root)
 	}
 	if _, err := os.Lstat(root); errors.Is(err, fs.ErrNotExist) {
+		// With no tree there is no installation to lock, and the
+		// binary is updated as on Linux with no /etc/morzer.
+		if command == "morzer self-update" {
+			return nil
+		}
 		return domain.Preflight(nil, "%s does not exist: morzer is not set up on this machine", root).
 			WithHint("run `morzer init` from a terminal opened with Run as administrator")
 	}
 	return atomicfs.CheckProtectedTree(root)
 }
+
+// removeOldManager removes the binary the last self-update moved aside (RFC
+// 0079 decision 8). One a manager started before that update still runs
+// cannot be removed yet, and is left for a later start.
+func removeOldManager() { _ = os.Remove(systemd.ManagerPath() + ".old") }
 
 // tokenElevated reports whether the process's token is elevated, or is SYSTEM's.
 func tokenElevated() bool {

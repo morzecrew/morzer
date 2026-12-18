@@ -62,6 +62,12 @@ func TestWindowsGuardsTheMachineTree(t *testing.T) {
 	assert.Contains(t, err.Error(), "does not exist")
 	assert.NoDirExists(t, root, "only init makes the tree")
 
+	// With no tree there is no installation to lock, so the binary can
+	// be updated before init; still only by an administrator.
+	require.NoError(t, guardTree("morzer self-update", root, true))
+	assert.NoDirExists(t, root, "self-update makes no tree")
+	require.Error(t, guardTree("morzer self-update", root, false))
+
 	// Making the tree sets its owner to Administrators, which only an
 	// elevated token may.
 	if !tokenElevated() {
