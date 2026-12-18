@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -149,7 +150,7 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 			return out, domain.ValidationError(nil,
 				"%s is older than this manager, %s, and self-update only moves forward", target, running).
 				WithHint("%s, and an older manager refuses state a newer one has moved to a newer schema; "+
-					"see Upgrading the manager", d.reinstallManager(target, dir))
+					"see Upgrading the manager", d.reinstallManager(target, dir, filepath.Base(d.ManagerPath)))
 		case !target.GreaterThan(running):
 			// Nothing to do is not a failure: a current machine
 			// is the ordinary case.
@@ -341,22 +342,35 @@ func (d *Deps) swapManager(staged, path string) (kept bool, err error) {
 		if undo := renameManager(old, path); undo != nil {
 			return true, domain.Internal(err, "cannot put the new manager at %s, and cannot put the old one back from %s either: %v",
 				path, old, undo).
-				WithHint("no task can start the manager until a binary is back at %s: rename %s to %s, or run install.ps1 "+
-					"again. The new binary is %s", path, old, filepath.Base(path), staged)
+				WithHint("no task can start the manager until a binary is back at %s: rename %s to %s%s. "+
+					"The new binary is %s", path, old, filepath.Base(path), orInstallPs1(filepath.Dir(path), filepath.Base(path)), staged)
 		}
 		return false, domain.Internal(err, "cannot put the new manager at %s; the one it replaced is back in place", path)
 	}
 	return false, nil
 }
 
-// reinstallManager is how to install release v of the manager into dir by
-// hand: install.ps1 on Windows, install.sh elsewhere.
-func (d *Deps) reinstallManager(v domain.Version, dir string) string {
+// reinstallManager is how to install release v of the manager as name in dir
+// by hand: install.ps1 on Windows, install.sh elsewhere.
+func (d *Deps) reinstallManager(v domain.Version, dir, name string) string {
 	if d.platform() == "windows" {
+		if orInstallPs1(dir, name) == "" {
+			return fmt.Sprintf("moving back is putting release %s's morzer.exe in %s as %s by hand, from a terminal "+
+				"opened with Run as administrator; install.ps1 writes morzer.exe, into a folder with no ; or %%", v, dir, name)
+		}
 		return fmt.Sprintf("moving back is a re-run of install.ps1 with -Version %s -Dir %s, from a terminal opened "+
 			"with Run as administrator", v, domain.PowerShellQuote(dir))
 	}
 	return fmt.Sprintf("moving back is a re-run of install.sh with --version %s --dir %s", v, domain.ShellQuote(dir))
+}
+
+// orInstallPs1 offers install.ps1 as a way to put a manager back as name in
+// dir, where it can: it writes morzer.exe, into a folder with no ; or %.
+func orInstallPs1(dir, name string) string {
+	if !strings.EqualFold(name, "morzer.exe") || strings.ContainsAny(dir, ";%") {
+		return ""
+	}
+	return ", or run install.ps1 again"
 }
 
 // What a self-update does, in the order it does it (spec 0085 row 40).

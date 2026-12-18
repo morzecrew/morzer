@@ -92,6 +92,15 @@ func TestWindowsNamesBothRemediesWhenTheUndoFails(t *testing.T) {
 	assert.NoFileExists(t, path)
 	assert.Equal(t, "old", content(t, path+".old"))
 	assert.Equal(t, "new", content(t, staged))
+
+	// install.ps1 writes morzer.exe alone, so it puts back no other name.
+	staged, path = swapFixture(t)
+	other := filepath.Join(filepath.Dir(path), "morzer-1.exe")
+	require.NoError(t, os.Rename(path, other))
+	failRename(t, 2, 3)
+	_, err = (&Deps{Platform: "windows"}).swapManager(staged, other)
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "rename "+other+".old to morzer-1.exe. The new binary is "+staged)
 }
 
 // Something aside that cannot be removed and is not held, a folder with
@@ -125,12 +134,19 @@ func TestUnixSwapsTheManagerWithOneRename(t *testing.T) {
 // elsewhere; each names the version and the folder.
 func TestGoingBackNamesThePlatformsInstaller(t *testing.T) {
 	v := domain.MustParseVersion("1.2.0")
+	windows := &Deps{Platform: "windows"}
 	assert.Equal(t, `moving back is a re-run of install.ps1 with -Version 1.2.0 -Dir 'C:\Program Files\morzer', from a terminal opened with Run as administrator`,
-		(&Deps{Platform: "windows"}).reinstallManager(v, `C:\Program Files\morzer`))
+		windows.reinstallManager(v, `C:\Program Files\morzer`, "morzer.exe"))
 	// PowerShell writes an apostrophe twice inside single quotes; a POSIX
 	// shell's '\'' does not parse there.
-	assert.Contains(t, (&Deps{Platform: "windows"}).reinstallManager(v, `C:\Tools\O'Brien\morzer`),
+	assert.Contains(t, windows.reinstallManager(v, `C:\Tools\O'Brien\morzer`, "morzer.exe"),
 		`-Dir 'C:\Tools\O''Brien\morzer',`)
+	// install.ps1 writes morzer.exe alone, into a folder with no ; or %.
+	for _, at := range [][2]string{{`C:\Tools`, "morzer-dev.exe"}, {`C:\Tools;x`, "morzer.exe"}, {`C:\%T%`, "morzer.exe"}} {
+		assert.Equal(t, "moving back is putting release 1.2.0's morzer.exe in "+at[0]+" as "+at[1]+" by hand, from a "+
+			"terminal opened with Run as administrator; install.ps1 writes morzer.exe, into a folder with no ; or %",
+			windows.reinstallManager(v, at[0], at[1]))
+	}
 	assert.Equal(t, "moving back is a re-run of install.sh with --version 1.2.0 --dir /usr/local/bin",
-		(&Deps{Platform: "linux"}).reinstallManager(v, "/usr/local/bin"))
+		(&Deps{Platform: "linux"}).reinstallManager(v, "/usr/local/bin", "morzer"))
 }
