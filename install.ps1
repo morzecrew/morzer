@@ -80,6 +80,8 @@ $PathHive = [Microsoft.Win32.Registry]::LocalMachine
 $PathKey = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 
 $Trusted = @('S-1-5-18', 'S-1-5-32-544') # SYSTEM, Administrators
+# And TrustedInstaller, which Windows gives every folder under Program Files.
+$Installer = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 # Every right decision 2 refuses to anyone else on the tree: write, add a file
 # or folder, extended attributes, delete a child, attributes, delete, change
 # permissions, take ownership, and the generic all and write.
@@ -120,26 +122,41 @@ function SumsDigestOf([string]$Sums, [string]$Name) {
     return ''
 }
 
-# RootProblem says why the tree at $Root must not be used, or nothing when it
-# may: a folder, not a link, owned by SYSTEM or Administrators, inheritance
-# off, and no one else with any right to write it. The folders inside are
-# morzer's to check, which every command does.
-function RootProblem {
-    $item = Get-Item -LiteralPath $Root -Force
+# FolderProblem says why the folder at $Path must not be used, or nothing when
+# it may: a folder, not a link, owned by one of $Allowed, and no one else with
+# any right to write it, add to it or change it. -Protected also asks for
+# inheritance off, as the tree's root has (decision 2). The folders inside the
+# tree are morzer's to check, which every command does.
+function FolderProblem([string]$Path, [string[]]$Allowed, [switch]$Protected) {
+    $item = Get-Item -LiteralPath $Path -Force
     if (-not $item.PSIsContainer) { return 'is not a folder' }
     if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return 'is a link or junction' }
-    $acl = Get-Acl -LiteralPath $Root
+    $acl = Get-Acl -LiteralPath $Path
     $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
-    if ($Trusted -notcontains $owner) { return "is owned by $($acl.Owner)" }
-    if (-not $acl.AreAccessRulesProtected) { return 'inherits its permissions' }
+    if ($Allowed -notcontains $owner) { return "is owned by $($acl.Owner)" }
+    if ($Protected -and -not $acl.AreAccessRulesProtected) { return 'inherits its permissions' }
     foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
-        if ($rule.AccessControlType -ne 'Allow' -or $Trusted -contains $rule.IdentityReference.Value) { continue }
+        if ($rule.AccessControlType -ne 'Allow' -or $Allowed -contains $rule.IdentityReference.Value) { continue }
+        # A rule only for what is created inside, such as CREATOR OWNER's.
+        if (($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0) { continue }
         if (([int64]$rule.FileSystemRights -band $AnyWrite) -ne 0) {
             $who = try { $rule.IdentityReference.Translate([Security.Principal.NTAccount]).Value } catch { $rule.IdentityReference.Value }
             return "can be written by $who"
         }
     }
     return ''
+}
+
+# AssertInstallDir refuses an install folder anyone but SYSTEM, Administrators
+# and TrustedInstaller can write. It goes on the machine PATH, and morzer looks
+# for sops.exe in it before anywhere else, so whoever could add a file to it
+# would choose what a task running as SYSTEM runs (decision 24).
+function AssertInstallDir {
+    $why = FolderProblem $Dir ($Trusted + $Installer)
+    if ($why) {
+        Fail "$Dir $why, and a task running as SYSTEM would run what is put there
+       install where only SYSTEM and Administrators can write, such as $(Join-Path $ProgramFiles 'morzer'), with -Dir"
+    }
 }
 
 # NewProtectedRoot creates $Root with its access list in one call, so nobody
@@ -208,7 +225,7 @@ function Main {
     $rootState = 'absent: created now, protected'
     if ($PrintOnly) { $rootState = 'absent: would be created, protected' }
     if (Test-Path -LiteralPath $Root) {
-        $why = RootProblem
+        $why = FolderProblem $Root $Trusted -Protected
         if ($why) {
             Fail "$Root $why, so morzer will not use it
        whoever could write it may have left something there: move $Root aside, check it, and run this again"
@@ -218,7 +235,7 @@ function Main {
         NewProtectedRoot
         # Another process may have made it between the test and the
         # create, which then left it as it was.
-        $why = RootProblem
+        $why = FolderProblem $Root $Trusted -Protected
         if ($why) { Fail "$Root $why, so morzer will not use it" }
         Note "created $Root, writable by SYSTEM and Administrators alone"
     }
@@ -238,7 +255,10 @@ function Main {
         $Version = ([string]$latest.tag_name).TrimStart('v')
         $resolvedFrom = 'api'
     }
-    if (-not $Dir) { $Dir = Join-Path $env:ProgramFiles 'morzer' }
+    # A 32-bit PowerShell sees Program Files (x86) as ProgramFiles.
+    $ProgramFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
+    if (-not $Dir) { $Dir = Join-Path $ProgramFiles 'morzer' }
+    if (Test-Path -LiteralPath $Dir) { AssertInstallDir }
     $archive = "morzer_${Version}_windows_amd64.zip"
     $base = "$Download/v$Version"
     $target = Join-Path $Dir 'morzer.exe'
@@ -361,6 +381,7 @@ function Main {
             if ($existing.PSIsContainer) { Fail "$target exists and is not a file. Install somewhere else with -Dir." }
         }
         if (-not (Test-Path -LiteralPath $Dir)) { New-Item -ItemType Directory -Path $Dir | Out-Null }
+        AssertInstallDir
 
         # Beside the target, then in place by renames within one folder.
         # Windows renames a running executable but never replaces it, so

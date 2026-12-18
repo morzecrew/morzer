@@ -22,8 +22,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -142,6 +144,9 @@ func newMachine(t *testing.T) *machine {
 		pathKey: `Software\MorzerInstallTest\` + strings.ReplaceAll(t.Name(), "/", "_") + `\Environment`,
 	}
 	require.NoError(t, os.MkdirAll(filepath.Dir(m.root), 0o700))
+	// As Program Files is: only SYSTEM and Administrators write it, and what
+	// is made in it inherits that.
+	mkdirSDDL(t, filepath.Dir(m.dir), "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)")
 	t.Cleanup(func() {
 		// The test's key, then its parents while they are empty.
 		for key := m.pathKey; key != `Software`; key = filepath.Dir(key) {
@@ -152,6 +157,28 @@ func newMachine(t *testing.T) *machine {
 }
 
 func (m *machine) target() string { return filepath.Join(m.dir, "morzer.exe") }
+
+// mkdirSDDL makes the folder path with the owner and access list sddl names,
+// in the one call, as a folder an administrator prepared would be.
+func mkdirSDDL(t *testing.T, path, sddl string) {
+	t.Helper()
+	sd, err := windows.SecurityDescriptorFromString(sddl)
+	require.NoError(t, err)
+	p, err := windows.UTF16PtrFromString(path)
+	require.NoError(t, err)
+	sa := windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(sa))
+	require.NoError(t, windows.CreateDirectory(p, &sa), path)
+}
+
+// userSID is the SID of the account the tests run as, an administrator who is
+// neither SYSTEM nor the Administrators group.
+func userSID(t *testing.T) string {
+	t.Helper()
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	require.NoError(t, err)
+	return user.User.Sid.String()
+}
 
 // script is install.ps1 with what it touches moved to m and r, and the
 // fixture server's certificate trusted. Each line it moves must be there

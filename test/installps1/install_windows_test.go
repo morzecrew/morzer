@@ -41,19 +41,61 @@ func TestInstallPs1InstallsAndProtectsTheTree(t *testing.T) {
 // A tree that already exists and that someone else can write is refused,
 // never adopted, and before anything is downloaded (decision 2).
 func TestInstallPs1RefusesATreeAnotherCanWrite(t *testing.T) {
-	for _, shell := range shells(t) {
-		t.Run(shell, func(t *testing.T) {
+	const protected = "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+	for name, c := range map[string]struct {
+		make func(t *testing.T, m *machine)
+		says string
+	}{
+		// Made as any folder is, so it inherits its permissions.
+		"inherited":       {func(t *testing.T, m *machine) { require.NoError(t, os.Mkdir(m.root, 0o700)) }, "inherits its permissions"},
+		"owned by a user": {func(t *testing.T, m *machine) { mkdirSDDL(t, m.root, "O:"+userSID(t)+protected) }, "is owned by "},
+		"Users may write": {func(t *testing.T, m *machine) { mkdirSDDL(t, m.root, "O:BA"+protected+"(A;OICI;0x1301bf;;;BU)") },
+			`can be written by BUILTIN\Users`},
+		"a junction": {func(t *testing.T, m *machine) {
+			elsewhere := filepath.Join(t.TempDir(), "elsewhere")
+			mkdirSDDL(t, elsewhere, "O:BA"+protected)
+			out, err := exec.Command("cmd", "/c", "mklink", "/J", m.root, elsewhere).CombinedOutput() //nolint:gosec // test folders
+			require.NoError(t, err, string(out))
+		}, "is a link or junction"},
+	} {
+		t.Run(name, func(t *testing.T) {
 			r, m := newRelease(t, version, nil), newMachine(t)
-			// Made as any folder is, so it inherits its permissions.
-			require.NoError(t, os.Mkdir(m.root, 0o700))
-
-			res := run(t, shell, script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+			c.make(t, m)
+			res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
 			require.Equal(t, 1, res.code, res.all())
-			assert.Contains(t, res.stderr, m.root+" inherits its permissions, so morzer will not use it")
+			assert.Contains(t, res.stderr, m.root+" ")
+			assert.Contains(t, res.stderr, c.says)
+			assert.Contains(t, res.stderr, ", so morzer will not use it")
 			assert.Empty(t, r.requests(), "the script downloaded before it refused the tree")
 			assert.NoFileExists(t, m.target())
 		})
 	}
+}
+
+// The install folder goes on the machine PATH, where morzer looks for
+// sops.exe first, so one a user could add a file to is refused (decision 24):
+// one that exists before anything is downloaded, one the script makes as soon
+// as it is made.
+func TestInstallPs1RefusesAnInstallFolderAnotherCanWrite(t *testing.T) {
+	t.Run("existing", func(t *testing.T) {
+		r, m := newRelease(t, version, nil), newMachine(t)
+		mkdirSDDL(t, m.dir, "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;BU)")
+		res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+		require.Equal(t, 1, res.code, res.all())
+		assert.Contains(t, res.stderr, m.dir+` can be written by BUILTIN\Users, and a task running as SYSTEM would run what is put there`)
+		assert.Empty(t, r.requests(), "the script downloaded before it refused the folder")
+		assert.NoFileExists(t, m.target())
+	})
+	t.Run("made in a folder users may write", func(t *testing.T) {
+		r, m := newRelease(t, version, nil), newMachine(t)
+		open := filepath.Join(t.TempDir(), "tools")
+		mkdirSDDL(t, open, "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;BU)")
+		dir := filepath.Join(open, "morzer")
+		res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", dir, "-NoModifyPath")
+		require.Equal(t, 1, res.code, res.all())
+		assert.Contains(t, res.stderr, dir+` can be written by BUILTIN\Users`)
+		assert.NoFileExists(t, filepath.Join(dir, "morzer.exe"))
+	})
 }
 
 // What does not verify is refused, and nothing is installed.
