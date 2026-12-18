@@ -315,6 +315,26 @@ func TestInstallPs1RefusesARedirectOffHttps(t *testing.T) {
 	assert.NoFileExists(t, m.target())
 }
 
+// A release download redirects before it is served, as GitHub's do, so a
+// chain that stays on https installs: here one relative Location, then one
+// absolute.
+func TestInstallPs1FollowsRedirectsThatStayOnHttps(t *testing.T) {
+	for _, shell := range shells(t) {
+		t.Run(shell, func(t *testing.T) {
+			r, m := newRelease(t, version, nil), newMachine(t)
+			prefix := "/morzecrew/morzer/releases/download/v" + version + "/"
+			r.files["back.zip"] = r.files[r.archive()]
+			r.redirectTo(r.archive(), "hop.zip")
+			r.redirectTo("hop.zip", r.srv.URL+prefix+"back.zip")
+
+			res := run(t, shell, script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+			require.Equal(t, 0, res.code, res.all())
+			assert.Subset(t, r.requests(), []string{prefix + r.archive(), prefix + "hop.zip", prefix + "back.zip"})
+			assert.Equal(t, "morzer "+version, reports(t, m.target(), version))
+		})
+	}
+}
+
 // A redirect through http and back to https is refused too: the hop that left
 // https is where someone on the path could have sent the download anywhere.
 // Windows PowerShell follows such a chain to its end, which is https.
