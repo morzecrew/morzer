@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/windows"
 
 	"github.com/morzecrew/morzer/internal/domain"
 )
@@ -72,4 +74,31 @@ func TestWindowsSwapsARunningManager(t *testing.T) {
 	end()
 	// The loader lets go of the image a moment after the process ends.
 	require.Eventually(t, func() bool { return os.Remove(path+".old") == nil }, 10*time.Second, 100*time.Millisecond)
+}
+
+// A second rename that really fails, here because something holds the new
+// binary open without sharing its deletion as a scanner can, leaves the old
+// manager at its path, the same file, and it runs (§6).
+func TestWindowsUndoesASwapWhoseNewBinaryIsHeld(t *testing.T) {
+	dir := t.TempDir()
+	path, staged := filepath.Join(dir, "morzer.exe"), filepath.Join(dir, ".morzer.self-update.1")
+	copyExe(t, path)
+	copyExe(t, staged)
+	before, err := os.Stat(path)
+	require.NoError(t, err)
+
+	name, err := windows.UTF16PtrFromString(staged)
+	require.NoError(t, err)
+	held, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ, nil, windows.OPEN_EXISTING, 0, 0)
+	require.NoError(t, err)
+	defer func() { _ = windows.CloseHandle(held) }()
+
+	kept, err := (&Deps{Platform: "windows"}).swapManager(staged, path)
+	require.ErrorContains(t, err, "the one it replaced is back in place")
+	assert.False(t, kept)
+	after, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.True(t, os.SameFile(before, after), "another file is at the path")
+	assert.NoFileExists(t, path+".old")
+	require.NoError(t, osexec.Command(path, "-test.run=^$").Run(), "the manager put back does not run") //nolint:gosec // a copy of this test binary
 }
