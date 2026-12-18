@@ -94,16 +94,18 @@ func TestWindowsNamesBothRemediesWhenTheUndoFails(t *testing.T) {
 	assert.Equal(t, "new", content(t, staged))
 }
 
-// A binary aside that cannot be removed is still running, and the swap
-// refuses before it renames anything.
-func TestWindowsRefusesWhileTheLastManagerAsideStillRuns(t *testing.T) {
+// Something aside that cannot be removed and is not held, a folder with
+// something in it here, is no running manager to wait for, and the swap
+// refuses before it renames anything. A running one is waited for: the
+// Windows tests hold one.
+func TestWindowsRefusesAnAsideNoManagerHolds(t *testing.T) {
 	staged, path := swapFixture(t)
-	// A folder with something in it is what os.Remove cannot remove here.
 	require.NoError(t, os.MkdirAll(filepath.Join(path+".old", "held"), 0o700))
 
 	_, err := (&Deps{Platform: "windows"}).swapManager(staged, path)
-	require.ErrorIs(t, err, domain.ErrLocked)
-	assert.Contains(t, domain.AsError(err).Hint, "a manager started before that update is still running it")
+	require.ErrorIs(t, err, domain.ErrInternal)
+	assert.Contains(t, err.Error(), "cannot remove "+path+".old")
+	assert.Contains(t, domain.AsError(err).Hint, "check what "+path+".old is")
 	assert.Equal(t, "old", content(t, path))
 	assert.Equal(t, "new", content(t, staged))
 }

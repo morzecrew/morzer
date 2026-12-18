@@ -180,3 +180,7 @@ func Writable(dir string) error {
 
 // openToSync opens path for FlushFileBuffers, which needs write access.
 func openToSync(path string) (*os.File, error) { return os.OpenFile(path, os.O_RDWR, 0) }
+
+// HeldOpen reports whether err is Windows refusing a file another handle
+// holds without sharing what was asked, as a scanner's can.
+func HeldOpen(err error) bool { return errors.Is(err, windows.ERROR_SHARING_VIOLATION) }

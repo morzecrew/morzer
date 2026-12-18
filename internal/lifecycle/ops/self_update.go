@@ -321,9 +321,18 @@ func (d *Deps) swapManager(staged, path string) (kept bool, err error) {
 	old := path + ".old"
 	// One the last self-update moved aside, left by a manager still
 	// running it then; the next start removes it, unless it still runs.
+	// Windows refuses to delete a running image with access denied, and a
+	// file held open without sharing its deletion with a sharing violation
+	// (measured on Windows 11): waiting ends either. An access list that
+	// denies it reads as the first, and the hint names it.
 	if err := os.Remove(old); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if !errors.Is(err, fs.ErrPermission) && !atomicfs.HeldOpen(err) {
+			return false, domain.Internal(err, "cannot remove %s, which the last self-update moved aside", old).
+				WithHint("check what %s is and that an administrator may delete it, then run self-update again", old)
+		}
 		return false, domain.Locked("cannot remove %s, which the last self-update moved aside: %v", old, err).
-			WithHint("a manager started before that update is still running it: wait for it to end, then run self-update again")
+			WithHint("a manager started before that update is still running it, or something holds it open: " +
+				"wait for it to end, then run self-update again; if nothing holds it, check that an administrator may delete it")
 	}
 	if err := renameManager(path, old); err != nil {
 		return false, domain.Internal(err, "cannot move %s aside to %s", path, old)

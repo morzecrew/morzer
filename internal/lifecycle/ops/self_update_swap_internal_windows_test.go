@@ -76,6 +76,21 @@ func TestWindowsSwapsARunningManager(t *testing.T) {
 	require.Eventually(t, func() bool { return os.Remove(path+".old") == nil }, 10*time.Second, 100*time.Millisecond)
 }
 
+// A manager aside that something holds open without sharing its deletion, as
+// a scanner can, is waited for as a running one is.
+func TestWindowsWaitsForAManagerAsideHeldOpen(t *testing.T) {
+	staged, path := swapFixture(t)
+	require.NoError(t, os.WriteFile(path+".old", []byte("older"), 0o600))
+	held, err := os.Open(path + ".old")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = held.Close() })
+
+	_, err = (&Deps{Platform: "windows"}).swapManager(staged, path)
+	require.ErrorIs(t, err, domain.ErrLocked)
+	assert.Contains(t, domain.AsError(err).Hint, "or something holds it open")
+	assert.Equal(t, "old", content(t, path))
+}
+
 // A second rename that really fails, here because something holds the new
 // binary open without sharing its deletion as a scanner can, leaves the old
 // manager at its path, the same file, and it runs (§6).
