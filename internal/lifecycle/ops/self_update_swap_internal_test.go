@@ -118,3 +118,13 @@ func TestUnixSwapsTheManagerWithOneRename(t *testing.T) {
 	assert.Equal(t, "new", content(t, path))
 	assert.NoFileExists(t, path+".old")
 }
+
+// Going back is install.ps1 on Windows, run as administrator, and install.sh
+// elsewhere; each names the version and the folder.
+func TestGoingBackNamesThePlatformsInstaller(t *testing.T) {
+	v := domain.MustParseVersion("1.2.0")
+	assert.Equal(t, `moving back is a re-run of install.ps1 with -Version 1.2.0 -Dir 'C:\Program Files\morzer', from a terminal opened with Run as administrator`,
+		(&Deps{Platform: "windows"}).reinstallManager(v, `C:\Program Files\morzer`))
+	assert.Equal(t, "moving back is a re-run of install.sh with --version 1.2.0 --dir /usr/local/bin",
+		(&Deps{Platform: "linux"}).reinstallManager(v, "/usr/local/bin"))
+}

@@ -36,18 +36,18 @@ func writeZip(t *testing.T, entries map[string]string) string {
 func TestTheWindowsBinaryIsTheZipsTopLevelMorzerExe(t *testing.T) {
 	src := writeZip(t, map[string]string{"sub/morzer.exe": "nested", "morzer.exe": "binary", "LICENSE": "text"})
 	dst := filepath.Join(t.TempDir(), "unpacked", "morzer.exe")
-	require.NoError(t, unzipOne(src, "morzer.exe", dst))
+	require.NoError(t, unzipOne(src, "morzer.exe", dst, maxArchive))
 	got, err := os.ReadFile(dst)
 	require.NoError(t, err)
 	assert.Equal(t, "binary", string(got))
 
 	none := filepath.Join(t.TempDir(), "morzer.exe")
-	require.NoError(t, unzipOne(writeZip(t, map[string]string{"sub/morzer.exe": "nested"}), "morzer.exe", none))
+	require.NoError(t, unzipOne(writeZip(t, map[string]string{"sub/morzer.exe": "nested"}), "morzer.exe", none, maxArchive))
 	assert.NoFileExists(t, none, "a binary only in a folder was taken for the manager")
 
 	notZip := filepath.Join(t.TempDir(), "morzer.zip")
 	require.NoError(t, os.WriteFile(notZip, []byte("not a zip"), 0o600))
-	assert.ErrorContains(t, unzipOne(notZip, "morzer.exe", filepath.Join(t.TempDir(), "x")), "is not a zip archive")
+	assert.ErrorContains(t, unzipOne(notZip, "morzer.exe", filepath.Join(t.TempDir(), "x"), maxArchive), "is not a zip archive")
 }
 
 // On Windows the release in a directory is the one its zip is listed for;
@@ -66,4 +66,13 @@ func TestAWindowsManagerReadsItsZipFromTheSums(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "1.4.0", got.String())
 	assert.Equal(t, "morzer_1.4.0_windows_"+runtime.GOARCH+".zip", u.archive(v))
+}
+
+// The binary in a zip is bounded as it unpacks, whatever size the zip's
+// directory claims for it, so a small archive cannot fill the disk.
+func TestTheWindowsBinaryIsBoundedAsItUnpacks(t *testing.T) {
+	src := writeZip(t, map[string]string{"morzer.exe": "0123456789"})
+	assert.ErrorContains(t, unzipOne(src, "morzer.exe", filepath.Join(t.TempDir(), "morzer.exe"), 9),
+		"morzer.exe is larger than any release file, 9 bytes")
+	require.NoError(t, unzipOne(src, "morzer.exe", filepath.Join(t.TempDir(), "morzer.exe"), 10))
 }

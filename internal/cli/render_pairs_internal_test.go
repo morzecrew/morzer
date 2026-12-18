@@ -128,3 +128,10 @@ func TestEveryRuntimeThisBuildRegistersRunsHere(t *testing.T) {
 			"%s runs on %s and does not say so", r.Name(), runtime.GOOS)
 	}
 }
+
+// A manager is built for Windows on amd64 alone, so a release that runs there
+// renders its templates for that pair, and for no other Windows architecture.
+func TestTemplatesRenderForWindowsOnAmd64(t *testing.T) {
+	assert.Equal(t, []string{"amd64"}, buildsOn(domain.PlatformWindows, nil))
+	assert.Empty(t, buildsOn(domain.PlatformWindows, []string{"arm64"}))
+}

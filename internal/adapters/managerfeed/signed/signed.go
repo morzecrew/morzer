@@ -198,7 +198,7 @@ func (u *Unpacker) Unpack(ctx context.Context, dir string, v domain.Version, dst
 	binary := filepath.Join(unpacked, "morzer")
 	if u.goos == "windows" {
 		binary += ".exe"
-		err = unzipOne(private, filepath.Base(binary), binary)
+		err = unzipOne(private, filepath.Base(binary), binary, maxArchive)
 	} else {
 		err = atomicfs.ExtractTarZst(private, unpacked, atomicfs.DefaultExtractLimits())
 	}
@@ -218,7 +218,7 @@ func (u *Unpacker) archive(v domain.Version) string {
 // unzipOne writes the entry of the zip at src named name, at the archive's
 // top level, to dst, no larger than any release file. Only that entry is read:
 // the binary is the one file the manager needs from its archive.
-func unzipOne(src, name, dst string) error {
+func unzipOne(src, name, dst string, limit int64) error {
 	zr, err := zip.OpenReader(src)
 	if err != nil {
 		return domain.ValidationError(err, "%s is not a zip archive", filepath.Base(src))
@@ -236,7 +236,7 @@ func unzipOne(src, name, dst string) error {
 		if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 			return domain.Internal(err, "cannot make a directory to unpack into")
 		}
-		return writeBounded(in, dst, 0o600, maxArchive, name)
+		return writeBounded(in, dst, 0o600, limit, name)
 	}
 	return nil
 }
