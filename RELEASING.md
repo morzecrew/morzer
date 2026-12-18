@@ -10,7 +10,11 @@ decision 14).
    into the version's section and moves the version the docs name, as #653
    did for 0.24.0. A release ships a macOS archive only when that pull request
    commits `.github/macos-acceptance/v<version>.txt`, which
-   `just acceptance-record <version>` writes on a Mac.
+   `just acceptance-record <version>` writes on a Mac. It ships a Windows
+   archive only when the pull request commits
+   `.github/windows-acceptance/v<version>.txt`, the record of the acceptance
+   run on Windows 11. That run comes with RFC 0074's P5; until then no release
+   ships one.
 2. Tag the merge commit on `main` as `v<version>` and push the tag. The
    Release workflow runs CI on the tag, then waits for a reviewer to approve
    the `release` environment.

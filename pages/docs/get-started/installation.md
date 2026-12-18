@@ -155,6 +155,47 @@ exit 137. Download with `curl`, as the script does, or take the attribute off
 the installed binary with `sudo xattr -d com.apple.quarantine
 /usr/local/bin/morzer`.
 
+## On Windows
+
+morzer runs on Windows 10 1809 or Windows Server 2019 and later, on amd64. It
+keeps everything under `%ProgramData%\morzer`, which only SYSTEM and
+Administrators can read or write, so every command that opens it runs from a
+terminal opened with **Run as administrator**. No release's services run on
+Windows yet; [Platforms](../explanation/platforms.md) says what a Windows host
+does today.
+
+1. Open PowerShell with **Run as administrator**.
+2. Download the install script and run it, naming the release:
+
+    ```powershell
+    irm https://morzecrew.github.io/morzer/install.ps1 -OutFile install.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Version <version> -RequireSignature
+    ```
+
+    It creates `%ProgramData%\morzer` with that access list before it
+    downloads anything, installs `morzer.exe` into `%ProgramFiles%\morzer`, and
+    adds that folder to the machine's `PATH`. `-RequireSignature` needs
+    `minisign` on `PATH`. Without the flag, a machine without `minisign` gets
+    the checksum checked and a warning that the signature was not.
+    `-NoModifyPath` leaves `PATH` alone, `-Dir` installs elsewhere, and
+    `-PrintOnly` says what it would do and changes nothing. `Get-Help
+    .\install.ps1 -Detailed` lists every parameter.
+
+3. Open a new terminal, as administrator, and check it runs:
+
+    ```powershell
+    morzer version
+    ```
+
+A `%ProgramData%\morzer` that already exists and that anyone but SYSTEM and
+Administrators can write is refused, before anything is downloaded, and never
+repaired: whoever could write it may have left something there. Move it
+aside, check what it holds, and run the script again.
+
+A release ships a Windows archive only when its acceptance run has passed on
+Windows 11, and none has yet. For a release without one, `install.ps1` says
+the release publishes no `windows/amd64` archive.
+
 ## In GitHub Actions
 
 A workflow that builds or tests a bundle installs morzer with the action in this

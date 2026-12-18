@@ -47,6 +47,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   disabled when the tasks are registered again, and a `morzer.exe` its user or
   anyone else but SYSTEM and Administrators could replace is refused before a
   task runs it (RFC 0079 P4).
+- `install.ps1` installs morzer on Windows, from a PowerShell opened with
+  Run as administrator, and is published beside `install.sh` at the site
+  root and with each release. It creates `%ProgramData%\morzer` protected
+  before anything else, refuses one anyone but SYSTEM and Administrators can
+  write, checks the zip against `SHA256SUMS` and, when `minisign` is on
+  `PATH`, the signature, installs `morzer.exe` into `%ProgramFiles%\morzer`,
+  and adds that folder to the machine's `PATH`. Its parameters are
+  `install.sh`'s: `-Version`, `-Dir`, `-Digest`, `-RequireSignature`,
+  `-NoVerifySignature`, `-NoModifyPath` and `-PrintOnly`. `self-update` on
+  Windows moves the running `morzer.exe` aside to `morzer.exe.old`, which the
+  next start removes, and puts it back if the new one cannot take its place.
+  A release ships the `windows/amd64` zip only beside its Windows acceptance
+  record, and none has one yet (RFC 0079 P5).
 
 - `morzer rollback --restore` returns to the older release where a rollback is
   refused because the database moved past what it reads: it stops the

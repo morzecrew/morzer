@@ -79,8 +79,9 @@ it; run it again once that finishes. `--to 0.13.1` pins a version, and
 `--dry-run` downloads, verifies and runs the new binary, then stops before it
 takes any lock or replaces anything. On a machine without the internet,
 download the release's archive for that machine's platform (on amd64 Linux,
-`morzer_${VERSION}_linux_amd64.tar.zst`, and on a Mac,
-`morzer_${VERSION}_darwin_arm64.tar.zst`), `SHA256SUMS` and
+`morzer_${VERSION}_linux_amd64.tar.zst`, on a Mac,
+`morzer_${VERSION}_darwin_arm64.tar.zst`, and on Windows,
+`morzer_${VERSION}_windows_amd64.zip`), `SHA256SUMS` and
 `SHA256SUMS.minisig`, and `SHA256SUMS.sigs`, which each release from 0.26.0 on
 has, into one
 directory elsewhere, carry them over, and run
@@ -89,6 +90,12 @@ directory elsewhere, carry them over, and run
 
 It replaces the binary it was run as. When an installation's units run another
 copy, it says so and leaves them on it, so run the copy the units name.
+
+On Windows, run `morzer self-update` from a terminal opened with **Run as
+administrator**. Windows will not replace a running `morzer.exe`, so the
+update moves it aside to `morzer.exe.old`, which the next `morzer` to start
+removes. A manager started before the update can still be running the old
+file; until it ends, the next `self-update` is refused, exit 4, and says so.
 
 The [console](the-console.md#updating-morzer-itself) runs the same command:
 once a check found a newer morzer, `↑ Update morzer` in its Releases reviews
@@ -113,6 +120,14 @@ The install script is the other way, and the only one for going back.
     ```
 
     Name the directory step 1 printed, whatever it is.
+
+On Windows, run `install.ps1` again from a terminal opened with **Run as
+administrator**, naming the folder the tasks run `morzer.exe` from,
+`%ProgramFiles%\morzer` unless it was installed elsewhere:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Version <version> -RequireSignature -Dir "$env:ProgramFiles\morzer"
+```
 
 `--dir` matters. Left to itself, the script picks `/usr/local/bin` or
 `~/.local/bin`. A manager installed anywhere else would get a second copy, and
