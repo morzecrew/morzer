@@ -74,6 +74,12 @@ func CheckManager(ctx context.Context, d *Deps) (ManagerCheck, error) {
 		out.Upgrade = script + version + out.Newest + signed
 		if d.ManagerPath != "" {
 			out.Upgrade += dir + quote(filepath.Dir(d.ManagerPath))
+			// install.ps1 writes morzer.exe alone, into a folder with no ;
+			// or %: a manager it cannot replace is moved by its own
+			// self-update, which keeps its name.
+			if d.platform() == "windows" && orInstallPs1(filepath.Dir(d.ManagerPath), filepath.Base(d.ManagerPath)) == "" {
+				out.Upgrade = "& " + domain.PowerShellQuote(d.ManagerPath) + " self-update --to " + out.Newest
+			}
 		}
 	}
 	return out, nil

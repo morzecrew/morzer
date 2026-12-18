@@ -23,15 +23,21 @@ func (newestFeed) Newest(context.Context) (ports.ManagerRelease, error) {
 func TestTheUpgradeNamesThePlatformsInstaller(t *testing.T) {
 	// The folder is read with this host's separators, so one path serves both.
 	// PowerShell writes the apostrophe twice inside single quotes.
-	path := filepath.Join("opt", "o'brien", "morzer")
-	for platform, want := range map[string]string{
-		"windows": "install.ps1 -Version 1.3.0 -RequireSignature -Dir '" + filepath.Join("opt", "o''brien") + "'",
-		"linux":   "install.sh --version 1.3.0 --require-signature --dir " + domain.ShellQuote(filepath.Dir(path)),
+	dir := filepath.Join("opt", "o'brien")
+	for _, c := range []struct{ platform, path, want string }{
+		{"windows", filepath.Join(dir, "morzer.exe"),
+			"install.ps1 -Version 1.3.0 -RequireSignature -Dir '" + filepath.Join("opt", "o''brien") + "'"},
+		// install.ps1 writes morzer.exe alone, so a manager by another name
+		// is moved by its own self-update, which keeps the name.
+		{"windows", filepath.Join(dir, "morzer-dev.exe"),
+			"& '" + filepath.Join("opt", "o''brien", "morzer-dev.exe") + "' self-update --to 1.3.0"},
+		{"linux", filepath.Join(dir, "morzer"),
+			"install.sh --version 1.3.0 --require-signature --dir " + domain.ShellQuote(dir)},
 	} {
-		d := &Deps{Platform: platform, ManagerFeed: newestFeed{}, ManagerVersion: domain.MustParseVersion("1.2.0"),
-			ManagerPath: path}
+		d := &Deps{Platform: c.platform, ManagerFeed: newestFeed{}, ManagerVersion: domain.MustParseVersion("1.2.0"),
+			ManagerPath: c.path}
 		got, err := CheckManager(context.Background(), d)
 		require.NoError(t, err)
-		assert.Equal(t, want, got.Upgrade, platform)
+		assert.Equal(t, c.want, got.Upgrade, c.path)
 	}
 }

@@ -60,7 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `-NoVerifySignature`, `-NoModifyPath` and `-PrintOnly`. `self-update` on
   Windows moves the running `morzer.exe` aside to `morzer.exe.old`, which the
   next start removes, and puts it back if the new one cannot take its place;
-  `doctor`'s `manager.version` and `version --check` name `install.ps1` there.
+  `doctor`'s `manager.version` and `version --check` name `install.ps1` there,
+  or the manager's own `self-update` for one `install.ps1` cannot replace.
   A release ships the `windows/amd64` zip only beside its Windows acceptance
   record, and none has one yet (RFC 0079 P5).
 
