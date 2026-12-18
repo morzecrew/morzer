@@ -16,6 +16,7 @@ import (
 	"maps"
 	"os"
 	osexec "os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -590,6 +591,16 @@ func FilteredEnv(passthrough []string, overrides map[string]string) []string {
 		}
 	}
 	return MergeEnv(env, overrides)
+}
+
+// WindowsPowerShellEnv is the environment the Windows PowerShell at
+// powershell runs in: PassthroughEnv, and PSModulePath naming only the
+// Modules folder beside it. PowerShell 7's path, inherited, cannot load
+// Windows PowerShell's own modules (spike S4); with none at all, it starts in
+// 20 seconds rather than 0.2 on a host with many modules installed, as
+// windows-latest is (RFC 0079 decision 75).
+func WindowsPowerShellEnv(powershell string) []string {
+	return FilteredEnv(PassthroughEnv, map[string]string{"PSModulePath": filepath.Join(filepath.Dir(powershell), "Modules")})
 }
 
 // MergeEnv applies overrides to an environment slice, replacing existing keys
