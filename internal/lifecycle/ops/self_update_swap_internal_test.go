@@ -87,7 +87,7 @@ func TestWindowsNamesBothRemediesWhenTheUndoFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "cannot put the old one back from "+path+".old either")
 	hint := domain.AsError(err).Hint
 	assert.Contains(t, hint, "no task can start the manager until a binary is back at "+path)
-	assert.Contains(t, hint, "rename "+path+".old to morzer.exe, or run install.ps1 again")
+	assert.Contains(t, hint, "rename "+path+".old to morzer.exe, or run install.ps1 again with -Dir "+domain.PowerShellQuote(filepath.Dir(path)))
 	assert.Contains(t, hint, staged)
 	assert.NoFileExists(t, path)
 	assert.Equal(t, "old", content(t, path+".old"))

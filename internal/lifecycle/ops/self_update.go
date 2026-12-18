@@ -370,7 +370,7 @@ func orInstallPs1(dir, name string) string {
 	if !strings.EqualFold(name, "morzer.exe") || strings.ContainsAny(dir, ";%") {
 		return ""
 	}
-	return ", or run install.ps1 again"
+	return ", or run install.ps1 again with -Dir " + domain.PowerShellQuote(dir)
 }
 
 // What a self-update does, in the order it does it (spec 0085 row 40).
