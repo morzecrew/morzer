@@ -54,8 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   write, checks the zip against `SHA256SUMS` and, when `minisign` is on
   `PATH`, the signature, installs `morzer.exe` into `%ProgramFiles%\morzer`,
   and adds that folder to the machine's `PATH`. It refuses an install folder
-  anyone but SYSTEM and Administrators can write, that holds a file they can
-  write, or that sits in a folder they could replace. Its parameters are
+  anyone but SYSTEM, Administrators and TrustedInstaller can write, that holds
+  a file or folder directly inside it they can write, or that sits in a folder
+  they could replace. Its parameters are
   `install.sh`'s: `-Version`, `-Dir`, `-Digest`, `-RequireSignature`,
   `-NoVerifySignature`, `-NoModifyPath` and `-PrintOnly`. `self-update` on
   Windows moves the running `morzer.exe` aside to `morzer.exe.old`, which the
