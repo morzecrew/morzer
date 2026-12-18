@@ -98,6 +98,23 @@ else
 	echo "notice: ${tag} predates publishing the schemas at the site root"
 fi
 
+# install.ps1 likewise, from the first release that carries it (RFC 0079
+# decision 9). It runs only on Windows, and a release ships its zip only
+# beside its acceptance record, so only its bytes are compared here.
+if git cat-file -e "${tag}:install.ps1" 2>/dev/null; then
+	git show "${tag}:install.ps1" >"${work}/at-tag.ps1"
+	want="$(digest_of_file "${work}/at-tag.ps1")"
+	for from in "https://github.com/${repo}/releases/download/${tag}/install.ps1" "${site_base}/install.ps1"; do
+		if ! curl -fsSL -o "${work}/got.ps1" "$from"; then
+			problem "${from} is not published"
+		elif [ "$(digest_of_file "${work}/got.ps1")" != "$want" ]; then
+			problem "${from} is not install.ps1 at ${tag}"
+		fi
+	done
+else
+	echo "notice: ${tag} predates install.ps1"
+fi
+
 # --- 2. the published script installs the published release ----------------
 
 # Whichever copy an operator would actually get, in the order they would get

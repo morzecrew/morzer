@@ -13,7 +13,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -237,16 +236,4 @@ func reports(t *testing.T, path, version string) string {
 	out, err := cmd.Output()
 	require.NoError(t, err)
 	return strings.TrimSpace(string(out))
-}
-
-func copyFile(t *testing.T, from, to string) {
-	t.Helper()
-	in, err := os.Open(from) //nolint:gosec // a file under the test's own folders
-	require.NoError(t, err)
-	defer func() { _ = in.Close() }()
-	out, err := os.Create(to) //nolint:gosec // under t.TempDir()
-	require.NoError(t, err)
-	_, err = io.Copy(out, in)
-	require.NoError(t, err)
-	require.NoError(t, out.Close())
 }

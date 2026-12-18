@@ -82,6 +82,7 @@ jobs:
               # neither lives under a Go path -- without this, the two
               # edits that change what it does trigger nothing.
               - 'install.sh'
+              - 'install.ps1'
               # The setup action runs install.sh, and its script is shellchecked
               # with it.
               - 'actions/**'
@@ -293,6 +294,7 @@ jobs:
           ./internal/adapters/bitlocker/...
           ./internal/adapters/supervisor/calendar/...
           ./internal/adapters/supervisor/tasksched/...
+          ./internal/adapters/managerfeed/...
 
       # The Windows halves of packages whose other tests are POSIX's until
       # their phases port them: the port probe, memory and file system, the
@@ -309,12 +311,17 @@ jobs:
           ./internal/release/
 
       # The journal: appends and the trim share its lock, and the trim and a
-      # removal replace or delete it while it is held. And the start at boot,
-      # which tries again itself where Task Scheduler does not.
+      # removal replace or delete it while it is held. The start at boot,
+      # which tries again itself where Task Scheduler does not. And
+      # self-update's two renames over a manager that is running.
       - run: >-
-          go test -run "Trim|Append|JournalReplaced|RacingATrim|RemovedJournalIsCompressed|StartAtBoot|ExitTwelveAtBoot|ReplaceableManager"
+          go test -run "Trim|Append|JournalReplaced|RacingATrim|RemovedJournalIsCompressed|StartAtBoot|ExitTwelveAtBoot|ReplaceableManager|Swap|Undo|Remedies|AsideStill"
           ./internal/infra/state/
           ./internal/lifecycle/ops/
+
+      # install.ps1, in Windows PowerShell and in PowerShell 7, against a
+      # fixture release served from the test (RFC 0079 decision 9).
+      - run: go test ./test/installps1/
 
   # The launchd runtime against real LaunchDaemons (RFC 0074 row 83): the
   # runtime contract battery, less what launchd lacks by decision, and the
