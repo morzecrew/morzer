@@ -283,6 +283,39 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # Temporary: which PSModulePath lets Windows PowerShell start quickly
+      # with the environment morzer gives it.
+      - name: Time Windows PowerShell's start
+        shell: pwsh
+        run: |
+          $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+          $com = '$s = New-Object -ComObject Schedule.Service; $s.Connect()'
+          $filtered = 'PATH','SystemRoot','windir','ComSpec','PATHEXT','TEMP','TMP','USERPROFILE','ProgramData','ProgramFiles','SystemDrive'
+          $machine = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+          $own = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
+          "parent PSModulePath: $env:PSModulePath"
+          "machine PSModulePath: $machine"
+          function Time([string]$label, [string]$cmd, [hashtable]$set, [switch]$full) {
+            $psi = [Diagnostics.ProcessStartInfo]::new($ps, "-NoProfile -NonInteractive -Command `"$cmd`"")
+            $psi.UseShellExecute = $false
+            $psi.RedirectStandardOutput = $true
+            if (-not $full) { foreach ($k in @($psi.Environment.Keys)) { if ($filtered -notcontains $k) { $null = $psi.Environment.Remove($k) } } }
+            if ($set) { foreach ($k in $set.Keys) { $psi.Environment[$k] = $set[$k] } }
+            foreach ($i in 1..2) {
+              $sw = [Diagnostics.Stopwatch]::StartNew(); $p = [Diagnostics.Process]::Start($psi); $out = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
+              "{0} run {1}: {2:N1}s exit {3} {4}" -f $label, $i, $sw.Elapsed.TotalSeconds, $p.ExitCode, $out.Trim()
+            }
+          }
+          Time 'full, 1' '1' @{} -full
+          Time 'none, 1' '1' @{}
+          Time 'none, child path' '$env:PSModulePath' @{}
+          Time 'own, 1' '1' @{ PSModulePath = $own }
+          Time 'own, COM' $com @{ PSModulePath = $own }
+          Time 'own, child path' '$env:PSModulePath' @{ PSModulePath = $own }
+          Time 'own and LOCALAPPDATA, COM' $com @{ PSModulePath = $own; LOCALAPPDATA = $env:LOCALAPPDATA }
+          Time 'machine, COM' $com @{ PSModulePath = $machine }
+          Time 'own and Program Files, COM' $com @{ PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$own" }
+
       # tasksched: the Task Scheduler adapter against the real Task Scheduler,
       # which the runner's elevated shell can reach.
       - run: >-
