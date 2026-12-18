@@ -31,12 +31,29 @@ import (
 // nothing and says so. That property is what lets systemd call it at every
 // boot without it being a deployment.
 func Apply(ctx context.Context, d *Deps, opts Options) (Result, error) {
-	if opts.Startup && d.platform() == "darwin" {
+	if opts.Startup && d.holdsStartup() {
 		if reason, held := d.startupHeld(); held {
 			return Result{Summary: d.heldSummary(reason)}, nil
 		}
 	}
-	res, err := apply(ctx, d, opts, domain.OpTypeApply)
+	var (
+		res Result
+		err error
+	)
+	if opts.Startup && !opts.DryRun && d.platform() == "windows" {
+		// --timeout bounds the start at boot's attempts and the waits
+		// between them. The catch-up after it is not bounded, as on a Mac:
+		// it waits on each job it starts, and no job has a time limit.
+		rctx := ctx
+		if opts.Timeout > 0 {
+			var cancel context.CancelFunc
+			rctx, cancel = context.WithTimeout(ctx, opts.Timeout)
+			defer cancel()
+		}
+		res, err = retryStartup(rctx, d, func() (Result, error) { return apply(rctx, d, opts, domain.OpTypeApply) })
+	} else {
+		res, err = apply(ctx, d, opts, domain.OpTypeApply)
+	}
 	if err == nil && opts.Startup && !opts.DryRun && res.Record.Status == domain.StatusSucceeded {
 		res.Summary += d.catchUp(ctx)
 	}

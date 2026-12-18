@@ -215,7 +215,7 @@ darwin-check:
 windows-check:
     #!/usr/bin/env sh
     set -e
-    for tags in '' docker podman; do
+    for tags in '' docker podman tasksched; do
         printf 'windows/amd64 tags=%s: ' "$tags"
         GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags "$tags" ./...
         GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet -tags "$tags" ./...

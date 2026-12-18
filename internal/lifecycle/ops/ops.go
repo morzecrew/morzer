@@ -729,8 +729,11 @@ func (d *Deps) unitsRun() bool { return d.Paths.SystemLayout() || d.Paths.UserLa
 // unitUser is who the units run as: root, or for a user installation the user
 // who manages it (RFC 0023 row 26), with how a message names them.
 func (d *Deps) unitUser() (int, string) {
-	if d.Paths.UserLayout() {
+	switch {
+	case d.Paths.UserLayout():
 		return os.Geteuid(), fmt.Sprintf("uid %d", os.Geteuid())
+	case d.platform() == "windows":
+		return 0, "SYSTEM"
 	}
 	return 0, "root"
 }
@@ -747,6 +750,10 @@ func (d *Deps) systemctl() string {
 // managerInstallHint is where to install a manager only the units' user and
 // root can replace, then what to run with it.
 func (d *Deps) managerInstallHint(then string) string {
+	if d.platform() == "windows" {
+		return fmt.Sprintf("install the manager where only SYSTEM and Administrators can replace it, "+
+			"such as %%ProgramFiles%%\\morzer, then %s with that copy", then)
+	}
 	if d.Paths.UserLayout() {
 		return fmt.Sprintf("install the manager where only you and root can replace it with "+
 			"`curl -fsSL https://morzecrew.github.io/morzer/install.sh | sh -s -- --version %s "+

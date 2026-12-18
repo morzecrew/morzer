@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -11,7 +12,19 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/exec"
 )
+
+// A tree under --root gets no scheduled task, even run as administrator;
+// the machine's tree does.
+func TestWindowsRegistersTasksOnlyForTheMachinesTree(t *testing.T) {
+	if !tokenElevated() {
+		t.Skip("registering a task that runs as SYSTEM needs an elevated token")
+	}
+	ctx := context.Background()
+	assert.True(t, newSupervisor(exec.New(), domain.DefaultPaths("demo")).Available(ctx))
+	assert.False(t, newSupervisor(exec.New(), domain.PathsUnder(t.TempDir(), "demo")).Available(ctx))
+}
 
 // A command that never opens the machine's tree runs as anywhere; every other
 // one does (RFC 0079 decision 31).

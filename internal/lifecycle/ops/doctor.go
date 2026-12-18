@@ -2385,16 +2385,22 @@ func (d *Deps) checkHealth(inst domain.Installation, rel domain.Release) preflig
 }
 
 func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
-	// A Mac's units are launchd's jobs (RFC 0055 §5.6).
-	mac := d.platform() == "darwin"
+	// A Mac's units are launchd's jobs (RFC 0055 §5.6), and Windows' are
+	// Task Scheduler's tasks (RFC 0079 §5.8).
+	mac, win := d.platform() == "darwin", d.platform() == "windows"
 	description, inspect := "systemd units are installed and enabled", "`"+d.systemctl()+" status`"
-	if mac {
+	switch {
+	case mac:
 		description, inspect = "launchd jobs are installed and enabled", "`launchctl print system/<job>`"
+	case win:
+		description, inspect = "scheduled tasks are installed and enabled",
+			"`schtasks /Query /V /TN \\Morzer\\"+d.Paths.Product+"\\<job>`"
 	}
-	// What a Mac's jobs do without, stated on every run whatever else the
-	// check finds (decision 1): launchd has no RandomizedDelaySec, no time
-	// limit and no order between jobs, and Docker Desktop starts at a login.
-	macDoesWithout := func(ctx context.Context) string {
+	// What a Mac's jobs and Windows' tasks do without, stated on every run
+	// whatever else the check finds (decision 1): neither has
+	// RandomizedDelaySec, a time limit or an order between jobs, and Docker
+	// Desktop starts at a login.
+	doesWithout := func(ctx context.Context) string {
 		said := "each schedule runs at the time it names, with no spread; " +
 			"a job has no time limit and no order after the start at boot"
 		if _, ok := d.Runtime.(ports.FileSharingProber); ok && d.EngineCLI != nil {
@@ -2418,10 +2424,18 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 		Run: func(ctx context.Context) events.CheckResult {
 			if !d.Supervisor.Available(ctx) {
 				// Only root reads and loads a Mac's system jobs, so
-				// not being able to ask is not the same as having none.
-				if mac {
+				// not being able to ask is not the same as having none;
+				// on Windows only an administrator does.
+				switch {
+				case win && !d.unitsRun():
+					return preflight.OK("a tree under --root gets no scheduled tasks: Task Scheduler runs every task as SYSTEM, " +
+						"and only the machine's tree is protected for that")
+				case mac:
 					return preflight.Warn("run `sudo morzer doctor`",
-						"launchd's jobs can be read only as root; %s", macDoesWithout(ctx))
+						"launchd's jobs can be read only as root; %s", doesWithout(ctx))
+				case win:
+					return preflight.Warn("run `morzer doctor` as administrator",
+						"scheduled tasks that run as SYSTEM can be read only by an administrator; %s", doesWithout(ctx))
 				}
 				return preflight.OK("systemd is not in use on this host")
 			}
@@ -2440,11 +2454,12 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 			differs := 0 // of problems, the units that only differ
 
 			// launchd starts the boot job again after an exit 12, which
-			// then exits 0 on the record, so the job itself reads as fine.
-			if mac {
+			// then exits 0 on the record, so the job itself reads as fine;
+			// on Windows the start at boot keeps the same record.
+			if d.holdsStartup() {
 				if reason, held := d.startupHeld(); held {
 					problems = append(problems, "the start at boot is held ("+reason+
-						"); `sudo morzer apply` releases it once that is put right")
+						"); "+d.asAdministrator("morzer apply")+" releases it once that is put right")
 				}
 			}
 			// A document's intervals moved a timer and the units were
@@ -2559,7 +2574,8 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 				// that stopped is a schedule, which is silent by nature.
 				// Nobody notices a backup or a fleet row that did not
 				// happen until they need the one that did not.
-				// Enabled and not loaded, which only launchd reports:
+				// Enabled and not loaded, which only launchd and Task
+				// Scheduler report:
 				// a schedule it does not have runs at no time before
 				// the next boot, and looks installed to everything else.
 				if wanted && want.Enable && state.Enabled && state.Sub == "unloaded" {
@@ -2638,13 +2654,13 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 					}
 				}
 				said := strings.Join(problems, "; ")
-				if mac {
-					said += "; " + macDoesWithout(ctx)
+				if mac || win {
+					said += "; " + doesWithout(ctx)
 				}
 				return preflight.Warn(remedy, "%s", said)
 			}
-			if mac {
-				said := preflight.OK("all jobs installed and enabled; %s", macDoesWithout(ctx))
+			if mac || win {
+				said := preflight.OK("all jobs installed and enabled; %s", doesWithout(ctx))
 				said.Stated = true
 				return said
 			}

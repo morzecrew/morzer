@@ -205,8 +205,16 @@ decisions:
 - id: 42
   grade: ASSUMED
   text: |-
-    until P4 wires the service runtime, a Windows build constructs the Compose adapter as every build does; the gate on the unprotected tree keeps it off the system layout, and only a tree under --root can reach it
+    until RFC 0074's P5 wires the service runtime, a Windows build constructs the Compose adapter as every build does; the gate on the unprotected tree keeps it off the system layout, and only a tree under --root can reach it
   from: p1#14
+  history:
+  - at: "2026-12-17T20:18:11Z"
+    field: text
+    was: |-
+      until P4 wires the service runtime, a Windows build constructs the Compose adapter as every build does; the gate on the unprotected tree keeps it off the system layout, and only a tree under --root can reach it
+    why: |-
+      the owner, 2026-12-17: P4 was the supervisor; the Windows runtime comes in RFC 0074's P5
+    from: p4#20
 - id: 43
   grade: ASSUMED
   text: |-
@@ -400,8 +408,16 @@ decisions:
 - id: 81
   grade: ASSUMED
   text: |-
-    until a runtime runs on Windows (P4), a hook is refused when the release lists windows, whatever runtime a Windows host would select; P4 narrows the refusal to what the selected runtime would run
+    until a runtime runs on Windows (RFC 0074's P5), a hook is refused when the release lists windows, whatever runtime a Windows host would select; that phase narrows the refusal to what the selected runtime would run
   from: p3#13
+  history:
+  - at: "2026-12-17T20:18:11Z"
+    field: text
+    was: |-
+      until a runtime runs on Windows (P4), a hook is refused when the release lists windows, whatever runtime a Windows host would select; P4 narrows the refusal to what the selected runtime would run
+    why: |-
+      the owner, 2026-12-17: P4 was the supervisor; the Windows runtime comes in RFC 0074's P5
+    from: p4#10
 - id: 82
   grade: ASSUMED
   text: |-
@@ -417,6 +433,91 @@ decisions:
   text: |-
     platforms on an operation step, a preflight check or a health check needs compatibility.min_manager_version 0.27.0, each kind alone, refused as 'must be at least 0.27.0, because an operation, a health check or a preflight check names its platforms, which an older manager refuses as an unknown field'
   from: p3#15
+- id: 85
+  grade: ASSUMED
+  text: |-
+    a task's run writes its own output: each task runs morzer.exe with the hidden --task-log <VarDir>\logs\<job>.log, which sends stdout and stderr, each line stamped with its time, to that file, appended, after moving it to .1 (and each older one up, to .5, the oldest dropped) once it is past 10 MB
+  from: p4#2
+- id: 86
+  grade: ASSUMED
+  text: |-
+    on Windows apply --startup tries again itself 30 seconds after a failed attempt, as systemd and launchd start it again, until an attempt succeeds, exits 12 or is interrupted; exit 12 records the hold a Mac records, which the next start at boot reads, and the boot task sets no RestartOnFailure
+  from: p4#3
+- id: 87
+  grade: ASSUMED
+  text: |-
+    the Task Scheduler adapter reads whether a task exists, its definition and whether it is enabled from the task store's file, %SystemRoot%\System32\Tasks\Morzer\<installation>\<job>; it changes a task only through %SystemRoot%\System32\schtasks.exe, and reads a task's state and last result as numbers from Get-ScheduledTask and Get-ScheduledTaskInfo (decision 25)
+  from: p4#4
+- id: 88
+  grade: ASSUMED
+  text: |-
+    a task registered again carries the enablement it has in the XML it is registered with, unless the call's scope enables it, so InstallUnits switches on only a task it creates, or every one under EnableAll
+  from: p4#5
+- id: 89
+  grade: ASSUMED
+  text: |-
+    task XML is written as UTF-16 with a BOM, and the adapter's InstalledUnit renders the stored definition again from the fields the adapter writes, so doctor's 'differs from what this manager writes' compares those fields alone
+  from: p4#6
+- id: 90
+  grade: ASSUMED
+  text: |-
+    removing an installation's last task also removes its folder \Morzer\<installation>\, and \Morzer\ once nothing is left in it, through the Schedule.Service COM object in Windows PowerShell
+  from: p4#7
+- id: 91
+  grade: ASSUMED
+  text: |-
+    the systemd calendar grammar a Mac and Windows both run, its intervals and the latest time they name live in one package both adapters use, its refusals naming the supervisor; each interval becomes one Task Scheduler calendar trigger (by day, by week, by month or by weekday of the month), a missing hour or minute a repetition of an hour or a minute, and a job on an interval a time trigger repeating it indefinitely, rounded up to the minute Task Scheduler repeats at
+  from: p4#8
+- id: 92
+  grade: ASSUMED
+  text: |-
+    Task Scheduler runs each schedule at the time it names, with no RandomDelay, as launchd does (RFC 0055 decision 28): SchedulePeriod answers 0, and doctor's system.units says so on Windows as it does on a Mac
+  from: p4#9
+- id: 93
+  grade: ASSUMED
+  text: |-
+    on Windows the metrics directory may hold backslashes; whitespace, quotes, % (which Task Scheduler expands) and $ are refused as on Linux, naming 'a scheduled task' instead of 'a systemd unit'
+  from: p4#11
+- id: 94
+  grade: ASSUMED
+  text: |-
+    on Windows neither the start at boot nor a scheduled run asks an engine first: a scheduled run stamps as it begins, and the start at boot's retry covers what fails; this replaces p4#13
+  from: p4#19
+- id: 95
+  grade: ASSUMED
+  text: |-
+    on Windows the held start at boot's summary and doctor's system.units name '`morzer apply` as administrator' where a Mac names '`sudo morzer apply`'
+  from: p4#14
+- id: 96
+  grade: ASSUMED
+  text: |-
+    a run whose --task-log cannot be opened runs on with its output where Task Scheduler leaves it, which is nowhere; the run matters more than its log
+  from: p4#15
+- id: 97
+  grade: ASSUMED
+  text: |-
+    a runtime that rotates its services' logs gets an eighth task, \Morzer\<installation>\logs, running logs --rotate hourly, as launchd's job does
+  from: p4#22
+- id: 98
+  grade: ASSUMED
+  text: |-
+    Status reads state 4 as active/running; a last result of 0, 0x41303, 0x41301 or 0x41306 as inactive/waiting; any other as failed/exited with that result as its exit code; a task in the store that Get-ScheduledTask does not list as unloaded
+  from: p4#23
+- id: 99
+  grade: ASSUMED
+  text: |-
+    each task sets no time limit (PT0S), starts and keeps running on battery, and leaves Task Scheduler's default of ignoring a start while it runs
+  from: p4#24
+- id: 100
+  grade: ASSUMED
+  text: |-
+    removal ends each task's run with /End before /Delete; the task logs stay, as the journal does
+  from: p4#25
+- id: 101
+  grade: ASSUMED
+  text: |-
+    the operating page on running on Windows is written with the phase that first lets an installation be made there; P4 adds Task Scheduler to explanation/platforms.md and system.units to commands.md
+  from: p4#26
 declined:
 - from: p1#13
   at: "2026-12-17T01:10:49Z"
@@ -447,3 +548,11 @@ declined:
   at: "2026-12-17T17:54:21Z"
   why: |-
     the owner, 2026-12-17: row 18 stands; system.units saying systemd is not in use is the check saying it does not apply, until P4 gives it the installation's tasks
+- from: p4#13
+  at: "2026-12-17T20:18:11Z"
+  why: |-
+    the owner, 2026-12-17: superseded by p4#19; Windows runs no containers and no Docker Desktop, so nothing there starts at a login
+- from: p4#21
+  at: "2026-12-17T20:19:20Z"
+  why: |-
+    the owner, 2026-12-17: covered by row 89; comparing every element needs a list of what Task Scheduler adds on each Windows build, which nothing has measured

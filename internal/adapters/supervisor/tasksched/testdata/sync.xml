@@ -1,0 +1,30 @@
+<Task xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task" version="1.4">
+  <RegistrationInfo>
+    <Description>morzer: demo&#39;s sync</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT10M</Interval>
+      </Repetition>
+      <StartBoundary>2000-01-01T00:00:00</StartBoundary>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>S-1-5-18</UserId>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>C:\Program Files\morzer\morzer.exe</Command>
+      <Arguments>sync now --unattended --plain --log-format json --config C:\ProgramData\morzer\etc\demo\installation.yaml --task-log C:\ProgramData\morzer\var\lib\demo\logs\sync.log</Arguments>
+    </Exec>
+  </Actions>
+</Task>

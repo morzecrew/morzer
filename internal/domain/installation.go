@@ -1061,12 +1061,18 @@ func ValidateMetricsTextfile(raw string) error {
 		return ValidationError(nil, "the metrics directory %q is not an absolute, clean path", raw).
 			WithHint("name the node exporter's textfile directory, such as /var/lib/prometheus/node-exporter")
 	}
+	// Windows separates a path with backslashes, and its task's arguments
+	// carry them as written; Task Scheduler expands a %VAR% in them as
+	// systemd does a % specifier (RFC 0079 p4#11).
+	forbidden, unit, job, chars := "\"'\\%$", "a systemd unit", "unit", "whitespace, quotes, backslashes, % or $"
+	if filepath.Separator == '\\' {
+		forbidden, unit, job, chars = "\"'%$", "a scheduled task", "task", "whitespace, quotes, % or $"
+	}
 	if strings.ContainsFunc(raw, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune("\"'\\%$", r)
+		return unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(forbidden, r)
 	}) {
-		return ValidationError(nil, "the metrics directory %q holds a character a systemd unit cannot carry", raw).
-			WithHint("it is written into the metrics unit's command line; choose a path without " +
-				"whitespace, quotes, backslashes, %% or $")
+		return ValidationError(nil, "the metrics directory %q holds a character %s cannot carry", raw, unit).
+			WithHint("it is written into the metrics %s's command line; choose a path without %s", job, chars)
 	}
 	return nil
 }
@@ -1157,6 +1163,23 @@ func (i Installation) IntervalsInForce() []IntervalInForce {
 // target, or a git sync.target, gives the row somewhere to go (RFC 0069
 // decision 8).
 func (i Installation) FleetTimerExists() bool { return i.Backup.HasTargets() || i.Sync.Git() }
+
+// tooLongForATask lists the interval fields set longer than MaxTaskInterval:
+// each one a timer ticks on, or the most a document may set it to.
+func tooLongForATask(i Installation) []string {
+	var out []string
+	for _, f := range []struct{ field, value string }{
+		{"policy.fleet_interval", i.Policy.FleetInterval},
+		{"policy.fleet_interval_max", i.Policy.FleetIntervalMax},
+		{"sync.interval", i.Sync.Interval},
+		{"sync.interval_max", i.Sync.IntervalMax},
+	} {
+		if d, err := time.ParseDuration(f.value); err == nil && d > MaxTaskInterval {
+			out = append(out, f.field)
+		}
+	}
+	return out
+}
 
 // ValidateIntervalBounds checks each bound a document's intervals are held
 // within, as `config set` and Validate both ask it of a whole installation:
@@ -1484,6 +1507,13 @@ func (i Installation) Validate() error {
 		}
 		if i.Policy.FleetSchedule != "" {
 			v.add("policy.fleet_interval", "is set beside policy.fleet_schedule; the fleet timer runs on one")
+		}
+	}
+	// Task Scheduler repeats a task at most every 31 days, so on Windows no
+	// interval a timer ticks on may be longer (RFC 0079 p4#30).
+	if filepath.Separator == '\\' {
+		for _, field := range tooLongForATask(i) {
+			v.add(field, "is longer than 31 days, the longest Task Scheduler repeats a task at")
 		}
 	}
 	bounds := ValidateIntervalBounds(i)

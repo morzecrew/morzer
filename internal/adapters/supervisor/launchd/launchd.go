@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/morzecrew/morzer/internal/adapters/launchctl"
+	"github.com/morzecrew/morzer/internal/adapters/supervisor/calendar"
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -166,7 +167,7 @@ type job struct {
 
 	// calendar is when a scheduled job runs, and every is the period of one
 	// that runs on an interval instead.
-	calendar []interval
+	calendar []calendar.Interval
 	every    time.Duration
 }
 
@@ -198,11 +199,11 @@ func (s *Supervisor) Units(p ports.UnitParams) ([]ports.Unit, error) {
 func (s *Supervisor) jobs(p ports.UnitParams) ([]job, error) {
 	// The schedules the systemd units would run, defaults included, so a Mac
 	// and a Linux machine set alike run alike.
-	schedule := func(field, expr, fallback string) ([]interval, error) {
+	schedule := func(field, expr, fallback string) ([]calendar.Interval, error) {
 		if strings.TrimSpace(expr) == "" {
 			expr = fallback
 		}
-		times, err := calendar(expr)
+		times, err := calendar.Parse(expr, Name)
 		if err != nil {
 			return nil, domain.Internal(refuseSchedule(expr, err), "the %s cannot be a launchd schedule", field)
 		}
@@ -268,7 +269,7 @@ func (s *Supervisor) jobs(p ports.UnitParams) ([]job, error) {
 			return nil, domain.Internal(err, "the metrics directory cannot be written into a job")
 		}
 		jobs = append(jobs, job{label: MetricsLabel(p.Product),
-			args: command("metrics", "--textfile", p.MetricsDir), calendar: []interval{{}}})
+			args: command("metrics", "--textfile", p.MetricsDir), calendar: []calendar.Interval{{}}})
 	}
 	if p.RotateLogs {
 		// A job systemd has no counterpart of: no Linux runtime leaves its
@@ -351,13 +352,13 @@ func (s *Supervisor) plist(j job) []byte {
 	return b.Bytes()
 }
 
-func writeInterval(b *bytes.Buffer, indent string, i interval) {
+func writeInterval(b *bytes.Buffer, indent string, i calendar.Interval) {
 	if len(i) == 0 {
 		b.WriteString(indent + "<dict/>\n")
 		return
 	}
 	b.WriteString(indent + "<dict>\n")
-	for _, k := range intervalKeys {
+	for _, k := range calendar.Keys {
 		if v, ok := i[k]; ok {
 			fmt.Fprintf(b, "%s\t<key>%s</key>\n%s\t<integer>%d</integer>\n", indent, k, indent, v)
 		}
@@ -741,10 +742,19 @@ func (s *Supervisor) ValidateSchedule(_ context.Context, expr string) error {
 	if strings.TrimSpace(expr) == "" {
 		return nil
 	}
-	if _, err := calendar(expr); err != nil {
+	if _, err := calendar.Parse(expr, Name); err != nil {
 		return refuseSchedule(expr, err)
 	}
 	return nil
+}
+
+// refuseSchedule is the error `config set` reports for a schedule launchd
+// cannot run as written.
+func refuseSchedule(expr string, why error) error {
+	return domain.ValidationError(nil, "launchd cannot run the schedule %q as written: %s", expr, why).
+		WithHint("a Mac runs a schedule at fixed times: `*-*-* 02:30` daily, `Sun *-*-* 04:00` " +
+			"weekly, `*-*-01 03:00` monthly, or `*:15` each hour; not a repetition, " +
+			"a range of times, seconds or a time zone")
 }
 
 // validateLabel keeps a label from becoming a path or a second argument: it

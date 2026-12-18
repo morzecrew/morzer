@@ -159,3 +159,79 @@ entries:
   - |-
     refuse whenever a restore hook would run over a backup with no database or files: also refuses releases whose hooks never write an artifact
   lean: refuse where the release narrows its backup hook, with no new field
+- n: 18
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-17T21:34:33Z"
+  attempt: 1
+  claim: |-
+    Task Scheduler refuses a repetition interval longer than 31 days when a task is registered (PT50000M refused, PT44640M accepted on Windows 11), and policy.fleet_interval, sync.interval and their _max bounds have no upper limit, so a long interval set on Windows left a task that would not register
+  evidence: internal/domain/installation.go:1494-1500
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows policy.fleet_interval, policy.fleet_interval_max, sync.interval and sync.interval_max longer than 31 days are refused where they are set: 'is longer than 31 days, the longest Task Scheduler repeats a task at'
+  options:
+  - |-
+    cap the trigger at 31 days: the job runs more often than the operator set, silently
+  - |-
+    a daily trigger every N days for whole days: a second representation, and rounding for the rest
+  lean: refuse where it is set
+- n: 19
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T21:34:33Z"
+  attempt: 1
+  claim: |-
+    the catch-up counted an interval task's next firing from its last stamp, but Task Scheduler fires an interval trigger at whole repetitions from its start boundary, so a run stamped a moment after a firing hid the next firing missed for that moment
+  evidence: internal/adapters/supervisor/tasksched/task.go:304-318
+  action: decided
+  proposal: |-
+    ASSUMED: the catch-up's due time for an interval task is the latest repetition of its trigger at or before now, counted from its start boundary, 2000-01-01T00:00 local, at the interval rounded up to the minute
+  options:
+  - |-
+    since the last stamp plus the interval: launchd's arithmetic, off by the run's latency
+  lean: count from the start boundary
+- n: 20
+  at: "2026-12-17T21:34:33Z"
+  note: |-
+    Review of #820: a failed /End stops removal unless the task is seen not to run (/End exits 0 on an idle task, measured); a registration that reports a failure is rolled back as if it registered; --timeout bounds the start at boot's waits as well as its attempts, and a wait interrupted or out of time exits 130; a scheduled run interrupted before it began stamps nothing. Measured on Windows 11 in W. Europe time: a weekly 02:30 trigger on the spring-forward Sunday reads NextRunTime 01:30 CET but starts at neither 01:30, the change, nor 03:30 CEST, so the catch-up's skip of a time the clock skips matches Task Scheduler; a control at 01:33 ran.
+- n: 21
+  decision: 87
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-17T22:27:48Z"
+  attempt: 1
+  claim: |-
+    Get-ScheduledTask and Get-ScheduledTaskInfo go through WMI, which on the windows-latest runner was slow enough that the catch-up's polling ran its test past Go's ten-minute limit; on Windows 11 they take about 1.4 s a read where the Schedule.Service COM object takes 0.3 s, giving the same state and last result
+  evidence: internal/adapters/supervisor/tasksched/tasksched.go:600-615
+  action: departed
+  proposal: |-
+    ASSUMED: the Task Scheduler adapter reads whether a task exists, its definition and whether it is enabled from the task store's file, %SystemRoot%\System32\Tasks\Morzer\<installation>\<job>; it changes a task only through %SystemRoot%\System32\schtasks.exe, and reads a task's state and last result as numbers from the Schedule.Service COM object in Windows PowerShell, the last result read unsigned as Task Scheduler shows it (decision 25)
+  options:
+  - |-
+    keep Get-ScheduledTask: WMI's latency on every poll, which a runner stretched past ten minutes
+  lean: the COM object
+- n: 22
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-17T22:27:48Z"
+  attempt: 1
+  claim: |-
+    a tree under --root registered its jobs as SYSTEM's tasks in the machine's one task set per product, though row 62 makes such a tree its own user's to change, so SYSTEM would run what that user wrote, and the tree's reconciliation or removal would replace or delete the machine installation's tasks of the same product
+  evidence: internal/cli/host_windows.go:266-277
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows a tree under --root gets no scheduled task: the Task Scheduler adapter reports itself unavailable for it, lists none of the machine's tasks as its own, catches nothing up and refuses to register; doctor's system.units says 'a tree under --root gets no scheduled tasks: Task Scheduler runs every task as SYSTEM, and only the machine's tree is protected for that'
+  options:
+  - |-
+    register them anyway, as Linux and a Mac still do for a tree under --root: SYSTEM runs a tree its user may change
+  - |-
+    name the tasks after the tree as well as the product: no clash, but SYSTEM still runs an unprotected tree
+  lean: no task for a tree under --root
+- n: 23
+  at: "2026-12-17T22:27:48Z"
+  note: |-
+    Review of #820, round 2: a failed install names the tasks it could not put back, counting a fresh task the store no longer has as put back, since schtasks will not delete a task a failed registration never made; --task-log's value is never read as a flag of its own. Not changed: a task an operator disables between the adapter reading it and registering it again is enabled again, since schtasks and RegisterTaskDefinition replace a definition and its enablement in one call with no conditional form; a backup refused by the lock stamps, and a catch-up that cannot read Task Scheduler's state is a warning, as RFC 0055 §5.6 rules for a Mac.

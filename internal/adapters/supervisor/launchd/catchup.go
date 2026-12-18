@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/morzecrew/morzer/internal/adapters/supervisor/calendar"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -49,7 +50,7 @@ func (s *Supervisor) CatchUp(ctx context.Context, p ports.UnitParams) ([]string,
 	if err != nil {
 		return nil, err
 	}
-	calendars := make(map[string][]interval, len(jobs))
+	calendars := make(map[string][]calendar.Interval, len(jobs))
 	periods := make(map[string]time.Duration, len(jobs))
 	for _, j := range jobs {
 		calendars[j.label], periods[j.label] = j.calendar, j.every
@@ -72,7 +73,7 @@ func (s *Supervisor) CatchUp(ctx context.Context, p ports.UnitParams) ([]string,
 			problems = append(problems, domain.AsError(err).Message)
 			continue
 		}
-		due := latest(times, now)
+		due := calendar.Latest(times, now)
 		// A fleet job on an interval is due one interval after its last
 		// run, as systemd's OnBootSec publishes soon after a boot (RFC
 		// 0070 decision 4).
