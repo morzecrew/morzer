@@ -53,11 +53,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before anything else, refuses one anyone but SYSTEM and Administrators can
   write, checks the zip against `SHA256SUMS` and, when `minisign` is on
   `PATH`, the signature, installs `morzer.exe` into `%ProgramFiles%\morzer`,
-  and adds that folder to the machine's `PATH`. Its parameters are
+  and adds that folder to the machine's `PATH`. It refuses an install folder
+  anyone but SYSTEM and Administrators can write. Its parameters are
   `install.sh`'s: `-Version`, `-Dir`, `-Digest`, `-RequireSignature`,
   `-NoVerifySignature`, `-NoModifyPath` and `-PrintOnly`. `self-update` on
   Windows moves the running `morzer.exe` aside to `morzer.exe.old`, which the
-  next start removes, and puts it back if the new one cannot take its place.
+  next start removes, and puts it back if the new one cannot take its place;
+  `doctor`'s `manager.version` and `version --check` name `install.ps1` there.
   A release ships the `windows/amd64` zip only beside its Windows acceptance
   record, and none has one yet (RFC 0079 P5).
 

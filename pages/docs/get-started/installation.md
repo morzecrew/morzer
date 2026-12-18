@@ -157,8 +157,7 @@ the installed binary with `sudo xattr -d com.apple.quarantine
 
 ## On Windows
 
-morzer runs on Windows 10 1809 or Windows Server 2019 and later, on amd64. It
-keeps everything under `%ProgramData%\morzer`, which only SYSTEM and
+morzer is built for Windows 10 1809 and later, on amd64. It keeps everything under `%ProgramData%\morzer`, which only SYSTEM and
 Administrators can read or write, so every command that opens it runs from a
 terminal opened with **Run as administrator**. No release's services run on
 Windows yet; [Platforms](../explanation/platforms.md) says what a Windows host
@@ -179,9 +178,29 @@ does today.
     the checksum checked and a warning that the signature was not.
     `-NoModifyPath` leaves `PATH` alone, `-Dir` installs elsewhere, and
     `-PrintOnly` says what it would do and changes nothing. `Get-Help
-    .\install.ps1 -Detailed` lists every parameter.
+    .\install.ps1 -Detailed` lists every parameter. A folder that anyone but
+    SYSTEM and Administrators can write is refused for `-Dir`: it goes on the
+    machine's `PATH`, and morzer's scheduled tasks run as SYSTEM.
 
-3. Open a new terminal, as administrator, and check it runs:
+3. Put `sops.exe` beside `morzer.exe`. morzer looks for it in its own folder
+   first, whoever runs it, so the tasks that run as SYSTEM find it there:
+
+    ```powershell
+    $sops = '3.13.3'
+    $base = "https://github.com/getsops/sops/releases/download/v$sops"
+    irm "$base/sops-v$sops.amd64.exe" -OutFile sops.exe
+    irm "$base/sops-v$sops.checksums.txt" -OutFile sops.checksums.txt
+    $want = ((Select-String -Path sops.checksums.txt -Pattern " sops-v$sops.amd64.exe$").Line -split ' ')[0]
+    if ((Get-FileHash sops.exe).Hash -ne $want) { throw 'sops.exe does not match its checksum' }
+    Move-Item sops.exe "$env:ProgramFiles\morzer\sops.exe"
+    ```
+
+4. Turn BitLocker on for the volume that holds `%ProgramData%\morzer`.
+   Decrypted secrets and the machine's age identity are on disk on Windows,
+   and `init` refuses without it.
+   [`secrets.disk-encryption`](../reference/commands.md#on-windows) names
+   the commands that turn it on.
+5. Open a new terminal, as administrator, and check it runs:
 
     ```powershell
     morzer version
