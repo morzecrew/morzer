@@ -212,6 +212,40 @@ func TestInstallPs1ChecksTheSignatureWhenMinisignIsThere(t *testing.T) {
 	assert.Contains(t, r.requests(), "/morzecrew/morzer/releases/download/v"+version+"/SHA256SUMS.minisig")
 }
 
+// Only a signature the server says is not there counts as unpublished. One
+// whose download fails otherwise may be kept from this download on purpose,
+// and the install stops before it runs anything.
+func TestInstallPs1StopsWhenTheSignatureCannotBeDownloaded(t *testing.T) {
+	for _, shell := range shells(t) {
+		t.Run(shell, func(t *testing.T) {
+			r, m := newRelease(t, version, nil), newMachine(t)
+			r.redirectTo("SHA256SUMS.minisig", "http://127.0.0.1:1/SHA256SUMS.minisig")
+
+			res := run(t, shell, script(t, r, m), version, []string{minisignThat(t, true)},
+				"-Version", version, "-Dir", m.dir, "-NoModifyPath")
+			require.Equal(t, 1, res.code, res.all())
+			assert.Contains(t, res.stderr, "cannot download "+r.srv.URL)
+			assert.NotContains(t, res.stderr, "no signature published")
+			assert.NoFileExists(t, m.target())
+		})
+	}
+}
+
+// A release that publishes no signature installs, and says so.
+func TestInstallPs1SaysWhenNoSignatureIsPublished(t *testing.T) {
+	for _, shell := range shells(t) {
+		t.Run(shell, func(t *testing.T) {
+			r := newRelease(t, version, func(f map[string][]byte) { delete(f, "SHA256SUMS.minisig") })
+			m := newMachine(t)
+			res := run(t, shell, script(t, r, m), version, []string{minisignThat(t, true)},
+				"-Version", version, "-Dir", m.dir, "-NoModifyPath")
+			require.Equal(t, 0, res.code, res.all())
+			assert.Contains(t, res.stderr, "no signature published at")
+			assert.FileExists(t, m.target())
+		})
+	}
+}
+
 // The version comes from the release API when nobody names one, and is the
 // one the script installs.
 func TestInstallPs1ResolvesTheNewestRelease(t *testing.T) {

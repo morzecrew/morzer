@@ -374,7 +374,15 @@ function Main {
         } else {
             $sig = Join-Path $work 'SHA256SUMS.minisig'
             $sigPublished = $true
-            try { Fetch "$base/SHA256SUMS.minisig" $sig } catch { $sigPublished = $false }
+            try { Fetch "$base/SHA256SUMS.minisig" $sig } catch {
+                # Only the server saying it is not there means it was not
+                # published: any other failure may keep it from this
+                # download on purpose.
+                $failure = $_
+                $status = try { [int]$failure.Exception.Response.StatusCode } catch { 0 }
+                if ($status -ne 404) { Fail "cannot download $base/SHA256SUMS.minisig: $($failure.Exception.Message)" }
+                $sigPublished = $false
+            }
             if (-not $sigPublished) {
                 if ($RequireSignature) { Fail "cannot download $base/SHA256SUMS.minisig and -RequireSignature was given" }
                 Warn "no signature published at $base/SHA256SUMS.minisig"
