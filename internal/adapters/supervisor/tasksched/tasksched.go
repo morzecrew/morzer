@@ -517,7 +517,7 @@ func psQuote(v string) string { return strings.ReplaceAll(v, "'", "''") }
 func (s *Supervisor) ps(ctx context.Context, script string) (string, error) {
 	res, err := s.runner.Run(ctx, exec.Command{
 		Argv:          []string{s.powershell, "-NoProfile", "-NonInteractive", "-Command", script},
-		Env:           exec.FilteredEnv(exec.PassthroughEnv, nil),
+		Env:           exec.FilteredEnv(exec.PowerShellEnv, nil),
 		Timeout:       time.Minute,
 		CaptureOutput: true,
 	})

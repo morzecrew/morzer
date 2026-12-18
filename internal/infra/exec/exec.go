@@ -551,10 +551,6 @@ var PassthroughEnv = []string{
 	// (RFC 0079 decision 16). None is set on Linux or a Mac.
 	"SystemRoot", "windir", "ComSpec", "PATHEXT", "TEMP", "TMP",
 	"USERPROFILE", "ProgramData", "ProgramFiles", "SystemDrive",
-	// Where a host keeps Windows PowerShell's module analysis cache, as
-	// GitHub's Windows images do; without it every Windows PowerShell call
-	// rebuilds the cache, 11 seconds or more each there.
-	"PSModuleAnalysisCachePath",
 	"XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
 	// Docker's own client configuration: which daemon, which context,
 	// which certificates, and the agent socket for an ssh:// host.
@@ -565,6 +561,12 @@ var PassthroughEnv = []string{
 	"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
 	"http_proxy", "https_proxy", "no_proxy",
 }
+
+// PowerShellEnv is what Windows PowerShell inherits: PassthroughEnv, and where
+// a host keeps its module analysis cache, as GitHub's Windows images do.
+// Without it every call rebuilds the cache, 11 seconds or more each there.
+// Compose does not get it, so a file cannot interpolate it.
+var PowerShellEnv = append(slices.Clip(PassthroughEnv), "PSModuleAnalysisCachePath")
 
 // FilteredEnv builds a child environment from an allow-list plus explicit
 // overrides, instead of inheriting whatever the operator's shell happened to
