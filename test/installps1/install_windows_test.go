@@ -34,6 +34,11 @@ func TestInstallPs1InstallsAndProtectsTheTree(t *testing.T) {
 			assert.NoError(t, atomicfs.CheckProtectedTree(m.root), "the tree the script made is not the one morzer accepts")
 			assert.Contains(t, res.stderr, "minisign is not installed")
 			assert.NoFileExists(t, m.target()+".old")
+			// What the folder gives the binary is what morzer accepts a
+			// task running.
+			who, err := atomicfs.ReplaceableByOthers(m.target(), 0)
+			require.NoError(t, err)
+			assert.Empty(t, who, "morzer would refuse the binary the script installed")
 		})
 	}
 }
@@ -88,7 +93,7 @@ func TestInstallPs1RefusesAnInstallFolderAnotherCanWrite(t *testing.T) {
 	})
 	t.Run("made in a folder users may write", func(t *testing.T) {
 		r, m := newRelease(t, version, nil), newMachine(t)
-		open := filepath.Join(t.TempDir(), "tools")
+		open := filepath.Join(m.base, "tools")
 		mkdirSDDL(t, open, "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;BU)")
 		dir := filepath.Join(open, "morzer")
 		res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", dir, "-NoModifyPath")
@@ -96,6 +101,46 @@ func TestInstallPs1RefusesAnInstallFolderAnotherCanWrite(t *testing.T) {
 		assert.Contains(t, res.stderr, dir+` can be written by BUILTIN\Users`)
 		assert.NoFileExists(t, filepath.Join(dir, "morzer.exe"))
 	})
+	// A rule for what is made in it alone would reach morzer.exe and sops.exe.
+	t.Run("what is made in it users may write", func(t *testing.T) {
+		r, m := newRelease(t, version, nil), newMachine(t)
+		mkdirSDDL(t, m.dir, "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OIIO;0x1301bf;;;BU)")
+		res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+		require.Equal(t, 1, res.code, res.all())
+		assert.Contains(t, res.stderr, m.dir+` can be written by BUILTIN\Users`)
+		assert.Empty(t, r.requests(), "the script downloaded before it refused the folder")
+	})
+	// Whoever can delete what a folder above holds can put another folder in
+	// its place after the install.
+	t.Run("in a folder users may empty", func(t *testing.T) {
+		r, m := newRelease(t, version, nil), newMachine(t)
+		above := filepath.Join(m.base, "tools")
+		mkdirSDDL(t, above, "O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x40;;;BU)")
+		dir := filepath.Join(above, "morzer")
+		mkdirSDDL(t, dir, "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+		res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", dir, "-NoModifyPath")
+		require.Equal(t, 1, res.code, res.all())
+		assert.Contains(t, res.stderr, dir+" is in "+above+`, which can be replaced by BUILTIN\Users`)
+		assert.Empty(t, r.requests(), "the script downloaded before it refused the folder")
+	})
+	// The machine PATH would read it as two entries, or expand a variable in it.
+	t.Run("a separator in its name", func(t *testing.T) {
+		r, m := newRelease(t, version, nil), newMachine(t)
+		res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir+`;C:\Users\Public`)
+		require.Equal(t, 1, res.code, res.all())
+		assert.Contains(t, res.stderr, "-Dir cannot hold ; or %")
+		assert.Empty(t, r.requests(), "the script downloaded before it refused the folder")
+	})
+}
+
+// A folder named relative to where the script runs goes on the machine PATH
+// as the folder it is, which every terminal finds wherever it starts.
+func TestInstallPs1ResolvesARelativeFolder(t *testing.T) {
+	r, m := newRelease(t, version, nil), newMachine(t)
+	res := runIn(t, filepath.Dir(m.dir), "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", filepath.Base(m.dir), "-NoModifyPath")
+	require.Equal(t, 0, res.code, res.all())
+	assert.Equal(t, "morzer "+version, reports(t, m.target(), version))
+	assert.Contains(t, res.stdout, m.target())
 }
 
 // What does not verify is refused, and nothing is installed.

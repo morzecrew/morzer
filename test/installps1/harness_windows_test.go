@@ -3,8 +3,9 @@
 //
 // What the script would touch on the machine is moved, in the copy each test
 // runs: the release API and downloads to the fixture server, %ProgramData%\morzer
-// to a temporary folder, and the machine's PATH to a key under the current
-// user's hive. The binary in the archive is this test binary, which answers
+// and Program Files to a folder of the test's own in ProgramData, which only
+// SYSTEM and Administrators can change, as the folders above Program Files
+// are, and the machine's PATH to a key under the current user's hive. The binary in the archive is this test binary, which answers
 // `version` as a manager does when MORZER_FAKE_MANAGER names a version.
 package installps1
 
@@ -20,6 +21,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unsafe"
@@ -131,14 +133,22 @@ func newRelease(t *testing.T, version string, mutate func(files map[string][]byt
 // machine is what the copy of the script installs into instead of the
 // machine's own: a tree root, an install folder, and a PATH key.
 type machine struct {
-	root, dir string
-	pathKey   string // under HKEY_CURRENT_USER
+	base, root, dir string
+	pathKey         string // under HKEY_CURRENT_USER
 }
+
+// machines numbers each test's folder in ProgramData.
+var machines atomic.Int64
 
 func newMachine(t *testing.T) *machine {
 	t.Helper()
-	base := t.TempDir()
+	// A temporary folder sits in the user's profile, which the user owns:
+	// install.ps1 refuses a folder there, as it should.
+	base := filepath.Join(os.Getenv("ProgramData"), fmt.Sprintf("morzer-installps1-%d-%d", os.Getpid(), machines.Add(1)))
+	mkdirSDDL(t, base, "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
 	m := &machine{
+		base:    base,
 		root:    filepath.Join(base, "ProgramData", "morzer"),
 		dir:     filepath.Join(base, "Program Files", "morzer"),
 		pathKey: `Software\MorzerInstallTest\` + strings.ReplaceAll(t.Name(), "/", "_") + `\Environment`,
@@ -241,8 +251,15 @@ func shells(t *testing.T) []string {
 // fake manager answering as version.
 func run(t *testing.T, shell, path, version string, extra []string, args ...string) result {
 	t.Helper()
+	return runIn(t, "", shell, path, version, extra, args...)
+}
+
+// runIn is run from the folder cwd.
+func runIn(t *testing.T, cwd, shell, path, version string, extra []string, args ...string) result {
+	t.Helper()
 	argv := append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path}, args...)
 	cmd := exec.Command(shell, argv...) //nolint:gosec // the test's own copy of install.ps1
+	cmd.Dir = cwd
 	env := []string{}
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(strings.ToUpper(kv), "PATH=") && !strings.HasPrefix(kv, "MORZER_") {

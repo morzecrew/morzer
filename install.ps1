@@ -21,7 +21,9 @@ read when this is absent.
 
 .PARAMETER Dir
 Folder to install morzer.exe into. Default: %ProgramFiles%\morzer.
-MORZER_INSTALL_DIR is read when this is absent.
+MORZER_INSTALL_DIR is read when this is absent. A folder anyone but SYSTEM and
+Administrators can write, or that sits in a folder they could replace, is
+refused.
 
 .PARAMETER Digest
 Expected checksum of the archive, as sha256:HEX. Checked before SHA256SUMS; a
@@ -86,6 +88,11 @@ $Installer = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 # or folder, extended attributes, delete a child, attributes, delete, change
 # permissions, take ownership, and the generic all and write.
 $AnyWrite = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000
+# What lets someone else replace a folder above it, or what it holds, as
+# morzer's own check reads it (decision 30): delete a child, delete, change
+# permissions, take ownership, and the generic all and write.
+$AnyReplace = 0x40 -bor 0x10000 -bor 0x40000 -bor 0x80000 -bor 0x10000000 -bor 0x40000000
+$CreatorOwner = 'S-1-3-0'
 
 # Narration goes to stderr; stdout carries only what a caller would capture:
 # the -PrintOnly report and the final summary.
@@ -124,10 +131,12 @@ function SumsDigestOf([string]$Sums, [string]$Name) {
 
 # FolderProblem says why the folder at $Path must not be used, or nothing when
 # it may: a folder, not a link, owned by one of $Allowed, and no one else with
-# any right to write it, add to it or change it. -Protected also asks for
-# inheritance off, as the tree's root has (decision 2). The folders inside the
-# tree are morzer's to check, which every command does.
-function FolderProblem([string]$Path, [string[]]$Allowed, [switch]$Protected) {
+# any right to write it, add to it or change it, nor to write what is made in
+# it. -Protected also asks for inheritance off, as the tree's root has
+# (decision 2). -Above judges a folder that holds it instead: no one else may
+# replace it or what it holds. The folders inside the tree are morzer's to
+# check, which every command does.
+function FolderProblem([string]$Path, [string[]]$Allowed, [switch]$Protected, [switch]$Above) {
     $item = Get-Item -LiteralPath $Path -Force
     if (-not $item.PSIsContainer) { return 'is not a folder' }
     if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { return 'is a link or junction' }
@@ -135,12 +144,18 @@ function FolderProblem([string]$Path, [string[]]$Allowed, [switch]$Protected) {
     $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
     if ($Allowed -notcontains $owner) { return "is owned by $($acl.Owner)" }
     if ($Protected -and -not $acl.AreAccessRulesProtected) { return 'inherits its permissions' }
+    $mask = if ($Above) { $AnyReplace } else { $AnyWrite }
     foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
         if ($rule.AccessControlType -ne 'Allow' -or $Allowed -contains $rule.IdentityReference.Value) { continue }
-        # A rule only for what is created inside, such as CREATOR OWNER's.
-        if (($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0) { continue }
-        if (([int64]$rule.FileSystemRights -band $AnyWrite) -ne 0) {
+        # A rule only for what is made inside: what it gives reaches the
+        # files made here, sops.exe among them, except CREATOR OWNER's,
+        # which goes to the administrator who makes them. Above, the
+        # folders it reaches are judged as they are.
+        if (($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0 -and
+            ($Above -or $rule.IdentityReference.Value -eq $CreatorOwner)) { continue }
+        if (([int64]$rule.FileSystemRights -band $mask) -ne 0) {
             $who = try { $rule.IdentityReference.Translate([Security.Principal.NTAccount]).Value } catch { $rule.IdentityReference.Value }
+            if ($Above) { return "can be replaced by $who" }
             return "can be written by $who"
         }
     }
@@ -153,6 +168,12 @@ function FolderProblem([string]$Path, [string[]]$Allowed, [switch]$Protected) {
 # would choose what a task running as SYSTEM runs (decision 24).
 function AssertInstallDir {
     $why = FolderProblem $Dir ($Trusted + $Installer)
+    # And every folder above it, which whoever could replace could put
+    # another folder in its place.
+    for ($p = Split-Path -Parent $Dir; $p -and -not $why; $p = Split-Path -Parent $p) {
+        $above = FolderProblem $p ($Trusted + $Installer) -Above
+        if ($above) { $why = "is in $p, which $above" }
+    }
     if ($why) {
         Fail "$Dir $why, and a task running as SYSTEM would run what is put there
        install where only SYSTEM and Administrators can write, such as $(Join-Path $ProgramFiles 'morzer'), with -Dir"
@@ -224,7 +245,12 @@ function Main {
     # The tree first, before anything is downloaded (decision 2).
     $rootState = 'absent: created now, protected'
     if ($PrintOnly) { $rootState = 'absent: would be created, protected' }
-    if (Test-Path -LiteralPath $Root) {
+    $rootExists = Test-Path -LiteralPath $Root
+    if ($rootExists -and -not $elevated) {
+        # Who can write it is read by an administrator alone, as decision 2
+        # leaves it; -PrintOnly runs as anyone.
+        $rootState = 'exists; who can write it is read as administrator'
+    } elseif ($rootExists) {
         $why = FolderProblem $Root $Trusted -Protected
         if ($why) {
             Fail "$Root $why, so morzer will not use it
@@ -258,6 +284,11 @@ function Main {
     # A 32-bit PowerShell sees Program Files (x86) as ProgramFiles.
     $ProgramFiles = if ($env:ProgramW6432) { $env:ProgramW6432 } else { $env:ProgramFiles }
     if (-not $Dir) { $Dir = Join-Path $ProgramFiles 'morzer' }
+    # Where it goes on PATH, the folder as every terminal finds it.
+    $Dir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Dir)
+    if ($Dir.IndexOfAny([char[]]';%') -ge 0) {
+        Fail "-Dir cannot hold ; or %, which the machine PATH reads as a separator and a variable: $Dir"
+    }
     if (Test-Path -LiteralPath $Dir) { AssertInstallDir }
     $archive = "morzer_${Version}_windows_amd64.zip"
     $base = "$Download/v$Version"
