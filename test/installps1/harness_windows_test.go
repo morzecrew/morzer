@@ -188,7 +188,9 @@ func script(t *testing.T, r *release, m *machine) string {
 	t.Helper()
 	src, err := os.ReadFile(filepath.Join("..", "..", "install.ps1"))
 	require.NoError(t, err)
-	s := string(src)
+	// A Windows checkout may hold the script with CRLF line endings, which
+	// PowerShell reads alike.
+	s := strings.ReplaceAll(string(src), "\r\n", "\n")
 	for old, new := range map[string]string{
 		`$Api = "https://api.github.com/repos/$Repo"`:                                        `$Api = "` + r.srv.URL + `/repos/$Repo"`,
 		`$Download = "https://github.com/$Repo/releases/download"`:                           `$Download = "` + r.srv.URL + `/$Repo/releases/download"`,
