@@ -262,9 +262,15 @@ func runIn(t *testing.T, cwd, shell, path, version string, extra []string, args 
 	cmd.Dir = cwd
 	env := []string{}
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(strings.ToUpper(kv), "PATH=") && !strings.HasPrefix(kv, "MORZER_") {
-			env = append(env, kv)
+		upper := strings.ToUpper(kv)
+		// A PowerShell 7 that runs these tests leaves its own module path,
+		// with which Windows PowerShell cannot load Get-Acl (spike S4); an
+		// operator runs the script in the PowerShell they opened.
+		if strings.HasPrefix(upper, "PATH=") || strings.HasPrefix(kv, "MORZER_") ||
+			shell == "powershell" && strings.HasPrefix(upper, "PSMODULEPATH=") {
+			continue
 		}
+		env = append(env, kv)
 	}
 	cmd.Env = append(env, "MORZER_FAKE_MANAGER="+version,
 		"PATH="+strings.Join(append(extra, os.Getenv("PATH")), string(os.PathListSeparator)))
