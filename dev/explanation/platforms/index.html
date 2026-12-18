@@ -2917,7 +2917,17 @@ scheduled <code>doctor</code> whose time passed while the Mac was off or before 
 answered, as systemd catches up a missed run. A start that ends needing a human, exit 12, holds every later start
 at boot, and <code>doctor</code> says so under <code>system.units</code>, until <code>sudo morzer apply</code>
 succeeds.</p>
-<p>Four things are weaker than under systemd:</p>
+<p>On Windows the same jobs are scheduled tasks, in Task Scheduler's folder
+<code>\Morzer\&lt;product&gt;\</code>, and run as SYSTEM: <code>boot</code>, which runs <code>apply --startup</code>
+when the machine starts, and one for each schedule. Each task writes its
+output, each line stamped, to
+<code>%ProgramData%\morzer\var\lib\&lt;product&gt;\logs\&lt;job&gt;.log</code>, which is moved aside
+to <code>.1</code> once it is past 10 MB, five kept. Task Scheduler starts no task again
+after a failed exit, so the start at boot tries again itself every 30 seconds
+until it succeeds, ends needing a human, or is stopped. The rest is as on a
+Mac, the catch-up and the hold after an exit 12 included, which <code>morzer apply</code>
+run as administrator releases.</p>
+<p>Four things are weaker than under systemd, on a Mac and on Windows:</p>
 <ul>
 <li><strong>A schedule runs at the time it names.</strong> systemd delays each run, by a
   different amount on each machine, so machines that share a registry or a

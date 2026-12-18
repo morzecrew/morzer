@@ -4596,6 +4596,10 @@ before the next boot.</p>
 <td><code>system.os</code></td>
 <td>Names the Windows edition, version and build. Warns below Windows 10 1809 or Windows Server 2019 (build 17763). The release's <code>os</code> list names Linux distributions and is not compared.</td>
 </tr>
+<tr>
+<td><code>system.units</code></td>
+<td>Reads the installation's scheduled tasks, in Task Scheduler's folder <code>\Morzer\&lt;installation&gt;\</code>, which only an administrator can. It says on every run what they do without: each schedule runs at the time it names, with no spread, and a task has no time limit and no order after the start at boot. It warns while the start at boot is held after an exit 12, until <code>morzer apply</code> run as administrator succeeds.</td>
+</tr>
 </tbody>
 </table>
 <p><code>secrets.ephemeral-storage</code>, above, warns on every run there too, since Windows
