@@ -279,3 +279,7 @@ entries:
   at: "2026-12-18T08:59:16Z"
   note: |-
     p0#25's evidence names run 50256283208, which is wrong: the run is 50256697102, job Test (Windows), step "Time Windows PowerShell's Task Scheduler call" at commit 6a0ab64a.
+- n: 28
+  at: "2026-12-18T09:31:40Z"
+  note: |-
+    p0#25's proposal is narrowed in review of #823: PSModuleAnalysisCachePath goes only to Windows PowerShell (exec.PowerShellEnv, used by the BitLocker check and the Task Scheduler adapter), not into PassthroughEnv, which Compose inherits and could interpolate.
