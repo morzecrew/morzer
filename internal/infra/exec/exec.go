@@ -16,7 +16,6 @@ import (
 	"maps"
 	"os"
 	osexec "os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -552,6 +551,10 @@ var PassthroughEnv = []string{
 	// (RFC 0079 decision 16). None is set on Linux or a Mac.
 	"SystemRoot", "windir", "ComSpec", "PATHEXT", "TEMP", "TMP",
 	"USERPROFILE", "ProgramData", "ProgramFiles", "SystemDrive",
+	// Where a host keeps Windows PowerShell's module analysis cache, as
+	// GitHub's Windows images do; without it every Windows PowerShell call
+	// rebuilds the cache, 11 seconds or more each there.
+	"PSModuleAnalysisCachePath",
 	"XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
 	// Docker's own client configuration: which daemon, which context,
 	// which certificates, and the agent socket for an ssh:// host.
@@ -591,16 +594,6 @@ func FilteredEnv(passthrough []string, overrides map[string]string) []string {
 		}
 	}
 	return MergeEnv(env, overrides)
-}
-
-// WindowsPowerShellEnv is the environment the Windows PowerShell at
-// powershell runs in: PassthroughEnv, and PSModulePath naming only the
-// Modules folder beside it. PowerShell 7's path, inherited, cannot load
-// Windows PowerShell's own modules (spike S4); with none at all, it starts in
-// 20 seconds rather than 0.2 on a host with many modules installed, as
-// windows-latest is (RFC 0079 decision 75).
-func WindowsPowerShellEnv(powershell string) []string {
-	return FilteredEnv(PassthroughEnv, map[string]string{"PSModulePath": filepath.Join(filepath.Dir(powershell), "Modules")})
 }
 
 // MergeEnv applies overrides to an environment slice, replacing existing keys

@@ -512,12 +512,12 @@ func (s *Supervisor) removeEmptyFolder(ctx context.Context, dir string) error {
 // psQuote escapes a value for a single-quoted PowerShell string.
 func psQuote(v string) string { return strings.ReplaceAll(v, "'", "''") }
 
-// ps runs a Windows PowerShell script and returns what it printed, in the
-// environment the BitLocker check's runs in.
+// ps runs a Windows PowerShell script and returns what it printed. The
+// environment is filtered as the BitLocker check's is (spike S4).
 func (s *Supervisor) ps(ctx context.Context, script string) (string, error) {
 	res, err := s.runner.Run(ctx, exec.Command{
 		Argv:          []string{s.powershell, "-NoProfile", "-NonInteractive", "-Command", script},
-		Env:           exec.WindowsPowerShellEnv(s.powershell),
+		Env:           exec.FilteredEnv(exec.PassthroughEnv, nil),
 		Timeout:       time.Minute,
 		CaptureOutput: true,
 	})

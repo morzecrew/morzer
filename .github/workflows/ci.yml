@@ -283,44 +283,6 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      # Temporary: which variable morzer filters out makes Windows
-      # PowerShell's Task Scheduler call slow.
-      - name: Time Windows PowerShell's Task Scheduler call
-        shell: pwsh
-        run: |
-          $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-          $own = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
-          $filtered = 'PATH','SystemRoot','windir','ComSpec','PATHEXT','TEMP','TMP','USERPROFILE','ProgramData','ProgramFiles','SystemDrive'
-          $full = [Environment]::GetEnvironmentVariables()
-          function Seconds([string]$cmd, [string[]]$extra) {
-            $psi = [Diagnostics.ProcessStartInfo]::new($ps, "-NoProfile -NonInteractive -Command `"$cmd`"")
-            $psi.UseShellExecute = $false
-            foreach ($k in @($psi.Environment.Keys)) { if ($filtered -notcontains $k) { $null = $psi.Environment.Remove($k) } }
-            $psi.Environment['PSModulePath'] = $own
-            foreach ($k in $extra) { $psi.Environment[$k] = [string]$full[$k] }
-            $sw = [Diagnostics.Stopwatch]::StartNew(); $p = [Diagnostics.Process]::Start($psi); $p.WaitForExit()
-            return $sw.Elapsed.TotalSeconds
-          }
-          $com = '$s = New-Object -ComObject Schedule.Service; $s.Connect()'
-          "Get-Date: {0:N1}s" -f (Seconds 'Get-Date | Out-Null' @())
-          "New-Object alone: {0:N1}s" -f (Seconds 'New-Object -ComObject Schedule.Service | Out-Null' @())
-          "New-Object and Connect: {0:N1}s" -f (Seconds $com @())
-          "CIM: {0:N1}s" -f (Seconds 'Get-CimInstance Win32_OperatingSystem | Out-Null' @())
-          $rest = @($full.Keys | Where-Object { $filtered -notcontains $_ -and $_ -ne 'PSModulePath' } | Sort-Object)
-          "with every other variable: {0:N1}s" -f (Seconds $com $rest)
-          $set = $rest
-          while ($set.Count -gt 1) {
-            $mid = [int][Math]::Floor($set.Count / 2)
-            $a = @($set[0..($mid - 1)]); $b = @($set[$mid..($set.Count - 1)])
-            $ta = Seconds $com $a
-            if ($ta -lt 3) { "half fast ({0:N1}s): {1}" -f $ta, ($a -join ','); $set = $a; continue }
-            $tb = Seconds $com $b
-            if ($tb -lt 3) { "half fast ({0:N1}s): {1}" -f $tb, ($b -join ','); $set = $b; continue }
-            "neither half alone is fast ({0:N1}s, {1:N1}s): {2}" -f $ta, $tb, ($set -join ','); break
-          }
-          "narrowed to: " + ($set -join ',')
-          foreach ($k in $set) { "$k = $($full[$k])" }
-
       # tasksched: the Task Scheduler adapter against the real Task Scheduler,
       # which the runner's elevated shell can reach.
       - run: >-

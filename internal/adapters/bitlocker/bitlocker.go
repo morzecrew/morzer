@@ -20,12 +20,13 @@ const script = "Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEn
 	"Select-Object DriveLetter,ProtectionStatus | ConvertTo-Json -Compress"
 
 // On reports whether BitLocker protects every one of volumes, drive letters
-// such as C:, read by Windows PowerShell at powershell, its full path, in
-// the environment exec.WindowsPowerShellEnv gives it.
+// such as C:, read by Windows PowerShell at powershell, its full path. The
+// environment is filtered: Windows PowerShell started with PowerShell 7's
+// PSModulePath cannot load its own modules (spike S4).
 func On(ctx context.Context, runner exec.Runner, powershell string, volumes []string) (bool, error) {
 	res, err := runner.Run(ctx, exec.Command{
 		Argv:          []string{powershell, "-NoProfile", "-NonInteractive", "-Command", script},
-		Env:           exec.WindowsPowerShellEnv(powershell),
+		Env:           exec.FilteredEnv(exec.PassthroughEnv, nil),
 		Timeout:       time.Minute,
 		CaptureOutput: true,
 	})

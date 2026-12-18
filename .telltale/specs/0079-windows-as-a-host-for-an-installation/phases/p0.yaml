@@ -254,3 +254,28 @@ entries:
   - |-
     inherit the caller's: PowerShell 7's breaks Windows PowerShell's own cmdlets (spike S4)
   lean: set it to the Modules folder beside powershell.exe
+- n: 25
+  decision: 16
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-18T08:58:59Z"
+  attempt: 1
+  claim: |-
+    a host can move Windows PowerShell's module analysis cache with PSModuleAnalysisCachePath, as windows-latest does; dropped, every Windows PowerShell call rebuilds the cache, 11 to 23 s each there, so the Task Scheduler adapter's tests ran past ten minutes. p0#24 blamed PSModulePath, which the next run showed starts in 0.1 s whether set or not
+  evidence: |-
+    `gh run view 50256283208 --log` with every other variable: 0.2s; narrowed to: PSModuleAnalysisCachePath; New-Object alone: 12.0s
+  action: departed
+  proposal: |-
+    ASSUMED: PassthroughEnv also carries PSModuleAnalysisCachePath, where a host keeps Windows PowerShell's module analysis cache; without it every Windows PowerShell call morzer makes rebuilds the cache
+  options:
+  - |-
+    leave it out: 11 to 23 seconds a call on a host that moves the cache, as GitHub's Windows images do
+  lean: pass it through
+- n: 26
+  at: "2026-12-18T08:58:59Z"
+  note: |-
+    p0#24 is withdrawn: its measurement mixed two variables. PSModulePath set or dropped starts Windows PowerShell in 0.1 s on windows-latest; PSModuleAnalysisCachePath is what the slow call waited on (p0#25). Row 75 stands: PSModulePath stays dropped.
+- n: 27
+  at: "2026-12-18T08:59:16Z"
+  note: |-
+    p0#25's evidence names run 50256283208, which is wrong: the run is 50256697102, job Test (Windows), step "Time Windows PowerShell's Task Scheduler call" at commit 6a0ab64a.
