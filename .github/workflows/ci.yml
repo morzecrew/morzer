@@ -283,38 +283,43 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      # Temporary: which PSModulePath lets Windows PowerShell start quickly
-      # with the environment morzer gives it.
-      - name: Time Windows PowerShell's start
+      # Temporary: which variable morzer filters out makes Windows
+      # PowerShell's Task Scheduler call slow.
+      - name: Time Windows PowerShell's Task Scheduler call
         shell: pwsh
         run: |
           $ps = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
-          $com = '$s = New-Object -ComObject Schedule.Service; $s.Connect()'
-          $filtered = 'PATH','SystemRoot','windir','ComSpec','PATHEXT','TEMP','TMP','USERPROFILE','ProgramData','ProgramFiles','SystemDrive'
-          $machine = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
           $own = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
-          "parent PSModulePath: $env:PSModulePath"
-          "machine PSModulePath: $machine"
-          function Time([string]$label, [string]$cmd, [hashtable]$set, [switch]$full) {
+          $filtered = 'PATH','SystemRoot','windir','ComSpec','PATHEXT','TEMP','TMP','USERPROFILE','ProgramData','ProgramFiles','SystemDrive'
+          $full = [Environment]::GetEnvironmentVariables()
+          function Seconds([string]$cmd, [string[]]$extra) {
             $psi = [Diagnostics.ProcessStartInfo]::new($ps, "-NoProfile -NonInteractive -Command `"$cmd`"")
             $psi.UseShellExecute = $false
-            $psi.RedirectStandardOutput = $true
-            if (-not $full) { foreach ($k in @($psi.Environment.Keys)) { if ($filtered -notcontains $k) { $null = $psi.Environment.Remove($k) } } }
-            if ($set) { foreach ($k in $set.Keys) { $psi.Environment[$k] = $set[$k] } }
-            foreach ($i in 1..2) {
-              $sw = [Diagnostics.Stopwatch]::StartNew(); $p = [Diagnostics.Process]::Start($psi); $out = $p.StandardOutput.ReadToEnd(); $p.WaitForExit()
-              "{0} run {1}: {2:N1}s exit {3} {4}" -f $label, $i, $sw.Elapsed.TotalSeconds, $p.ExitCode, $out.Trim()
-            }
+            foreach ($k in @($psi.Environment.Keys)) { if ($filtered -notcontains $k) { $null = $psi.Environment.Remove($k) } }
+            $psi.Environment['PSModulePath'] = $own
+            foreach ($k in $extra) { $psi.Environment[$k] = [string]$full[$k] }
+            $sw = [Diagnostics.Stopwatch]::StartNew(); $p = [Diagnostics.Process]::Start($psi); $p.WaitForExit()
+            return $sw.Elapsed.TotalSeconds
           }
-          Time 'full, 1' '1' @{} -full
-          Time 'none, 1' '1' @{}
-          Time 'none, child path' '$env:PSModulePath' @{}
-          Time 'own, 1' '1' @{ PSModulePath = $own }
-          Time 'own, COM' $com @{ PSModulePath = $own }
-          Time 'own, child path' '$env:PSModulePath' @{ PSModulePath = $own }
-          Time 'own and LOCALAPPDATA, COM' $com @{ PSModulePath = $own; LOCALAPPDATA = $env:LOCALAPPDATA }
-          Time 'machine, COM' $com @{ PSModulePath = $machine }
-          Time 'own and Program Files, COM' $com @{ PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$own" }
+          $com = '$s = New-Object -ComObject Schedule.Service; $s.Connect()'
+          "Get-Date: {0:N1}s" -f (Seconds 'Get-Date | Out-Null' @())
+          "New-Object alone: {0:N1}s" -f (Seconds 'New-Object -ComObject Schedule.Service | Out-Null' @())
+          "New-Object and Connect: {0:N1}s" -f (Seconds $com @())
+          "CIM: {0:N1}s" -f (Seconds 'Get-CimInstance Win32_OperatingSystem | Out-Null' @())
+          $rest = @($full.Keys | Where-Object { $filtered -notcontains $_ -and $_ -ne 'PSModulePath' } | Sort-Object)
+          "with every other variable: {0:N1}s" -f (Seconds $com $rest)
+          $set = $rest
+          while ($set.Count -gt 1) {
+            $mid = [int][Math]::Floor($set.Count / 2)
+            $a = @($set[0..($mid - 1)]); $b = @($set[$mid..($set.Count - 1)])
+            $ta = Seconds $com $a
+            if ($ta -lt 3) { "half fast ({0:N1}s): {1}" -f $ta, ($a -join ','); $set = $a; continue }
+            $tb = Seconds $com $b
+            if ($tb -lt 3) { "half fast ({0:N1}s): {1}" -f $tb, ($b -join ','); $set = $b; continue }
+            "neither half alone is fast ({0:N1}s, {1:N1}s): {2}" -f $ta, $tb, ($set -join ','); break
+          }
+          "narrowed to: " + ($set -join ',')
+          foreach ($k in $set) { "$k = $($full[$k])" }
 
       # tasksched: the Task Scheduler adapter against the real Task Scheduler,
       # which the runner's elevated shell can reach.
