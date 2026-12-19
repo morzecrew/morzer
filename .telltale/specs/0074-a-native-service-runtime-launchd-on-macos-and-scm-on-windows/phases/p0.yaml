@@ -170,3 +170,7 @@ entries:
   at: "2026-12-19T16:33:27Z"
   note: |-
     Review of #832, round 4: a runner SCM started under LocalSystem keeps that account after the registration changes, so a service leaving LocalSystem is also stopped (a start-pending runner waited out) between the account change and the new definition; the Up that follows starts it again.
+- n: 18
+  at: "2026-12-19T17:09:53Z"
+  note: |-
+    Review of #832, round 5, superseding p0#17: the stop between the account change and the new definition also stopped a held service, and a write retried after SCM had the new account skipped it. Every write of an existing service now waits out a runner still starting instead (one running has read its definition); the account still changes before the definition when a service leaves LocalSystem. A run's streams are scrubbed as they are read (exec.RedactReader), before any bound cuts them or blank lines are dropped.
