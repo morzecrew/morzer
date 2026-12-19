@@ -48,21 +48,26 @@ func newRedactor(values []string) *redactor {
 // reaches an error without passing through Run.
 func Redact(values []string, s string) string { return newRedactor(values).string(s) }
 
-// RedactReader is rd scrubbed of values as it is read, by Redact's rules, so
-// what is cut, split into lines or dropped afterwards was scrubbed whole
-// first. It holds back no more than a value could still be completing, and
-// never a value it has whole.
+// RedactReader is rd scrubbed of values as it is read, so what is cut,
+// split into lines or dropped afterwards was scrubbed whole first. It scrubs
+// from left to right, the longest value first where several begin, and
+// holds back only what is shorter than a value, which a value read later
+// could still be completing; a value split across reads is matched whole.
 func RedactReader(values []string, rd io.Reader) io.Reader {
 	r := newRedactor(values)
 	if len(r.values) == 0 {
 		return rd
 	}
-	return &redactReader{r: r, src: rd, keep: len(r.values[0]) - 1}
+	x := &redactReader{src: rd, keep: len(r.values[0]) - 1}
+	for _, v := range r.values {
+		x.values = append(x.values, []byte(v))
+	}
+	return x
 }
 
 type redactReader struct {
-	r        *redactor
 	src      io.Reader
+	values   [][]byte // longest first
 	keep     int
 	raw, out []byte
 	err      error
@@ -80,29 +85,40 @@ func (x *redactReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// fill reads on, and scrubs what no value read later could still complete:
-// all of it once the source has ended.
+// fill reads on and scrubs each byte no value read later could still begin
+// at: all of them once the source has ended.
 func (x *redactReader) fill() error {
 	buf := make([]byte, 32<<10)
 	n, err := x.src.Read(buf)
 	x.raw = append(x.raw, buf[:n]...)
-	split := len(x.raw)
+	end := len(x.raw)
 	if err == nil {
-		split = max(len(x.raw)-x.keep, 0)
-		// A value read whole across the split is held back whole.
-		for moved := true; moved; {
-			moved = false
-			for _, v := range x.r.values {
-				from := max(split-len(v)+1, 0)
-				if i := bytes.Index(x.raw[from:], []byte(v)); i >= 0 && from+i < split {
-					split, moved = from+i, true
-				}
-			}
+		end -= x.keep
+	}
+	out := make([]byte, 0, len(x.raw))
+	i := 0
+	for i < end {
+		if v := x.at(x.raw[i:]); v > 0 {
+			out = append(out, domain.Redacted...)
+			i += v
+			continue
+		}
+		out = append(out, x.raw[i])
+		i++
+	}
+	x.out = out
+	x.raw = append([]byte(nil), x.raw[i:]...)
+	return err
+}
+
+// at is the length of the longest value b begins with, or 0.
+func (x *redactReader) at(b []byte) int {
+	for _, v := range x.values {
+		if bytes.HasPrefix(b, v) {
+			return len(v)
 		}
 	}
-	x.out = []byte(x.r.string(string(x.raw[:split])))
-	x.raw = append([]byte(nil), x.raw[split:]...)
-	return err
+	return 0
 }
 
 func (r *redactor) string(s string) string {

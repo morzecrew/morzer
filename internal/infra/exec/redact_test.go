@@ -17,7 +17,7 @@ import (
 // value: one byte at a time, a value of several lines, a shorter value inside
 // a longer one, and a value that ends the stream.
 func TestRedactReaderScrubsWhateverTheReadsSplit(t *testing.T) {
-	values := []string{"credential-one\n\ncredential-two", "credential-two", "another-secret"}
+	values := []string{"credential-one\n\ncredential-two", "credential-one", "credential-two", "another-secret"}
 	text := "a credential-one\n\ncredential-two b\ncredential-two another-secret\nend another-secret"
 	r := domain.Redacted
 	assert.Equal(t, "a "+r+" b\n"+r+" "+r+"\nend "+r, exec.Redact(values, text))
