@@ -472,7 +472,9 @@ func probePort(ctx context.Context, r domain.PortRequirement) error {
 
 // Directories checks that the managed directories exist with the right modes:
 // dirs, as the layout's ManagedDirs gives them and the selected runtime sets
-// the secrets directory's.
+// the secrets directory's. Windows has no mode to check, Go reporting 0777 for
+// every folder: what guards them is the machine tree's ACL, which every
+// command checks before it opens the tree (RFC 0079 decisions 2 and 31).
 func Directories(dirs []domain.ManagedDir) Check {
 	return Check{
 		ID:          "storage.directories",
@@ -491,7 +493,7 @@ func Directories(dirs []domain.ManagedDir) Check {
 					problems = append(problems, dir.Path+": not a directory")
 					continue
 				}
-				if got := uint32(info.Mode().Perm()); got != dir.Mode {
+				if got := uint32(info.Mode().Perm()); got != dir.Mode && runtime.GOOS != "windows" {
 					problems = append(problems,
 						fmt.Sprintf("%s: mode %04o, expected %04o", dir.Path, got, dir.Mode))
 				}

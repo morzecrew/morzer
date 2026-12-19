@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -649,16 +650,19 @@ func (d *Deps) checkIdentity() preflight.Check {
 		Run: func(ctx context.Context) events.CheckResult {
 			path := d.Paths.AgeIdentityFile()
 
-			info, err := os.Stat(path)
-			if err != nil {
+			if _, err := os.Stat(path); err != nil {
 				return preflight.Fail(
 					"restore it from your backup; without it the secret state cannot be read",
 					"the age identity at %s is missing", path)
 			}
-			if mode := info.Mode().Perm(); mode != 0o400 {
-				return preflight.Warn(
-					fmt.Sprintf("run `chmod 400 %s`", path),
-					"the age identity is mode %04o, expected 0400", mode)
+			// On Windows the access list is what is compared, as init writes
+			// and verifies it: there is no mode, Go reporting 0444 for it.
+			if ok, detail, err := atomicfs.CheckMode(path, 0o400); err == nil && !ok {
+				remedy := fmt.Sprintf("run `chmod 400 %s`", path)
+				if runtime.GOOS == "windows" {
+					remedy = "make SYSTEM and Administrators its only readers, as morzer wrote it"
+				}
+				return preflight.Warn(remedy, "the age identity is not 0400: %s", detail)
 			}
 
 			pub, err := d.Secrets.IdentityPublicKey(ctx)

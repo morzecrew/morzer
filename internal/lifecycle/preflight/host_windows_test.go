@@ -127,3 +127,13 @@ func TestWindowsBelow1809IsWarnedAbout(t *testing.T) {
 	assert.Equal(t, events.CheckOK, windowsAnswer("Windows Server 2019 Standard", "", "17763").Status)
 	assert.Equal(t, events.CheckWarn, windowsAnswer("Windows 10 Pro", "", "").Status)
 }
+
+// A managed folder is not judged by a mode Windows does not have: Go reports
+// 0777 for every one, and init --repair cannot change it.
+func TestWindowsDirectoriesAreNotJudgedByAMode(t *testing.T) {
+	dir := t.TempDir()
+
+	res := Directories([]domain.ManagedDir{{Path: dir, Mode: 0o750}}).Run(context.Background())
+
+	assert.Equal(t, events.CheckOK, res.Status, res.Message)
+}
