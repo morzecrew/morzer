@@ -166,3 +166,7 @@ entries:
   - |-
     mark in SCM's display name: one call sets both; morzer's name for the service changes while it is stopped
   lean: "mark in SCM's display name"
+- n: 17
+  at: "2026-12-19T16:33:27Z"
+  note: |-
+    Review of #832, round 4: a runner SCM started under LocalSystem keeps that account after the registration changes, so a service leaving LocalSystem is also stopped (a start-pending runner waited out) between the account change and the new definition; the Up that follows starts it again.
