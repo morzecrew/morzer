@@ -170,6 +170,14 @@ of what this page says of containers does not hold for them:
 Running one is in
 [running natively on a Mac](../operating/running-natively-on-a-mac.md).
 
+A release that declares the `scm` runtime runs its services on Windows the
+same way, each a Windows service under the Service Control Manager, and the
+same holds there: nothing isolates it, and the network is the release's. A
+service runs as an account of its own, which reads only the secrets its
+service takes, or as LocalSystem, which has the whole machine. A secret's
+`owner` is not enforced on Windows; who reads a secret is the services it
+names. Every field is in [`runtimes.scm`](../reference/manifest.md#scm).
+
 ## One release for Linux and a Mac
 
 A product whose Mac side must open a TUN can still be one release. Its
