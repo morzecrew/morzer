@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -43,6 +44,33 @@ func TestAHookThatWouldRunOnWindowsIsRefused(t *testing.T) {
 
 	narrowed := manifestWithHooks([]Platform{PlatformLinux, PlatformWindows}, []Platform{PlatformLinux})
 	require.NoError(t, narrowed.Validate())
+}
+
+// A data operation's hook runs nowhere a runtime keeps no data: one the
+// runtime Windows selects keeps none is not refused, and the other hooks
+// still are (RFC 0079 row 81).
+func TestADataHookTheWindowsRuntimeSkipsIsNotRefused(t *testing.T) {
+	m := manifestWithHooks([]Platform{PlatformLinux, PlatformWindows}, nil)
+	m.Operations[OpBackup] = OperationSteps{{Kind: OperationKindHook, Command: []string{"hooks/backup"}}}
+	m.Operations[OpRestore] = OperationSteps{{Kind: OperationKindHook, Command: []string{"hooks/restore"}}}
+	m.Operations[OpSmokeTest] = OperationSteps{{Kind: OperationKindHook, Command: []string{"hooks/smoke-test"}}}
+	m.Runtimes[WindowsRuntimeName] = RuntimeDecl{
+		Files:  []RuntimeFile{{File: "services.yaml"}},
+		Backup: &RuntimeBackup{Data: BackupDataNone},
+	}
+	err := m.Validate()
+	require.ErrorIs(t, err, ErrValidation)
+	for _, field := range []string{"operations.migrate", "operations.backup", "operations.restore"} {
+		assert.NotContains(t, err.Error(), field+": runs on windows", "scm runs no data operation here")
+	}
+	for _, field := range []string{"operations.smoke_test", "preflight.disk", "health.checks[0]"} {
+		assert.Contains(t, err.Error(), field+": runs on windows")
+	}
+
+	keeps := m
+	keeps.Runtimes = maps.Clone(m.Runtimes)
+	keeps.Runtimes[WindowsRuntimeName] = RuntimeDecl{Files: []RuntimeFile{{File: "services.yaml"}}}
+	assert.Contains(t, keeps.Validate().Error(), "operations.migrate: runs on windows", "a runtime that keeps data runs it")
 }
 
 // What does not run under the hook ABI runs on Windows unnarrowed.

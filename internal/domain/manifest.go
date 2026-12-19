@@ -699,6 +699,10 @@ func JoinAnd(names []string) string {
 // bundle at all. It leaves when the legacy block does, and not before.
 const LegacyRuntimeName = "compose"
 
+// WindowsRuntimeName is the runtime a Windows host runs a release with, the
+// Service Control Manager's (RFC 0074; RFC 0079 row 81).
+const WindowsRuntimeName = "scm"
+
 // isZero reports whether the legacy block was written at all.
 //
 // Files and profiles rather than every field: a manifest may set `project:`
@@ -2502,7 +2506,10 @@ func (m *Manifest) Validate() error {
 				field = fmt.Sprintf("operations.%s[%d]", name, i)
 			}
 			v.checkOperation(field, op)
-			v.checkHookPlatforms(field, op.Platforms, op.Kind == OperationKindHook, m)
+			// A data operation's hook runs on no host whose runtime keeps
+			// no data, Windows' included (RFC 0079 row 81).
+			skipped := slices.Contains(dataOperations, name) && m.KeepsNoData(WindowsRuntimeName)
+			v.checkHookPlatforms(field, op.Platforms, op.Kind == OperationKindHook && !skipped, m)
 			// Only migrate dispatches on the kind. The others hand the
 			// step's command to the hook runner, and a runtime-service
 			// step has none.

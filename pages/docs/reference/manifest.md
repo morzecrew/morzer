@@ -521,6 +521,9 @@ What the manager does with them:
   folder is the one place the service's account may write.
 - **`morzer stop` disables each service and stops it**, so neither SCM nor a
   reboot starts it; `start` enables and starts again what the stop disabled.
+  The same call that disables a service renames it to
+  `Morzer.<installation>.<service> (stopped by morzer)` in Services, which
+  is how the next `apply` tells morzer's stop from yours.
   A service you disable yourself is left as you left it, and so is every
   service that depends on it; `doctor`'s `scm.held` warns for it.
 - **A task runs as a service of its own**, `Morzer.<installation>.<service>.run`,
@@ -723,7 +726,9 @@ manager cannot decode it.
 An operation step, a preflight check and a health check can each name the
 platforms they run on. One that names none runs on every platform the release
 runs on. No hook runs on Windows yet, so a release that lists `windows` narrows
-each hook to the others:
+each hook to the others. A `backup`, `restore` or `migrate` hook needs no
+narrowing when the release's `scm` runtime keeps no data
+(`runtimes.scm.backup.data: none`), since it never runs there:
 
 ```yaml
 requirements:
