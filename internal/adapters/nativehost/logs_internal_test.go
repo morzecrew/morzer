@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -48,15 +50,38 @@ func TestReadStreamIsBounded(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "out")
 	long := strings.Repeat("x", 3*LineLimit)
 	require.NoError(t, os.WriteFile(path, []byte("a\n\n"+long+"\nlast"), 0o600))
-	text, tail, cut := ReadStream(path)
+	text, tail, cut := ReadStream(path, nil)
 	assert.False(t, cut)
 	assert.Equal(t, "a\n\n"+long+"\nlast", text)
 	assert.Equal(t, []string{"a", long[:LineLimit], "last"}, tail)
 
-	text, tail, cut = ReadStream(filepath.Join(t.TempDir(), "missing"))
+	text, tail, cut = ReadStream(filepath.Join(t.TempDir(), "missing"), nil)
 	assert.Empty(t, text)
 	assert.Empty(t, tail)
 	assert.False(t, cut)
+}
+
+// A value a bound splits is scrubbed as split: no prefix of it is kept, in a
+// line LineLimit cuts or a head the runner's bound cuts, and a value whole
+// is scrubbed wherever it is.
+func TestReadStreamScrubsWhatABoundSplits(t *testing.T) {
+	secret := "example-secret-value"
+	path := filepath.Join(t.TempDir(), "out")
+	cut := strings.Repeat("p", LineLimit-len(secret)+1) + secret + "\n"
+	whole := "token " + secret + " in a short line\n"
+	require.NoError(t, os.WriteFile(path, []byte(cut+whole), 0o600))
+	text, tail, _ := ReadStream(path, []string{secret})
+	require.Len(t, tail, 2)
+	assert.NotContains(t, tail[0], "example-secret-valu")
+	assert.Equal(t, strings.Repeat("p", LineLimit-len(secret)+1), tail[0])
+	assert.Equal(t, "token "+domain.Redacted+" in a short line", tail[1])
+	assert.NotContains(t, text, secret)
+
+	big := strings.Repeat("q", exec.DefaultMaxCapture-5) + secret + "\n"
+	require.NoError(t, os.WriteFile(path, []byte(big), 0o600))
+	text, _, truncated := ReadStream(path, []string{secret})
+	assert.True(t, truncated)
+	assert.Equal(t, strings.Repeat("q", exec.DefaultMaxCapture-5), text, "the head keeps no prefix of the value")
 }
 
 // A stamped log gives each line's instant only when asked, drops the lines

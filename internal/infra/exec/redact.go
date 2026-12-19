@@ -46,6 +46,26 @@ func newRedactor(values []string) *redactor {
 // reaches an error without passing through Run.
 func Redact(values []string, s string) string { return newRedactor(values).string(s) }
 
+// RedactCut is Redact for text cut short at its end, as a bounded capture
+// cuts it: a value the cut split no longer matches whole, so once the whole
+// values are scrubbed, an end that begins a value is dropped too.
+func RedactCut(values []string, s string) string {
+	r := newRedactor(values)
+	s = r.string(s)
+	for cut := true; cut; {
+		cut = false
+		for _, v := range r.values {
+			for k := min(len(v)-1, len(s)); k > 0; k-- {
+				if strings.HasSuffix(s, v[:k]) {
+					s, cut = s[:len(s)-k], true
+					break
+				}
+			}
+		}
+	}
+	return s
+}
+
 func (r *redactor) string(s string) string {
 	if len(r.values) == 0 || s == "" {
 		return s

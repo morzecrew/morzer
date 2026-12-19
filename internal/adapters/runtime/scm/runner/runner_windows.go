@@ -82,18 +82,18 @@ func (s *service) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 			// A stop SCM sent as the program ended is still a stop.
 			if stopping(req, status) {
 				_, _ = fmt.Fprintln(out, "morzer: the program ended as it was asked to stop")
-				return Report(true, d.Restart, 0)
+				return Report(true, d.Stdout != "", d.Restart, 0)
 			}
 			code := p.cmd.ProcessState.ExitCode()
 			_, _ = fmt.Fprintf(out, "morzer: the program exited by itself, with code %d\n", code)
-			return Report(false, d.Restart, code)
+			return Report(false, d.Stdout != "", d.Restart, code)
 		case c := <-req:
 			switch c.Cmd {
 			case svc.Interrogate:
 				status <- c.CurrentStatus
 			case svc.Stop, svc.Shutdown, svc.PreShutdown:
 				p.stop(d.StopTimeout, status, out)
-				return Report(true, d.Restart, 0)
+				return Report(true, d.Stdout != "", d.Restart, 0)
 			}
 		}
 	}

@@ -444,6 +444,28 @@ func TestSCMSecretsReachTheirServicesAlone(t *testing.T) {
 	assert.Contains(t, got, "read workers=denied")
 }
 
+// A local group of the installation's name that morzer did not create is
+// refused, since its members would read the installation's secrets, and is
+// left in place when the installation goes.
+func TestSCMRefusesAGroupItDidNotCreate(t *testing.T) {
+	l := newLane(t)
+	group := "Morzer." + l.product
+	out, err := exec.Command("net.exe", "localgroup", group, "/add").CombinedOutput() //nolint:gosec // the lane's own group
+	require.NoError(t, err, string(out))
+	t.Cleanup(func() { _ = exec.Command("net.exe", "localgroup", group, "/delete").Run() }) //nolint:gosec // the lane's own group
+
+	err = l.rt.Up(context.Background(), l.cfg, ports.UpOptions{Wait: true, WaitTimeout: 2 * time.Minute})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "that morzer did not create")
+	_, err = l.rt.SecretReaders(context.Background(), l.product, nil)
+	require.Error(t, err, "a secret naming no service would be granted to it")
+
+	require.NoError(t, l.rt.Down(context.Background(), l.cfg, ports.DownOptions{}))
+	require.NoError(t, l.rt.ReleaseHost(context.Background(), l.product))
+	_, _, _, err = windows.LookupSID("", group)
+	assert.NoError(t, err, "removing the installation deleted a group it did not create")
+}
+
 // Removing the installation leaves no service, definition or group behind.
 // Its logs are under the installation's own directory, which `installation
 // remove` deletes.

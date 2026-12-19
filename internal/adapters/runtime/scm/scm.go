@@ -46,6 +46,7 @@ var rules = nativeplan.Rules{
 	RequireUser: false,
 	EnvSecrets:  true,
 	Floor:       domain.WindowsMinManagerVersion, // the first manager with scm, and the first for Windows
+	Windows:     true,
 }
 
 var (
@@ -190,6 +191,7 @@ func (r *Runtime) manager(cfg ports.RuntimeConfig) *manager {
 		logs:     filepath.Join(p.VarDir, "logs"),
 		envFiles: cfg.EnvFiles,
 		runner:   r.runnerCopy(p),
+		redact:   r.redact,
 		poll:     r.poll,
 		grace:    r.grace,
 	}
@@ -333,15 +335,24 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	if err := m.enableStopped(p.Scope(opts.Services)); err != nil {
 		return err
 	}
+	if err := m.rejoin(); err != nil {
+		return err
+	}
 	return p.Converge(ctx, m, r.health, cfg, r.locate(cfg), opts)
 }
 
-// Down removes every service the installation has, dependants first.
+// Down removes every service the installation has: first each task's run
+// SCM still holds, as one a manager that stopped mid-run leaves, then the
+// services, dependants first, then any definition or record a removal before
+// it could not.
 func (r *Runtime) Down(ctx context.Context, cfg ports.RuntimeConfig, _ ports.DownOptions) error {
 	if err := r.onWindows(); err != nil {
 		return err
 	}
 	m := r.manager(cfg)
+	if err := m.dropRuns(ctx); err != nil {
+		return err
+	}
 	installed, err := m.Installed(ctx)
 	if err != nil {
 		return err
@@ -351,7 +362,7 @@ func (r *Runtime) Down(ctx context.Context, cfg ports.RuntimeConfig, _ ports.Dow
 			return err
 		}
 	}
-	return nil
+	return m.sweep()
 }
 
 // services is what a call names, or every service the installation has, in
@@ -387,13 +398,20 @@ func (r *Runtime) Stop(ctx context.Context, cfg ports.RuntimeConfig, services []
 		if !ok {
 			continue
 		}
+		marked := false
 		if st.Config.Start != startDisabled && !rec.StopDisabled {
-			rec.StopDisabled = true
+			rec.StopDisabled, marked = true, true
 			if err := m.write(name, rec); err != nil {
 				return err
 			}
 		}
 		if err := m.setStart(m.name(name), rec, true); err != nil {
+			// A mark for a disable that did not happen would make a later
+			// disable of the operator's read as morzer's (row 27).
+			if now, ok, qerr := m.host.Query(m.name(name)); marked && qerr == nil && ok && now.Config.Start != startDisabled {
+				rec.StopDisabled = false
+				_ = m.write(name, rec)
+			}
 			return err
 		}
 		wait := rec.StopTimeout

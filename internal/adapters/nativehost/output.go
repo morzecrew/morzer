@@ -26,31 +26,30 @@ func ReadOutput(stdout, stderr string, redact []string) ports.ExitResult {
 	var out ports.ExitResult
 	var outTail, errTail []string
 	var cut bool
-	out.Stdout, outTail, cut = ReadStream(stdout)
+	out.Stdout, outTail, cut = ReadStream(stdout, redact)
 	out.Truncated = cut
-	out.Stderr, errTail, cut = ReadStream(stderr)
+	out.Stderr, errTail, cut = ReadStream(stderr, redact)
 	out.Truncated = out.Truncated || cut
 	tail := append(outTail, errTail...)
 	if len(tail) > OutputTailLines {
 		tail = tail[len(tail)-OutputTailLines:]
 	}
-	out.Output = strings.Join(tail, "\n")
-	out.Stdout = exec.Redact(redact, out.Stdout)
-	out.Stderr = exec.Redact(redact, out.Stderr)
-	out.Output = exec.Redact(redact, out.Output)
+	out.Output = exec.Redact(redact, strings.Join(tail, "\n"))
 	return out
 }
 
-// ReadStream is a run's stream as written, its head kept up to the runner's
-// bound, and its last non-blank lines, each kept to LineLimit bytes, so a
-// stream of any size is read in bounded memory.
-func ReadStream(path string) (text string, tail []string, truncated bool) {
+// ReadStream is a run's stream as written, scrubbed by redact: its head kept
+// up to the runner's bound, and its last non-blank lines, each kept to
+// LineLimit bytes, so a stream of any size is read in bounded memory. What a
+// bound cuts is scrubbed as cut, so no part of a value it split is kept.
+func ReadStream(path string, redact []string) (text string, tail []string, truncated bool) {
 	f, err := os.Open(path) //nolint:gosec // a file of the run's own, under the installation's log directory
 	if err != nil {
 		return "", nil, false
 	}
 	defer func() { _ = f.Close() }()
 	var head, line strings.Builder
+	lineCut := false
 	rd := bufio.NewReader(f)
 	for {
 		frag, err := rd.ReadSlice('\n')
@@ -60,13 +59,23 @@ func ReadStream(path string) (text string, tail []string, truncated bool) {
 		} else {
 			head.Write(frag)
 		}
-		if room := LineLimit - line.Len(); room > 0 {
-			line.Write(frag[:min(room, len(frag))])
+		if room := LineLimit - line.Len(); room >= len(frag) {
+			line.Write(frag)
+		} else {
+			line.Write(frag[:max(room, 0)])
+			lineCut = true
 		}
 		if errors.Is(err, bufio.ErrBufferFull) {
 			continue
 		}
-		if s := strings.TrimRight(line.String(), "\r\n"); strings.TrimSpace(s) != "" {
+		s := strings.TrimRight(line.String(), "\r\n")
+		if lineCut {
+			s = exec.RedactCut(redact, s)
+		} else {
+			s = exec.Redact(redact, s)
+		}
+		lineCut = false
+		if strings.TrimSpace(s) != "" {
 			tail = append(tail, s)
 			if len(tail) > OutputTailLines {
 				tail = tail[1:]
@@ -78,7 +87,11 @@ func ReadStream(path string) (text string, tail []string, truncated bool) {
 			break
 		}
 	}
-	return strings.TrimSuffix(head.String(), "\n"), tail, truncated
+	text = strings.TrimSuffix(head.String(), "\n")
+	if truncated {
+		return exec.RedactCut(redact, text), tail, truncated
+	}
+	return exec.Redact(redact, text), tail, truncated
 }
 
 func cannotRead(err error, path string) error { return domain.Internal(err, "cannot read %s", path) }

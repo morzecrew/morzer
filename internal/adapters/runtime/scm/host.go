@@ -19,18 +19,25 @@ type host interface {
 	Query(name string) (status, bool, error)
 	Create(name string, c config) error
 	Update(name string, c config) error
+	// SetStart changes the service's start type alone, leaving the command
+	// and account SCM has as they are.
+	SetStart(name string, start startType) error
 	// Delete deletes the service, which SCM removes once nothing holds it.
 	Delete(name string) error
 	Start(name string) error
 	// Stop asks the service to stop, and returns without waiting.
 	Stop(name string) error
 	// Group is the SID of the local group, created first when create and it
-	// is absent; "" when it is absent and not create.
+	// is absent; "" when it is absent and not create. A group of the name
+	// that morzer did not create is refused: its members would read the
+	// installation's secrets.
 	Group(name string, create bool) (string, error)
+	// DeleteGroup deletes the local group when morzer created it, and leaves
+	// one it did not.
 	DeleteGroup(name string) error
 	// Join and Leave add the account sid to the group and take it out, each
-	// done when it already is.
-	Join(group, sid string) error
+	// done when it already is; Join says whether it added it.
+	Join(group, sid string) (bool, error)
 	Leave(group, sid string) error
 	// GiveFolder makes folder, private to SYSTEM and Administrators, and lets
 	// each of sids write in it.
@@ -86,6 +93,8 @@ type status struct {
 const (
 	errServiceSpecific     = 1066 // ERROR_SERVICE_SPECIFIC_ERROR
 	errServiceNeverStarted = 1077 // ERROR_SERVICE_NEVER_STARTED
+	errOperationAborted    = 995  // ERROR_OPERATION_ABORTED: a task's run stopped through SCM
+	errMarkedForDelete     = 1072 // ERROR_SERVICE_MARKED_FOR_DELETE
 )
 
 // exitCode is the code a stopped service's last run ended with: its own when

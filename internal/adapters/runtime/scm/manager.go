@@ -11,8 +11,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
+	"github.com/morzecrew/morzer/internal/adapters/nativehost"
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/scm/runner"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -34,9 +36,14 @@ type manager struct {
 	// runner is the copy of morzer.exe the services run, written when write
 	// and it is absent.
 	runner func(write bool) (string, error)
+	redact []string // what is scrubbed from a service's log before it is quoted
 	poll   time.Duration
 	grace  time.Duration
 }
+
+// startTimeOut bounds how long a service may take to report itself running
+// once SCM has started it: SCM's own bound on a service's start.
+const startTimeOut = 30 * time.Second
 
 // record is what Write wrote for a service, beside its definition.
 type record struct {
@@ -138,10 +145,13 @@ func (m *manager) units() ([]unit, error) {
 			AtBoot:  r.AtBoot,
 			Held:    st.Config.Start == startDisabled && !r.StopDisabled,
 		}
-		if !m.written(service, r, st) {
+		same := m.registeredAs(service, r, st)
+		if !same || !startsAsWritten(r, st) {
 			i.Digest = "" // not what Write wrote, so written again
 		}
-		if i.Running && r.StartedAs == r.registration() {
+		// What runs may be what an operator registered and started: only a
+		// start type changed leaves the running process as Write had it.
+		if i.Running && same && r.StartedAs == r.registration() {
 			i.Loaded = r.Loaded
 		}
 		out = append(out, unit{Installed: i, st: st})
@@ -149,20 +159,23 @@ func (m *manager) units() ([]unit, error) {
 	return out, nil
 }
 
-// written says the service is registered as its record says Write
-// registered it: its definition the one recorded, run by the copy recorded,
-// as the account and with the start type recorded.
-func (m *manager) written(service string, r record, st status) bool {
+// registeredAs says SCM runs the service as its record says Write registered
+// it: its definition the one recorded, run by the copy recorded, as the
+// account recorded.
+func (m *manager) registeredAs(service string, r record, st status) bool {
 	data, err := os.ReadFile(m.definitionPath(service)) //nolint:gosec // the installation's own definition
-	if err != nil || digest(data) != r.Definition || r.Program == "" ||
-		st.Config.Command != command(r.Runner, m.definitionPath(service)) {
-		return false
-	}
+	return err == nil && digest(data) == r.Definition && r.Program != "" &&
+		st.Config.Command == command(r.Runner, m.definitionPath(service)) && st.Config.Account == r.Account
+}
+
+// startsAsWritten says SCM starts the service as Write registered it, or not
+// at all, as a hold has it.
+func startsAsWritten(r record, st status) bool {
 	start := startDemand
 	if r.AtBoot {
 		start = startAuto
 	}
-	return st.Config.Account == r.Account && (st.Config.Start == start || st.Config.Start == startDisabled)
+	return st.Config.Start == start || st.Config.Start == startDisabled
 }
 
 // Installed is each service SCM holds for the installation. A service
@@ -196,16 +209,6 @@ func (m *manager) Write(_ context.Context, def nativeplan.Definition) error {
 	start := startDemand
 	if def.AtBoot {
 		start = startAuto
-	}
-	// A service SCM has disabled stays disabled: Up enables what morzer's
-	// own stop disabled before it writes, so one still disabled is held by
-	// an operator (row 27).
-	st, exists, err := m.host.Query(m.name(def.Service))
-	if err != nil {
-		return err
-	}
-	if exists && st.Config.Start == startDisabled {
-		start = startDisabled
 	}
 	written, err := m.register(m.name(def.Service), def, m.definitionPath(def.Service), runner.Definition{
 		Log: m.logPath(def.Service), EnvFile: m.envFiles[def.Service],
@@ -258,7 +261,14 @@ func (m *manager) register(name string, def nativeplan.Definition, path string, 
 		return registered{}, err
 	}
 	c := config{Command: command(copyPath, path), Account: account, Start: start, Restart: def.Restart}
-	_, exists, err := m.host.Query(name)
+	st, exists, err := m.host.Query(name)
+	if exists && st.Config.Start == startDisabled {
+		// A service SCM has disabled stays disabled: Up enables what
+		// morzer's own stop disabled before it writes, so one still
+		// disabled is held by an operator (row 27). Read where it is
+		// written, so a hold made since is kept.
+		c.Start = startDisabled
+	}
 	switch {
 	case err != nil:
 		return registered{}, err
@@ -278,7 +288,7 @@ func (m *manager) register(name string, def nativeplan.Definition, path string, 
 		if err != nil {
 			return registered{}, err
 		}
-		if err := m.host.Join(groupName(m.product), sid); err != nil {
+		if _, err := m.host.Join(groupName(m.product), sid); err != nil {
 			return registered{}, err
 		}
 		if err := m.host.ShowFolder(m.dir, group); err != nil {
@@ -332,8 +342,48 @@ func (m *manager) load(ctx context.Context, service string) error {
 	if err := m.host.Start(m.name(service)); err != nil {
 		return err
 	}
+	if err := m.running(ctx, service); err != nil {
+		return err
+	}
 	r.Loaded, r.StartedAs = r.Digest, r.registration()
 	return m.write(service, r)
+}
+
+// running waits until a service SCM has started reports itself running,
+// which its runner does once the program has started: until then SCM has it
+// start-pending, and what depends on it must not start (row 21). One that
+// stops first is refused with SCM's code and its runner's last lines.
+func (m *manager) running(ctx context.Context, service string) error {
+	name := m.name(service)
+	wait, cancel := context.WithTimeout(ctx, startTimeOut)
+	defer cancel()
+	for {
+		st, ok, err := m.host.Query(name)
+		switch {
+		case err != nil:
+			return err
+		case !ok:
+			return domain.RuntimeError(nil, "SCM deleted service %s as it started", name)
+		case st.State == stateRunning:
+			return nil
+		case st.State == stateStopped:
+			_, said, _ := nativehost.ReadStream(m.logPath(service), m.redact)
+			why := ""
+			if len(said) > 0 {
+				why = ": " + strings.Join(said, "; ")
+			}
+			return domain.RuntimeError(nil, "service %s stopped as it started, Windows error %d%s", name, st.exitCode(), why).
+				WithHint("`morzer logs %s` shows what it wrote", service)
+		}
+		select {
+		case <-wait.Done():
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return domain.RuntimeError(nil, "service %s did not report itself running within %s", name, startTimeOut)
+		case <-time.After(m.poll):
+		}
+	}
 }
 
 // stop asks SCM to stop name, once it can take the request, and waits until
@@ -376,22 +426,52 @@ func (m *manager) stop(ctx context.Context, name string, timeout time.Duration) 
 	}
 }
 
-// setStart gives a service the start type its record names, or disabled.
+// setStart gives a service the start type its record names, or disabled,
+// and changes nothing else SCM has of it.
 func (m *manager) setStart(name string, r record, disabled bool) error {
-	st, ok, err := m.host.Query(name)
+	_, ok, err := m.host.Query(name)
 	if err != nil || !ok {
 		return err
 	}
-	c := st.Config
 	switch {
 	case disabled:
-		c.Start = startDisabled
+		return m.host.SetStart(name, startDisabled)
 	case r.AtBoot:
-		c.Start = startAuto
-	default:
-		c.Start = startDemand
+		return m.host.SetStart(name, startAuto)
 	}
-	return m.host.Update(name, c)
+	return m.host.SetStart(name, startDemand)
+}
+
+// rejoin puts each registered virtual account back in the installation's
+// group, as when the group was deleted and made again, so it reads the
+// secrets that name no service. One put back runs on a token without the
+// group, so its record no longer says what it started as, and the Up that
+// follows restarts it, unless it is held.
+func (m *manager) rejoin() error {
+	units, err := m.units()
+	if err != nil {
+		return err
+	}
+	for _, u := range units {
+		r := m.read(u.Service)
+		if r.Account != "" || r.Program == "" {
+			continue // LocalSystem, or never written
+		}
+		if _, err := m.host.Group(groupName(m.product), true); err != nil {
+			return err
+		}
+		added, err := m.host.Join(groupName(m.product), serviceSID(m.name(u.Service)))
+		if err != nil {
+			return err
+		}
+		if added {
+			r.StartedAs = ""
+			if err := m.write(u.Service, r); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // enableStopped enables each service morzer's stop disabled among the
@@ -424,6 +504,57 @@ func (m *manager) enableStopped(scope map[string]bool) error {
 // stays, for `installation remove`.
 func (m *manager) Remove(ctx context.Context, service string) error {
 	return m.drop(ctx, m.name(service), m.read(service).StopTimeout, m.definitionPath(service), m.recordPath(service))
+}
+
+// runFiles is where a task's run of service keeps its definition and what
+// it writes (p6#11, p6#12).
+func (m *manager) runFiles(service string) (path string, files runner.Definition) {
+	dir := m.logDir(service)
+	return filepath.Join(m.dir, service+".run.json"), runner.Definition{
+		Log: filepath.Join(dir, service+".run.log"), EnvFile: m.envFiles[service],
+		Stdout: filepath.Join(dir, service+".run.out"), Stderr: filepath.Join(dir, service+".run.err"),
+	}
+}
+
+// dropRuns stops and deletes each task's run SCM still holds for the
+// installation, as one a manager that stopped mid-run leaves, with what it
+// wrote.
+func (m *manager) dropRuns(ctx context.Context) error {
+	names, err := m.host.Services(prefix(m.product))
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		service, ok := strings.CutSuffix(name[len(prefix(m.product)):], ".run")
+		if !ok || service == "" || strings.Contains(service, ".") {
+			continue
+		}
+		path, files := m.runFiles(service)
+		if err := m.drop(ctx, name, m.read(service).StopTimeout, path, files.Stdout, files.Stderr, files.Log); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sweep removes every definition and record once SCM holds no service of the
+// installation: a removal that deleted a service and could not remove its
+// files leaves them for the next to find.
+func (m *manager) sweep() error {
+	names, err := m.host.Services(prefix(m.product))
+	if err != nil || len(names) > 0 {
+		return err
+	}
+	left, err := filepath.Glob(filepath.Join(m.dir, "*.json"))
+	if err != nil {
+		return domain.Internal(err, "cannot list %s", m.dir)
+	}
+	for _, path := range left {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return domain.Internal(err, "cannot remove %s", path)
+		}
+	}
+	return nil
 }
 
 // drop stops name, takes its account out of the group, deletes it, waits
@@ -463,7 +594,11 @@ func (m *manager) gone(ctx context.Context, name string) error {
 	defer cancel()
 	for {
 		_, exists, err := m.host.Query(name)
-		if err != nil || !exists {
+		var code syscall.Errno
+		switch {
+		case errors.As(err, &code) && code == errMarkedForDelete:
+			// Held open, and going once it is not.
+		case err != nil || !exists:
 			return err
 		}
 		select {

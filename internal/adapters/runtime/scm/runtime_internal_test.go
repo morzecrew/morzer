@@ -5,6 +5,7 @@ package scm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -378,4 +379,97 @@ func TestDriftReadsTheRegistration(t *testing.T) {
 	h.f.services["Morzer.demo.app"].st.Config.Command = `C:\elsewhere.exe`
 	h.f.services["Morzer.demo.killswitch"].st.Config.Account = `.\someone`
 	assert.Equal(t, []string{"killswitch", "app"}, drifted())
+}
+
+// A service that stops as it starts fails the Up with SCM's code, and what
+// depends on it is not started: SCM accepting a start is not the program
+// running (review of #832).
+func TestUpWaitsForAServiceToRun(t *testing.T) {
+	h := newRig(t)
+	h.f.fails["Morzer.demo.killswitch"] = 2
+	err := h.r.Up(ctx, h.cfg, ports.UpOptions{})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, "service Morzer.demo.killswitch stopped as it started, Windows error 2")
+	assert.NotContains(t, h.f.took(), "Start Morzer.demo.app")
+}
+
+// A registration an operator changed and started is not what Write started:
+// the next Up writes it again and restarts it.
+func TestAnOperatorsRegistrationIsRestartedAway(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	app := h.f.services["Morzer.demo.app"]
+	app.st.Config.Command, app.st.PID = `C:\elsewhere.exe`, 999 // sc config, then sc start
+	calls := h.up(t)
+	assert.Contains(t, calls, "Update Morzer.demo.app")
+	assert.Contains(t, calls, "Stop Morzer.demo.app", "the operator's program was left running")
+}
+
+// A start type changed alone leaves what runs, and the account an operator
+// set, as they are.
+func TestStopChangesTheStartTypeAlone(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	app := h.f.services["Morzer.demo.app"]
+	app.st.Config.Account = `.\someone`
+	require.NoError(t, h.r.Stop(ctx, h.cfg, []string{"app"}, 0))
+	assert.Equal(t, `.\someone`, app.st.Config.Account)
+	assert.Equal(t, startDisabled, app.st.Config.Start)
+}
+
+// A disable that failed leaves no mark, so a later disable of the operator's
+// is not read as morzer's.
+func TestAFailedStopLeavesNoMark(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	h.f.refuse["SetStart Morzer.demo.app"] = errors.New("access denied")
+	require.Error(t, h.r.Stop(ctx, h.cfg, []string{"app"}, 0))
+	assert.False(t, h.r.manager(h.cfg).read("app").StopDisabled)
+}
+
+// An account out of the installation's group, as when the group was made
+// again, is put back, and its service restarted to take it.
+func TestUpPutsAnAccountBackInTheGroup(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	delete(h.f.groups["Morzer.demo"], serviceSID("Morzer.demo.app"))
+	calls := h.up(t)
+	assert.Contains(t, calls, "Join "+serviceSID("Morzer.demo.app"))
+	assert.Contains(t, calls, "Stop Morzer.demo.app", "its process runs without the group")
+	assert.NotContains(t, calls, "Stop Morzer.demo.killswitch")
+}
+
+// Down removes a task's run a manager that stopped mid-run left, and the
+// files a removal before it could not.
+func TestDownLeavesNoRunAndNoFile(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	h.f.services["Morzer.demo.migrate.run"] = &fakeService{st: status{State: stateRunning}, deleted: -1}
+	// A removal that deleted the services and could not remove their files.
+	for name := range h.f.services {
+		if name != "Morzer.demo.migrate.run" {
+			delete(h.f.services, name)
+		}
+	}
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
+	assert.Empty(t, h.f.services)
+	left, err := filepath.Glob(filepath.Join(h.paths.VarDir, "scm", "*.json"))
+	require.NoError(t, err)
+	assert.Empty(t, left)
+}
+
+// A run whose service could not be removed is not a run that succeeded; one
+// stopped through SCM did not finish.
+func TestRunOneShotReportsWhatTheRunLeftAndAStop(t *testing.T) {
+	h := newRig(t)
+	h.f.refuse["Delete Morzer.demo.migrate.run"] = errors.New("access denied")
+	_, err := h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "access denied")
+
+	h = newRig(t)
+	h.f.task = fakeTask{win32: errOperationAborted}
+	_, err = h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, "was stopped through SCM before it finished")
 }

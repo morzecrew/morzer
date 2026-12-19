@@ -4,6 +4,7 @@ package scm
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"unsafe"
 
@@ -229,6 +230,17 @@ func (winHost) Start(name string) error {
 	})
 }
 
+func (winHost) SetStart(name string, start startType) error {
+	return with(name, func(s *mgr.Service) error {
+		_, st := registration(name, config{Start: start})
+		if err := windows.ChangeServiceConfig(s.Handle, windows.SERVICE_NO_CHANGE, st, windows.SERVICE_NO_CHANGE,
+			nil, nil, nil, nil, nil, nil, nil); err != nil {
+			return domain.RuntimeError(err, "cannot change how service %s starts", name)
+		}
+		return nil
+	})
+}
+
 func (winHost) Stop(name string) error {
 	return with(name, func(s *mgr.Service) error {
 		if _, err := s.Control(svc.Stop); err != nil && !errors.Is(err, errServiceNotActive) {
@@ -244,6 +256,7 @@ var (
 	netLocalGroupDel        = netapi32.NewProc("NetLocalGroupDel")
 	netLocalGroupAddMembers = netapi32.NewProc("NetLocalGroupAddMembers")
 	netLocalGroupDelMembers = netapi32.NewProc("NetLocalGroupDelMembers")
+	netLocalGroupGetInfo    = netapi32.NewProc("NetLocalGroupGetInfo")
 )
 
 // localGroupInfo1 is LOCALGROUP_INFO_1, and localGroupMembersInfo0
@@ -253,13 +266,34 @@ type (
 	localGroupMembersInfo0 struct{ sid *windows.SID }
 )
 
+// ownComment is the comment morzer gives the installation's group, which
+// tells it from a group of the same name morzer did not create.
+func ownComment(name string) string {
+	return "The services of the morzer installation " + strings.TrimPrefix(name, "Morzer.")
+}
+
 func (winHost) Group(name string, create bool) (string, error) {
 	sid, err := groupSID(name)
-	if sid != "" || err != nil || !create {
-		return sid, err
+	if err != nil {
+		return "", err
 	}
-	info := localGroupInfo1{name: wide(name), comment: wide("The services of the morzer installation " +
-		strings.TrimPrefix(name, "Morzer."))}
+	if sid != "" {
+		// Its members would read every secret that names no service: one
+		// morzer did not create is refused.
+		switch ours, err := ownGroup(name); {
+		case err != nil:
+			return "", err
+		case !ours:
+			return "", domain.Preflight(nil, "a local group %s is here that morzer did not create, and its "+
+				"members would read the installation's secrets", name).
+				WithHint("rename or remove that group, then run this again")
+		}
+		return sid, nil
+	}
+	if !create {
+		return "", nil
+	}
+	info := localGroupInfo1{name: wide(name), comment: wide(ownComment(name))}
 	r, _, _ := netLocalGroupAdd.Call(0, 1, uintptr(unsafe.Pointer(&info)), 0) //nolint:gosec // LOCALGROUP_INFO_1, as the call takes it
 	if e := windows.Errno(r); e != 0 && e != nerrGroupExists && e != errAliasExists {
 		return "", domain.RuntimeError(e, "cannot create the local group %s", name)
@@ -268,6 +302,18 @@ func (winHost) Group(name string, create bool) (string, error) {
 		err = domain.RuntimeError(nil, "the local group %s was created and cannot be found", name)
 	}
 	return sid, err
+}
+
+// ownGroup says the local group name carries the comment morzer gives the
+// installation's group.
+func ownGroup(name string) (bool, error) {
+	var buf *localGroupInfo1
+	r, _, _ := netLocalGroupGetInfo.Call(0, uintptr(unsafe.Pointer(wide(name))), 1, uintptr(unsafe.Pointer(&buf))) //nolint:gosec // the group's name and the buffer the call fills
+	if e := windows.Errno(r); e != 0 {
+		return false, domain.RuntimeError(e, "cannot read the local group %s", name)
+	}
+	defer func() { _ = windows.NetApiBufferFree((*byte)(unsafe.Pointer(buf))) }() //nolint:gosec // the buffer the call allocated
+	return windows.UTF16PtrToString(buf.comment) == ownComment(name), nil
 }
 
 // groupSID is the SID of the local group name, or "" when there is none.
@@ -287,6 +333,13 @@ func groupSID(name string) (string, error) {
 }
 
 func (winHost) DeleteGroup(name string) error {
+	if sid, err := groupSID(name); err != nil || sid == "" {
+		return err
+	}
+	// One morzer did not create is somebody else's, and stays.
+	if ours, err := ownGroup(name); err != nil || !ours {
+		return err
+	}
 	r, _, _ := netLocalGroupDel.Call(0, uintptr(unsafe.Pointer(wide(name)))) //nolint:gosec // the group's name, as the call takes it
 	if e := windows.Errno(r); e != 0 && e != nerrGroupNotFound {
 		return domain.RuntimeError(e, "cannot delete the local group %s", name)
@@ -294,32 +347,31 @@ func (winHost) DeleteGroup(name string) error {
 	return nil
 }
 
-func (winHost) Join(group, sid string) error {
+func (winHost) Join(group, sid string) (bool, error) {
 	return members(netLocalGroupAddMembers, group, sid, errMemberInAlias)
 }
 
 func (winHost) Leave(group, sid string) error {
-	return members(netLocalGroupDelMembers, group, sid, errMemberNotInAlias, nerrGroupNotFound, errNoSuchMember)
+	_, err := members(netLocalGroupDelMembers, group, sid, errMemberNotInAlias, nerrGroupNotFound, errNoSuchMember)
+	return err
 }
 
-// members adds sid to group, or takes it out, through call; an error in done
-// is what was asked for already.
-func members(call *windows.LazyProc, group, sid string, done ...windows.Errno) error {
+// members adds sid to group, or takes it out, through call, and says whether
+// it changed the group; an error in done is what was asked for already.
+func members(call *windows.LazyProc, group, sid string, done ...windows.Errno) (bool, error) {
 	s, err := windows.StringToSid(sid)
 	if err != nil {
-		return domain.Internal(err, "%s is not a SID", sid)
+		return false, domain.Internal(err, "%s is not a SID", sid)
 	}
 	info := localGroupMembersInfo0{sid: s}
 	r, _, _ := call.Call(0, uintptr(unsafe.Pointer(wide(group))), 0, uintptr(unsafe.Pointer(&info)), 1) //nolint:gosec // the group and LOCALGROUP_MEMBERS_INFO_0, as the call takes them
 	if e := windows.Errno(r); e != 0 {
-		for _, d := range done {
-			if e == d {
-				return nil
-			}
+		if slices.Contains(done, e) {
+			return false, nil
 		}
-		return domain.RuntimeError(e, "cannot change the members of the local group %s", group)
+		return false, domain.RuntimeError(e, "cannot change the members of the local group %s", group)
 	}
-	return nil
+	return true, nil
 }
 
 // GiveFolder makes folder, then gives it SYSTEM's and Administrators' full

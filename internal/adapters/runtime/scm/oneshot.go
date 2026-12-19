@@ -2,12 +2,11 @@ package scm
 
 import (
 	"context"
-	"path/filepath"
+	"errors"
 	"strings"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/adapters/nativehost"
-	"github.com/morzecrew/morzer/internal/adapters/runtime/scm/runner"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -19,7 +18,7 @@ import (
 // streams go to files of the run's own (p6#12). What a run before this one
 // left is removed first, and what this one made once it is read. A timeout
 // above zero bounds the run, which is stopped when it is spent.
-func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, service string, opts ports.RunOptions) (ports.ExitResult, error) {
+func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, service string, opts ports.RunOptions) (_ ports.ExitResult, err error) {
 	started := time.Now()
 	if err := r.onWindows(); err != nil {
 		return ports.ExitResult{}, err
@@ -41,12 +40,7 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 
 	name := runName(m.product, service)
 	what := "the one-shot " + service
-	path := filepath.Join(m.dir, service+".run.json")
-	dir := m.logDir(service)
-	files := runner.Definition{
-		Log: filepath.Join(dir, service+".run.log"), EnvFile: m.envFiles[service],
-		Stdout: filepath.Join(dir, service+".run.out"), Stderr: filepath.Join(dir, service+".run.err"),
-	}
+	path, files := m.runFiles(service)
 	clean := func(ctx context.Context) error {
 		return m.drop(ctx, name, def.StopTimeout, path, files.Stdout, files.Stderr, files.Log)
 	}
@@ -54,8 +48,13 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	if err := clean(ctx); err != nil {
 		return ports.ExitResult{}, err
 	}
-	// Cancelled, failed or not, what the run made goes.
-	defer func() { _ = clean(context.WithoutCancel(ctx)) }()
+	// Cancelled, failed or not, what the run made goes, and a run whose
+	// service stays registered is not a run that succeeded.
+	defer func() {
+		if cerr := clean(context.WithoutCancel(ctx)); cerr != nil {
+			err = errors.Join(err, cerr)
+		}
+	}()
 	if _, err := m.register(name, def, path, files, startDemand); err != nil {
 		return ports.ExitResult{}, err
 	}
@@ -80,10 +79,12 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	case errServiceSpecific:
 		out.ExitCode = int(st.Specific)
 		return out, nil
+	case errOperationAborted:
+		return out, domain.Interrupted("%s was stopped through SCM before it finished", what)
 	}
 	// The runner ended the service before the program ran, or ended itself:
 	// not a run that failed. Its own lines say why.
-	_, said, _ := nativehost.ReadStream(files.Log)
+	_, said, _ := nativehost.ReadStream(files.Log, r.redact)
 	why := ""
 	if len(said) > 0 {
 		why = ": " + strings.Join(said, "; ")

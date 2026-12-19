@@ -26,6 +26,7 @@ type fakeSCM struct {
 	shown    map[string]string
 	calls    []string
 	refuse   map[string]error
+	fails    map[string]uint32 // a service that stops as it starts, with this code
 	task     fakeTask
 	lingers  int
 	nextPid  uint32
@@ -45,7 +46,7 @@ type fakeTask struct {
 
 func newFakeSCM() *fakeSCM {
 	return &fakeSCM{services: map[string]*fakeService{}, groups: map[string]map[string]bool{},
-		folders: map[string][]string{}, shown: map[string]string{}, refuse: map[string]error{}}
+		folders: map[string][]string{}, shown: map[string]string{}, refuse: map[string]error{}, fails: map[string]uint32{}}
 }
 
 func (f *fakeSCM) did(call string) error {
@@ -122,6 +123,16 @@ func (f *fakeSCM) Update(name string, c config) error {
 	return nil
 }
 
+func (f *fakeSCM) SetStart(name string, start startType) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.did("SetStart " + name); err != nil {
+		return err
+	}
+	f.services[name].st.Config.Start = start
+	return nil
+}
+
 func (f *fakeSCM) Delete(name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -142,6 +153,10 @@ func (f *fakeSCM) Start(name string) error {
 	if s.st.Config.Start == startDisabled {
 		return errors.New("the service is disabled")
 	}
+	if code, ok := f.fails[name]; ok {
+		s.st.State, s.st.Win32 = stateStopped, code
+		return nil
+	}
 	if !strings.HasSuffix(name, ".run") || f.task.hangs {
 		f.nextPid++
 		s.st.State, s.st.PID = stateRunning, 100+f.nextPid
@@ -156,8 +171,13 @@ func (f *fakeSCM) Start(name string) error {
 	if err := json.Unmarshal(data, &d); err != nil {
 		return err
 	}
-	_ = os.WriteFile(d.Stdout, []byte(f.task.stdout), 0o600)
-	_ = os.WriteFile(d.Stderr, []byte(f.task.stderr), 0o600)
+	// The runner ends the service before the program runs when it cannot
+	// make a stream's file.
+	if errors.Join(os.WriteFile(d.Stdout, []byte(f.task.stdout), 0o600),
+		os.WriteFile(d.Stderr, []byte(f.task.stderr), 0o600)) != nil {
+		s.st.State, s.st.Win32 = stateStopped, 5 // ERROR_ACCESS_DENIED, say
+		return nil
+	}
 	s.st.State, s.st.Win32, s.st.Specific = stateStopped, f.task.win32, f.task.specific
 	return nil
 }
@@ -193,17 +213,18 @@ func (f *fakeSCM) DeleteGroup(name string) error {
 	return f.did("DeleteGroup " + name)
 }
 
-func (f *fakeSCM) Join(group, sid string) error {
+func (f *fakeSCM) Join(group, sid string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.groups[group] == nil {
-		return errors.New("no such group")
+		return false, errors.New("no such group")
 	}
-	if !f.groups[group][sid] {
+	added := !f.groups[group][sid]
+	if added {
 		f.calls = append(f.calls, "Join "+sid)
 	}
 	f.groups[group][sid] = true
-	return nil
+	return added, nil
 }
 
 func (f *fakeSCM) Leave(group, sid string) error {
