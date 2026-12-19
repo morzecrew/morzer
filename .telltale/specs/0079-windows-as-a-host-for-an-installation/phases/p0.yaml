@@ -302,3 +302,19 @@ entries:
   options:
   - keep the blanket refusal until a Windows hook form exists
   lean: skip what scm skips
+- n: 31
+  decision: 81
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T22:31:46Z"
+  attempt: 1
+  claim: |-
+    the narrowing as first built named scm in internal/domain, a runtime's name above the adapters that runtime-check refuses (RFC 0023); the domain cannot know which runtime a Windows host runs, only which runtimes the release says it runs there (runtimes.<name>.runs_on), so the first proposal for this row cannot be built as worded (review of #836, CI)
+  evidence: internal/domain/manifest.go:1137-1152
+  action: departed
+  proposal: |-
+    ASSUMED: a hook in a release that lists windows is refused where it would run on a Windows host: a backup, restore or migrate step is not refused when every runtime the release runs on windows by its own word (requirements.platforms narrowed by runtimes.<name>.runs_on) keeps no data, and at least one does; a runtime not narrowed off windows counts, as the domain names no runtime; preflight checks, other operation steps and command health checks stay refused (decision 6). Supersedes the proposal naming scm
+  options:
+  - |-
+    allowlist scm in runtimecheck's inventory: a new runtime name above the adapters, the count it exists to bring down
+  lean: narrow by runs_on

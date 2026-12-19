@@ -214,3 +214,7 @@ entries:
   at: "2026-12-19T19:33:54Z"
   note: |-
     Review of #832, round 9: Down's sweep also takes what a task's run wrote under VarDir\logs\<service>.run once SCM has deleted its service; a run SCM stopped, or that ended with a Win32 code of the runner's own, is not a run that finished, so what it could not take away is joined to its error; the tail the two streams share is scrubbed whole, through the same reader as each stream, before it is counted down to OutputTailLines.
+- n: 23
+  at: "2026-12-19T22:31:46Z"
+  note: |-
+    Review of #836 (CI): p7#6's proposal and the narrowing it describes name the scm runtime; built instead by runs_on, as RFC 0079's p0 entry for its row 81 now proposes: a data hook is left off the Windows refusal when every runtime the release runs on windows by its own word keeps no data. A release that declares compose without runs_on keeps the refusal.
