@@ -126,6 +126,13 @@ func TestTheProgramsEnvironment(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"PATH=C:\\Windows", "A=1", "B=2", `TOKEN=a=b "c" $d`, "A=from the file"}, env)
 
+	// A file saved with Windows line endings reads the same, as Podman reads it.
+	d.EnvFile = abs(t, "crlf.env")
+	require.NoError(t, os.WriteFile(d.EnvFile, []byte("TOKEN=x\r\n\r\nC=3\r\n"), 0o400))
+	env, err = runner.Environ(nil, d)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"A=1", "B=2", "TOKEN=x", "C=3"}, env)
+
 	d.EnvFile = ""
 	env, err = runner.Environ(nil, d)
 	require.NoError(t, err)
