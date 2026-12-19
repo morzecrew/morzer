@@ -146,7 +146,7 @@ func start(d Definition, out io.Writer) (*program, error) {
 	limits := windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION{}
 	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
 	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
-		uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
+		uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil { //nolint:gosec // a struct's size
 		_ = windows.CloseHandle(job)
 		return nil, domain.Internal(err, "cannot set up the job object for service %s", d.Service)
 	}
@@ -194,7 +194,7 @@ func join(job windows.Handle, pid int) error {
 // each second, and terminates the job once timeout has passed, or at once when
 // the break cannot be sent (p5#3).
 func (p *program) stop(timeout time.Duration, status chan<- svc.Status, out io.Writer) {
-	hint := uint32((timeout + 5*time.Second) / time.Millisecond)
+	hint := uint32(min(timeout+5*time.Second, time.Hour) / time.Millisecond) //nolint:gosec // an hour at most
 	point := uint32(1)
 	status <- svc.Status{State: svc.StopPending, WaitHint: hint, CheckPoint: point}
 	terminate := func(why string) {
