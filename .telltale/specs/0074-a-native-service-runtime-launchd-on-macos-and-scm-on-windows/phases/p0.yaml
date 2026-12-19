@@ -136,3 +136,33 @@ entries:
   at: "2026-12-19T15:27:10Z"
   note: |-
     Review of #832, round 2: a group made again has a SID of its own, so Up also grants it the definitions' folder before restarting what it put back; without it the restarted runner cannot read the folder's access list (TestSCMUpRepairsTheGroup on the VM fails with the grant left out).
+- n: 15
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T15:59:10Z"
+  attempt: 1
+  claim: |-
+    register wrote a service's new definition before SCM had its new account, so a service leaving LocalSystem for a virtual account could be started between the two with the new definition as LocalSystem (review of #832, round 3)
+  evidence: internal/adapters/runtime/scm/manager.go:280-305
+  action: decided
+  proposal: |-
+    ASSUMED: under scm a definition and the account SCM runs it as change in the order that never runs a definition as more than it was written for: a service leaving LocalSystem is registered under its own account before its definition is written, any other change writes the definition first
+- n: 16
+  decision: 27
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T15:59:10Z"
+  attempt: 1
+  claim: |-
+    the stop mark and the disable are two writes, record then SCM: a manager stopped between them, then an operator's disable while it is down, reads at the next Up as morzer's stop and is enabled; and SCM has no compare-and-set, so a hold made between register's Query and its Update is overwritten (review of #832, round 3)
+  evidence: internal/adapters/runtime/scm/scm.go:395-420
+  action: departed
+  proposal: |-
+    ASSUMED: under scm morzer's stop mark lives in SCM itself, set in the same ChangeServiceConfig call that disables the service (as a display-name suffix), so the mark and the disable cannot part; the Query-to-Update window in register stays, since SCM offers no lock on one service's configuration
+  options:
+  - |-
+    leave the record mark: a crash window of one file write, met only with an operator's disable while morzer is down
+  - |-
+    mark in SCM's display name: one call sets both; morzer's name for the service changes while it is stopped
+  lean: "mark in SCM's display name"
