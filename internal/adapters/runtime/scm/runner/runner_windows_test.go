@@ -109,15 +109,22 @@ func newHarness(t *testing.T, mode string) *harness {
 	}}
 }
 
+// definition writes the definition into folder, and gives its path.
+func (h *harness) definition(folder string) string {
+	h.t.Helper()
+	data, err := json.Marshal(h.def)
+	require.NoError(h.t, err)
+	path := filepath.Join(folder, "definition.json")
+	require.NoError(h.t, os.WriteFile(path, data, 0o600))
+	return path
+}
+
 // register writes the definition into folder and registers the service,
 // with a restart one second after a failure when recovery is set.
 func (h *harness) register(folder string, recovery bool) {
 	t := h.t
 	t.Helper()
-	data, err := json.Marshal(h.def)
-	require.NoError(t, err)
-	path := filepath.Join(folder, "definition.json")
-	require.NoError(t, os.WriteFile(path, data, 0o600))
+	path := h.definition(folder)
 	m, err := mgr.Connect()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = m.Disconnect() })
@@ -225,6 +232,43 @@ func TestAStopReachesTheProgramAsCtrlBreak(t *testing.T) {
 	assert.NotContains(t, log, "terminated")
 	assert.Regexp(t, `(?m)^\d{4}-\d\d-\d\dT\S+ up \d+$`, log, "each line stamped")
 	gone(t, log)
+}
+
+// A shutdown and a preshutdown stop the program as a stop does, a clean stop
+// that ends what it started. SCM sends neither on request, so the test drives
+// the handler as SCM would.
+func TestAShutdownStopsTheProgram(t *testing.T) {
+	for _, cmd := range []svc.Cmd{svc.Shutdown, svc.PreShutdown} {
+		t.Run(fmt.Sprint(cmd), func(t *testing.T) {
+			h := newHarness(t, "interrupt")
+			path := h.definition(h.dir)
+			req := make(chan svc.ChangeRequest)
+			status := make(chan svc.Status, 100)
+			type result struct {
+				specific bool
+				code     uint32
+			}
+			done := make(chan result, 1)
+			go func() {
+				specific, code := runner.Handler(path).Execute(nil, req, status)
+				done <- result{specific, code}
+			}()
+			h.logs(grandchild, 1, 30*time.Second)
+			req <- svc.ChangeRequest{Cmd: cmd}
+			select {
+			case r := <-done:
+				assert.Equal(t, result{false, 0}, r)
+			case <-time.After(30 * time.Second):
+				require.Fail(t, "the program still runs", h.log())
+			}
+			var states []svc.State
+			for len(status) > 0 {
+				states = append(states, (<-status).State)
+			}
+			assert.Equal(t, []svc.State{svc.StartPending, svc.Running, svc.StopPending}, states[:3])
+			gone(t, h.log())
+		})
+	}
 }
 
 // A program that does not end on Ctrl+Break is terminated, with everything it

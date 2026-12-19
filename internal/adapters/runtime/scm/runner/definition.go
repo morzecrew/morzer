@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -58,6 +59,11 @@ func Load(path string) (Definition, error) {
 		return Definition{}, domain.Internal(nil, "the definition %s names no service", path)
 	case !filepath.IsAbs(d.Program):
 		return Definition{}, domain.Internal(nil, "the definition %s names program %q, which is not an absolute path", path, d.Program)
+	case !strings.EqualFold(filepath.Ext(d.Program), ".exe"):
+		// Windows runs a .bat or .cmd through cmd.exe, which reads its
+		// arguments as a shell would, and a name with no extension is
+		// looked up through PATHEXT.
+		return Definition{}, domain.Internal(nil, "the definition %s names program %q, which is not an .exe", path, d.Program)
 	case !filepath.IsAbs(d.Log):
 		return Definition{}, domain.Internal(nil, "the definition %s names log %q, which is not an absolute path", path, d.Log)
 	case d.EnvFile != "" && !filepath.IsAbs(d.EnvFile):

@@ -52,6 +52,8 @@ func TestADefinitionThatIsNotWhole(t *testing.T) {
 	for name, change := range map[string]func(*runner.Definition){
 		"no service":           func(d *runner.Definition) { d.Service = "" },
 		"program not absolute": func(d *runner.Definition) { d.Program = "xray.exe" },
+		"program a batch file": func(d *runner.Definition) { d.Program = abs(t, "xray.cmd") },
+		"program with no .exe": func(d *runner.Definition) { d.Program = abs(t, "xray") },
 		"log not absolute":     func(d *runner.Definition) { d.Log = "xray.log" },
 		"env file not absolute": func(d *runner.Definition) {
 			d.EnvFile = "xray.env"
