@@ -11,6 +11,8 @@ import (
 	"sync"
 
 	"github.com/morzecrew/morzer/internal/adapters/runtime/scm/runner"
+
+	"github.com/morzecrew/morzer/internal/domain"
 )
 
 // fakeSCM answers as SCM does, from what it was told: a start runs the
@@ -19,6 +21,8 @@ import (
 // names and stops with task's codes at once. A deleted service lingers for
 // lingers more queries, as SCM keeps one while a handle is open.
 type fakeSCM struct {
+	// foreign has Group refuse the group it holds as one morzer did not create.
+	foreign  bool
 	mu       sync.Mutex
 	services map[string]*fakeService
 	groups   map[string]map[string]bool
@@ -131,6 +135,7 @@ func (f *fakeSCM) Update(name string, c config) error {
 	if c.Restart == "" {
 		c.Restart = s.st.Config.Restart
 	}
+	c.Stopped = s.st.Config.Stopped // the display name is left as it is
 	s.st.Config = c
 	return nil
 }
@@ -216,6 +221,10 @@ func (f *fakeSCM) Stop(name string) error {
 func (f *fakeSCM) Group(name string, create bool) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if _, ok := f.groups[name]; ok && f.foreign {
+		return "", domain.Preflight(nil, "a local group %s is here that morzer did not create", name).
+			WithHint("rename or remove that group, then run this again")
+	}
 	if _, ok := f.groups[name]; !ok {
 		if !create {
 			return "", nil

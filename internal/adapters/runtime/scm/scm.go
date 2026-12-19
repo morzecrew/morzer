@@ -37,7 +37,7 @@ import (
 )
 
 // Name is the runtime's name, as a manifest declares it under `runtimes`.
-const Name = "scm"
+const Name = domain.WindowsRuntimeName
 
 // rules is what scm makes of a service file: a service runs as its own
 // virtual account unless it names LocalSystem, and an `env` secret reaches it
@@ -380,9 +380,10 @@ func (r *Runtime) services(ctx context.Context, m *manager, named []string) ([]s
 
 // Stop disables each service, then stops it, so neither a recovery action nor
 // a reboot starts it again (row 20). A timeout above zero bounds the wait for
-// each in place of its stop timeout. A service it disables is marked in its
-// record first, for the next Up to enable; one already disabled is the
-// operator's, and is not (row 27).
+// each in place of its stop timeout. A service it disables is marked as
+// morzer's in the same SCM call, for the next Up to enable; one already
+// disabled is the operator's, or this stop's before, and is not touched
+// (rows 27, 107).
 func (r *Runtime) Stop(ctx context.Context, cfg ports.RuntimeConfig, services []string, timeout time.Duration) error {
 	m := r.manager(cfg)
 	names, err := r.services(ctx, m, services)

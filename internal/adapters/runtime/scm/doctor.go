@@ -31,7 +31,7 @@ func (r *Runtime) HostChecks(cfg ports.RuntimeConfig, stopped bool) []ports.Host
 		{
 			ID:          "scm.accounts",
 			Description: "each service's account is in the installation's group",
-			Run:         func(context.Context) (string, []string, string) { return r.checkAccounts(cfg) },
+			Run:         func(context.Context) (string, []string, string) { return r.checkAccounts(cfg, stopped) },
 		},
 		{
 			ID:          "scm.held",
@@ -80,7 +80,7 @@ func (r *Runtime) checkPrograms(cfg ports.RuntimeConfig) (string, []string, stri
 // checkAccounts fails while the installation's group is gone, or a
 // service's own account is out of it: the service then reads no secret that
 // names no service. A LocalSystem service joins no group (row 118).
-func (r *Runtime) checkAccounts(cfg ports.RuntimeConfig) (string, []string, string) {
+func (r *Runtime) checkAccounts(cfg ports.RuntimeConfig, stopped bool) (string, []string, string) {
 	if err := r.onWindows(); err != nil {
 		return "", []string{domain.AsError(err).Message}, unread
 	}
@@ -90,7 +90,12 @@ func (r *Runtime) checkAccounts(cfg ports.RuntimeConfig) (string, []string, stri
 		return "", []string{domain.AsError(err).Message}, unread
 	}
 	group := groupName(m.product)
-	const remedy = "run `morzer apply`, which makes the group again and puts each account back in it"
+	// apply is refused while the installation is stopped; start is the way
+	// back, and puts the accounts back as apply does.
+	remedy := "run `morzer apply`, which makes the group again and puts each account back in it"
+	if stopped {
+		remedy = "run `morzer start`, which makes the group again and puts each account back in it"
+	}
 	var problems []string
 	found := false
 	for _, u := range units {
@@ -101,7 +106,11 @@ func (r *Runtime) checkAccounts(cfg ports.RuntimeConfig) (string, []string, stri
 			found = true
 			sid, err := m.host.Group(group, false)
 			if err != nil {
-				return "", []string{domain.AsError(err).Message}, unread
+				e := domain.AsError(err)
+				if e.Hint != "" {
+					return "", []string{e.Message}, e.Hint // a group morzer did not create, named with its remedy
+				}
+				return "", []string{e.Message}, unread
 			}
 			if sid == "" {
 				return "", []string{fmt.Sprintf("the group %s is gone, so services read no secret that names none", group)}, remedy

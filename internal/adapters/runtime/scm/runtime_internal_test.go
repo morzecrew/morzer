@@ -466,9 +466,9 @@ func TestAStopLeavesAnOperatorsDisableTheirs(t *testing.T) {
 	assert.Equal(t, startDisabled, app.st.Config.Start)
 }
 
-// A service morzer's stop disabled, written again by an Up that does not
-// start it, keeps its mark, so a later Up still enables it.
-func TestARegistrationWrittenAgainKeepsMorzersMark(t *testing.T) {
+// An Up of other services leaves the mark of one morzer's stop disabled, so
+// a later Up still enables it.
+func TestAnUpOfOtherServicesKeepsMorzersMark(t *testing.T) {
 	h := newRig(t)
 	h.up(t)
 	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
@@ -786,4 +786,45 @@ func TestDoctorChecksTheAccountsInTheGroup(t *testing.T) {
 
 	delete(h.f.groups, "Morzer.demo")
 	assert.Equal(t, []string{"the group Morzer.demo is gone, so services read no secret that names none"}, accounts())
+
+	// While the installation is stopped, apply is refused: start is the way
+	// back, and it puts the accounts back as apply does.
+	for _, c := range h.r.HostChecks(h.cfg, true) {
+		if c.ID == "scm.accounts" {
+			_, _, remedy := c.Run(ctx)
+			assert.Contains(t, remedy, "morzer start")
+		}
+	}
+
+	// A group of the name morzer did not make is named as the refusal names
+	// it, with its own remedy.
+	h.f.groups["Morzer.demo"] = map[string]bool{}
+	h.f.foreign = true
+	for _, c := range h.r.HostChecks(h.cfg, false) {
+		if c.ID == "scm.accounts" {
+			_, problems, remedy := c.Run(ctx)
+			assert.Contains(t, strings.Join(problems, ""), "that morzer did not create")
+			assert.Equal(t, "rename or remove that group, then run this again", remedy)
+		}
+	}
+}
+
+// A registration written again keeps the mark of morzer's stop: only the call
+// that changes the start type sets or clears it (row 107).
+func TestARegistrationWrittenAgainKeepsMorzersMark(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, []string{"app"}, 0))
+	p, err := h.r.plan(h.cfg)
+	require.NoError(t, err)
+	defs, err := p.Resolve(h.cfg, h.r.lookup(h.cfg))
+	require.NoError(t, err)
+	def := defs["app"]
+	def.Args = append(def.Args, "--new")
+	h.f.took()
+	require.NoError(t, h.r.manager(h.cfg).Write(ctx, def))
+	require.Contains(t, h.f.took(), "Update Morzer.demo.app")
+	app := h.f.services["Morzer.demo.app"]
+	assert.Equal(t, startDisabled, app.st.Config.Start)
+	assert.True(t, app.st.Config.Stopped, "the rewrite took the stop's mark away")
 }

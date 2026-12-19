@@ -17,6 +17,9 @@ type host interface {
 	// Query is a service's state and configuration, and false when SCM holds
 	// no service by the name.
 	Query(name string) (status, bool, error)
+	// Create registers a service, unmarked. Update changes its
+	// registration and leaves its display name, and so morzer's stop mark,
+	// as it is: only SetStart sets or clears the mark (row 107).
 	Create(name string, c config) error
 	Update(name string, c config) error
 	// SetStart changes the service's start type, leaving the command and
@@ -80,10 +83,11 @@ type config struct {
 	Start   startType
 	// Restart is the restart policy its recovery actions answer.
 	Restart string
-	// Stopped is morzer's stop mark: the service's display name says
-	// morzer's stop disabled it, which the next Up enables. Set in the call
-	// that disables the service, so the two cannot part; a service disabled
-	// without it is the operator's (rows 27, 107).
+	// Stopped is morzer's stop mark, as Query reads it: the service's
+	// display name says morzer's stop disabled it, which the next Up
+	// enables. SetStart sets it in the call that disables the service, so
+	// the two cannot part; a service disabled without it is the operator's
+	// (rows 27, 107).
 	Stopped bool
 }
 

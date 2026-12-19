@@ -167,7 +167,7 @@ func (winHost) Create(name string, c config) error {
 	account, start := registration(name, c)
 	// No password, not an empty one: SCM refuses a virtual account given
 	// one, with error 1057.
-	h, err := windows.CreateService(m.Handle, wide(name), wide(displayName(name, c.Stopped)), windows.SERVICE_ALL_ACCESS,
+	h, err := windows.CreateService(m.Handle, wide(name), wide(displayName(name, false)), windows.SERVICE_ALL_ACCESS,
 		windows.SERVICE_WIN32_OWN_PROCESS, start, windows.SERVICE_ERROR_NORMAL, wide(c.Command),
 		nil, nil, nil, wide(account), nil)
 	if err != nil {
@@ -183,8 +183,9 @@ func (winHost) Update(name string, c config) error {
 		account, start := registration(name, c)
 		// No password, as Create gives none: a virtual account and
 		// LocalSystem take none, and SCM changes either to the other without.
+		// The display name is left as it is, morzer's stop mark with it.
 		if err := windows.ChangeServiceConfig(s.Handle, windows.SERVICE_NO_CHANGE, start, windows.SERVICE_NO_CHANGE,
-			wide(c.Command), nil, nil, nil, wide(account), nil, wide(displayName(name, c.Stopped))); err != nil {
+			wide(c.Command), nil, nil, nil, wide(account), nil, nil); err != nil {
 			return domain.RuntimeError(err, "cannot update service %s", name)
 		}
 		if c.Restart == "" {
