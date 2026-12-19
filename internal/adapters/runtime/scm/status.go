@@ -74,10 +74,15 @@ func startOrder(units []unit) []unit {
 }
 
 // DefinitionDrift compares, for each declared service that has a definition,
-// the definition the configuration renders now with the one on disk, so an
-// operator's edit is drift as a release's change is (row 26). Programs are
-// found without writing a copy.
+// what the configuration registers now with what is there: the definition on
+// disk, and the command and account SCM holds, so an operator's edit to
+// either is drift as a release's change is (row 26). The start type is left
+// out, since a service an operator disabled is scm.held's. Programs are found
+// without writing a copy.
 func (r *Runtime) DefinitionDrift(_ context.Context, cfg ports.RuntimeConfig) ([]ports.ServiceDefinition, error) {
+	if err := r.onWindows(); err != nil {
+		return nil, err
+	}
 	p, err := r.plan(cfg)
 	if err != nil {
 		return nil, err
@@ -87,6 +92,10 @@ func (r *Runtime) DefinitionDrift(_ context.Context, cfg ports.RuntimeConfig) ([
 		return nil, err
 	}
 	m := r.manager(cfg)
+	copyPath, err := m.runner(false)
+	if err != nil {
+		return nil, err
+	}
 	var out []ports.ServiceDefinition
 	for _, name := range p.Start() {
 		def, ok := defs[name]
@@ -97,15 +106,30 @@ func (r *Runtime) DefinitionDrift(_ context.Context, cfg ports.RuntimeConfig) ([
 		if err != nil {
 			return nil, err
 		}
-		d := ports.ServiceDefinition{Service: name, Declared: digest(data)}
-		onDisk, err := os.ReadFile(m.definitionPath(name))
-		switch {
-		case err == nil:
-			d.Running = []string{digest(onDisk)}
-		case !os.IsNotExist(err):
-			return nil, domain.Internal(err, "cannot read %s", m.definitionPath(name))
+		account := ""
+		if def.User == localSystem {
+			account = localSystem
+		}
+		path := m.definitionPath(name)
+		d := ports.ServiceDefinition{Service: name, Declared: driftDigest(data, command(copyPath, path), account)}
+		onDisk, err := os.ReadFile(path) //nolint:gosec // the installation's own definition
+		if err != nil && !os.IsNotExist(err) {
+			return nil, domain.Internal(err, "cannot read %s", path)
+		}
+		st, exists, err := m.host.Query(m.name(name))
+		if err != nil {
+			return nil, err
+		}
+		if onDisk != nil && exists {
+			d.Running = []string{driftDigest(onDisk, st.Config.Command, st.Config.Account)}
 		}
 		out = append(out, d)
 	}
 	return out, nil
+}
+
+// driftDigest is the digest of a service's definition and the command and
+// account SCM runs it with.
+func driftDigest(definition []byte, command, account string) string {
+	return digest(append(append([]byte{}, definition...), "\x00"+command+"\x00"+account...))
 }

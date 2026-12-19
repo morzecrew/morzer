@@ -45,7 +45,7 @@ const Name = "scm"
 var rules = nativeplan.Rules{
 	RequireUser: false,
 	EnvSecrets:  true,
-	Floor:       domain.NativeRuntimesMinManagerVersion,
+	Floor:       domain.WindowsMinManagerVersion, // the first manager with scm, and the first for Windows
 }
 
 var (
@@ -152,7 +152,7 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 	if err != nil {
 		return ports.BundleFiles{}, err
 	}
-	return read, accounts(p)
+	return read, refusals(p)
 }
 
 func unsupported(what string) error {
@@ -244,17 +244,23 @@ func (r *Runtime) plan(cfg ports.RuntimeConfig) (nativeplan.Plan, error) {
 	if err != nil {
 		return nativeplan.Plan{}, err
 	}
-	return p, accounts(p)
+	return p, refusals(p)
 }
 
-// accounts refuses a service that names a user other than LocalSystem, or
-// any group: under scm a service runs as its own virtual account, or as
-// LocalSystem when it names that, and Windows has no primary group to run as
-// (row 11, p6#2).
-func accounts(p nativeplan.Plan) error {
+// refusals refuses, on any host, what SCM could not run as written: a
+// service that names a user other than LocalSystem, or any group, since under
+// scm a service runs as its own virtual account, or as LocalSystem when it
+// names that, and Windows has no primary group to run as (row 11, p6#2); and
+// a program that is not an .exe, which the runner refuses only as the
+// service starts (row 97).
+func refusals(p nativeplan.Plan) error {
 	var problems []string
 	for _, name := range slices.Sorted(maps.Keys(p.Services)) {
 		s := p.Services[name]
+		if prog := s.Program.Release + s.Program.Path; !strings.EqualFold(filepath.Ext(prog), ".exe") {
+			problems = append(problems, "service "+quote(name)+" runs "+quote(prog)+
+				", and under scm a program is an .exe")
+		}
 		if s.User != "" && s.User != localSystem {
 			problems = append(problems, "service "+quote(name)+" runs as user "+quote(s.User)+
 				", and under scm a service runs as its own virtual account, NT SERVICE\\Morzer.<installation>."+name+

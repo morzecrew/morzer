@@ -244,8 +244,9 @@ func TestRunOneShotIsBounded(t *testing.T) {
 	assert.Empty(t, h.f.services, "stopped and deleted")
 }
 
-// A service file under scm names no user but LocalSystem, and no group.
-func TestAccountsUnderSCM(t *testing.T) {
+// A service file under scm names no user but LocalSystem, no group, and no
+// program but an .exe, refused on any host before anything is registered.
+func TestWhatSCMCannotRunIsRefused(t *testing.T) {
 	h := newRig(t)
 	file := filepath.Join(t.TempDir(), "services.yaml")
 	require.NoError(t, os.WriteFile(file, []byte(`services:
@@ -253,6 +254,8 @@ func TestAccountsUnderSCM(t *testing.T) {
     program: {release: bin/app.exe}
     user: _app
     group: staff
+  script:
+    program: {release: bin/run.sh}
 `), 0o644))
 	cfg := h.cfg
 	cfg.Files = []string{file}
@@ -262,6 +265,7 @@ func TestAccountsUnderSCM(t *testing.T) {
 	assert.Contains(t, msg, `service "app" runs as user "_app"`)
 	assert.Contains(t, msg, `NT SERVICE\Morzer.<installation>.app`)
 	assert.Contains(t, msg, `names group "staff"`)
+	assert.Contains(t, msg, `service "script" runs "bin/run.sh", and under scm a program is an .exe`)
 }
 
 // A secret its services name is read by their accounts and their runs'; one
@@ -348,4 +352,30 @@ func TestAnEnvFileGivenIsWrittenAndRestarts(t *testing.T) {
 	assert.Contains(t, calls, "Update Morzer.demo.killswitch")
 	assert.Contains(t, calls, "Stop Morzer.demo.killswitch")
 	assert.Equal(t, env, h.definition(t, "killswitch").EnvFile)
+}
+
+// An operator's change to what SCM runs is drift, as an edit of the
+// definition is; a service they disabled is not, which scm.held reports
+// (row 26).
+func TestDriftReadsTheRegistration(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	drifted := func() []string {
+		defs, err := h.r.DefinitionDrift(ctx, h.cfg)
+		require.NoError(t, err)
+		var out []string
+		for _, d := range defs {
+			if len(d.Running) != 1 || d.Running[0] != d.Declared {
+				out = append(out, d.Service)
+			}
+		}
+		return out
+	}
+	assert.Empty(t, drifted())
+
+	h.f.services["Morzer.demo.app"].st.Config.Start = startDisabled
+	assert.Empty(t, drifted(), "a hold is not drift")
+	h.f.services["Morzer.demo.app"].st.Config.Command = `C:\elsewhere.exe`
+	h.f.services["Morzer.demo.killswitch"].st.Config.Account = `.\someone`
+	assert.Equal(t, []string{"killswitch", "app"}, drifted())
 }
