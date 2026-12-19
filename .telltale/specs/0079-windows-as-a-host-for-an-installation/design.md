@@ -4,7 +4,7 @@
   Windows 11 Home and Pro under QEMU, merged in #808; P1 (the build
   and its host primitives) merged in #812; P2 (the protected tree, elevation and the windows platform) merged
   in #817; P3 (secrets, hooks and doctor) merged in #818; P4 (the
-  supervisor) merged in #820; P5 (the installer and `self-update`) is next. Proposed 2026-12-05 for #534 and ruled by the author
+  supervisor) merged in #820; P5 (the installer and `self-update`) merged in #823; the acceptance record's recipe and the operating page come with RFC 0074's P5. Proposed 2026-12-05 for #534 and ruled by the author
   the same day: decisions 1 and 3–14, each its lean. Decision 2 is `LOCKED`.
   Rows from 24 on were proposed by review of #554 and ruled as leaned. A
   Windows machine runs a release only once RFC 0074's P5, the SCM adapter, is

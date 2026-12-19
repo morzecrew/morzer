@@ -555,6 +555,88 @@ decisions:
   text: |-
     on Windows a tree under --root gets no scheduled task: the Task Scheduler adapter reports itself unavailable for it, lists none of the machine's tasks as its own, catches nothing up and refuses to register; doctor's system.units says 'a tree under --root gets no scheduled tasks: Task Scheduler runs every task as SYSTEM, and only the machine's tree is protected for that'
   from: p0#22
+- id: 105
+  grade: ASSUMED
+  text: |-
+    Windows PowerShell, which morzer starts for the BitLocker check and the Task Scheduler adapter, inherits PassthroughEnv plus PSModuleAnalysisCachePath (exec.PowerShellEnv); PassthroughEnv itself, which Compose inherits, does not carry it. Without it every call rebuilds the module analysis cache, 11 to 23 s each on GitHub's Windows images
+  from: p0#25
+- id: 106
+  grade: ASSUMED
+  text: |-
+    install.ps1 appends its folder once to the machine PATH, read raw and written back as REG_EXPAND_SZ, unless -NoModifyPath is given; this supersedes row 24's 'the installer changes no machine PATH'. The folder must be one that only SYSTEM, Administrators and TrustedInstaller can write, add to or change, holding nothing directly inside it that anyone else can write, or it is refused, since morzer looks for sops.exe there first
+  from: p5#13
+- id: 107
+  grade: ASSUMED
+  text: |-
+    install.ps1 is published at the site root beside install.sh, by the same script, checked by the same nightly job, and ships as a release asset covered by SHA256SUMS
+  from: p5#3
+- id: 108
+  grade: ASSUMED
+  text: |-
+    install.ps1 takes -Version, -Dir, -Digest, -RequireSignature, -NoVerifySignature, -NoModifyPath and -PrintOnly, mirroring install.sh, reads MORZER_VERSION and MORZER_INSTALL_DIR when the parameter is absent, and installs no completions, since morzer completion install has no PowerShell target
+  from: p5#4
+- id: 109
+  grade: ASSUMED
+  text: |-
+    self-update removes a morzer.exe.old left beside the binary before its first rename. When that fails it refuses before any rename: as locked when the file is running or held open (Access is denied, or a sharing violation), naming a manager started before the last self-update; otherwise as an internal error naming the file
+  from: p5#6
+- id: 110
+  grade: ASSUMED
+  text: |-
+    every start of any command removes morzer.exe.old beside the running binary, before the tree's guard, and ignores a failure; install.ps1 refuses while one it cannot remove is held, as self-update does, and removes it after its own swap and on a first install
+  from: p5#14
+- id: 111
+  grade: ASSUMED
+  text: |-
+    on Windows self-update runs with no machine root, as it does on Linux with no /etc/morzer, locking no installation; it still needs an elevated token, and a root that exists is still checked
+  from: p5#7
+- id: 112
+  grade: ASSUMED
+  text: |-
+    install.ps1 runs in Windows PowerShell 5.1, which every Windows has, and in PowerShell 7; its tests run in each the machine has
+  from: p5#8
+- id: 113
+  grade: ASSUMED
+  text: |-
+    install.ps1 refuses a download that a redirect took off https, naming where it went, and installs nothing
+  from: p5#9
+- id: 114
+  grade: ASSUMED
+  text: |-
+    a release builds the windows/amd64 zip only when the tagged tree has .github/windows-acceptance/<tag>.txt, as darwin's has .github/macos-acceptance/<tag>.txt; the recipe that writes it comes with the acceptance run in RFC 0074's P5, so no release ships the zip before then, and the release notes name the zip only beside the record
+  from: p5#10
+- id: 115
+  grade: ASSUMED
+  text: |-
+    ManagerBuilds lists windows/amd64, so self-update accepts that platform, release commands name it, and templates render for it, and for no other Windows architecture
+  from: p5#11
+- id: 116
+  grade: ASSUMED
+  text: |-
+    the installation page documents install.ps1 now, saying no release's services run on Windows yet and no release ships the zip until its acceptance run; the operating page waits as row 101 says
+  from: p5#12
+- id: 117
+  grade: ASSUMED
+  text: |-
+    install.ps1 renames with Move-Item and no retry: none of its renames replaces a file, which row 29 lets stay plain, and one that fails is undone or names both files, so running the script again is the retry
+  from: p5#15
+- id: 118
+  grade: ASSUMED
+  text: |-
+    the nightly job compares install.ps1's release asset and site copy with install.ps1 at the newest tag, from the first tag that carries it, and runs no install; running it waits for a release with the zip and a Windows runner in that job
+  from: p5#16
+- id: 119
+  grade: ASSUMED
+  text: |-
+    install.ps1 -PrintOnly runs unelevated and changes nothing. install.ps1 refuses a root that is a link or junction. It also refuses a morzer.exe that is a link or a folder, and a downloaded binary whose version output does not name the release, as install.sh does. It stops when SHA256SUMS.minisig is published but cannot be downloaded (any failure but a 404, which it reports as no signature published), where install.sh still installs on the checksum alone (#827)
+  from: p5#17
+  history:
+  - at: "2026-12-18T19:21:18Z"
+    field: text
+    was: |-
+      install.ps1 -PrintOnly runs unelevated and changes nothing. install.ps1 refuses a root that is a link or junction, a morzer.exe that is a link or a folder, and a downloaded binary whose version output does not name the release, as install.sh does. It stops when SHA256SUMS.minisig is published but cannot be downloaded (any failure but a 404, which it reports as no signature published), where install.sh still installs on the checksum alone (#827)
+    why: |-
+      the owner, 2026-12-18, on review of #828: install.sh has no check on its folder; the rule is unchanged
 declined:
 - from: p1#13
   at: "2026-12-17T01:10:49Z"
@@ -593,3 +675,10 @@ declined:
   at: "2026-12-17T20:19:20Z"
   why: |-
     the owner, 2026-12-17: covered by row 89; comparing every element needs a list of what Task Scheduler adds on each Windows build, which nothing has measured
+- from: p0#24
+  at: "2026-12-18T18:31:21Z"
+  why: |-
+    the owner, 2026-12-18: withdrawn by p0#26; PSModulePath set or dropped starts Windows PowerShell in 0.1 s, so row 75 stands
+- from: p5#2
+  at: "2026-12-18T18:31:21Z"
+  why: "the owner, 2026-12-18: folded into the row answering p5#13"
