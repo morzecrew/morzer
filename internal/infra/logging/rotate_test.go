@@ -82,3 +82,23 @@ func TestALogIsMovedAsideAsItIsWritten(t *testing.T) {
 	_, err = r.Write([]byte("late"))
 	assert.ErrorIs(t, err, os.ErrClosed)
 }
+
+// A kept log missing from the chain, as a rotation a reader stopped halfway
+// leaves one, is where the move up ends: nothing past it is aged again.
+func TestARotationMovesUpOnlyToTheFirstGap(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "xray.log")
+	seed(t, path)
+	require.NoError(t, os.Remove(path+".3"))
+	r, err := logging.OpenRotated(path)
+	require.NoError(t, err)
+	require.NoError(t, r.Close())
+	for n, want := range map[int]string{2: "1", 3: "2", 4: "4", 5: "5"} {
+		data, err := os.ReadFile(fmt.Sprintf("%s.%d", path, n))
+		require.NoError(t, err)
+		assert.Equal(t, want, string(data), ".%d", n)
+	}
+	big, err := os.Stat(path + ".1")
+	require.NoError(t, err)
+	assert.Equal(t, int64(logging.RotateLimit+1), big.Size())
+	assert.NoFileExists(t, path+".rotating")
+}
