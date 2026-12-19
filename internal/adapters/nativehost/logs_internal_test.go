@@ -145,3 +145,22 @@ func TestReadOutputScrubsAValueTheStreamsShare(t *testing.T) {
 	got := ReadOutput(out, errs, []string{"credential-one\ncredential-two"})
 	assert.Equal(t, domain.Redacted, got.Output)
 }
+
+// The tail the streams share is scrubbed before it is counted down, and of
+// every byte any value covers: a value the count would cut, and values that
+// overlap across the streams, leave nothing.
+func TestReadOutputScrubsTheSharedTailWhole(t *testing.T) {
+	dir := t.TempDir()
+	out, errs := filepath.Join(dir, "out"), filepath.Join(dir, "err")
+	values := []string{"first-secret-prefix\nsecond", "prefix\nsecond-secret-very-long-suffix"}
+	require.NoError(t, os.WriteFile(out, []byte("first-secret-prefix\n"), 0o600))
+	require.NoError(t, os.WriteFile(errs, []byte("second-secret-very-long-suffix\n"), 0o600))
+	assert.Equal(t, domain.Redacted, ReadOutput(out, errs, values).Output)
+
+	lines := strings.Repeat("line\n", OutputTailLines-1)
+	require.NoError(t, os.WriteFile(out, []byte(lines+"credential-one\n"), 0o600))
+	require.NoError(t, os.WriteFile(errs, []byte("credential-two\n"+lines), 0o600))
+	got := ReadOutput(out, errs, []string{"credential-one\ncredential-two"}).Output
+	assert.NotContains(t, got, "credential")
+	assert.Len(t, strings.Split(got, "\n"), OutputTailLines)
+}

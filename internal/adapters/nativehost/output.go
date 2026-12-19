@@ -30,13 +30,15 @@ func ReadOutput(stdout, stderr string, redact []string) ports.ExitResult {
 	out.Truncated = cut
 	out.Stderr, errTail, cut = ReadStream(stderr, redact)
 	out.Truncated = out.Truncated || cut
-	tail := append(outTail, errTail...)
+	// The tail the streams share is scrubbed whole before it is counted
+	// down: a value of several lines one stream begins and the other ends
+	// meets itself here, and every byte any value covers goes.
+	joined, _ := io.ReadAll(exec.RedactReader(redact, strings.NewReader(strings.Join(append(outTail, errTail...), "\n"))))
+	tail := strings.Split(string(joined), "\n")
 	if len(tail) > OutputTailLines {
 		tail = tail[len(tail)-OutputTailLines:]
 	}
-	// A value of several lines one stream begins and the other ends meets
-	// itself here.
-	out.Output = exec.Redact(redact, strings.Join(tail, "\n"))
+	out.Output = strings.Join(tail, "\n")
 	return out
 }
 
