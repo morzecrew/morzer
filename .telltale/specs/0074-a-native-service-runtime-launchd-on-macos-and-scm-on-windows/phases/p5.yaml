@@ -1,0 +1,355 @@
+# telltale: the log of phase 5 of spec 0074: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 74
+phase: 5
+entries:
+- n: 1
+  at: "2026-12-19T00:59:15Z"
+  plan: |-
+    P5, the service runner (RFC 0074 decisions 10 and 22; #535). Files:
+    - internal/adapters/runtime/scm/runner/definition.go: the definition the runner loads (program, args, working dir, environment, env file, log, restart, stop timeout), JSON, read from the path on its command line; refused when its folder fails RFC 0079's protected check (p5 entry on the definition).
+    - .../runner/envfile.go: the env file's NAME=value lines over the definition's environment over the runner's own (decision 22).
+    - .../runner/exit.go: what the runner reports to SCM for a requested stop, a crash and an exit by itself, by the restart policy (decision 20's requested stop versus crash).
+    - .../runner/runner_windows.go: the service protocol through golang.org/x/sys/windows/svc; a console of its own; the program started suspended in a new process group, joined to a Job Object that kills its members on close, then resumed; output stamped to a log rotated by size as it is written; a stop, shutdown or preshutdown sends CTRL_BREAK to the group, reports StopPending with checkpoints, waits stop_timeout, then terminates the job (decision 10, spike entries).
+    - .../runner/runner_other.go: off Windows the subcommand refuses.
+    - internal/infra/logging/rotate.go: the size-rotated log, moved from internal/cli/tasklog.go's openTaskLog, which then uses it; rotation also when a write passes the limit.
+    - internal/cli/root.go: Execute hands a hidden subcommand to the runner before any wiring, the tree's guard and the .old cleanup, since it runs as a service's own account.
+    - Tests: portable unit tests for the definition, env file and exit mapping; runner_windows_test.go under -tags scm registers real services (clean stop, a program that ignores the break, grandchild killed, crash restarted by recovery actions, exit 0 under always and on-failure, env file delivered, working dir); .github/workflows/ci.yml's Windows job and justfile's windows-check add the scm tag.
+    Not in P5 (P6): registration, the copy per version, identities and ACLs, the port table, init choosing scm, CHANGELOG and docs (nothing reaches an operator until P6).
+    Decisions the spec does not settle: the runner's executable (settled by the owner, entry below); how a program is stopped from inside a service (measured, entries below); the rest are ASSUMED-level and logged as decided. None is load-bearing and open.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T00:59:27Z"
+  attempt: 1
+  claim: |-
+    decision 10 puts the runner where only administrators write, but not which executable a service runs; Windows cannot delete a running image, and self-update refuses while a morzer.exe.old it cannot remove is held, so a service running %ProgramFiles%\morzer\morzer.exe would block the second self-update
+  evidence: internal/lifecycle/ops/self_update.go:322-337
+  action: decided
+  proposal: |-
+    ASSUMED: an SCM service runs a copy of morzer.exe through a hidden subcommand, kept in the machine's protected tree in a folder named by the copy's SHA-256; a manager of another version registers its own copy at the next apply, which restarts only the services whose registration changed, and removes a copy no service names; no service runs %ProgramFiles%\morzer\morzer.exe, so neither self-update nor install.ps1 is ever held by a running service. Decided by the owner on 2026-12-19; P6 builds the copy
+  options:
+  - |-
+    morzer.exe itself: self-update restarts every service after its swap, so a kill switch goes down at each update
+  - |-
+    a separate morzer-runner.exe in the zip: a second binary for install.ps1 and self-update to replace, held the same way
+  lean: a copy per version
+- n: 3
+  decision: 10
+  grade: ASSUMED
+  class: irreducible
+  at: "2026-12-19T00:59:27Z"
+  attempt: 1
+  claim: |-
+    a service has no console, so GenerateConsoleCtrlEvent fails with 'The handle is invalid'; with a console the runner allocates, CTRL_BREAK sent to the program's own process group ends a Go program through os.Interrupt, while CTRL_C, which cannot be limited to a group, ends the runner too (exit 1067), and ping -t prints its statistics and carries on
+  evidence: |-
+    `C:\spike\case.ps1 -Mode console -Child "C:\spike\child.exe notify"` (Windows 11 26300, a service running the spike runner): AllocConsole: 1 / GenerateConsoleCtrlEvent: <nil> / child: child got interrupt, cleaning up / child exited after break: <nil> code 0 / STATE 1 STOPPED WIN32_EXIT_CODE 0. Mode noconsole: GenerateConsoleCtrlEvent: The handle is invalid / grace over; TerminateJobObject: <nil>. Mode consolec (CTRL_C to group 0, runner with signal.Notify): WIN32_EXIT_CODE 1067, nothing logged after control 1. PING.EXE -t under console: replies continue after the break until grace over; TerminateJobObject: <nil>
+  action: departed
+  proposal: |-
+    ASSUMED: the runner allocates a console of its own and starts the program in a new process group; a stop, a shutdown or a preshutdown sends CTRL_BREAK_EVENT to that group, reports StopPending with a checkpoint each second, waits the service's stop_timeout, then terminates the Job Object; CTRL_C is never sent. A program that does not end on Ctrl+Break is terminated when the timeout passes
+  options:
+  - |-
+    CTRL_C to the runner's console: cannot be limited to the program's group, and ended the runner (exit 1067)
+  - "terminate only: no program ever gets to stop cleanly"
+  - "WM_CLOSE: a console program has no window to post it to"
+  lean: "CTRL_BREAK to the program's group, then terminate the job"
+- n: 4
+  decision: 10
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T00:59:39Z"
+  attempt: 1
+  claim: |-
+    a process the program starts before the runner assigns it to the Job Object escapes the job; Go's exec cannot hand the runner a suspended thread, but NtResumeProcess resumes a process started with CREATE_SUSPENDED, given a handle with PROCESS_SUSPEND_RESUME
+  evidence: |-
+    `C:\spike\case.ps1 -Mode console -Child "C:\spike\child.exe notify"` with CREATE_SUSPENDED: without 0x0800 in OpenProcess, NtResumeProcess: 0xc0000022 and the child never ran; with it, AssignProcessToJobObject: <nil> / NtResumeProcess: 0x0 / child up / grandchild pid 3124 / after stop: no child or grandchild left
+  action: departed
+  proposal: |-
+    ASSUMED: the runner starts the program suspended, joins it to a Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, and only then resumes it with NtResumeProcess, so no process the program starts escapes the job, and none outlives the runner
+  options:
+  - |-
+    assign after a normal start: a process the program starts first escapes the job
+  - |-
+    the runner joins the job itself: terminating the job at a stop would end the runner before it reports stopped
+  lean: suspended start, assign, resume
+- n: 5
+  decision: 20
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T00:59:39Z"
+  attempt: 1
+  claim: |-
+    decision 20 says the runner tells a requested stop from a crash, but not what it reports to SCM, whose recovery actions answer only a stop with a non-zero exit code when the failure-actions flag is set; a program that exits 0 by itself is a failure under restart always and not under on-failure
+  evidence: |-
+    `C:\spike\crash.ps1` (recovery restart/1000, failureflag 1; the child exits 3 after 3 s): child exited by itself: exit status 3 code 3 / runner start (again, 1 s later) ... / control 1 / child exited after break: exit status 0xc000013a / STATE 1 STOPPED WIN32_EXIT_CODE 0
+  action: departed
+  proposal: |-
+    ASSUMED: the runner reports a requested stop as stopped with exit code 0, whatever the program exited with; a program that exits by itself with a non-zero code as a service-specific error carrying that code; and one that exits 0 by itself as stopped with 0 under restart on-failure or no, and as a service-specific error 0 under always, so recovery actions set to act on non-crash failures answer what the restart policy names
+  options:
+  - |-
+    report the program's exit code as it is: a requested stop that ends a program with 0xc000013a would read as a crash and be restarted
+  lean: map by who asked and the restart policy
+- n: 6
+  decision: 22
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T00:59:39Z"
+  attempt: 1
+  claim: |-
+    decision 22 has the runner read an env secret from its rendered file, but not the file's form or what the program's environment is built from
+  evidence: internal/adapters/runtime/quadlet/quadlet.go:133-136
+  action: departed
+  proposal: |-
+    ASSUMED: the program's environment is the runner's own, as SCM gives a service, then the definition's environment, then each NAME=value line of the service's env file, split at the first =, the value taken to the end of the line as Podman's --env-file reads it; an empty line is skipped, and a line with no = refuses the start, naming the file and the line's number, never its text
+  options:
+  - |-
+    Compose's quoted form: an escaper and a parser to keep in step, for no value CheckEnvValue lets through
+  lean: "NAME=value, Podman's form"
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T00:59:51Z"
+  attempt: 1
+  claim: |-
+    decision 10 has the runner load a verified definition per installation, but names neither its form, where it is read from, what verified means, nor how the runner is reached without the CLI's wiring and its elevated guard, which a service's own account cannot pass
+  evidence: internal/cli/root.go:208-211
+  action: decided
+  proposal: |-
+    ASSUMED: the runner is morzer's hidden subcommand __service-run, which Execute hands over before any wiring, the tree's guard or the .old cleanup; it takes one argument, the path of a JSON definition (program, args, working_dir, environment, env_file, log, restart, stop_timeout), and refuses one whose folder fails RFC 0079 decision 32's protected check, or whose program, env file or log is not an absolute path
+  options:
+  - |-
+    a cobra command: its persistent pre-run wires an installation and requires an elevated token
+  - |-
+    the definition on the command line: the registry holds it, readable by every local user
+  lean: a hidden subcommand dispatched first, reading a JSON definition
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T00:59:51Z"
+  attempt: 1
+  claim: |-
+    #535 has the runner capture a program's output, bounded, but not where or how; a task's log rotates only when it is opened, which a service that runs for months never does again
+  evidence: internal/cli/tasklog.go:97-110
+  action: decided
+  proposal: |-
+    ASSUMED: the runner writes the program's stdout and stderr, each line stamped, to the definition's log; past 10 MB, checked as it writes, the log moves to .1 (older ones up to .5, the oldest dropped), the same rotation a task's log gets, from one implementation; a rotation that a reader holding the log refuses is tried again at the next write past the limit
+  options:
+  - |-
+    rotate from outside, as launchd's logs task does: Windows refuses to rename a file the runner holds open
+  lean: the runner rotates as it writes
+- n: 9
+  at: "2026-12-19T00:59:51Z"
+  note: |-
+    Deliberately not built: WinSW (decision 10), compared on paper from its documentation (README, docs/xml-config-file.md and docs/logging-and-error-reporting.md on its v3 branch, doc/xmlConfigFile.md on v2, and its releases page, read 2026-12-19). The newest stable release is v2.15.0, an 18 MB .NET executable; v3 is still an alpha. It is configured by an XML file beside a renamed copy of the executable, one per service. A stop sends Ctrl+C, waits stoptimeout (15 s by default), then calls TerminateProcess, and its documentation says nothing of a job object or of the program's own children. Recovery acts on a non-zero exit. It reads env files, rotates logs by size or time, is MIT-licensed, and documents no virtual service account (NT SERVICE\\name), which decision 11 needs. The runner is the lean: one binary that is already shipped, CTRL_BREAK, which the spike shows a service can send where Ctrl+C would end the runner, a Job Object that takes the program's children with it, and no third-party binary to pin and update.
+- n: 10
+  decision: 20
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T01:07:18Z"
+  attempt: 1
+  claim: |-
+    p5#5 had an exit 0 under restart always reported as a service-specific error 0, but golang.org/x/sys/windows/svc reports a code of 0 as NO_ERROR whether or not it is the service's own, so SCM saw a clean stop and its recovery actions never restarted the service
+  evidence: |-
+    `runner.test.exe -test.run=CleanExit -test.v` on Windows 11 26300 with Report giving (true, 0): --- FAIL: TestACleanExitIsRestartedOnlyUnderAlways/always: the log never matched (?m) up \d+$ 2 times; with (false, 1067): --- PASS: TestACleanExitIsRestartedOnlyUnderAlways (6.67s)
+  action: departed
+  proposal: |-
+    ASSUMED: replaces p5#5's last clause: a program that exits 0 by itself under restart always is reported as the Windows error ERROR_PROCESS_ABORTED (1067), which recovery actions set to act on non-crash failures restart; under on-failure or no it is a clean stop, reported with 0
+  options:
+  - |-
+    a service-specific code other than 0, such as 1: reads as the program's own exit code 1, which it never returned
+  lean: ERROR_PROCESS_ABORTED
+- n: 11
+  at: "2026-12-19T01:19:09Z"
+  note: |-
+    Sabotage, 2026-12-19: 25 mutants of the runner and the rotated log. 24 killed: 10 portable on Linux, 14 on Windows 11 26300 under the real SCM with -tags scm. The test's helper process was first left in the program's own process group and writing to NUL, so Ctrl+Break ended it and the job, its kill on close and WaitDelay went unexercised (3 survivors); it now runs in a group of its own, holding the runner's pipe (b2aef040). One survives, by design: starting the program without CREATE_SUSPENDED. The suspended start closes a race between CreateProcess returning and the job taking the process, which lasts microseconds and which no test can lose on purpose; the spike showed the start is suspended (without PROCESS_SUSPEND_RESUME the program never ran, p5#4).
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T01:19:15Z"
+  attempt: 1
+  claim: |-
+    p5#8 had a rotation a reader refuses tried again at the next write past the limit, but each try renames through atomicfs.Rename, which waits out sharing violations before it gives up, so trying at every write would hold up every line the program writes while a reader holds the log
+  evidence: internal/infra/atomicfs/owner_windows.go:87-99
+  action: decided
+  proposal: |-
+    ASSUMED: replaces p5#8's last clause: a rotation that a reader holding the log refuses leaves the log where it is and is tried again once the log has grown another tenth of the limit (1 MB), so a reader holds up one write in each megabyte, not every write
+  options:
+  - |-
+    try at every write past the limit: each line waits out the rename's retries while a reader holds the log
+  lean: try again after another tenth of the limit
+- n: 13
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    row 10 has the runner load a verified definition per installation; one definition per service, named on that service's own command line, lets the runner take no service name and SCM tell the services apart, where one per installation would need both
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:43
+  action: departed
+  proposal: |-
+    ASSUMED: each service of the scm runtime has a definition of its own, whose path its command line names; the runner reads that one alone
+  options:
+  - |-
+    one definition per installation, the service named on the command line: a second argument, and a file every service of the installation rereads at each start
+  lean: one definition per service
+- n: 14
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    row 10 says the definition is verified, but not how far: the runner checks only the definition's own folder, which passes when absent; not the folders above it, the file's own access list, or the program, env file and log it names
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:97-106
+  action: departed
+  proposal: |-
+    ASSUMED: the runner refuses a definition whose folder fails RFC 0079 decision 32's protected check; the folders above it are the machine's tree, which every elevated command checks, and the program, env file and log are where the scm runtime puts them, in that tree. A definition file given a looser access list than its folder's is not caught
+  options:
+  - |-
+    also check the file's own access list: a check of its own for a file, for a list only an administrator could loosen
+  - |-
+    check every folder up to the machine's root: the runner would have to know the root, which a service's command line does not carry
+  lean: the folder alone
+- n: 15
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    §5.8 has the runner give the program its grace period, then terminate it; when the runner cannot allocate a console, Ctrl+Break cannot be sent, and a grace period would only delay the end of a program nothing has asked to stop
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:141
+  action: departed
+  proposal: |-
+    ASSUMED: when Ctrl+Break cannot be sent, as when the runner has no console, a stop terminates the job at once, writing why to the service's log
+  options:
+  - |-
+    wait stop_timeout anyway: a stop that takes the whole timeout to do what it does at once
+  lean: terminate at once
+- n: 16
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    §5.8 has the runner capture the program's output, but not when a line is stamped, whether stdout and stderr stay apart, or whether the runner writes there itself
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:154
+  action: decided
+  proposal: |-
+    ASSUMED: the program's stdout and stderr share one pipe and one log, in the order the runner reads them, each line stamped as the runner reads it; the runner's own lines, why the program ended or was terminated and a start that failed, go to the same log prefixed 'morzer: '
+  options:
+  - "two logs, one per stream: the order between them is lost"
+  - |-
+    the runner's lines to the event log: an event source to register, and an operator who looks in two places
+  lean: one log, stamped as read
+- n: 17
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    §5.8 says what SCM is told of a stop and a crash, not of a runner that cannot start the program at all: a definition refused, a log that cannot be opened, a program that is not there
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:112-121
+  action: decided
+  proposal: |-
+    ASSUMED: a failure before the program runs ends the service with the Windows error it carries, such as ERROR_FILE_NOT_FOUND for a program that is not there, and with ERROR_BAD_CONFIGURATION when it carries none; SCM records it, and recovery actions treat it as a failure
+  options:
+  - |-
+    a service-specific code of the runner's own: reads as the program's exit code
+  lean: the Windows error, else ERROR_BAD_CONFIGURATION
+- n: 18
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    a program that is not an .exe is not started as named: Windows runs a .bat or .cmd through cmd.exe, which reads its arguments as a shell does, and a name with no extension is looked up through PATHEXT, against §5.8's start without a shell
+  evidence: internal/adapters/runtime/scm/runner/definition.go:62-66
+  action: decided
+  proposal: |-
+    ASSUMED: the runner refuses a definition whose program is not an absolute path ending in .exe, in any case
+  options:
+  - |-
+    quote arguments for cmd.exe: a second quoting to get right for every value a release passes
+  lean: refuse anything but an .exe
+- n: 19
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T01:29:24Z"
+  attempt: 1
+  claim: |-
+    under a virtual service account the runner could read neither its definition nor its env file: ops writes the env file 0400 in a 0700 folder, which on Windows grants SYSTEM and Administrators alone, and the account must write its log in a folder the runner's protected check would refuse for a definition; P5's tests run every service as LocalSystem
+  evidence: internal/lifecycle/ops/ops.go:509-529
+  action: departed
+  proposal: |-
+    ASSUMED: P6 gives each service's account, by its NT SERVICE SID, read on the service's definition and env file and write on a log folder of the service's own, kept apart from the definition's folder, which stays SYSTEM's and Administrators' alone; P6's tests run a service under its virtual account
+  options:
+  - |-
+    the log beside the definition: the folder the account may write fails the check the runner makes of the definition's
+  lean: the log in a folder of its own
+- n: 20
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T01:29:24Z"
+  attempt: 1
+  claim: |-
+    rows 52 and 60 give a zero stop_timeout and an absent working_dir the adapter's defaults; the runner refuses a stop timeout that is not positive, and runs a program with no working directory where SCM starts the runner, System32
+  evidence: internal/adapters/runtime/scm/runner/definition.go:71-76
+  action: decided
+  proposal: |-
+    ASSUMED: P6's adapter writes every definition with its stop timeout and working directory resolved, the defaults of rows 52 and 60 applied; the runner applies no default of its own
+  options:
+  - "defaults in the runner too: two places that must agree on them"
+  lean: the adapter resolves, the runner refuses
+- n: 21
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T01:29:24Z"
+  attempt: 1
+  claim: |-
+    a scheduled task's log on Windows rotated only when a run opened it (RFC 0079 p4#2); sharing one rotated log with the runner makes a run that writes past 10 MB rotate it as it writes too
+  evidence: internal/cli/tasklog.go:71
+  action: decided
+  proposal: |-
+    ASSUMED: a scheduled task's log on Windows is rotated when a run opens it and as the run writes past 10 MB, from the implementation the SCM runner uses
+  options:
+  - |-
+    keep the task log's own open-time rotation: two implementations of one rule
+  lean: one implementation
+- n: 22
+  at: "2026-12-19T01:29:24Z"
+  note: |-
+    Review, 2026-12-19, recorded here rather than changed: __service-run is handed to the runner on every platform, so off Windows it refuses with its own message and exit 2, where cobra answered an unknown command with exit 2 before (internal/cli/root.go:213). No CHANGELOG entry: the runner reaches an operator only once P6 registers a service, and no release ships the Windows zip before its acceptance run (RFC 0079 row 114), so the task log's rotation as it writes reaches no Windows operator yet either; P6's entry says both.
+- n: 23
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T01:29:30Z"
+  attempt: 1
+  claim: |-
+    row 1, §5.1, §5.8 and §6 name P5 as the SCM adapter that corrects the shared layer and runs the contract batteries; since the owner split P5 on 2026-12-19, the runner is P5 and the adapter P6, and P5 changes no shared interface
+  evidence: |-
+    .telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/decisions.yaml:8-12
+  action: departed
+  proposal: |-
+    ASSUMED: amends row 1: SCM, the second adapter, is P6, split from P5's runner on 2026-12-19; P6 corrects the shared layer's interfaces, each correction logged, and runs the contract batteries
+  options:
+  - |-
+    leave row 1 naming P5: a reader of the row looks for the adapter in the runner's phase
+  lean: amend row 1 to name P6
+- n: 24
+  at: "2026-12-19T01:29:30Z"
+  review: |-
+    21 findings: 3 fixed (.exe only, a shutdown and a preshutdown tested, the dispatch tested; e82407ee), 13 logged (p5#13-p5#22, p5#23), 5 already logged (p5#2, p5#5/#10, p5#6, p5#8/#12)

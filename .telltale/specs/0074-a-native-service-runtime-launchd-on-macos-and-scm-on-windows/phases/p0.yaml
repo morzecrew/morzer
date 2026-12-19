@@ -26,3 +26,46 @@ entries:
     a stop_disabled mark in the service's record, written before the disable: survives a reboot, a crash between the two costs an enable of an enabled label
   lean: |-
     a stop_disabled mark in the service's record, written before the disable: survives a reboot, a crash between the two costs an enable of an enabled label
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T02:33:40Z"
+  attempt: 1
+  claim: |-
+    #830's review found that a failed write to the service's log made os/exec stop copying the program's output and break its pipe, for the rest of its run
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:139-148
+  action: decided
+  proposal: |-
+    ASSUMED: output the service's log cannot take is dropped, and the program keeps its pipe and runs on, as a task's run goes on without its log (RFC 0079 p4#15)
+  options:
+  - "end the service when its log fails: a full disk would stop every service"
+  lean: drop what the log cannot take
+- n: 4
+  at: "2026-12-19T02:33:40Z"
+  note: |-
+    Review of #830 (after P5's done), fixed: a rotation moves the log aside before anything kept, and the kept logs move up only to the first gap, so a reader refusing it ages nothing (39c34c39); a rotation refused at open no longer keeps the log from opening, and a log not reopened after a rotation is opened at the next write (39c34c39); the job is terminated before the line saying so is written, and a stop SCM sent as the program ended by itself is reported as a stop (657da8d7); a definition holding a second object is refused (60fc5476).
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T02:35:06Z"
+  attempt: 1
+  claim: |-
+    #830's review found that the runner checks only its definition's own folder, so a writable folder above it, or a writable program or env file the definition names, would let a non-administrator run code as the service; P5 leaves where P6 puts them unstated
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:104-118
+  action: decided
+  proposal: |-
+    ASSUMED: P6 writes each service's definition and env file, and the morzer.exe copy and release program it runs, only inside the machine's tree under %ProgramData%\morzer, where only SYSTEM and Administrators can write any folder from the root down; the runner checks the definition's own folder and trusts that tree for the rest
+  options:
+  - |-
+    the runner also checks the program's and the env file's folders: a release's folders inherit their access list, which the root's check refuses, so it needs a second check
+  lean: "P6 keeps them in the machine's tree"
+- n: 6
+  at: "2026-12-19T02:35:17Z"
+  note: |-
+    Review of #830, fixed: an env file's line ending in CR is read without it, as Podman reads it (c284bc77).
+- n: 7
+  at: "2026-12-19T02:35:23Z"
+  note: |-
+    Correction: at c284bc77 the code p0#3 cites is runner_windows.go:115-124 (lossy), and the code p0#5 cites is runner_windows.go:126-141 (load).

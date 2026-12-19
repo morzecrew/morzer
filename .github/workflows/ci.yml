@@ -266,8 +266,9 @@ jobs:
   # 21): paths, locks, file replacement and the copy that refuses links, the
   # access lists modes name, the protected tree, the walk of who can replace
   # a file, a release's placement, the Job Object a command runs in,
-  # BitLocker read through Windows PowerShell, and the tasks Task Scheduler
-  # runs, registered through the real schtasks. The rest of the tree only
+  # BitLocker read through Windows PowerShell, the tasks Task Scheduler
+  # runs, registered through the real schtasks, and a service's runner under
+  # the real Service Control Manager. The rest of the tree only
   # type-checks there until the phases that build it.
   windows:
     name: Test (Windows)
@@ -295,6 +296,13 @@ jobs:
           ./internal/adapters/supervisor/calendar/...
           ./internal/adapters/supervisor/tasksched/...
           ./internal/adapters/managerfeed/...
+
+      # scm: the service runner under the real Service Control Manager, through
+      # services that run the test binary as LocalSystem (RFC 0074 P5): a stop
+      # by Ctrl+Break and by the Job Object, what a crash and a clean exit
+      # report and restart, the env file's secret, and the refusals before
+      # anything runs. And the log it rotates as it writes.
+      - run: go test -tags scm ./internal/adapters/runtime/scm/... ./internal/infra/logging/...
 
       # The Windows halves of packages whose other tests are POSIX's until
       # their phases port them: the port probe, memory and file system, the

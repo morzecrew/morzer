@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,41 +53,6 @@ func TestTheTaskLogIsReadFromTheArguments(t *testing.T) {
 	assert.Empty(t, taskLogPath([]string{"exec", "--", "--task-log", "x"}))
 	assert.Equal(t, "b", taskLogPath([]string{"--task-log", "a", "backup", "--task-log=b", "--", "--task-log", "c"}))
 	assert.Equal(t, "--task-log=b", taskLogPath([]string{"--task-log", "--task-log=b"}))
-}
-
-// A log past its limit moves to .1, each older one up, and the oldest goes.
-func TestATaskLogPastItsLimitIsMovedAside(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "backup.log")
-	for n := 1; n <= taskLogKept; n++ {
-		require.NoError(t, os.WriteFile(fmt.Sprintf("%s.%d", path, n), []byte(fmt.Sprint(n)), 0o600))
-	}
-	require.NoError(t, os.WriteFile(path, bytes.Repeat([]byte("x"), taskLogLimit+1), 0o600))
-
-	f, err := openTaskLog(path)
-	require.NoError(t, err)
-	require.NoError(t, f.Close())
-
-	info, err := os.Stat(path)
-	require.NoError(t, err)
-	assert.Zero(t, info.Size(), "a new log")
-	big, err := os.Stat(path + ".1")
-	require.NoError(t, err)
-	assert.Equal(t, int64(taskLogLimit+1), big.Size())
-	for n := 2; n <= taskLogKept; n++ {
-		data, err := os.ReadFile(fmt.Sprintf("%s.%d", path, n))
-		require.NoError(t, err)
-		assert.Equal(t, fmt.Sprint(n-1), string(data))
-	}
-	assert.NoFileExists(t, fmt.Sprintf("%s.%d", path, taskLogKept+1))
-
-	// One under the limit is appended to.
-	require.NoError(t, os.WriteFile(path, []byte("small"), 0o600))
-	f, err = openTaskLog(path)
-	require.NoError(t, err)
-	require.NoError(t, f.Close())
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Equal(t, "small", string(data))
 }
 
 // What a run writes before the guard passes is held, and reaches the log, in

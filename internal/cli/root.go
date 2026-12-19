@@ -32,6 +32,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
 	launchdruntime "github.com/morzecrew/morzer/internal/adapters/runtime/launchd"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/quadlet"
+	"github.com/morzecrew/morzer/internal/adapters/runtime/scm/runner"
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	signminisign "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
 	signmldsa "github.com/morzecrew/morzer/internal/adapters/sign/mldsa"
@@ -206,6 +207,12 @@ func CommandTree() *cobra.Command {
 // type cannot accidentally acquire a new exit code by being handled somewhere
 // else.
 func Execute(ctx context.Context, build BuildInfo, args []string) int {
+	// A service's runner, which SCM starts as the service's own account, is
+	// handed over first: no wiring, no elevated guard, and no cleanup of the
+	// manager's own binary (RFC 0074 p5#7).
+	if len(args) > 0 && args[0] == runner.Command {
+		return runner.Main(args[1:], os.Stderr)
+	}
 	removeOldManager()
 	return ExecuteWith(ctx, build, args, ui.DefaultStreams())
 }

@@ -439,7 +439,7 @@ func EnsureProtectedRoot(root string) error {
 // folder that fails is refused, never repaired in place (decision 2).
 func CheckProtectedTree(root string) error {
 	check := func(p string) error {
-		why, err := protectedDiffers(p)
+		why, err := ProtectedDiffers(p)
 		if err != nil {
 			return err
 		}
@@ -474,9 +474,11 @@ func CheckProtectedTree(root string) error {
 	return nil
 }
 
-// protectedDiffers says why one folder of the manager's tree is not protected,
-// or "" when it is or does not exist.
-func protectedDiffers(p string) (string, error) {
+// ProtectedDiffers says how the folder at p falls short of the machine tree's
+// protection (RFC 0079 decision 32), or "" when it does not, or is absent: a
+// folder, not a link, owned by SYSTEM or Administrators, with inheritance off,
+// and giving no one else a right to write, add, delete or change permissions.
+func ProtectedDiffers(p string) (string, error) {
 	sd, dir, reparse, err := securityOf(p)
 	if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
 		return "", nil
