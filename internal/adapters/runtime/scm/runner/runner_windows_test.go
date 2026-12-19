@@ -9,6 +9,7 @@ package runner_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -191,9 +192,10 @@ func gone(t *testing.T, log string) {
 	require.NotNil(t, m, "the program started no process:\n%s", log)
 	pid, _ := strconv.Atoi(m[1])
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
-	if err != nil {
+	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
 		return // no such process
 	}
+	require.NoError(t, err, "cannot ask whether process %d, which the program started, still runs", pid)
 	defer func() { _ = windows.CloseHandle(h) }()
 	var code uint32
 	require.NoError(t, windows.GetExitCodeProcess(h, &code))
