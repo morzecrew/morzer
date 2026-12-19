@@ -727,8 +727,9 @@ An operation step, a preflight check and a health check can each name the
 platforms they run on. One that names none runs on every platform the release
 runs on. No hook runs on Windows yet, so a release that lists `windows` narrows
 each hook to the others. A `backup`, `restore` or `migrate` hook needs no
-narrowing when the release's `scm` runtime keeps no data
-(`runtimes.scm.backup.data: none`), since it never runs there:
+narrowing when no runtime the release runs on Windows keeps data
+(`runtimes.scm.backup.data: none`, and every other runtime narrowed off
+Windows with `runs_on`), since it never runs there:
 
 ```yaml
 requirements:

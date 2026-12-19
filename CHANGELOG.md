@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   least `0.27.0`; on a platform it does not name, it is skipped. No hook runs
   on Windows yet, so a release that lists `windows` is refused when it loads
   while any hook would run there; a `backup`, `restore` or `migrate` hook
-  does not when its `scm` runtime keeps no data. On Windows, decrypted secrets and the age
+  does not when no runtime the release runs on Windows keeps data. On Windows, decrypted secrets and the age
   identity need BitLocker on their volume: `init`, every render and `doctor`
   refuse while it is off, naming the PowerShell commands that turn it on.
   `doctor` names the Windows edition and build in `system.os`, warning below

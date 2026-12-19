@@ -46,18 +46,24 @@ func TestAHookThatWouldRunOnWindowsIsRefused(t *testing.T) {
 	require.NoError(t, narrowed.Validate())
 }
 
-// A data operation's hook runs nowhere a runtime keeps no data: one the
-// runtime Windows selects keeps none is not refused, and the other hooks
-// still are (RFC 0079 row 81).
+// A data operation's hook runs nowhere a runtime keeps no data: one no
+// runtime the release runs on Windows keeps data for is not refused, and the
+// other hooks still are. A runtime not narrowed off Windows counts, since this
+// package cannot say its adapter does not run there (RFC 0079 row 81).
 func TestADataHookTheWindowsRuntimeSkipsIsNotRefused(t *testing.T) {
 	m := manifestWithHooks([]Platform{PlatformLinux, PlatformWindows}, nil)
 	m.Operations[OpBackup] = OperationSteps{{Kind: OperationKindHook, Command: []string{"hooks/backup"}}}
 	m.Operations[OpRestore] = OperationSteps{{Kind: OperationKindHook, Command: []string{"hooks/restore"}}}
 	m.Operations[OpSmokeTest] = OperationSteps{{Kind: OperationKindHook, Command: []string{"hooks/smoke-test"}}}
-	m.Runtimes[WindowsRuntimeName] = RuntimeDecl{
+	m.Runtimes["scm"] = RuntimeDecl{
 		Files:  []RuntimeFile{{File: "services.yaml"}},
 		Backup: &RuntimeBackup{Data: BackupDataNone},
 	}
+	legacy := m.Runtimes[LegacyRuntimeName]
+	assert.Contains(t, m.Validate().Error(), "operations.migrate: runs on windows",
+		"a runtime that may run on windows and keeps data runs it")
+	legacy.RunsOn = []Platform{PlatformLinux}
+	m.Runtimes[LegacyRuntimeName] = legacy
 	err := m.Validate()
 	require.ErrorIs(t, err, ErrValidation)
 	for _, field := range []string{"operations.migrate", "operations.backup", "operations.restore"} {
@@ -69,8 +75,13 @@ func TestADataHookTheWindowsRuntimeSkipsIsNotRefused(t *testing.T) {
 
 	keeps := m
 	keeps.Runtimes = maps.Clone(m.Runtimes)
-	keeps.Runtimes[WindowsRuntimeName] = RuntimeDecl{Files: []RuntimeFile{{File: "services.yaml"}}}
+	keeps.Runtimes["scm"] = RuntimeDecl{Files: []RuntimeFile{{File: "services.yaml"}}}
 	assert.Contains(t, keeps.Validate().Error(), "operations.migrate: runs on windows", "a runtime that keeps data runs it")
+
+	none := m
+	none.Runtimes = maps.Clone(m.Runtimes)
+	delete(none.Runtimes, "scm")
+	assert.Contains(t, none.Validate().Error(), "operations.migrate: runs on windows", "no runtime runs there to skip it")
 }
 
 // What does not run under the hook ABI runs on Windows unnarrowed.

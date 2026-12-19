@@ -699,10 +699,6 @@ func JoinAnd(names []string) string {
 // bundle at all. It leaves when the legacy block does, and not before.
 const LegacyRuntimeName = "compose"
 
-// WindowsRuntimeName is the runtime a Windows host runs a release with, the
-// Service Control Manager's (RFC 0074; RFC 0079 row 81).
-const WindowsRuntimeName = "scm"
-
 // isZero reports whether the legacy block was written at all.
 //
 // Files and profiles rather than every field: a manifest may set `project:`
@@ -1123,6 +1119,25 @@ func (m Manifest) RuntimeRefusal(runtime, platform string) error {
 		m.Metadata.Version, runtime, JoinPlatforms(only), platform).
 		WithHint("its runtimes.%s.runs_on narrows it. An installation's runtime is fixed when it is "+
 			"created and never moves, so this one stays on the release it runs", runtime)
+}
+
+// keepsNoDataOn says every runtime the release runs on platform by its own
+// word keeps no data, and that it runs one there: no data operation runs on
+// that platform. This package names no runtime, so a runtime the release does
+// not narrow off platform with runs_on counts, whether or not its adapter
+// runs there (RFC 0079 row 81).
+func (m Manifest) keepsNoDataOn(platform Platform) bool {
+	runs := false
+	for runtime := range m.DeclaredRuntimes() {
+		if !slices.Contains(m.RuntimePlatforms(runtime), platform) {
+			continue
+		}
+		if !m.KeepsNoData(runtime) {
+			return false
+		}
+		runs = true
+	}
+	return runs
 }
 
 // declaresRunsOn reports whether a runtime writes runs_on, empty included: an
@@ -2508,7 +2523,7 @@ func (m *Manifest) Validate() error {
 			v.checkOperation(field, op)
 			// A data operation's hook runs on no host whose runtime keeps
 			// no data, Windows' included (RFC 0079 row 81).
-			skipped := slices.Contains(dataOperations, name) && m.KeepsNoData(WindowsRuntimeName)
+			skipped := slices.Contains(dataOperations, name) && m.keepsNoDataOn(PlatformWindows)
 			v.checkHookPlatforms(field, op.Platforms, op.Kind == OperationKindHook && !skipped, m)
 			// Only migrate dispatches on the kind. The others hand the
 			// step's command to the hook runner, and a runtime-service

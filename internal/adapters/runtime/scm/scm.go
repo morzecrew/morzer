@@ -37,7 +37,7 @@ import (
 )
 
 // Name is the runtime's name, as a manifest declares it under `runtimes`.
-const Name = domain.WindowsRuntimeName
+const Name = "scm"
 
 // rules is what scm makes of a service file: a service runs as its own
 // virtual account unless it names LocalSystem, and an `env` secret reaches it
