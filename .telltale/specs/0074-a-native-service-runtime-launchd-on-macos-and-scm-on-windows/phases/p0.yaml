@@ -198,3 +198,19 @@ entries:
   action: decided
   proposal: |-
     ASSUMED: under scm a task's run that finished is reported as it finished even when its service cannot be taken away; what it left is taken by the next run of the task or the installation's removal, and only a run that did not finish joins the cleanup's failure to its error
+- n: 21
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T19:33:54Z"
+  attempt: 1
+  claim: |-
+    a service an operator disabled after Up chose to start it was left as it was, but the Up went on to start what depends on it, since the hold was read after convergence had counted the service ready (review of #832, round 9)
+  evidence: internal/adapters/runtime/scm/manager.go:377-392
+  action: decided
+  proposal: |-
+    ASSUMED: under scm a service an operator disables after an Up chose to start or restart it is left as it is, running or not, and fails that Up with 'service <name> was disabled while this Up ran, and is left as it is', so nothing that depends on it starts beside it; the next Up converges around the hold
+- n: 22
+  at: "2026-12-19T19:33:54Z"
+  note: |-
+    Review of #832, round 9: Down's sweep also takes what a task's run wrote under VarDir\logs\<service>.run once SCM has deleted its service; a run SCM stopped, or that ended with a Win32 code of the runner's own, is not a run that finished, so what it could not take away is joined to its error; the tail the two streams share is scrubbed whole, through the same reader as each stream, before it is counted down to OutputTailLines.
