@@ -633,7 +633,7 @@ func (m *manager) dropRuns(ctx context.Context) error {
 	return nil
 }
 
-// sweep removes every definition and record, and what a task's run wrote,
+// sweep removes every definition and record, and each task's run folder,
 // once SCM holds no service of the installation: a removal that deleted a
 // service and could not remove its files leaves them for the next to find.
 func (m *manager) sweep() error {
@@ -645,15 +645,21 @@ func (m *manager) sweep() error {
 	if err != nil {
 		return domain.Internal(err, "cannot list %s", m.dir)
 	}
-	// And what a task's run wrote, once SCM had deleted its service.
-	runs, err := filepath.Glob(filepath.Join(m.logs, "*.run", "*"))
-	if err != nil {
-		return domain.Internal(err, "cannot list %s", m.logs)
-	}
-	left = append(left, runs...)
 	for _, path := range left {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return domain.Internal(err, "cannot remove %s", path)
+		}
+	}
+	// And the folder of each task's run, with what it made there: the
+	// run's account may make folders, and links, which RemoveAll removes
+	// without following.
+	runs, err := filepath.Glob(filepath.Join(m.logs, "*.run"))
+	if err != nil {
+		return domain.Internal(err, "cannot list %s", m.logs)
+	}
+	for _, dir := range runs {
+		if err := os.RemoveAll(dir); err != nil {
+			return domain.Internal(err, "cannot remove %s", dir)
 		}
 	}
 	return nil

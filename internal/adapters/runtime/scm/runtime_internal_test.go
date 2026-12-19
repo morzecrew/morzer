@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -684,17 +685,23 @@ func TestADependencyHeldDuringAnUpHoldsItsDependants(t *testing.T) {
 	assert.NotContains(t, calls, "Start Morzer.demo.app", "app started beside a dependency that is held")
 }
 
-// Down takes away what a task's run left once SCM had deleted its service.
+// Down takes away what a task's run left once SCM had deleted its service,
+// folders the run made included, and nothing a link in it leads to.
 func TestDownTakesWhatARunLeft(t *testing.T) {
 	h := newRig(t)
 	h.up(t)
 	_, files := h.r.manager(h.cfg).runFiles("migrate")
-	require.NoError(t, os.MkdirAll(filepath.Dir(files.Stdout), 0o700))
-	for _, path := range []string{files.Stdout, files.Stderr, files.Log} {
+	dir := filepath.Dir(files.Stdout)
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "cache"), 0o700))
+	for _, path := range []string{files.Stdout, files.Stderr, files.Log, filepath.Join(dir, "cache", "made")} {
 		require.NoError(t, os.WriteFile(path, []byte("left"), 0o600))
 	}
+	outside := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "kept"), []byte("kept"), 0o600))
+	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "link")))
+
 	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
-	left, err := os.ReadDir(filepath.Dir(files.Stdout))
-	require.NoError(t, err)
-	assert.Empty(t, left)
+	_, err := os.Lstat(dir)
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+	assert.FileExists(t, filepath.Join(outside, "kept"), "Down followed a link out of the run's folder")
 }
