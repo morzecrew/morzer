@@ -371,15 +371,17 @@ func (m *manager) Restart(ctx context.Context, service string) error { return m.
 func (m *manager) load(ctx context.Context, service string) error {
 	r := m.read(service)
 	// A hold an operator made since the Up chose this start is kept: the
-	// service stays as they left it, running or not (row 27). One morzer's
-	// stop disabled was enabled as the Up began, so one disabled now is
-	// held.
+	// service stays as they left it, running or not, and the Up stops
+	// there, so nothing that depends on it starts beside it (row 27). One
+	// morzer's stop disabled was enabled as the Up began, so one disabled
+	// now is held.
 	st, ok, err := m.host.Query(m.name(service))
 	if err != nil {
 		return err
 	}
 	if ok && st.Config.Start == startDisabled {
-		return nil
+		return domain.RuntimeError(nil, "service %s was disabled while this Up ran, and is left as it is", service).
+			WithHint("run it again to converge around the hold, or enable the service")
 	}
 	// What ran is not what runs once the stop begins: a start cut short
 	// leaves a record that says nothing started, and the next Up starts it
@@ -631,9 +633,9 @@ func (m *manager) dropRuns(ctx context.Context) error {
 	return nil
 }
 
-// sweep removes every definition and record once SCM holds no service of the
-// installation: a removal that deleted a service and could not remove its
-// files leaves them for the next to find.
+// sweep removes every definition and record, and what a task's run wrote,
+// once SCM holds no service of the installation: a removal that deleted a
+// service and could not remove its files leaves them for the next to find.
 func (m *manager) sweep() error {
 	names, err := m.host.Services(prefix(m.product))
 	if err != nil || len(names) > 0 {
@@ -643,6 +645,12 @@ func (m *manager) sweep() error {
 	if err != nil {
 		return domain.Internal(err, "cannot list %s", m.dir)
 	}
+	// And what a task's run wrote, once SCM had deleted its service.
+	runs, err := filepath.Glob(filepath.Join(m.logs, "*.run", "*"))
+	if err != nil {
+		return domain.Internal(err, "cannot list %s", m.logs)
+	}
+	left = append(left, runs...)
 	for _, path := range left {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return domain.Internal(err, "cannot remove %s", path)

@@ -468,6 +468,13 @@ func TestDownLeavesNoRunAndNoFile(t *testing.T) {
 // stopped through SCM did not finish.
 func TestRunOneShotReportsWhatTheRunLeftAndAStop(t *testing.T) {
 	h := newRig(t)
+	h.f.task = fakeTask{win32: errOperationAborted}
+	h.f.refuse["Delete Morzer.demo.migrate.run"] = errors.New("access denied")
+	_, err := h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "access denied", "a run stopped before it finished hid what it left")
+
+	h = newRig(t)
 	h.f.task = fakeTask{win32: errServiceSpecific, specific: 2}
 	h.f.refuse["Delete Morzer.demo.migrate.run"] = errors.New("access denied")
 	out, err := h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{})
@@ -614,9 +621,11 @@ func TestAHoldMadeWhileARunnerStartsIsKept(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(serviceFile,
 		"    stop_timeout: 30s\n", "    stop_timeout: 31s\n", 1)), 0o644))
 	// The restart planned before the hold is not made: the service runs
-	// on as the operator left it.
-	calls := h.up(t)
-	assert.NotContains(t, calls, "Stop Morzer.demo.app", "the restart stopped what the operator holds")
+	// on as the operator left it, and the Up stops there, saying why.
+	err := h.r.Up(ctx, h.cfg, ports.UpOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "service app was disabled while this Up ran")
+	assert.NotContains(t, h.f.took(), "Stop Morzer.demo.app", "the restart stopped what the operator holds")
 	assert.Equal(t, stateRunning, app.st.State)
 	assert.Equal(t, startDisabled, app.st.Config.Start, "the write lifted the operator's hold")
 }
@@ -656,4 +665,36 @@ func (h *rig) duringTheWait(name string, then func(*fakeService)) {
 	h.f.given[serviceSID(name)] = func() {
 		h.f.queried[name] = func(*fakeService) { h.f.queried[name] = then }
 	}
+}
+
+// A dependency held while the Up ran is left as it is, and what depends on
+// it is not started beside it.
+func TestADependencyHeldDuringAnUpHoldsItsDependants(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	ks, app := h.f.services["Morzer.demo.killswitch"], h.f.services["Morzer.demo.app"]
+	ks.st.State, app.st.State = stateStopped, stateStopped
+	file := filepath.Join(h.cfg.WorkingDir, "services.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(serviceFile,
+		"    restart: always\n", "    restart: always\n    args: [--new]\n", 1)), 0o644))
+	h.duringTheWait("Morzer.demo.killswitch", func(s *fakeService) { s.st.Config.Start = startDisabled })
+	require.Error(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}))
+	calls := h.f.took()
+	assert.NotContains(t, calls, "Start Morzer.demo.killswitch")
+	assert.NotContains(t, calls, "Start Morzer.demo.app", "app started beside a dependency that is held")
+}
+
+// Down takes away what a task's run left once SCM had deleted its service.
+func TestDownTakesWhatARunLeft(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	_, files := h.r.manager(h.cfg).runFiles("migrate")
+	require.NoError(t, os.MkdirAll(filepath.Dir(files.Stdout), 0o700))
+	for _, path := range []string{files.Stdout, files.Stderr, files.Log} {
+		require.NoError(t, os.WriteFile(path, []byte("left"), 0o600))
+	}
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
+	left, err := os.ReadDir(filepath.Dir(files.Stdout))
+	require.NoError(t, err)
+	assert.Empty(t, left)
 }

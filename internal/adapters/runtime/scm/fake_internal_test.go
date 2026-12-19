@@ -93,6 +93,7 @@ func (f *fakeSCM) Query(name string) (status, bool, error) {
 	if s.deleted >= 0 {
 		if s.deleted == 0 {
 			delete(f.services, name)
+			delete(f.queried, name)
 			return status{}, false, nil
 		}
 		s.deleted--

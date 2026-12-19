@@ -68,7 +68,8 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 		return ports.ExitResult{}, err
 	}
 	st, err := r.waitRun(ctx, m, name, what, opts.Timeout)
-	finished = err == nil
+	// Finished is a program that ran and exited, with a code of its own.
+	finished = err == nil && (st.Win32 == 0 || st.Win32 == errServiceSpecific)
 	if err != nil {
 		// A run stopped part way, out of time or cancelled, keeps what it
 		// printed until then (RFC 0035 decision 21), read once it has
