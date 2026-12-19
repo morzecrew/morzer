@@ -4,6 +4,7 @@ import (
 	"context"
 	"io/fs"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"testing"
 
@@ -124,6 +125,27 @@ func TestWindowsSearchesAsSystemDoes(t *testing.T) {
 
 	assert.Equal(t, filepath.Dir(exe)+";"+machine, os.Getenv("PATH"))
 	assert.NotContains(t, os.Getenv("PATH"), `C:\Users\someone\bin`)
+}
+
+// A tool in the folder a command is typed in is not found: Windows searches
+// that folder before PATH, and Go refuses what it finds there, so a sops.exe
+// downloaded into it hid the one beside morzer.exe.
+func TestWindowsSearchesNotTheCurrentDirectory(t *testing.T) {
+	t.Setenv("PATH", os.Getenv("PATH"))
+	t.Setenv("NoDefaultCurrentDirectoryInExePath", "")
+	require.NoError(t, os.Unsetenv("NoDefaultCurrentDirectoryInExePath"))
+	here, there := t.TempDir(), t.TempDir()
+	for _, dir := range []string{here, there} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "mzc-tool.exe"), nil, 0o755))
+	}
+	t.Chdir(here)
+
+	searchAsSystemDoes()
+	t.Setenv("PATH", there+";"+os.Getenv("PATH"))
+
+	found, err := osexec.LookPath("mzc-tool")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(there, "mzc-tool.exe"), found)
 }
 
 // The machine's PATH is expanded as SYSTEM would: an entry naming a per-user
