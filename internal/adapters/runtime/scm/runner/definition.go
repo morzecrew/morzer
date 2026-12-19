@@ -14,6 +14,8 @@ package runner
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,6 +55,9 @@ func Load(path string) (Definition, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&d); err != nil {
 		return Definition{}, domain.Internal(err, "cannot read the service's definition %s", path)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return Definition{}, domain.Internal(err, "the service's definition %s holds more than one object", path)
 	}
 	switch {
 	case d.Service == "":

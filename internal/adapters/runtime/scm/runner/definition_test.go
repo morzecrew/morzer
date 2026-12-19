@@ -75,6 +75,14 @@ func TestADefinitionThatIsNotWhole(t *testing.T) {
 		_, err := runner.Load(path)
 		assert.ErrorContains(t, err, "shell")
 	})
+	t.Run("trailing object", func(t *testing.T) {
+		data, err := json.Marshal(valid(t))
+		require.NoError(t, err)
+		path := abs(t, "definition.json")
+		require.NoError(t, os.WriteFile(path, append(data, []byte(`{"program":"C:\\evil.exe"}`)...), 0o600))
+		_, err = runner.Load(path)
+		assert.ErrorContains(t, err, "more than one object")
+	})
 	t.Run("absent", func(t *testing.T) {
 		_, err := runner.Load(abs(t, "none.json"))
 		assert.ErrorContains(t, err, "cannot read the service's definition")
