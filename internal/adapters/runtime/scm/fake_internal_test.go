@@ -27,6 +27,7 @@ type fakeSCM struct {
 	calls    []string
 	refuse   map[string]error
 	fails    map[string]uint32 // a service that stops as it starts, with this code
+	pending  map[string]bool   // a service that stays start-pending
 	task     fakeTask
 	lingers  int
 	nextPid  uint32
@@ -46,7 +47,8 @@ type fakeTask struct {
 
 func newFakeSCM() *fakeSCM {
 	return &fakeSCM{services: map[string]*fakeService{}, groups: map[string]map[string]bool{},
-		folders: map[string][]string{}, shown: map[string]string{}, refuse: map[string]error{}, fails: map[string]uint32{}}
+		folders: map[string][]string{}, shown: map[string]string{}, refuse: map[string]error{}, fails: map[string]uint32{},
+		pending: map[string]bool{}}
 }
 
 func (f *fakeSCM) did(call string) error {
@@ -129,7 +131,11 @@ func (f *fakeSCM) SetStart(name string, start startType) error {
 	if err := f.did("SetStart " + name); err != nil {
 		return err
 	}
-	f.services[name].st.Config.Start = start
+	s, ok := f.services[name]
+	if !ok {
+		return errors.New("no such service")
+	}
+	s.st.Config.Start = start
 	return nil
 }
 
@@ -155,6 +161,10 @@ func (f *fakeSCM) Start(name string) error {
 	}
 	if code, ok := f.fails[name]; ok {
 		s.st.State, s.st.Win32 = stateStopped, code
+		return nil
+	}
+	if f.pending[name] {
+		s.st.State = stateStarting
 		return nil
 	}
 	if !strings.HasSuffix(name, ".run") || f.task.hangs {

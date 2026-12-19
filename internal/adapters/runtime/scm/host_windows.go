@@ -272,7 +272,7 @@ func ownComment(name string) string {
 	return "The services of the morzer installation " + strings.TrimPrefix(name, "Morzer.")
 }
 
-func (winHost) Group(name string, create bool) (string, error) {
+func (h winHost) Group(name string, create bool) (string, error) {
 	sid, err := groupSID(name)
 	if err != nil {
 		return "", err
@@ -295,7 +295,13 @@ func (winHost) Group(name string, create bool) (string, error) {
 	}
 	info := localGroupInfo1{name: wide(name), comment: wide(ownComment(name))}
 	r, _, _ := netLocalGroupAdd.Call(0, 1, uintptr(unsafe.Pointer(&info)), 0) //nolint:gosec // LOCALGROUP_INFO_1, as the call takes it
-	if e := windows.Errno(r); e != 0 && e != nerrGroupExists && e != errAliasExists {
+	switch e := windows.Errno(r); e {
+	case 0:
+	case nerrGroupExists, errAliasExists:
+		// Made since it was looked up, by somebody else as like as not: it
+		// is taken only as one found is.
+		return h.Group(name, false)
+	default:
 		return "", domain.RuntimeError(e, "cannot create the local group %s", name)
 	}
 	if sid, err = groupSID(name); err == nil && sid == "" {

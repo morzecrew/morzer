@@ -68,6 +68,10 @@ type record struct {
 	// StopDisabled marks a start type morzer's stop disabled, which the next
 	// Up enables; a service disabled without it is the operator's (row 27).
 	StopDisabled bool `json:"stop_disabled,omitempty"`
+	// Group is the SID of the installation's group a virtual account was
+	// put in: a group made again has another, and what runs with the one
+	// before is restarted.
+	Group string `json:"group,omitempty"`
 }
 
 func (m *manager) name(service string) string { return serviceName(m.product, service) }
@@ -220,12 +224,15 @@ func (m *manager) Write(_ context.Context, def nativeplan.Definition) error {
 	r.Digest, r.DependsOn, r.StopTimeout, r.Program = def.Digest, def.DependsOn, def.StopTimeout, def.Program
 	r.Account, r.AtBoot, r.Runner, r.EnvFile, r.Definition = written.account, def.AtBoot, written.runner,
 		m.envFiles[def.Service], written.digest
+	if written.group != "" {
+		r.Group = written.group
+	}
 	return m.write(def.Service, r)
 }
 
 // registered is what register wrote.
 type registered struct {
-	account, runner, digest string
+	account, runner, digest, group string
 }
 
 // register writes the definition of def to path, with the log and streams
@@ -257,11 +264,11 @@ func (m *manager) register(name string, def nativeplan.Definition, path string, 
 	if sid != "" {
 		readers = []string{sid}
 	}
-	if err := atomicfs.WriteFile(path, data, 0o600, readers...); err != nil {
-		return registered{}, err
-	}
 	c := config{Command: command(copyPath, path), Account: account, Start: start, Restart: def.Restart}
 	st, exists, err := m.host.Query(name)
+	if err != nil {
+		return registered{}, err
+	}
 	if exists && st.Config.Start == startDisabled {
 		// A service SCM has disabled stays disabled: Up enables what
 		// morzer's own stop disabled before it writes, so one still
@@ -269,9 +276,21 @@ func (m *manager) register(name string, def nativeplan.Definition, path string, 
 		// written, so a hold made since is kept.
 		c.Start = startDisabled
 	}
-	switch {
-	case err != nil:
+	// SCM starts what the definition says as the account it has, so the
+	// two change in the order that never runs a definition as more than it
+	// was written for: an account given up for one of its own is registered
+	// before the definition, and any other change after it.
+	first := exists && st.Config.Account == localSystem && account != localSystem
+	if first {
+		if err := m.host.Update(name, c); err != nil {
+			return registered{}, err
+		}
+	}
+	if err := atomicfs.WriteFile(path, data, 0o600, readers...); err != nil {
 		return registered{}, err
+	}
+	switch {
+	case first:
 	case exists:
 		err = m.host.Update(name, c)
 	default:
@@ -294,6 +313,7 @@ func (m *manager) register(name string, def nativeplan.Definition, path string, 
 		if err := m.host.ShowFolder(m.dir, group); err != nil {
 			return registered{}, err
 		}
+		return registered{account: account, runner: copyPath, digest: digest(data), group: group}, nil
 	}
 	return registered{account: account, runner: copyPath, digest: digest(data)}, nil
 }
@@ -336,6 +356,15 @@ func (m *manager) Restart(ctx context.Context, service string) error { return m.
 // records the digest it started with.
 func (m *manager) load(ctx context.Context, service string) error {
 	r := m.read(service)
+	// What ran is not what runs once the stop begins: a start cut short
+	// leaves a record that says nothing started, and the next Up starts it
+	// again and waits for it.
+	if r.Loaded != "" || r.StartedAs != "" {
+		r.Loaded, r.StartedAs = "", ""
+		if err := m.write(service, r); err != nil {
+			return err
+		}
+	}
 	if err := m.stop(ctx, m.name(service), r.StopTimeout); err != nil {
 		return err
 	}
@@ -445,9 +474,12 @@ func (m *manager) setStart(name string, r record, disabled bool) error {
 // rejoin puts each registered virtual account back in the installation's
 // group, as when the group was deleted and made again, so it reads the
 // secrets that name no service, and grants the group, by the SID it has now,
-// the definitions' folder its runner reads. One put back runs on a token
-// without the group, so its record no longer says what it started as, and
-// the Up that follows restarts it, unless it is held.
+// the definitions' folder its runner reads. One put back, or put in a group
+// other than the one it was, runs on a token without the group, so its
+// record no longer says what it started as, and the Up that follows restarts
+// it, unless it is held. A group other than the one recorded is recorded
+// before the account joins it, so an Up that stops between the two still
+// owes the restart.
 func (m *manager) rejoin() error {
 	units, err := m.units()
 	if err != nil {
@@ -467,11 +499,18 @@ func (m *manager) rejoin() error {
 				return err
 			}
 		}
+		stale := r.Group != group
+		if stale {
+			r.Group, r.StartedAs = group, ""
+			if err := m.write(u.Service, r); err != nil {
+				return err
+			}
+		}
 		added, err := m.host.Join(groupName(m.product), serviceSID(m.name(u.Service)))
 		if err != nil {
 			return err
 		}
-		if added {
+		if added && !stale {
 			r.StartedAs = ""
 			if err := m.write(u.Service, r); err != nil {
 				return err

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -477,4 +478,51 @@ func TestRunOneShotReportsWhatTheRunLeftAndAStop(t *testing.T) {
 	_, err = h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{})
 	require.Error(t, err)
 	assert.Contains(t, domain.AsError(err).Message, "was stopped through SCM before it finished")
+}
+
+// A service that leaves LocalSystem for an account of its own is registered
+// under that account before its new definition is written: one SCM starts
+// between the two runs the old definition with less, never the new one with
+// LocalSystem's.
+func TestAnAccountGivenUpIsRegisteredBeforeItsDefinition(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	before := h.definition(t, "killswitch")
+	file := filepath.Join(h.cfg.WorkingDir, "services.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(serviceFile,
+		"    user: LocalSystem\n", "    args: [--new]\n", 1)), 0o644))
+	h.f.refuse["Update Morzer.demo.killswitch"] = errors.New("access denied")
+	require.Error(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}))
+	assert.Equal(t, before, h.definition(t, "killswitch"), "the new definition is there for LocalSystem to run")
+}
+
+// A start cut short leaves no record of what started: the next Up starts it
+// again and waits for it, rather than read a start-pending service as one
+// running what it was given.
+func TestAStartCutShortLeavesNothingLoaded(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	app := h.f.services["Morzer.demo.app"]
+	app.st.State = stateStopped
+	h.f.pending["Morzer.demo.app"] = true
+	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	require.Error(t, h.r.Up(short, h.cfg, ports.UpOptions{}))
+	assert.Empty(t, h.r.manager(h.cfg).read("app").Loaded)
+}
+
+// A process that started before its group was made again is restarted even
+// when its account is in the group made since, as when the Up that put it
+// there stopped before it recorded the restart owed.
+func TestAGroupMadeAgainRestartsWhatJoinedTheOneBefore(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	m := h.r.manager(h.cfg)
+	r := m.read("app")
+	require.Equal(t, "S-1-5-21-Morzer.demo", r.Group)
+	r.Group = "S-1-5-21-a-group-deleted-since"
+	require.NoError(t, m.write("app", r))
+	calls := h.up(t)
+	assert.Contains(t, calls, "Stop Morzer.demo.app", "its process runs with the group deleted")
+	assert.Equal(t, "S-1-5-21-Morzer.demo", m.read("app").Group)
 }
