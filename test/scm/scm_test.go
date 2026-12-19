@@ -167,7 +167,7 @@ func newLane(t *testing.T) *lane {
 	).Replace(`services:
   app:
     program: {release: bin/lane.exe}
-    environment: {ROLE: serve, PORT: "APP_AT"}
+    environment: {ROLE: serve, PORT: "APP_AT", VALUE: "${APP_VALUE:-unset}"}
     health:
       - {name: port, type: tcp, address: "127.0.0.1:APP_AT"}
   worker:
@@ -371,6 +371,21 @@ func TestSCMUpdateRestartsOnlyWhatChanged(t *testing.T) {
 	assert.Equal(t, app, l.pid(t, "app"), "app was restarted, and nothing of it changed")
 	assert.NotEqual(t, worker, l.pid(t, "worker"), "worker's value changed and it was not restarted")
 	assert.Contains(t, l.log(t, "worker", ports.LogOptions{}), "started value=changed")
+}
+
+// Replacing a dependency leaves what depends on it running, on the same
+// process: SCM holds no dependency between them, under which it would stop
+// the dependant first (row 21).
+func TestSCMReplacesADependencyUnderItsRunningDependant(t *testing.T) {
+	l := newLane(t)
+	l.up(t)
+	app, worker := l.pid(t, "app"), l.pid(t, "worker")
+
+	l.cfg.Env = map[string]string{"APP_VALUE": "changed"}
+	l.up(t)
+	assert.NotEqual(t, app, l.pid(t, "app"), "app's value changed and it was not restarted")
+	assert.Equal(t, worker, l.pid(t, "worker"), "worker was stopped with the service it depends on")
+	assert.Contains(t, l.log(t, "app", ports.LogOptions{}), "started value=changed")
 }
 
 // The runner stamps each line, so Logs give its instant when asked, and
