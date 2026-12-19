@@ -1,3 +1,5 @@
+//go:build !windows
+
 package scm
 
 import (
@@ -21,6 +23,7 @@ type fakeSCM struct {
 	services map[string]*fakeService
 	groups   map[string]map[string]bool
 	folders  map[string][]string
+	shown    map[string]string
 	calls    []string
 	refuse   map[string]error
 	task     fakeTask
@@ -42,7 +45,7 @@ type fakeTask struct {
 
 func newFakeSCM() *fakeSCM {
 	return &fakeSCM{services: map[string]*fakeService{}, groups: map[string]map[string]bool{},
-		folders: map[string][]string{}, refuse: map[string]error{}}
+		folders: map[string][]string{}, shown: map[string]string{}, refuse: map[string]error{}}
 }
 
 func (f *fakeSCM) did(call string) error {
@@ -210,6 +213,13 @@ func (f *fakeSCM) Leave(group, sid string) error {
 		f.calls = append(f.calls, "Leave "+sid)
 		delete(f.groups[group], sid)
 	}
+	return nil
+}
+
+func (f *fakeSCM) ShowFolder(folder, sid string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.shown[folder] = sid
 	return nil
 }
 

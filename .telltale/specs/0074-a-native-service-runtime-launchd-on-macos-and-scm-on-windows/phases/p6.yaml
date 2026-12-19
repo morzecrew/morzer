@@ -184,3 +184,33 @@ entries:
   - |-
     drop the runner's lines from the run's log by their prefix: stdout and stderr stay mixed, so a task's facts carry its warnings
   lean: two files for a run
+- n: 13
+  decision: 98
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T13:32:13Z"
+  attempt: 1
+  claim: |-
+    a virtual account cannot read the access list of VarDir\scm, which is SYSTEM's and Administrators' alone, so the runner's protected check of its definition's folder (row 98) fails with error 5 before the program runs; P5 ran its services as LocalSystem, which can
+  evidence: internal/adapters/runtime/scm/manager.go:265-279
+  action: departed
+  proposal: |-
+    ASSUMED: the installation's group may read the access list and attributes of VarDir\scm (READ_CONTROL, FILE_READ_ATTRIBUTES, SYNCHRONIZE; not inherited, no listing), which RFC 0079 decision 32's check accepts since it grants no write; each service's virtual account reads its own definition through the file's own entry
+  options:
+  - |-
+    a read entry for the group, inherited: every service reads every definition and record of its installation
+  - |-
+    the runner skips the check when it cannot read the folder: the check fails open
+  lean: "the group reads the folder's access list alone"
+- n: 14
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T13:32:13Z"
+  attempt: 1
+  claim: |-
+    SCM refuses a virtual account given an empty password, error 1057 (sc.exe create ... obj= "NT SERVICE\X" password= ""), and takes it with none, for a create and for a change of account
+  evidence: internal/adapters/runtime/scm/host_windows.go:152-158
+  action: decided
+  proposal: |-
+    ASSUMED: the scm adapter registers and changes a service's account with no password (NULL), never an empty one

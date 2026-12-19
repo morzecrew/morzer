@@ -35,6 +35,10 @@ type host interface {
 	// GiveFolder makes folder, private to SYSTEM and Administrators, and lets
 	// each of sids write in it.
 	GiveFolder(folder string, sids ...string) error
+	// ShowFolder makes folder private to SYSTEM and Administrators, but for
+	// the account sid, which may read its access list and attributes, as the
+	// runner checks the folder its definition is in, and nothing in it.
+	ShowFolder(folder, sid string) error
 }
 
 // startType is when SCM starts a service.

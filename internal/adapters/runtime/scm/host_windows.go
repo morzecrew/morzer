@@ -150,9 +150,11 @@ func (winHost) Create(name string, c config) error {
 	}
 	defer func() { _ = m.Disconnect() }()
 	account, start := registration(name, c)
+	// No password, not an empty one: SCM refuses a virtual account given
+	// one, with error 1057.
 	h, err := windows.CreateService(m.Handle, wide(name), wide(name), windows.SERVICE_ALL_ACCESS,
 		windows.SERVICE_WIN32_OWN_PROCESS, start, windows.SERVICE_ERROR_NORMAL, wide(c.Command),
-		nil, nil, nil, wide(account), wide(""))
+		nil, nil, nil, wide(account), nil)
 	if err != nil {
 		return domain.RuntimeError(err, "cannot register service %s", name)
 	}
@@ -164,10 +166,10 @@ func (winHost) Create(name string, c config) error {
 func (winHost) Update(name string, c config) error {
 	return with(name, func(s *mgr.Service) error {
 		account, start := registration(name, c)
-		// An empty password, not none: an account changed to a virtual one
-		// or to LocalSystem takes no password.
+		// No password, as Create gives none: a virtual account and
+		// LocalSystem take none, and SCM changes either to the other without.
 		if err := windows.ChangeServiceConfig(s.Handle, windows.SERVICE_NO_CHANGE, start, windows.SERVICE_NO_CHANGE,
-			wide(c.Command), nil, nil, nil, wide(account), wide(""), wide(name)); err != nil {
+			wide(c.Command), nil, nil, nil, wide(account), nil, wide(name)); err != nil {
 			return domain.RuntimeError(err, "cannot update service %s", name)
 		}
 		if c.Restart == "" {
@@ -324,14 +326,24 @@ func members(call *windows.LazyProc, group, sid string, done ...windows.Errno) e
 // control and each of sids modify, inheritance off, so a service's account
 // writes and rotates its log there and nowhere else (row 100).
 func (winHost) GiveFolder(folder string, sids ...string) error {
+	var aces string
+	for _, sid := range sids {
+		aces += "(A;OICI;0x1301bf;;;" + sid + ")" // modify
+	}
+	return setFolder(folder, aces)
+}
+
+func (winHost) ShowFolder(folder, sid string) error {
+	return setFolder(folder, "(A;;0x120080;;;"+sid+")") // READ_CONTROL, FILE_READ_ATTRIBUTES and SYNCHRONIZE
+}
+
+// setFolder makes folder and gives it the access list of the machine's tree
+// and aces.
+func setFolder(folder, aces string) error {
 	if err := atomicfs.MkdirAll(folder, 0o700); err != nil {
 		return err
 	}
-	sddl := "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
-	for _, sid := range sids {
-		sddl += "(A;OICI;0x1301bf;;;" + sid + ")"
-	}
-	sd, err := windows.SecurityDescriptorFromString(sddl)
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)" + aces)
 	if err != nil {
 		return domain.Internal(err, "cannot build the access list for %s", folder)
 	}

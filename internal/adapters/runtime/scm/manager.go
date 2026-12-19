@@ -263,10 +263,17 @@ func (m *manager) register(name string, def nativeplan.Definition, path string, 
 		return registered{}, err
 	}
 	if sid != "" {
-		if _, err := m.host.Group(groupName(m.product), true); err != nil {
+		// A virtual account reads its definition through its own access,
+		// and the folder's access list, which the runner checks, through
+		// the installation's group (p6#13).
+		group, err := m.host.Group(groupName(m.product), true)
+		if err != nil {
 			return registered{}, err
 		}
 		if err := m.host.Join(groupName(m.product), sid); err != nil {
+			return registered{}, err
+		}
+		if err := m.host.ShowFolder(m.dir, group); err != nil {
 			return registered{}, err
 		}
 	}

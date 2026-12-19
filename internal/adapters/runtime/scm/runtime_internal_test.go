@@ -1,3 +1,5 @@
+//go:build !windows
+
 package scm
 
 import (
@@ -60,6 +62,8 @@ type rig struct {
 }
 
 // newRig is the "demo" installation on a fake SCM, its release at 1.0.0.
+// Off Windows alone: there a tree under the user's profile is one the
+// payload guard refuses, and test/scm runs the adapter against SCM itself.
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	root := t.TempDir()
@@ -115,6 +119,8 @@ func TestUpRegistersEachService(t *testing.T) {
 		"Create Morzer.demo.app", "Group Morzer.demo", "Join " + app, "Start Morzer.demo.app",
 	}, calls)
 	assert.NotContains(t, h.f.groups["Morzer.demo"], ks, "LocalSystem is no account to join")
+	assert.Equal(t, map[string]string{filepath.Join(h.paths.VarDir, "scm"): "S-1-5-21-Morzer.demo"}, h.f.shown,
+		"the runner checks its definition's folder, as its account")
 
 	copyPath := filepath.Join(h.paths.VarDir, "scm", "bin", "aaaa", "morzer.exe")
 	data, err := os.ReadFile(copyPath)
