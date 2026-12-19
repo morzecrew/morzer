@@ -501,7 +501,13 @@ func stepRenderSecrets(d *Deps, inst domain.Installation, rel domain.Release, op
 			files := engine.MustGet[[]ports.RenderedFile](st, engine.KeyRenderedFiles)
 			schema := engine.MustGet[domain.SecretSchema](st, engine.KeySecretSchema)
 			for _, f := range files {
-				ok, detail, err := atomicfs.CheckMode(f.Path, 0o400)
+				// Read by the accounts the render named, on Windows.
+				decl, declared := schema.Declaration(f.Name)
+				readers, err := d.SecretReaders(ctx, decl.Services)
+				if err != nil {
+					return err
+				}
+				ok, detail, err := atomicfs.CheckMode(f.Path, 0o400, readers...)
 				if err != nil {
 					return err
 				}
@@ -516,7 +522,7 @@ func stepRenderSecrets(d *Deps, inst domain.Installation, rel domain.Release, op
 				// the engine reads as one user, every file is that
 				// user's (RFC 0055 decision 17).
 				uid, gid := os.Geteuid(), -1
-				if decl, found := schema.Declaration(f.Name); found && decl.Owner.Set {
+				if declared && decl.Owner.Set {
 					uid, gid = decl.Owner.IDs()
 				}
 				if user := d.SelectedEngineUser(); user != nil {

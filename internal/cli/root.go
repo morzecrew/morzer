@@ -1161,6 +1161,9 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 		// Asked at each render too: under launchd each service passes
 		// through the directory to its own file.
 		sopsage.WithRenderDirMode(func() fs.FileMode { return deps.SecretsDirMode() }),
+		sopsage.WithRenderReaders(func(ctx context.Context, services []string) ([]string, error) {
+			return deps.SecretReaders(ctx, services)
+		}),
 	}
 	if engineUser != nil {
 		// Asked at each render, of the runtime the installation selected:

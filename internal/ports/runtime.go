@@ -796,6 +796,18 @@ type HostSecretReader interface {
 	ReadsSecretsOnHost()
 }
 
+// SecretAccounts is a runtime whose services read their rendered secrets on
+// the host as accounts no uid names: scm, each service its own virtual
+// account (RFC 0079 decision 4).
+//
+// Optional and type-asserted. SecretReaders names, as SIDs, the accounts that
+// may read a file services take: each one's, or, for no services, those of
+// every service of the installation product. Every render asks it, and a
+// file is written readable by those alone, besides SYSTEM and Administrators.
+type SecretAccounts interface {
+	SecretReaders(ctx context.Context, product string, services []string) ([]string, error)
+}
+
 // ServiceImager reports the image each service of a resolved configuration
 // runs, whether or not anything is running it.
 //

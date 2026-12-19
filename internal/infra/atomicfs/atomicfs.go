@@ -27,7 +27,10 @@ import (
 // The temp file is created in the destination directory rather than /tmp
 // because rename is only atomic within a filesystem, and /tmp is frequently a
 // different one.
-func WriteFile(path string, data []byte, mode fs.FileMode) error {
+//
+// On Windows each of readers, a SID, may read the file besides those its mode
+// names (RFC 0079 decision 4); elsewhere they are not read.
+func WriteFile(path string, data []byte, mode fs.FileMode, readers ...string) error {
 	// Captured before MkdirAll: every directory it is about to create needs
 	// its own entry made durable afterwards, up to and including the first
 	// ancestor that already existed -- whose entry for the new chain is the
@@ -54,7 +57,7 @@ func WriteFile(path string, data []byte, mode fs.FileMode) error {
 	// state passes through here. os.CreateTemp opens at 0600, so the window
 	// is narrower than the final mode rather than wider -- but only until
 	// this widens it, which must happen before the file has its real name.
-	if err := chmodFile(t, t.Name(), mode); err != nil {
+	if err := chmodFile(t, t.Name(), mode, readers...); err != nil {
 		return domain.Internal(err, "cannot set mode %04o on temporary file for %s", mode.Perm(), path)
 	}
 	if _, err := t.Write(data); err != nil {
@@ -209,12 +212,12 @@ func WriteFileIn(root *os.Root, rel string, data []byte, mode fs.FileMode) error
 }
 
 // WriteFileInAs is WriteFileIn giving the file to uid and gid, as os.Chown
-// takes them: -1 leaves either one with the writer.
+// takes them: -1 leaves either one with the writer. Readers are WriteFile's.
 //
 // The owner is set on the temp file, after the mode and before the rename, so
 // the file never exists at its final name with the wrong owner. On Windows a
 // uid names no account, and none is set (RFC 0079 decision 4).
-func WriteFileInAs(root *os.Root, rel string, data []byte, mode fs.FileMode, uid, gid int) error {
+func WriteFileInAs(root *os.Root, rel string, data []byte, mode fs.FileMode, uid, gid int, readers ...string) error {
 	if !uidsNameAccounts {
 		uid, gid = -1, -1
 	}
@@ -242,7 +245,7 @@ func WriteFileInAs(root *os.Root, rel string, data []byte, mode fs.FileMode, uid
 		return domain.Internal(err, "cannot write %s", rel)
 	}
 	// Create honours mode only modulo umask, so set it explicitly.
-	if err := chmodFile(f, filepath.Join(root.Name(), tmp), mode); err != nil {
+	if err := chmodFile(f, filepath.Join(root.Name(), tmp), mode, readers...); err != nil {
 		cleanup()
 		return domain.Internal(err, "cannot set mode on %s", rel)
 	}
@@ -271,14 +274,15 @@ func WriteFileInAs(root *os.Root, rel string, data []byte, mode fs.FileMode, uid
 
 // UnchangedIn reports whether rel inside root is already the regular file
 // WriteFileInAs would leave: data, at mode, owned by uid and gid, where -1 is
-// the writer's own id. A file whose group came from its directory instead, as
-// on a Mac, reads as changed, which costs only the write.
-func UnchangedIn(root *os.Root, rel string, data []byte, mode fs.FileMode, uid, gid int) bool {
+// the writer's own id, and on Windows readable by readers. A file whose group
+// came from its directory instead, as on a Mac, reads as changed, which costs
+// only the write.
+func UnchangedIn(root *os.Root, rel string, data []byte, mode fs.FileMode, uid, gid int, readers ...string) bool {
 	// The size first, so a file of any size is read only when it is as long
 	// as data.
 	info, err := root.Lstat(rel)
 	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(data)) ||
-		!samePerm(filepath.Join(root.Name(), rel), info.Mode().Perm(), mode.Perm()) {
+		!samePerm(filepath.Join(root.Name(), rel), info.Mode().Perm(), mode.Perm(), readers...) {
 		return false
 	}
 	if !uidsNameAccounts {
@@ -335,11 +339,11 @@ func MkdirAll(path string, mode fs.FileMode) error {
 
 // chmodFile sets an open file's mode, and on Windows the access list the mode
 // names (RFC 0079 decision 3).
-func chmodFile(f *os.File, path string, mode fs.FileMode) error {
+func chmodFile(f *os.File, path string, mode fs.FileMode, readers ...string) error {
 	if err := f.Chmod(mode); err != nil {
 		return err
 	}
-	return applyTemplate(path, mode, false)
+	return applyTemplate(path, mode, false, readers...)
 }
 
 // Chmod is os.Chmod for a file, and on Windows the access list the mode names
@@ -585,8 +589,9 @@ func ReadSymlink(link string) (string, error) {
 
 // CheckMode verifies a path's permission bits, returning a description of the
 // mismatch rather than an error -- `doctor` reports these as findings, not as
-// failures of `doctor` itself.
-func CheckMode(path string, want fs.FileMode) (ok bool, detail string, err error) {
+// failures of `doctor` itself. On Windows the access list compared is the one
+// WriteFile gives a file read by readers.
+func CheckMode(path string, want fs.FileMode, readers ...string) (ok bool, detail string, err error) {
 	info, statErr := os.Stat(path)
 	if statErr != nil {
 		if errors.Is(statErr, fs.ErrNotExist) {
@@ -597,7 +602,7 @@ func CheckMode(path string, want fs.FileMode) (ok bool, detail string, err error
 	if !info.IsDir() && want.IsDir() {
 		return false, "is not a directory", nil
 	}
-	detail, err = modeDiffers(path, info, want)
+	detail, err = modeDiffers(path, info, want, readers...)
 	return detail == "", detail, err
 }
 

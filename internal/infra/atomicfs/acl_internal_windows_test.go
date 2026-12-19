@@ -84,6 +84,31 @@ func TestAModeSetsTheTemplateItNames(t *testing.T) {
 	})
 }
 
+// A file read by a service's account names it in its access list: written
+// with it, unchanged with it, and changed without it, so a render that drops a
+// reader writes the file again.
+func TestAReaderIsNamedInTheTemplate(t *testing.T) {
+	const reader = "S-1-5-80-3292389701-2561378477-2146641465-1454337973-3516939551"
+	dir := t.TempDir()
+	require.NoError(t, WriteFile(filepath.Join(dir, "secret"), []byte("x"), 0o400, reader))
+	_, aces := daclOf(t, filepath.Join(dir, "secret"))
+	assert.True(t, grants(aces, reader))
+	assert.False(t, grants(aces, sidUsers))
+
+	root, err := os.OpenRoot(dir)
+	require.NoError(t, err)
+	defer func() { _ = root.Close() }()
+	assert.True(t, UnchangedIn(root, "secret", []byte("x"), 0o400, -1, -1, reader))
+	assert.False(t, UnchangedIn(root, "secret", []byte("x"), 0o400, -1, -1), "a reader the render no longer names")
+	ok, _, err := CheckMode(filepath.Join(dir, "secret"), 0o400)
+	require.NoError(t, err)
+	assert.False(t, ok)
+
+	require.NoError(t, WriteFileInAs(root, "env", []byte("y"), 0o400, -1, -1, reader))
+	_, aces = daclOf(t, filepath.Join(dir, "env"))
+	assert.True(t, grants(aces, reader))
+}
+
 // MatchModes gives a file the template its source's mode names even where the
 // mode bits Go shows already match, as they do for any file without the
 // read-only attribute.

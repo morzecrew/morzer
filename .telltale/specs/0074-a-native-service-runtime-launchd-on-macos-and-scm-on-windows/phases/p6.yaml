@@ -152,3 +152,19 @@ entries:
   at: "2026-12-19T13:02:32Z"
   note: |-
     Spike on the Windows 11 VM (build 26300), 2026-12-19: a service SID computed as S-1-5-80 and the SHA-1 of the uppercased name in UTF-16LE matches sc showsid, before the service exists; a service running as its virtual account reads a file through an ACE for its own SID, and through one for a local group it joined (NetLocalGroupAddMembers by SID) after CreateService and before its start, and is refused a file with neither; it writes in a folder granting its SID modify; SCM refuses to start it (Access is denied) from a folder only SYSTEM and Administrators can read, and starts it from one granting Users read and execute; a service returning (true, 7) stops with Win32ExitCode 1066 and ServiceSpecificExitCode 7.
+- n: 11
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T13:11:00Z"
+  attempt: 1
+  claim: |-
+    p6#6 registers a one-shot task at Up, but the shared plan installs no definition for a task and removes one it finds under a task's name, and a task may run any service with its own arguments and environment, a running one included, which one registered service cannot be
+  evidence: internal/adapters/nativeplan/converge.go:353-384
+  action: decided
+  proposal: |-
+    ASSUMED: RunOneShot registers, for each run, a demand-start service Morzer.<installation>.<service>.run running as its own virtual account with restart no, writes the run's definition with a log of the run's own, starts it, waits for it to stop, reads its exit code from SCM and its output from that log, then deletes the service, its definition and its log; a run's account reads what its service reads (supersedes p6#6)
+  options:
+  - |-
+    rewrite the registered one-shot's definition for each run: a task on a running service still needs a second service, and Converge removes the one-shot's
+  lean: "a service for each run, as launchd's .run label"

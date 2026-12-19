@@ -69,7 +69,7 @@ func renameIn(root *os.Root, from, to string) error { return root.Rename(from, t
 const uidsNameAccounts = true
 
 // samePerm compares a file's mode with the one it should have.
-func samePerm(_ string, got, want fs.FileMode) bool { return got == want }
+func samePerm(_ string, got, want fs.FileMode, _ ...string) bool { return got == want }
 
 // available is the free space statfs reports for path.
 func available(path string) (int64, error) {
@@ -87,11 +87,12 @@ func Writable(dir string) error { return unix.Access(dir, unix.W_OK) }
 // openToSync opens path for fsync, which reading is enough for.
 func openToSync(path string) (*os.File, error) { return os.Open(path) }
 
-// applyTemplate does nothing on Unix, where the mode is the access list.
-func applyTemplate(string, fs.FileMode, bool) error { return nil }
+// applyTemplate does nothing on Unix, where the mode is the access list, and
+// a file's readers are its owner and group.
+func applyTemplate(string, fs.FileMode, bool, ...string) error { return nil }
 
 // modeDiffers says how path's mode differs from want, or "".
-func modeDiffers(_ string, info fs.FileInfo, want fs.FileMode) (string, error) {
+func modeDiffers(_ string, info fs.FileInfo, want fs.FileMode, _ ...string) (string, error) {
 	if got := info.Mode().Perm(); got != want.Perm() {
 		return fmt.Sprintf("mode is %04o, expected %04o", got, want.Perm()), nil
 	}
