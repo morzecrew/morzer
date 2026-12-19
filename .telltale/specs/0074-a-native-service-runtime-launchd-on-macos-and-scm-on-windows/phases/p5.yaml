@@ -162,3 +162,194 @@ entries:
   - |-
     a service-specific code other than 0, such as 1: reads as the program's own exit code 1, which it never returned
   lean: ERROR_PROCESS_ABORTED
+- n: 11
+  at: "2026-12-19T01:19:09Z"
+  note: |-
+    Sabotage, 2026-12-19: 25 mutants of the runner and the rotated log. 24 killed: 10 portable on Linux, 14 on Windows 11 26300 under the real SCM with -tags scm. The test's helper process was first left in the program's own process group and writing to NUL, so Ctrl+Break ended it and the job, its kill on close and WaitDelay went unexercised (3 survivors); it now runs in a group of its own, holding the runner's pipe (b2aef040). One survives, by design: starting the program without CREATE_SUSPENDED. The suspended start closes a race between CreateProcess returning and the job taking the process, which lasts microseconds and which no test can lose on purpose; the spike showed the start is suspended (without PROCESS_SUSPEND_RESUME the program never ran, p5#4).
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T01:19:15Z"
+  attempt: 1
+  claim: |-
+    p5#8 had a rotation a reader refuses tried again at the next write past the limit, but each try renames through atomicfs.Rename, which waits out sharing violations before it gives up, so trying at every write would hold up every line the program writes while a reader holds the log
+  evidence: internal/infra/atomicfs/owner_windows.go:87-99
+  action: decided
+  proposal: |-
+    ASSUMED: replaces p5#8's last clause: a rotation that a reader holding the log refuses leaves the log where it is and is tried again once the log has grown another tenth of the limit (1 MB), so a reader holds up one write in each megabyte, not every write
+  options:
+  - |-
+    try at every write past the limit: each line waits out the rename's retries while a reader holds the log
+  lean: try again after another tenth of the limit
+- n: 13
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    row 10 has the runner load a verified definition per installation; one definition per service, named on that service's own command line, lets the runner take no service name and SCM tell the services apart, where one per installation would need both
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:43
+  action: departed
+  proposal: |-
+    ASSUMED: each service of the scm runtime has a definition of its own, whose path its command line names; the runner reads that one alone
+  options:
+  - |-
+    one definition per installation, the service named on the command line: a second argument, and a file every service of the installation rereads at each start
+  lean: one definition per service
+- n: 14
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    row 10 says the definition is verified, but not how far: the runner checks only the definition's own folder, which passes when absent; not the folders above it, the file's own access list, or the program, env file and log it names
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:97-106
+  action: departed
+  proposal: |-
+    ASSUMED: the runner refuses a definition whose folder fails RFC 0079 decision 32's protected check; the folders above it are the machine's tree, which every elevated command checks, and the program, env file and log are where the scm runtime puts them, in that tree. A definition file given a looser access list than its folder's is not caught
+  options:
+  - |-
+    also check the file's own access list: a check of its own for a file, for a list only an administrator could loosen
+  - |-
+    check every folder up to the machine's root: the runner would have to know the root, which a service's command line does not carry
+  lean: the folder alone
+- n: 15
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    §5.8 has the runner give the program its grace period, then terminate it; when the runner cannot allocate a console, Ctrl+Break cannot be sent, and a grace period would only delay the end of a program nothing has asked to stop
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:141
+  action: departed
+  proposal: |-
+    ASSUMED: when Ctrl+Break cannot be sent, as when the runner has no console, a stop terminates the job at once, writing why to the service's log
+  options:
+  - |-
+    wait stop_timeout anyway: a stop that takes the whole timeout to do what it does at once
+  lean: terminate at once
+- n: 16
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    §5.8 has the runner capture the program's output, but not when a line is stamped, whether stdout and stderr stay apart, or whether the runner writes there itself
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:154
+  action: decided
+  proposal: |-
+    ASSUMED: the program's stdout and stderr share one pipe and one log, in the order the runner reads them, each line stamped as the runner reads it; the runner's own lines, why the program ended or was terminated and a start that failed, go to the same log prefixed 'morzer: '
+  options:
+  - "two logs, one per stream: the order between them is lost"
+  - |-
+    the runner's lines to the event log: an event source to register, and an operator who looks in two places
+  lean: one log, stamped as read
+- n: 17
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    §5.8 says what SCM is told of a stop and a crash, not of a runner that cannot start the program at all: a definition refused, a log that cannot be opened, a program that is not there
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:112-121
+  action: decided
+  proposal: |-
+    ASSUMED: a failure before the program runs ends the service with the Windows error it carries, such as ERROR_FILE_NOT_FOUND for a program that is not there, and with ERROR_BAD_CONFIGURATION when it carries none; SCM records it, and recovery actions treat it as a failure
+  options:
+  - |-
+    a service-specific code of the runner's own: reads as the program's exit code
+  lean: the Windows error, else ERROR_BAD_CONFIGURATION
+- n: 18
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T01:29:10Z"
+  attempt: 1
+  claim: |-
+    a program that is not an .exe is not started as named: Windows runs a .bat or .cmd through cmd.exe, which reads its arguments as a shell does, and a name with no extension is looked up through PATHEXT, against §5.8's start without a shell
+  evidence: internal/adapters/runtime/scm/runner/definition.go:62-66
+  action: decided
+  proposal: |-
+    ASSUMED: the runner refuses a definition whose program is not an absolute path ending in .exe, in any case
+  options:
+  - |-
+    quote arguments for cmd.exe: a second quoting to get right for every value a release passes
+  lean: refuse anything but an .exe
+- n: 19
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T01:29:24Z"
+  attempt: 1
+  claim: |-
+    under a virtual service account the runner could read neither its definition nor its env file: ops writes the env file 0400 in a 0700 folder, which on Windows grants SYSTEM and Administrators alone, and the account must write its log in a folder the runner's protected check would refuse for a definition; P5's tests run every service as LocalSystem
+  evidence: internal/lifecycle/ops/ops.go:509-529
+  action: departed
+  proposal: |-
+    ASSUMED: P6 gives each service's account, by its NT SERVICE SID, read on the service's definition and env file and write on a log folder of the service's own, kept apart from the definition's folder, which stays SYSTEM's and Administrators' alone; P6's tests run a service under its virtual account
+  options:
+  - |-
+    the log beside the definition: the folder the account may write fails the check the runner makes of the definition's
+  lean: the log in a folder of its own
+- n: 20
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T01:29:24Z"
+  attempt: 1
+  claim: |-
+    rows 52 and 60 give a zero stop_timeout and an absent working_dir the adapter's defaults; the runner refuses a stop timeout that is not positive, and runs a program with no working directory where SCM starts the runner, System32
+  evidence: internal/adapters/runtime/scm/runner/definition.go:71-76
+  action: decided
+  proposal: |-
+    ASSUMED: P6's adapter writes every definition with its stop timeout and working directory resolved, the defaults of rows 52 and 60 applied; the runner applies no default of its own
+  options:
+  - "defaults in the runner too: two places that must agree on them"
+  lean: the adapter resolves, the runner refuses
+- n: 21
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T01:29:24Z"
+  attempt: 1
+  claim: |-
+    a scheduled task's log on Windows rotated only when a run opened it (RFC 0079 p4#2); sharing one rotated log with the runner makes a run that writes past 10 MB rotate it as it writes too
+  evidence: internal/cli/tasklog.go:71
+  action: decided
+  proposal: |-
+    ASSUMED: a scheduled task's log on Windows is rotated when a run opens it and as the run writes past 10 MB, from the implementation the SCM runner uses
+  options:
+  - |-
+    keep the task log's own open-time rotation: two implementations of one rule
+  lean: one implementation
+- n: 22
+  at: "2026-12-19T01:29:24Z"
+  note: |-
+    Review, 2026-12-19, recorded here rather than changed: __service-run is handed to the runner on every platform, so off Windows it refuses with its own message and exit 2, where cobra answered an unknown command with exit 2 before (internal/cli/root.go:213). No CHANGELOG entry: the runner reaches an operator only once P6 registers a service, and no release ships the Windows zip before its acceptance run (RFC 0079 row 114), so the task log's rotation as it writes reaches no Windows operator yet either; P6's entry says both.
+- n: 23
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T01:29:30Z"
+  attempt: 1
+  claim: |-
+    row 1, §5.1, §5.8 and §6 name P5 as the SCM adapter that corrects the shared layer and runs the contract batteries; since the owner split P5 on 2026-12-19, the runner is P5 and the adapter P6, and P5 changes no shared interface
+  evidence: |-
+    .telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/decisions.yaml:8-12
+  action: departed
+  proposal: |-
+    ASSUMED: amends row 1: SCM, the second adapter, is P6, split from P5's runner on 2026-12-19; P6 corrects the shared layer's interfaces, each correction logged, and runs the contract batteries
+  options:
+  - |-
+    leave row 1 naming P5: a reader of the row looks for the adapter in the runner's phase
+  lean: amend row 1 to name P6
+- n: 24
+  at: "2026-12-19T01:29:30Z"
+  review: |-
+    21 findings: 3 fixed (.exe only, a shutdown and a preshutdown tested, the dispatch tested; e82407ee), 13 logged (p5#13-p5#22, p5#23), 5 already logged (p5#2, p5#5/#10, p5#6, p5#8/#12)
