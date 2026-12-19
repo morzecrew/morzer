@@ -256,6 +256,7 @@ var (
 	netLocalGroupDel        = netapi32.NewProc("NetLocalGroupDel")
 	netLocalGroupAddMembers = netapi32.NewProc("NetLocalGroupAddMembers")
 	netLocalGroupDelMembers = netapi32.NewProc("NetLocalGroupDelMembers")
+	netLocalGroupGetMembers = netapi32.NewProc("NetLocalGroupGetMembers")
 	netLocalGroupGetInfo    = netapi32.NewProc("NetLocalGroupGetInfo")
 )
 
@@ -353,31 +354,55 @@ func (winHost) DeleteGroup(name string) error {
 	return nil
 }
 
-func (winHost) Join(group, sid string) (bool, error) {
+func (winHost) Member(group, sid string) (bool, error) {
+	want, err := windows.StringToSid(sid)
+	if err != nil {
+		return false, domain.Internal(err, "%s is not a SID", sid)
+	}
+	var buf *localGroupMembersInfo0
+	var read, total uint32
+	r, _, _ := netLocalGroupGetMembers.Call(0, uintptr(unsafe.Pointer(wide(group))), 0, uintptr(unsafe.Pointer(&buf)), uintptr(maxPreferredLength), uintptr(unsafe.Pointer(&read)), uintptr(unsafe.Pointer(&total)), 0) //nolint:gosec // the group, and what the call fills
+	if e := windows.Errno(r); e != 0 {
+		return false, domain.RuntimeError(e, "cannot read the members of the local group %s", group)
+	}
+	if buf == nil {
+		return false, nil
+	}
+	defer func() { _ = windows.NetApiBufferFree((*byte)(unsafe.Pointer(buf))) }() //nolint:gosec // the buffer the call allocated
+
+	members := unsafe.Slice(buf, read) //nolint:gosec // the members the call wrote
+	for _, m := range members {
+		if m.sid.Equals(want) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// maxPreferredLength is MAX_PREFERRED_LENGTH: every member in one buffer.
+const maxPreferredLength = ^uint32(0)
+
+func (winHost) Join(group, sid string) error {
 	return members(netLocalGroupAddMembers, group, sid, errMemberInAlias)
 }
 
 func (winHost) Leave(group, sid string) error {
-	_, err := members(netLocalGroupDelMembers, group, sid, errMemberNotInAlias, nerrGroupNotFound, errNoSuchMember)
-	return err
+	return members(netLocalGroupDelMembers, group, sid, errMemberNotInAlias, nerrGroupNotFound, errNoSuchMember)
 }
 
-// members adds sid to group, or takes it out, through call, and says whether
-// it changed the group; an error in done is what was asked for already.
-func members(call *windows.LazyProc, group, sid string, done ...windows.Errno) (bool, error) {
+// members adds sid to group, or takes it out, through call; an error in done
+// is what was asked for already.
+func members(call *windows.LazyProc, group, sid string, done ...windows.Errno) error {
 	s, err := windows.StringToSid(sid)
 	if err != nil {
-		return false, domain.Internal(err, "%s is not a SID", sid)
+		return domain.Internal(err, "%s is not a SID", sid)
 	}
 	info := localGroupMembersInfo0{sid: s}
 	r, _, _ := call.Call(0, uintptr(unsafe.Pointer(wide(group))), 0, uintptr(unsafe.Pointer(&info)), 1) //nolint:gosec // the group and LOCALGROUP_MEMBERS_INFO_0, as the call takes them
-	if e := windows.Errno(r); e != 0 {
-		if slices.Contains(done, e) {
-			return false, nil
-		}
-		return false, domain.RuntimeError(e, "cannot change the members of the local group %s", group)
+	if e := windows.Errno(r); e != 0 && !slices.Contains(done, e) {
+		return domain.RuntimeError(e, "cannot change the members of the local group %s", group)
 	}
-	return true, nil
+	return nil
 }
 
 // GiveFolder makes folder, then gives it SYSTEM's and Administrators' full

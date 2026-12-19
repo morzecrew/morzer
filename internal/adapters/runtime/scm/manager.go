@@ -252,8 +252,9 @@ func (m *manager) register(ctx context.Context, name string, def nativeplan.Defi
 	if err != nil {
 		return registered{}, err
 	}
-	service := def.Service
-	if err := m.host.GiveFolder(m.logDir(service), m.writers(service)...); err != nil {
+	// The folder of its log is the account's own: a run's output, read as
+	// its result, is written by nothing else.
+	if err := m.host.GiveFolder(filepath.Dir(files.Log), serviceSID(name)); err != nil {
 		return registered{}, err
 	}
 	data, err := render(def, files)
@@ -295,6 +296,15 @@ func (m *manager) register(ctx context.Context, name string, def nativeplan.Defi
 		if err := m.settled(ctx, name); err != nil {
 			return registered{}, err
 		}
+		// A hold made during the wait is read where it is written, as
+		// the one before it was (row 27).
+		now, _, err := m.host.Query(name)
+		if err != nil {
+			return registered{}, err
+		}
+		if now.Config.Start == startDisabled {
+			c.Start = startDisabled
+		}
 	}
 	if err := atomicfs.WriteFile(path, data, 0o600, readers...); err != nil {
 		return registered{}, err
@@ -317,7 +327,7 @@ func (m *manager) register(ctx context.Context, name string, def nativeplan.Defi
 		if err != nil {
 			return registered{}, err
 		}
-		if _, err := m.host.Join(groupName(m.product), sid); err != nil {
+		if err := m.host.Join(groupName(m.product), sid); err != nil {
 			return registered{}, err
 		}
 		if err := m.host.ShowFolder(m.dir, group); err != nil {
@@ -326,12 +336,6 @@ func (m *manager) register(ctx context.Context, name string, def nativeplan.Defi
 		return registered{account: account, runner: copyPath, digest: digest(data), group: group}, nil
 	}
 	return registered{account: account, runner: copyPath, digest: digest(data)}, nil
-}
-
-// writers is the accounts that write in a service's log folder: the
-// service's own, and its runs'.
-func (m *manager) writers(service string) []string {
-	return []string{serviceSID(m.name(service)), serviceSID(runName(m.product, service))}
 }
 
 // render is the runner's definition of def, with the files given, its stop
@@ -394,8 +398,13 @@ func (m *manager) settled(ctx context.Context, name string) error {
 	defer cancel()
 	for {
 		st, ok, err := m.host.Query(name)
-		if err != nil || !ok || st.State != stateStarting {
+		switch {
+		case err != nil:
 			return err
+		case !ok:
+			return domain.RuntimeError(nil, "SCM deleted service %s as it was written", name)
+		case st.State != stateStarting:
+			return nil
 		}
 		select {
 		case <-wait.Done():
@@ -507,9 +516,8 @@ func (m *manager) setStart(name string, r record, disabled bool) error {
 // the definitions' folder its runner reads. One put back, or put in a group
 // other than the one it was, runs on a token without the group, so its
 // record no longer says what it started as, and the Up that follows restarts
-// it, unless it is held. A group other than the one recorded is recorded
-// before the account joins it, so an Up that stops between the two still
-// owes the restart.
+// it, unless it is held. The restart owed is recorded before the account
+// joins, so an Up that stops between the two still owes it.
 func (m *manager) rejoin() error {
 	units, err := m.units()
 	if err != nil {
@@ -529,20 +537,19 @@ func (m *manager) rejoin() error {
 				return err
 			}
 		}
-		stale := r.Group != group
-		if stale {
+		sid := serviceSID(m.name(u.Service))
+		in, err := m.host.Member(groupName(m.product), sid)
+		if err != nil {
+			return err
+		}
+		if (r.Group != group || !in) && (r.Group != group || r.StartedAs != "") {
 			r.Group, r.StartedAs = group, ""
 			if err := m.write(u.Service, r); err != nil {
 				return err
 			}
 		}
-		added, err := m.host.Join(groupName(m.product), serviceSID(m.name(u.Service)))
-		if err != nil {
-			return err
-		}
-		if added && !stale {
-			r.StartedAs = ""
-			if err := m.write(u.Service, r); err != nil {
+		if !in {
+			if err := m.host.Join(groupName(m.product), sid); err != nil {
 				return err
 			}
 		}
@@ -585,7 +592,7 @@ func (m *manager) Remove(ctx context.Context, service string) error {
 // runFiles is where a task's run of service keeps its definition and what
 // it writes (p6#11, p6#12).
 func (m *manager) runFiles(service string) (path string, files runner.Definition) {
-	dir := m.logDir(service)
+	dir := m.logDir(service + ".run")
 	return filepath.Join(m.dir, service+".run.json"), runner.Definition{
 		Log: filepath.Join(dir, service+".run.log"), EnvFile: m.envFiles[service],
 		Stdout: filepath.Join(dir, service+".run.out"), Stderr: filepath.Join(dir, service+".run.err"),

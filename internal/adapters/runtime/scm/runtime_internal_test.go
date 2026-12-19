@@ -145,7 +145,7 @@ func TestUpRegistersEachService(t *testing.T) {
 	assert.Equal(t, 30*time.Second, d.StopTimeout)
 	assert.Equal(t, exitTimeOut, h.definition(t, "killswitch").StopTimeout, "the default, resolved")
 	assert.NotEmpty(t, d.WorkingDir)
-	assert.Equal(t, []string{app, serviceSID("Morzer.demo.app.run")}, h.f.folders[filepath.Dir(d.Log)])
+	assert.Equal(t, []string{app}, h.f.folders[filepath.Dir(d.Log)], "a run of app could write app's log")
 	_, err = os.Stat(filepath.Join(h.paths.VarDir, "scm", "migrate.json"))
 	assert.ErrorIs(t, err, os.ErrNotExist, "a task is registered for its run alone")
 
@@ -222,7 +222,7 @@ func TestRunOneShotRunsAServiceOfItsOwn(t *testing.T) {
 	assert.Equal(t, []string{"Stop " + run, "Delete " + run, "Create " + run, "Group Morzer.demo",
 		"Join " + serviceSID(run), "Start " + run, "Leave " + serviceSID(run), "Delete " + run}, calls)
 	assert.Empty(t, h.f.services)
-	entries, err := os.ReadDir(filepath.Join(h.paths.VarDir, "logs", "migrate"))
+	entries, err := os.ReadDir(filepath.Join(h.paths.VarDir, "logs", "migrate.run"))
 	require.NoError(t, err)
 	assert.Empty(t, entries)
 }
@@ -468,9 +468,13 @@ func TestDownLeavesNoRunAndNoFile(t *testing.T) {
 // stopped through SCM did not finish.
 func TestRunOneShotReportsWhatTheRunLeftAndAStop(t *testing.T) {
 	h := newRig(t)
+	h.f.task = fakeTask{win32: errServiceSpecific, specific: 2}
 	h.f.refuse["Delete Morzer.demo.migrate.run"] = errors.New("access denied")
-	_, err := h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{})
-	require.Error(t, err)
+	out, err := h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{})
+	require.NoError(t, err, "a run that finished is reported as it finished, its leftovers the next run's")
+	assert.Equal(t, 2, out.ExitCode)
+	_, err = h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{})
+	require.Error(t, err, "the next run started over what the last left")
 	assert.Contains(t, err.Error(), "access denied")
 
 	h = newRig(t)
@@ -584,4 +588,70 @@ func TestRunOneShotReportsAStopThatFailed(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "did not finish within")
 	assert.Contains(t, err.Error(), "the stop was refused")
+}
+
+// A run's output is written by the run's account alone: the steady service
+// of the same name cannot write what is read as the run's result.
+func TestARunWritesItsOutputAlone(t *testing.T) {
+	h := newRig(t)
+	_, err := h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{})
+	require.NoError(t, err)
+	_, files := h.r.manager(h.cfg).runFiles("migrate")
+	assert.Equal(t, []string{serviceSID("Morzer.demo.migrate.run")}, h.f.folders[filepath.Dir(files.Stdout)])
+	assert.Equal(t, filepath.Dir(files.Stdout), filepath.Dir(files.Log))
+}
+
+// A hold an operator makes while a write waits out a starting runner is kept.
+func TestAHoldMadeWhileARunnerStartsIsKept(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	app := h.f.services["Morzer.demo.app"]
+	app.st.State = stateStarting
+	// The write reads it starting, then waits; by then its runner runs,
+	// and the operator has disabled it.
+	h.duringTheWait("Morzer.demo.app", func(s *fakeService) { s.st.State, s.st.Config.Start = stateRunning, startDisabled })
+	file := filepath.Join(h.cfg.WorkingDir, "services.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(serviceFile,
+		"    stop_timeout: 30s\n", "    stop_timeout: 31s\n", 1)), 0o644))
+	// The restart that follows is refused, as SCM refuses to start a
+	// service an operator disabled.
+	require.Error(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}))
+	assert.Equal(t, startDisabled, app.st.Config.Start, "the write lifted the operator's hold")
+}
+
+// An account put back in the group by an Up that stopped once it had joined
+// still has its service restarted by the next.
+func TestARestartOwedOutlivesAnUpStoppedAtTheJoin(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	sid := serviceSID("Morzer.demo.app")
+	delete(h.f.groups["Morzer.demo"], sid)
+	h.f.refuse["Join "+sid] = errors.New("the Up stopped here")
+	require.Error(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}))
+	delete(h.f.refuse, "Join "+sid)
+	calls := h.up(t)
+	assert.Contains(t, calls, "Stop Morzer.demo.app", "its process runs without the group")
+}
+
+// A service SCM deleted while a write waited on it is no service settled: the
+// write fails rather than record a registration SCM no longer has.
+func TestAServiceDeletedDuringAWaitFailsTheWrite(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	h.f.services["Morzer.demo.app"].st.State = stateStarting
+	h.duringTheWait("Morzer.demo.app", func(s *fakeService) { s.deleted = 0 })
+	file := filepath.Join(h.cfg.WorkingDir, "services.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(serviceFile,
+		"    stop_timeout: 30s\n", "    stop_timeout: 31s\n", 1)), 0o644))
+	err := h.r.Up(ctx, h.cfg, ports.UpOptions{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "SCM deleted service Morzer.demo.app as it was written")
+}
+
+// duringTheWait has then happen to service name as a write's wait first reads
+// it: the write gives the service its log folder, reads it, then waits.
+func (h *rig) duringTheWait(name string, then func(*fakeService)) {
+	h.f.given[serviceSID(name)] = func() {
+		h.f.queried[name] = func(*fakeService) { h.f.queried[name] = then }
+	}
 }

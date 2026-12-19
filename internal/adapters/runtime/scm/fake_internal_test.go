@@ -28,9 +28,14 @@ type fakeSCM struct {
 	refuse   map[string]error
 	fails    map[string]uint32 // a service that stops as it starts, with this code
 	pending  map[string]bool   // a service that stays start-pending
-	task     fakeTask
-	lingers  int
-	nextPid  uint32
+	// queried is what happens to a service as it is next queried, and given
+	// what happens as a folder is given to an account, which a write does
+	// before it reads the service.
+	queried map[string]func(*fakeService)
+	given   map[string]func()
+	task    fakeTask
+	lingers int
+	nextPid uint32
 }
 
 type fakeService struct {
@@ -48,7 +53,7 @@ type fakeTask struct {
 func newFakeSCM() *fakeSCM {
 	return &fakeSCM{services: map[string]*fakeService{}, groups: map[string]map[string]bool{},
 		folders: map[string][]string{}, shown: map[string]string{}, refuse: map[string]error{}, fails: map[string]uint32{},
-		pending: map[string]bool{}}
+		pending: map[string]bool{}, queried: map[string]func(*fakeService){}, given: map[string]func(){}}
 }
 
 func (f *fakeSCM) did(call string) error {
@@ -91,6 +96,10 @@ func (f *fakeSCM) Query(name string) (status, bool, error) {
 			return status{}, false, nil
 		}
 		s.deleted--
+	}
+	if then, ok := f.queried[name]; ok {
+		delete(f.queried, name)
+		then(s)
 	}
 	return s.st, true, nil
 }
@@ -223,18 +232,28 @@ func (f *fakeSCM) DeleteGroup(name string) error {
 	return f.did("DeleteGroup " + name)
 }
 
-func (f *fakeSCM) Join(group, sid string) (bool, error) {
+func (f *fakeSCM) Member(group, sid string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.groups[group] == nil {
 		return false, errors.New("no such group")
 	}
-	added := !f.groups[group][sid]
-	if added {
+	return f.groups[group][sid], nil
+}
+
+// Join adds sid, then answers with the refusal of "Join sid", as an Up
+// stopped once the account had joined.
+func (f *fakeSCM) Join(group, sid string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.groups[group] == nil {
+		return errors.New("no such group")
+	}
+	if !f.groups[group][sid] {
 		f.calls = append(f.calls, "Join "+sid)
 	}
 	f.groups[group][sid] = true
-	return added, nil
+	return f.refuse["Join "+sid]
 }
 
 func (f *fakeSCM) Leave(group, sid string) error {
@@ -258,5 +277,11 @@ func (f *fakeSCM) GiveFolder(folder string, sids ...string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.folders[folder] = sids
+	for _, sid := range sids {
+		if then, ok := f.given[sid]; ok {
+			delete(f.given, sid)
+			then()
+		}
+	}
 	return os.MkdirAll(folder, 0o700)
 }

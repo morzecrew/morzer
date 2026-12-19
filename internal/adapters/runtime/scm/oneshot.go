@@ -48,10 +48,13 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	if err := clean(ctx); err != nil {
 		return ports.ExitResult{}, err
 	}
-	// Cancelled, failed or not, what the run made goes, and a run whose
-	// service stays registered is not a run that succeeded.
+	// Cancelled, failed or not, what the run made goes. A run that did not
+	// finish says why it could not be taken away too; one that finished is
+	// reported as it finished, since what it changed is done, and what it
+	// left is taken away by the next run or the installation's removal.
+	finished := false
 	defer func() {
-		if cerr := clean(context.WithoutCancel(ctx)); cerr != nil {
+		if cerr := clean(context.WithoutCancel(ctx)); cerr != nil && !finished {
 			err = errors.Join(err, cerr)
 		}
 	}()
@@ -65,6 +68,7 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 		return ports.ExitResult{}, err
 	}
 	st, err := r.waitRun(ctx, m, name, what, opts.Timeout)
+	finished = err == nil
 	if err != nil {
 		// A run stopped part way, out of time or cancelled, keeps what it
 		// printed until then (RFC 0035 decision 21), read once it has

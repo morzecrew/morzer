@@ -35,9 +35,10 @@ type host interface {
 	// DeleteGroup deletes the local group when morzer created it, and leaves
 	// one it did not.
 	DeleteGroup(name string) error
-	// Join and Leave add the account sid to the group and take it out, each
-	// done when it already is; Join says whether it added it.
-	Join(group, sid string) (bool, error)
+	// Member says the account sid is in the group. Join and Leave add it
+	// and take it out, each done when it already is.
+	Member(group, sid string) (bool, error)
+	Join(group, sid string) error
 	Leave(group, sid string) error
 	// GiveFolder makes folder, private to SYSTEM and Administrators, and lets
 	// each of sids write in it.
