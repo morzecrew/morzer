@@ -2882,7 +2882,10 @@ contract, and everything in it is deliberately conservative.</p>
 <li><strong>No hook runs on Windows yet.</strong> A release whose <code>requirements.platforms</code>
   lists <code>windows</code> narrows each hook to the other platforms with
   <a href="../manifest/#hooks-for-some-platforms"><code>platforms</code></a>, or is refused when it
-  loads.</li>
+  loads. A <code>backup</code>, <code>restore</code> or <code>migrate</code> hook needs no narrowing when no
+  runtime the release runs on Windows keeps data, since it never runs there:
+  its <code>scm</code> runtime says <code>backup.data: none</code>, and any other runtime is
+  narrowed off Windows with <code>runs_on</code>.</li>
 </ul>
 <h2 id="environment">Environment<a class="headerlink" href="#environment" title="Permanent link">&para;</a></h2>
 <p>Variables are namespaced per product rather than under a fixed prefix. Hooks

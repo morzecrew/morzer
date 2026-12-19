@@ -4448,8 +4448,12 @@ does not — pointing at <code>rotate</code> there would point at a command that
 <td>Under scm, fails while a payload a service runs is not unpacked, or a program copy or a copy of <code>morzer.exe</code> an installed service runs is gone. Who could replace them is the machine tree's check, which every elevated command runs first. <code>apply</code> puts a missing one back.</td>
 </tr>
 <tr>
+<td><code>scm.accounts</code></td>
+<td>Under scm, fails while the installation's group <code>Morzer.&lt;installation&gt;</code> is gone, or the account of a service that runs as its own account is not in it: that service then reads no secret that names no service. A LocalSystem service joins no group, and an installation of LocalSystem services alone needs none. <code>apply</code>, or <code>start</code> while the installation is stopped, makes the group again and puts each account back; a group of the name morzer did not create is named as <code>apply</code> refuses it.</td>
+</tr>
+<tr>
 <td><code>scm.held</code></td>
-<td>Under scm, warns for a service whose start type is disabled while the installation is not stopped: someone disabled it in Services or with <code>sc config</code>, and <code>apply</code> leaves it as they left it. Ok while <code>morzer stop</code> holds the installation.</td>
+<td>Under scm, warns for a service whose start type is disabled while the installation is not stopped, and whose name in Services is not <code>Morzer.&lt;installation&gt;.&lt;service&gt; (stopped by morzer)</code>: someone disabled it in Services or with <code>sc config</code>, and <code>apply</code> leaves it as they left it. Ok while <code>morzer stop</code> holds the installation.</td>
 </tr>
 <tr>
 <td><code>system.platform</code></td>

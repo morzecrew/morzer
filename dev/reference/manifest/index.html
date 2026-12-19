@@ -4393,6 +4393,9 @@ differences:</p>
   folder is the one place the service's account may write.</li>
 <li><strong><code>morzer stop</code> disables each service and stops it</strong>, so neither SCM nor a
   reboot starts it; <code>start</code> enables and starts again what the stop disabled.
+  The same call that disables a service renames it to
+  <code>Morzer.&lt;installation&gt;.&lt;service&gt; (stopped by morzer)</code> in Services, which
+  is how the next <code>apply</code> tells morzer's stop from yours.
   A service you disable yourself is left as you left it, and so is every
   service that depends on it; <code>doctor</code>'s <code>scm.held</code> warns for it.</li>
 <li><strong>A task runs as a service of its own</strong>, <code>Morzer.&lt;installation&gt;.&lt;service&gt;.run</code>,
@@ -4635,7 +4638,10 @@ manager cannot decode it.</p>
 <p>An operation step, a preflight check and a health check can each name the
 platforms they run on. One that names none runs on every platform the release
 runs on. No hook runs on Windows yet, so a release that lists <code>windows</code> narrows
-each hook to the others:</p>
+each hook to the others. A <code>backup</code>, <code>restore</code> or <code>migrate</code> hook needs no
+narrowing when no runtime the release runs on Windows keeps data
+(<code>runtimes.scm.backup.data: none</code>, and every other runtime narrowed off
+Windows with <code>runs_on</code>), since it never runs there:</p>
 <div class="highlight"><pre><span></span><code><span class="nt">requirements</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">linux</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">windows</span><span class="p p-Indicator">]</span>
 <span class="nt">operations</span><span class="p">:</span>
