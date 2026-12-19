@@ -325,6 +325,27 @@ func TestSCMRestartsACrashedServiceAlone(t *testing.T) {
 	assert.Equal(t, worker, l.pid(t, "worker"), "worker was restarted with app")
 }
 
+// A program that exits with a failure is not a crash: its runner reports the
+// service stopped with the program's code, and SCM restarts it only under the
+// flag that has failure actions taken on such a stop, which takes effect as
+// it is set, with no reboot between (row 21).
+func TestSCMRestartsAServiceWhoseProgramFailed(t *testing.T) {
+	l := newLane(t)
+	l.up(t)
+	runner := l.pid(t, "app")
+	out, err := exec.Command("powershell.exe", "-NoProfile", "-Command", //nolint:gosec // the service's own pid
+		fmt.Sprintf("(Get-CimInstance Win32_Process -Filter \"ParentProcessId=%d AND Name='lane.exe'\").ProcessId", runner)).Output()
+	require.NoError(t, err)
+	program := strings.TrimSpace(string(out))
+	require.NotEmpty(t, program, "app's runner started no program")
+	out, err = exec.Command("taskkill.exe", "/F", "/PID", program).CombinedOutput() //nolint:gosec // the service's own program
+	require.NoError(t, err, string(out))
+	require.Eventually(t, func() bool {
+		now := l.pid(t, "app")
+		return now != 0 && now != runner
+	}, time.Minute, 500*time.Millisecond, "SCM did not start app again after its program failed")
+}
+
 // After Stop, SCM refuses to start the service, as at boot, and Start starts
 // it (row 20). Status says stopped, not absent.
 func TestSCMStopHoldsUntilStart(t *testing.T) {
