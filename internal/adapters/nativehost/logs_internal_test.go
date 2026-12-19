@@ -134,3 +134,14 @@ func TestReadOutputScrubsBeforeItKeepsLines(t *testing.T) {
 	got = ReadOutput(out, errs, []string{long})
 	assert.Equal(t, "before\n"+domain.Redacted+"\nafter", got.Output)
 }
+
+// A value of several lines that one stream begins and the other ends is
+// scrubbed where the two meet in Output.
+func TestReadOutputScrubsAValueTheStreamsShare(t *testing.T) {
+	dir := t.TempDir()
+	out, errs := filepath.Join(dir, "out"), filepath.Join(dir, "err")
+	require.NoError(t, os.WriteFile(out, []byte("credential-one\n"), 0o600))
+	require.NoError(t, os.WriteFile(errs, []byte("credential-two\n"), 0o600))
+	got := ReadOutput(out, errs, []string{"credential-one\ncredential-two"})
+	assert.Equal(t, domain.Redacted, got.Output)
+}

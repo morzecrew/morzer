@@ -24,7 +24,7 @@ func TestRedactReaderHoldsBackLessThanAValue(t *testing.T) {
 	got, err := io.ReadAll(x)
 	require.NoError(t, err)
 	assert.LessOrEqual(t, most, x.keep, "the reader held back what it had scrubbed")
-	assert.Equal(t, strings.Repeat(domain.Redacted, (1<<20)/6)+strings.Repeat("0", (1<<20)%6), string(got))
+	assert.Equal(t, domain.Redacted, string(got), "a run the value covers end to end is one placeholder")
 }
 
 // probe reads src 4 KiB at a time, calling check before each read.

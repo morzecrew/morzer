@@ -49,10 +49,11 @@ func newRedactor(values []string) *redactor {
 func Redact(values []string, s string) string { return newRedactor(values).string(s) }
 
 // RedactReader is rd scrubbed of values as it is read, so what is cut,
-// split into lines or dropped afterwards was scrubbed whole first. It scrubs
-// from left to right, the longest value first where several begin, and
-// holds back only what is shorter than a value, which a value read later
-// could still be completing; a value split across reads is matched whole.
+// split into lines or dropped afterwards was scrubbed whole first. Every byte
+// a value covers is scrubbed, values that overlap or run together giving one
+// placeholder, so no part of any is kept. It holds back only what is shorter
+// than a value, which a value read later could still be completing; a value
+// split across reads is matched whole.
 func RedactReader(values []string, rd io.Reader) io.Reader {
 	r := newRedactor(values)
 	if len(r.values) == 0 {
@@ -71,6 +72,10 @@ type redactReader struct {
 	keep     int
 	raw, out []byte
 	err      error
+	// until is where in raw the values found so far stop covering, and
+	// covering says the last byte given out was covered.
+	until    int
+	covering bool
 }
 
 func (x *redactReader) Read(p []byte) (int, error) {
@@ -85,8 +90,9 @@ func (x *redactReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// fill reads on and scrubs each byte no value read later could still begin
-// at: all of them once the source has ended.
+// fill reads on and gives out each byte no value read later could still
+// begin at, all of them once the source has ended: as it is, or, where values
+// cover it, as one placeholder for the run they cover.
 func (x *redactReader) fill() error {
 	buf := make([]byte, 32<<10)
 	n, err := x.src.Read(buf)
@@ -97,17 +103,21 @@ func (x *redactReader) fill() error {
 	}
 	out := make([]byte, 0, len(x.raw))
 	i := 0
-	for i < end {
-		if v := x.at(x.raw[i:]); v > 0 {
-			out = append(out, domain.Redacted...)
-			i += v
+	for ; i < end; i++ {
+		x.until = max(x.until, i+x.at(x.raw[i:]))
+		if i < x.until {
+			if !x.covering {
+				out = append(out, domain.Redacted...)
+			}
+			x.covering = true
 			continue
 		}
+		x.covering = false
 		out = append(out, x.raw[i])
-		i++
 	}
 	x.out = out
 	x.raw = append([]byte(nil), x.raw[i:]...)
+	x.until = max(x.until-i, 0)
 	return err
 }
 

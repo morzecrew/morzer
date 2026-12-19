@@ -34,7 +34,9 @@ func ReadOutput(stdout, stderr string, redact []string) ports.ExitResult {
 	if len(tail) > OutputTailLines {
 		tail = tail[len(tail)-OutputTailLines:]
 	}
-	out.Output = strings.Join(tail, "\n")
+	// A value of several lines one stream begins and the other ends meets
+	// itself here.
+	out.Output = exec.Redact(redact, strings.Join(tail, "\n"))
 	return out
 }
 
