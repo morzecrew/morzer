@@ -115,7 +115,7 @@ func TestAServiceIsRefusedWhatItCannotRun(t *testing.T) {
 				Data: []byte("services:\n  svc: {program: {release: bin/x.exe}, working_dir: '" + dir + "'}\n")}}, windows)
 			require.NoError(t, err, dir)
 		}
-		for _, dir := range []string{"/data", "C:/data", `C:data`, `\\host\share`, `C:\data\`, `C:\a\..\b`, `C:\a\\b`, `C:\a?b`} {
+		for _, dir := range []string{"/data", "C:/data", `C:data`, `\\host\share`, `C:\data\`, `C:\a\..\b`, `C:\a\\b`, `C:\a?b`, "C:\\data\\bad\tname"} {
 			_, err := nativeplan.Parse([]nativeplan.File{{Name: "s.yaml",
 				Data: []byte("services:\n  svc: {program: {release: bin/x.exe}, working_dir: '" + dir + "'}\n")}}, windows)
 			require.Error(t, err, dir)

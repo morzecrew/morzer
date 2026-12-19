@@ -671,7 +671,8 @@ func windowsDir(p string) bool {
 		return true
 	}
 	for _, name := range strings.Split(p[3:], `\`) {
-		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/:*?\"<>|\x00") {
+		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/:*?\"<>|") ||
+			strings.ContainsFunc(name, func(r rune) bool { return r < ' ' }) {
 			return false
 		}
 	}
