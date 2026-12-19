@@ -44,6 +44,11 @@ type Rules struct {
 
 	// Floor is the oldest manager that reads the adapter's files.
 	Floor string
+
+	// Windows says the adapter's services run on Windows, on every host
+	// that reads its files: working_dir is a Windows path, and a release
+	// program is asked for no execute bit, which Windows does not keep.
+	Windows bool
 }
 
 // File is one service file: the name it is reported by, and its bytes.
@@ -326,8 +331,13 @@ func (p Plan) check(s Service) []string {
 	// The default is the program's own root; one written is the host's,
 	// since the release root moves with every release (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, a
 	// release program and the release root).
-	if s.WorkingDir != "" && literal("working_dir", s.WorkingDir) && (!path.IsAbs(s.WorkingDir) ||
-		path.Clean(s.WorkingDir) != s.WorkingDir || strings.ContainsRune(s.WorkingDir, 0)) {
+	switch {
+	case s.WorkingDir == "" || !literal("working_dir", s.WorkingDir):
+	case p.rules.Windows && !windowsDir(s.WorkingDir):
+		add(`working_dir must be an absolute Windows path, such as C:\data, clean, with no / or NUL; ` +
+			"leave it out for the program's own directory")
+	case !p.rules.Windows && (!path.IsAbs(s.WorkingDir) ||
+		path.Clean(s.WorkingDir) != s.WorkingDir || strings.ContainsRune(s.WorkingDir, 0)):
 		add("working_dir must be an absolute, clean path with no NUL; leave it out for the program's own directory")
 	}
 	for _, k := range slices.Sorted(maps.Keys(s.Environment)) {
@@ -648,4 +658,22 @@ func nameLength(s string) int {
 		}
 	}
 	return len(s)
+}
+
+// windowsDir says p is an absolute Windows path as one spelling has it: a
+// drive letter and its root, then names that are neither . nor .., with no
+// character a Windows name cannot hold, and no / (RFC 0074 p6, review).
+func windowsDir(p string) bool {
+	if len(p) < 3 || p[0]|0x20 < 'a' || p[0]|0x20 > 'z' || p[1] != ':' || p[2] != '\\' {
+		return false
+	}
+	if len(p) == 3 {
+		return true
+	}
+	for _, name := range strings.Split(p[3:], `\`) {
+		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/:*?\"<>|\x00") {
+			return false
+		}
+	}
+	return true
 }
