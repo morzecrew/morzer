@@ -253,14 +253,32 @@ func TestAShutdownStopsTheProgram(t *testing.T) {
 				specific, code := runner.Handler(path).Execute(nil, req, status)
 				done <- result{specific, code}
 			}()
-			h.logs(grandchild, 1, 30*time.Second)
-			req <- svc.ChangeRequest{Cmd: cmd}
-			select {
-			case r := <-done:
-				assert.Equal(t, result{false, 0}, r)
-			case <-time.After(30 * time.Second):
-				require.Fail(t, "the program still runs", h.log())
+			// send asks the handler, unless it has ended, and waits for it.
+			var ended *result
+			send := func(c svc.Cmd) {
+				if ended != nil {
+					return
+				}
+				select {
+				case req <- svc.ChangeRequest{Cmd: c}:
+				case r := <-done:
+					ended = &r
+					return
+				case <-time.After(30 * time.Second):
+					require.Fail(t, "the handler took no request", h.log())
+				}
+				select {
+				case r := <-done:
+					ended = &r
+				case <-time.After(30 * time.Second):
+					require.Fail(t, "the program still runs", h.log())
+				}
 			}
+			t.Cleanup(func() { send(svc.Stop) })
+			h.logs(grandchild, 1, 30*time.Second)
+			send(cmd)
+			require.NotNil(t, ended)
+			assert.Equal(t, result{false, 0}, *ended)
 			var states []svc.State
 			for len(status) > 0 {
 				states = append(states, (<-status).State)
@@ -270,6 +288,41 @@ func TestAShutdownStopsTheProgram(t *testing.T) {
 		})
 	}
 }
+
+// A stop SCM sends as the program ends by itself is still a stop, so a
+// requested stop is never reported as a failure that recovery restarts; an
+// interrogation waiting instead is answered, and is no stop.
+func TestAStopRacingTheProgramsEndIsAStop(t *testing.T) {
+	for name, c := range map[string]struct {
+		cmd      *svc.Cmd
+		stopping bool
+	}{
+		"stop":          {ptr(svc.Stop), true},
+		"shutdown":      {ptr(svc.Shutdown), true},
+		"interrogation": {ptr(svc.Interrogate), false},
+		"nothing":       {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := make(chan svc.ChangeRequest)
+			status := make(chan svc.Status, 1)
+			sent := make(chan struct{})
+			go func() {
+				defer close(sent)
+				if c.cmd != nil {
+					req <- svc.ChangeRequest{Cmd: *c.cmd, CurrentStatus: svc.Status{State: svc.Running}}
+				}
+			}()
+			time.Sleep(100 * time.Millisecond) // the request waits to be received
+			assert.Equal(t, c.stopping, runner.Stopping(req, status))
+			<-sent
+			if c.cmd != nil && *c.cmd == svc.Interrogate {
+				assert.Equal(t, svc.Running, (<-status).State)
+			}
+		})
+	}
+}
+
+func ptr[T any](v T) *T { return &v }
 
 // A program that does not end on Ctrl+Break is terminated, with everything it
 // started, once its stop timeout has passed; the stop is still a clean one.
@@ -285,7 +338,7 @@ func TestAProgramThatIgnoresTheBreakIsTerminated(t *testing.T) {
 	assert.Equal(t, uint32(0), st.Win32ExitCode)
 	log := h.log()
 	assert.Contains(t, log, "ignored")
-	assert.Contains(t, log, "did not end within 2s of Ctrl+Break, so it is terminated")
+	assert.Contains(t, log, "did not end within 2s of Ctrl+Break, so it was terminated")
 	gone(t, log)
 }
 

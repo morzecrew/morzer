@@ -63,7 +63,7 @@ func (s *service) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 		return failed(nil, err)
 	}
 	defer func() { _ = log.Close() }()
-	out := ui.StampLines(log, time.Now)
+	out := ui.StampLines(lossy{log}, time.Now)
 	p, err := start(d, out)
 	if err != nil {
 		return failed(out, err)
@@ -74,6 +74,11 @@ func (s *service) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 	for {
 		select {
 		case <-p.done:
+			// A stop SCM sent as the program ended is still a stop.
+			if stopping(req, status) {
+				_, _ = fmt.Fprintln(out, "morzer: the program ended as it was asked to stop")
+				return Report(true, d.Restart, 0)
+			}
 			code := p.cmd.ProcessState.ExitCode()
 			_, _ = fmt.Fprintf(out, "morzer: the program exited by itself, with code %d\n", code)
 			return Report(false, d.Restart, code)
@@ -87,6 +92,35 @@ func (s *service) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 			}
 		}
 	}
+}
+
+// stopping reports whether SCM has a stop, a shutdown or a preshutdown waiting
+// to be received, answering an interrogation it finds before it.
+func stopping(req <-chan svc.ChangeRequest, status chan<- svc.Status) bool {
+	for {
+		select {
+		case c := <-req:
+			switch c.Cmd {
+			case svc.Stop, svc.Shutdown, svc.PreShutdown:
+				return true
+			case svc.Interrogate:
+				status <- c.CurrentStatus
+			}
+		default:
+			return false
+		}
+	}
+}
+
+// lossy drops what its log cannot take, so the program's output pipe never
+// breaks over its log: the program matters more than its log, as a task's
+// run does (RFC 0079 p4#15), and os/exec copies nothing more once a write
+// has failed.
+type lossy struct{ w io.Writer }
+
+func (l lossy) Write(p []byte) (int, error) {
+	_, _ = l.w.Write(p)
+	return len(p), nil
 }
 
 // load reads the definition at path, once its folder is one only SYSTEM and
@@ -194,13 +228,15 @@ func join(job windows.Handle, pid int) error {
 // each second, and terminates the job once timeout has passed, or at once when
 // the break cannot be sent (p5#3).
 func (p *program) stop(timeout time.Duration, status chan<- svc.Status, out io.Writer) {
-	hint := uint32(min(timeout+5*time.Second, time.Hour) / time.Millisecond) //nolint:gosec // an hour at most
+	hint := uint32((min(timeout, time.Hour) + 5*time.Second) / time.Millisecond) //nolint:gosec // an hour and 5 s at most
 	point := uint32(1)
 	status <- svc.Status{State: svc.StopPending, WaitHint: hint, CheckPoint: point}
+	// The job ends before the line saying so is written: a write the log
+	// holds up must not hold up the end the timeout promises.
 	terminate := func(why string) {
-		_, _ = fmt.Fprintf(out, "morzer: %s, so it is terminated\n", why)
 		_ = windows.TerminateJobObject(p.job, 1)
 		<-p.done
+		_, _ = fmt.Fprintf(out, "morzer: %s, so it was terminated\n", why)
 	}
 	if err := windows.GenerateConsoleCtrlEvent(windows.CTRL_BREAK_EVENT, uint32(p.cmd.Process.Pid)); err != nil { //nolint:gosec // a pid is a DWORD
 		terminate(fmt.Sprintf("Ctrl+Break cannot reach the program: %v", err))
