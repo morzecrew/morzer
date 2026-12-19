@@ -433,10 +433,15 @@ func TestUpPutsAnAccountBackInTheGroup(t *testing.T) {
 	h := newRig(t)
 	h.up(t)
 	delete(h.f.groups["Morzer.demo"], serviceSID("Morzer.demo.app"))
+	// A group made again has a SID of its own, which the definitions'
+	// folder does not grant: the runner could not read its access list.
+	dir := filepath.Join(h.paths.VarDir, "scm")
+	h.f.shown[dir] = "S-1-5-21-a-group-deleted-since"
 	calls := h.up(t)
 	assert.Contains(t, calls, "Join "+serviceSID("Morzer.demo.app"))
 	assert.Contains(t, calls, "Stop Morzer.demo.app", "its process runs without the group")
 	assert.NotContains(t, calls, "Stop Morzer.demo.killswitch")
+	assert.Equal(t, "S-1-5-21-Morzer.demo", h.f.shown[dir], "the folder still grants the group deleted")
 }
 
 // Down removes a task's run a manager that stopped mid-run left, and the

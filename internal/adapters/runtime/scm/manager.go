@@ -444,21 +444,28 @@ func (m *manager) setStart(name string, r record, disabled bool) error {
 
 // rejoin puts each registered virtual account back in the installation's
 // group, as when the group was deleted and made again, so it reads the
-// secrets that name no service. One put back runs on a token without the
-// group, so its record no longer says what it started as, and the Up that
-// follows restarts it, unless it is held.
+// secrets that name no service, and grants the group, by the SID it has now,
+// the definitions' folder its runner reads. One put back runs on a token
+// without the group, so its record no longer says what it started as, and
+// the Up that follows restarts it, unless it is held.
 func (m *manager) rejoin() error {
 	units, err := m.units()
 	if err != nil {
 		return err
 	}
+	group := ""
 	for _, u := range units {
 		r := m.read(u.Service)
 		if r.Account != "" || r.Program == "" {
 			continue // LocalSystem, or never written
 		}
-		if _, err := m.host.Group(groupName(m.product), true); err != nil {
-			return err
+		if group == "" {
+			if group, err = m.host.Group(groupName(m.product), true); err != nil {
+				return err
+			}
+			if err := m.host.ShowFolder(m.dir, group); err != nil {
+				return err
+			}
 		}
 		added, err := m.host.Join(groupName(m.product), serviceSID(m.name(u.Service)))
 		if err != nil {

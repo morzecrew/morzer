@@ -444,6 +444,25 @@ func TestSCMSecretsReachTheirServicesAlone(t *testing.T) {
 	assert.Contains(t, got, "read workers=denied")
 }
 
+// A group deleted by hand is made again by the next Up, under a SID of its
+// own: each virtual account is put back in it, the definitions' folder grants
+// it, and the service restarts to run with it.
+func TestSCMUpRepairsTheGroup(t *testing.T) {
+	l := newLane(t)
+	l.up(t)
+	before := l.pid(t, "app")
+	out, err := exec.Command("net.exe", "localgroup", "Morzer."+l.product, "/delete").CombinedOutput() //nolint:gosec // the lane's own group
+	require.NoError(t, err, string(out))
+
+	l.up(t)
+	after := l.pid(t, "app")
+	assert.NotZero(t, after, "app did not run again with the group made again")
+	assert.NotEqual(t, before, after, "app kept running without the group")
+	out, err = exec.Command("net.exe", "localgroup", "Morzer."+l.product).CombinedOutput() //nolint:gosec // the lane's own group
+	require.NoError(t, err, string(out))
+	assert.Contains(t, string(out), `NT SERVICE\`+l.name("app"))
+}
+
 // A local group of the installation's name that morzer did not create is
 // refused, since its members would read the installation's secrets, and is
 // left in place when the installation goes.
