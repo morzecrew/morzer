@@ -41,7 +41,9 @@ func ReadOutput(stdout, stderr string, redact []string) ports.ExitResult {
 // ReadStream is a run's stream as written, scrubbed by redact: its head kept
 // up to the runner's bound, and its last non-blank lines, each kept to
 // LineLimit bytes, so a stream of any size is read in bounded memory. What a
-// bound cuts is scrubbed as cut, so no part of a value it split is kept.
+// bound cuts is scrubbed as cut, so no part of a value it split is kept, and
+// the lines are scrubbed together, so a value of several lines is matched
+// whole.
 func ReadStream(path string, redact []string) (text string, tail []string, truncated bool) {
 	f, err := os.Open(path) //nolint:gosec // a file of the run's own, under the installation's log directory
 	if err != nil {
@@ -70,9 +72,7 @@ func ReadStream(path string, redact []string) (text string, tail []string, trunc
 		}
 		s := strings.TrimRight(line.String(), "\r\n")
 		if lineCut {
-			s = exec.RedactCut(redact, s)
-		} else {
-			s = exec.Redact(redact, s)
+			s = exec.TrimCut(redact, s)
 		}
 		lineCut = false
 		if strings.TrimSpace(s) != "" {
@@ -86,6 +86,9 @@ func ReadStream(path string, redact []string) (text string, tail []string, trunc
 			truncated = truncated || !errors.Is(err, io.EOF)
 			break
 		}
+	}
+	if len(tail) > 0 {
+		tail = strings.Split(exec.Redact(redact, strings.Join(tail, "\n")), "\n")
 	}
 	text = strings.TrimSuffix(head.String(), "\n")
 	if truncated {

@@ -105,3 +105,15 @@ func TestStampedLogsGiveTheirInstants(t *testing.T) {
 	assert.Equal(t, "app | no instant here\napp | 2026-12-19T10:00:05Z late\napp | 2026-12-19T10:00:06Z "+long+"\n",
 		read(since))
 }
+
+// A value of several lines is scrubbed whole before a shorter value can
+// change one of its lines.
+func TestReadOutputScrubsAValueOfSeveralLines(t *testing.T) {
+	dir := t.TempDir()
+	out, errs := filepath.Join(dir, "out"), filepath.Join(dir, "err")
+	require.NoError(t, os.WriteFile(out, []byte("before\ncredential-one\ncredential-two\nafter\n"), 0o600))
+	require.NoError(t, os.WriteFile(errs, nil, 0o600))
+	got := ReadOutput(out, errs, []string{"credential-one\ncredential-two", "credential-two"})
+	assert.Equal(t, "before\n"+domain.Redacted+"\nafter", got.Output)
+	assert.NotContains(t, got.Stdout, "credential-one")
+}
