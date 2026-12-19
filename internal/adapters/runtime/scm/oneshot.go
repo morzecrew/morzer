@@ -58,6 +58,9 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	if _, err := m.register(ctx, name, def, path, files, startDemand); err != nil {
 		return ports.ExitResult{}, err
 	}
+	if ctx.Err() != nil {
+		return ports.ExitResult{}, domain.Interrupted("%s was cancelled", what)
+	}
 	if err := m.host.Start(name); err != nil {
 		return ports.ExitResult{}, err
 	}

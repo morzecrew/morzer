@@ -493,7 +493,7 @@ func TestAnAccountGivenUpIsRegisteredBeforeItsDefinition(t *testing.T) {
 		"    user: LocalSystem\n", "    args: [--new]\n", 1)), 0o644))
 	h.f.refuse["Update Morzer.demo.killswitch"] = errors.New("access denied")
 	require.Error(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}))
-	assert.Equal(t, before, h.definition(t, "killswitch"), "the new definition is there for LocalSystem to run")
+	assert.Equal(t, before, h.definition(t, "killswitch"), "the definition changed before SCM had the account to run it")
 }
 
 // A start cut short leaves no record of what started: the next Up starts it
@@ -528,16 +528,60 @@ func TestAGroupMadeAgainRestartsWhatJoinedTheOneBefore(t *testing.T) {
 }
 
 // A runner SCM started as LocalSystem before the account changed, and that
-// has not read its definition yet, is stopped before the definition is
-// replaced: changing the registration does not change a process's account.
-func TestARunnerOfTheAccountGivenUpStopsBeforeTheDefinitionChanges(t *testing.T) {
+// has not read its definition yet, is waited out before the definition is
+// replaced, by every Up that writes it: changing the registration does not
+// change a process's account.
+func TestARunnerOfTheAccountGivenUpIsWaitedOutBeforeTheDefinitionChanges(t *testing.T) {
 	h := newRig(t)
 	h.up(t)
 	before := h.definition(t, "killswitch")
 	file := filepath.Join(h.cfg.WorkingDir, "services.yaml")
 	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(serviceFile,
 		"    user: LocalSystem\n", "    args: [--new]\n", 1)), 0o644))
-	h.f.refuse["Stop Morzer.demo.killswitch"] = errors.New("access denied")
-	require.Error(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}))
-	assert.Equal(t, before, h.definition(t, "killswitch"), "the new definition is there for the LocalSystem runner to read")
+	ks := h.f.services["Morzer.demo.killswitch"]
+	ks.st.State = stateStarting // a runner SCM started as LocalSystem, its definition not read yet
+	for range 2 {               // and again, once SCM has the account the first Up gave it
+		short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+		require.Error(t, h.r.Up(short, h.cfg, ports.UpOptions{}))
+		cancel()
+		assert.Equal(t, before, h.definition(t, "killswitch"), "the runner can read the definition written since")
+	}
+	assert.Empty(t, ks.st.Config.Account, "SCM was not given the account first")
+}
+
+// A held service whose account changes is written, and left running as the
+// operator left it.
+func TestAnAccountChangeLeavesAHeldServiceRunning(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	h.f.services["Morzer.demo.killswitch"].st.Config.Start = startDisabled // sc config start= disabled
+	file := filepath.Join(h.cfg.WorkingDir, "services.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(serviceFile,
+		"    user: LocalSystem\n", "", 1)), 0o644))
+	calls := h.up(t)
+	assert.Contains(t, calls, "Update Morzer.demo.killswitch")
+	assert.NotContains(t, calls, "Stop Morzer.demo.killswitch")
+	assert.Equal(t, stateRunning, h.f.services["Morzer.demo.killswitch"].st.State)
+}
+
+// A run cancelled before its service starts does not start it.
+func TestRunOneShotCancelledStartsNothing(t *testing.T) {
+	h := newRig(t)
+	done, cancel := context.WithCancel(ctx)
+	cancel()
+	_, err := h.r.RunOneShot(done, h.cfg, "migrate", ports.RunOptions{})
+	require.Error(t, err)
+	assert.NotContains(t, h.f.took(), "Start Morzer.demo.migrate.run")
+}
+
+// A run out of time whose service will not stop fails with the stop's
+// error, not the timeout alone.
+func TestRunOneShotReportsAStopThatFailed(t *testing.T) {
+	h := newRig(t)
+	h.f.task = fakeTask{hangs: true}
+	h.f.refuse["Stop Morzer.demo.migrate.run"] = errors.New("the stop was refused")
+	_, err := h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{Timeout: 20 * time.Millisecond})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "did not finish within")
+	assert.Contains(t, err.Error(), "the stop was refused")
 }

@@ -279,16 +279,20 @@ func (m *manager) register(ctx context.Context, name string, def nativeplan.Defi
 	// SCM starts what the definition says as the account it has, so the
 	// two change in the order that never runs a definition as more than it
 	// was written for: an account given up for one of its own is registered
-	// before the definition, and any other change after it. A runner SCM
-	// started under the account given up keeps it, and may not have read
-	// its definition yet, so it is stopped before the definition changes;
-	// the Up that follows starts the service again.
+	// before the definition, and any other change after it.
 	first := exists && st.Config.Account == localSystem && account != localSystem
 	if first {
 		if err := m.host.Update(name, c); err != nil {
 			return registered{}, err
 		}
-		if err := m.stop(ctx, name, def.StopTimeout); err != nil {
+	}
+	// A runner reads its definition as it starts, as the account SCM
+	// started it with, which a registration changed since does not change:
+	// one still starting is waited out before the definition changes, on
+	// every write, so a write that failed after SCM took the account waits
+	// it out too. One running has read its definition, and runs on.
+	if exists {
+		if err := m.settled(ctx, name); err != nil {
 			return registered{}, err
 		}
 	}
@@ -382,6 +386,26 @@ func (m *manager) load(ctx context.Context, service string) error {
 	}
 	r.Loaded, r.StartedAs = r.Digest, r.registration()
 	return m.write(service, r)
+}
+
+// settled waits until SCM has no runner of name still starting.
+func (m *manager) settled(ctx context.Context, name string) error {
+	wait, cancel := context.WithTimeout(ctx, startTimeOut)
+	defer cancel()
+	for {
+		st, ok, err := m.host.Query(name)
+		if err != nil || !ok || st.State != stateStarting {
+			return err
+		}
+		select {
+		case <-wait.Done():
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return domain.RuntimeError(nil, "service %s is still starting after %s", name, startTimeOut)
+		case <-time.After(m.poll):
+		}
+	}
 }
 
 // running waits until a service SCM has started reports itself running,
