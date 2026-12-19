@@ -189,19 +189,20 @@ func TestStopHoldsUntilTheNextUp(t *testing.T) {
 }
 
 // Down stops and deletes every service, takes each account out of the group,
-// and removes the definitions; SCM may hold a deleted service a while.
+// and removes the definitions and the copies of morzer.exe they ran, which
+// nothing runs once no service is left; SCM may hold a deleted service a
+// while.
 func TestDownRemovesEverything(t *testing.T) {
 	h := newRig(t)
 	h.up(t)
+	require.DirExists(t, binDir(h.paths), "Up wrote the copy the services run")
 	h.f.lingers = 3
 	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
 	assert.Empty(t, h.f.services)
 	assert.Empty(t, h.f.groups["Morzer.demo"])
 	entries, err := os.ReadDir(filepath.Join(h.paths.VarDir, "scm"))
 	require.NoError(t, err)
-	for _, e := range entries {
-		assert.True(t, e.IsDir(), "left %s", e.Name())
-	}
+	assert.Empty(t, entries)
 }
 
 // A run is a service of its own, as its own account, which reads what the
