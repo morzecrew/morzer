@@ -287,3 +287,34 @@ entries:
   at: "2026-12-18T19:31:44Z"
   note: |-
     Fix from review of #828: install.ps1's Fetch checked only where a download ended, so Windows PowerShell 5.1 followed a redirect from https to http and back and installed (measured on the Windows 11 VM). It now follows each redirect itself there and refuses the first hop off https, as row 113 says; PowerShell 7 follows no redirect from https to http. TestInstallPs1RefusesARedirectThroughHttp failed before the change and passes after.
+- n: 30
+  decision: 81
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T21:48:54Z"
+  attempt: 1
+  claim: |-
+    row 81 has RFC 0074's runtime phase narrow the hook refusal to what the selected runtime would run; on Windows that runtime is scm, and decision 6 still runs nothing under the hook ABI there, so only the steps scm skips can come off the refusal
+  evidence: internal/domain/platform_files.go:261-278
+  action: departed
+  proposal: |-
+    ASSUMED: a hook in a release that lists windows is refused where it would run on a Windows host under scm, the runtime Windows selects: a backup, restore or migrate step is not refused when the release's scm runtime keeps no data (backup.data none); preflight checks, other operation steps and command health checks stay refused (decision 6). Decided by the owner on 2026-12-20, built in RFC 0074's P7
+  options:
+  - keep the blanket refusal until a Windows hook form exists
+  lean: skip what scm skips
+- n: 31
+  decision: 81
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T22:31:46Z"
+  attempt: 1
+  claim: |-
+    the narrowing as first built named scm in internal/domain, a runtime's name above the adapters that runtime-check refuses (RFC 0023); the domain cannot know which runtime a Windows host runs, only which runtimes the release says it runs there (runtimes.<name>.runs_on), so the first proposal for this row cannot be built as worded (review of #836, CI)
+  evidence: internal/domain/manifest.go:1137-1152
+  action: departed
+  proposal: |-
+    ASSUMED: a hook in a release that lists windows is refused where it would run on a Windows host: a backup, restore or migrate step is not refused when every runtime the release runs on windows by its own word (requirements.platforms narrowed by runtimes.<name>.runs_on) keeps no data, and at least one does; a runtime not narrowed off windows counts, as the domain names no runtime; preflight checks, other operation steps and command health checks stay refused (decision 6). Supersedes the proposal naming scm
+  options:
+  - |-
+    allowlist scm in runtimecheck's inventory: a new runtime name above the adapters, the count it exists to bring down
+  lean: narrow by runs_on

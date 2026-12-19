@@ -24,7 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `platforms` they run on, with `compatibility.min_manager_version` of at
   least `0.27.0`; on a platform it does not name, it is skipped. No hook runs
   on Windows yet, so a release that lists `windows` is refused when it loads
-  while any hook would run there. On Windows, decrypted secrets and the age
+  while any hook would run there; a `backup`, `restore` or `migrate` hook
+  does not when no runtime the release runs on Windows keeps data. On Windows, decrypted secrets and the age
   identity need BitLocker on their volume: `init`, every render and `doctor`
   refuse while it is off, naming the PowerShell commands that turn it on.
   `doctor` names the Windows edition and build in `system.os`, warning below
@@ -71,8 +72,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the services it names, or by the installation's group `Morzer.<installation>`
   when it names none. Logs carry each line's time, a task runs as a service
   of its own with its two streams apart, and `exec` and `stats` are refused.
-  `morzer stop` holds a service disabled until `start`. No acceptance run on
-  Windows has covered it yet (RFC 0074 P6).
+  `morzer stop` holds a service disabled until `start`, renaming it
+  `Morzer.<installation>.<service> (stopped by morzer)` in Services in the same
+  call, so a service you disable yourself stays as you left it. `doctor`'s
+  `scm.accounts` fails while the group is gone or a service's account is out
+  of it. No acceptance run on Windows has covered it yet (RFC 0074 P6, P7).
 
 - `morzer rollback --restore` returns to the older release where a rollback is
   refused because the database moved past what it reads: it stops the

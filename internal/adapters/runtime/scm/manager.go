@@ -65,9 +65,6 @@ type record struct {
 	// is not what is registered (row 89).
 	Loaded    string `json:"loaded,omitempty"`
 	StartedAs string `json:"started_as,omitempty"`
-	// StopDisabled marks a start type morzer's stop disabled, which the next
-	// Up enables; a service disabled without it is the operator's (row 27).
-	StopDisabled bool `json:"stop_disabled,omitempty"`
 	// Group is the SID of the installation's group a virtual account was
 	// put in: a group made again has another, and what runs with the one
 	// before is restarted.
@@ -147,7 +144,7 @@ func (m *manager) units() ([]unit, error) {
 			Service: service, Digest: r.Digest, DependsOn: r.DependsOn,
 			Running: st.State == stateRunning || st.State == stateStarting,
 			AtBoot:  r.AtBoot,
-			Held:    st.Config.Start == startDisabled && !r.StopDisabled,
+			Held:    st.Config.Start == startDisabled && !st.Config.Stopped,
 		}
 		same := m.registeredAs(service, r, st)
 		if !same || !startsAsWritten(r, st) {
@@ -571,24 +568,18 @@ func (m *manager) rejoin() error {
 }
 
 // enableStopped enables each service morzer's stop disabled among the
-// services in scope, then clears the mark, so a crash between the two costs
-// an enable of an enabled service. One out of scope keeps its mark for a
-// later Up.
+// services in scope, which takes its mark away in the same call. One out of
+// scope keeps its mark for a later Up.
 func (m *manager) enableStopped(scope map[string]bool) error {
 	units, err := m.units()
 	if err != nil {
 		return err
 	}
 	for _, u := range units {
-		r := m.read(u.Service)
-		if !r.StopDisabled || !scope[u.Service] {
+		if !u.st.Config.Stopped || !scope[u.Service] {
 			continue
 		}
-		if err := m.setStart(m.name(u.Service), r, false); err != nil {
-			return err
-		}
-		r.StopDisabled = false
-		if err := m.write(u.Service, r); err != nil {
+		if err := m.setStart(m.name(u.Service), m.read(u.Service), false); err != nil {
 			return err
 		}
 	}

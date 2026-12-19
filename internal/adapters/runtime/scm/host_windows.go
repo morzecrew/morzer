@@ -111,6 +111,7 @@ func (winHost) Query(name string) (status, bool, error) {
 		out.State = stateRunning
 	}
 	out.Config.Command = c.BinaryPathName
+	out.Config.Stopped = c.DisplayName == displayName(name, true)
 	if strings.EqualFold(c.ServiceStartName, localSystem) {
 		out.Config.Account = localSystem
 	} else if !strings.EqualFold(c.ServiceStartName, `NT SERVICE\`+name) {
@@ -125,6 +126,19 @@ func (winHost) Query(name string) (status, bool, error) {
 		out.Config.Start = startDemand
 	}
 	return out, true, nil
+}
+
+// stoppedMark ends the display name of a service morzer's stop disabled
+// (row 107).
+const stoppedMark = " (stopped by morzer)"
+
+// displayName is the display name of service name, with morzer's stop mark
+// when stopped.
+func displayName(name string, stopped bool) string {
+	if stopped {
+		return name + stoppedMark
+	}
+	return name
 }
 
 // registration is c as SCM takes it.
@@ -153,7 +167,7 @@ func (winHost) Create(name string, c config) error {
 	account, start := registration(name, c)
 	// No password, not an empty one: SCM refuses a virtual account given
 	// one, with error 1057.
-	h, err := windows.CreateService(m.Handle, wide(name), wide(name), windows.SERVICE_ALL_ACCESS,
+	h, err := windows.CreateService(m.Handle, wide(name), wide(displayName(name, false)), windows.SERVICE_ALL_ACCESS,
 		windows.SERVICE_WIN32_OWN_PROCESS, start, windows.SERVICE_ERROR_NORMAL, wide(c.Command),
 		nil, nil, nil, wide(account), nil)
 	if err != nil {
@@ -169,8 +183,9 @@ func (winHost) Update(name string, c config) error {
 		account, start := registration(name, c)
 		// No password, as Create gives none: a virtual account and
 		// LocalSystem take none, and SCM changes either to the other without.
+		// The display name is left as it is, morzer's stop mark with it.
 		if err := windows.ChangeServiceConfig(s.Handle, windows.SERVICE_NO_CHANGE, start, windows.SERVICE_NO_CHANGE,
-			wide(c.Command), nil, nil, nil, wide(account), nil, wide(name)); err != nil {
+			wide(c.Command), nil, nil, nil, wide(account), nil, nil); err != nil {
 			return domain.RuntimeError(err, "cannot update service %s", name)
 		}
 		if c.Restart == "" {
@@ -232,9 +247,11 @@ func (winHost) Start(name string) error {
 
 func (winHost) SetStart(name string, start startType) error {
 	return with(name, func(s *mgr.Service) error {
+		// The mark and the disable are one call, so neither is ever
+		// written without the other (row 107).
 		_, st := registration(name, config{Start: start})
 		if err := windows.ChangeServiceConfig(s.Handle, windows.SERVICE_NO_CHANGE, st, windows.SERVICE_NO_CHANGE,
-			nil, nil, nil, nil, nil, nil, nil); err != nil {
+			nil, nil, nil, nil, nil, nil, wide(displayName(name, start == startDisabled))); err != nil {
 			return domain.RuntimeError(err, "cannot change how service %s starts", name)
 		}
 		return nil

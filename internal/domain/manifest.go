@@ -1121,6 +1121,25 @@ func (m Manifest) RuntimeRefusal(runtime, platform string) error {
 			"created and never moves, so this one stays on the release it runs", runtime)
 }
 
+// keepsNoDataOn says every runtime the release runs on platform by its own
+// word keeps no data, and that it runs one there: no data operation runs on
+// that platform. This package names no runtime, so a runtime the release does
+// not narrow off platform with runs_on counts, whether or not its adapter
+// runs there (RFC 0079 row 81).
+func (m Manifest) keepsNoDataOn(platform Platform) bool {
+	runs := false
+	for runtime := range m.DeclaredRuntimes() {
+		if !slices.Contains(m.RuntimePlatforms(runtime), platform) {
+			continue
+		}
+		if !m.KeepsNoData(runtime) {
+			return false
+		}
+		runs = true
+	}
+	return runs
+}
+
 // declaresRunsOn reports whether a runtime writes runs_on, empty included: an
 // older manager refuses the key, not its contents.
 func (m Manifest) declaresRunsOn() bool {
@@ -2502,7 +2521,10 @@ func (m *Manifest) Validate() error {
 				field = fmt.Sprintf("operations.%s[%d]", name, i)
 			}
 			v.checkOperation(field, op)
-			v.checkHookPlatforms(field, op.Platforms, op.Kind == OperationKindHook, m)
+			// A data operation's hook runs on no host whose runtime keeps
+			// no data, Windows' included (RFC 0079 row 81).
+			skipped := slices.Contains(dataOperations, name) && m.keepsNoDataOn(PlatformWindows)
+			v.checkHookPlatforms(field, op.Platforms, op.Kind == OperationKindHook && !skipped, m)
 			// Only migrate dispatches on the kind. The others hand the
 			// step's command to the hook runner, and a runtime-service
 			// step has none.

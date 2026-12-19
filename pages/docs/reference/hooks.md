@@ -20,7 +20,10 @@ contract, and everything in it is deliberately conservative.
 - **No hook runs on Windows yet.** A release whose `requirements.platforms`
   lists `windows` narrows each hook to the other platforms with
   [`platforms`](manifest.md#hooks-for-some-platforms), or is refused when it
-  loads.
+  loads. A `backup`, `restore` or `migrate` hook needs no narrowing when no
+  runtime the release runs on Windows keeps data, since it never runs there:
+  its `scm` runtime says `backup.data: none`, and any other runtime is
+  narrowed off Windows with `runs_on`.
 
 ## Environment
 
