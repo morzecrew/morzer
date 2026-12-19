@@ -174,3 +174,27 @@ entries:
   at: "2026-12-19T17:09:53Z"
   note: |-
     Review of #832, round 5, superseding p0#17: the stop between the account change and the new definition also stopped a held service, and a write retried after SCM had the new account skipped it. Every write of an existing service now waits out a runner still starting instead (one running has read its definition); the account still changes before the definition when a service leaves LocalSystem. A run's streams are scrubbed as they are read (exec.RedactReader), before any bound cuts them or blank lines are dropped.
+- n: 19
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T18:25:01Z"
+  attempt: 1
+  claim: |-
+    a task's run wrote its output in its service's log folder, which the steady service of the same name could also write, so it could change what RunOneShot read as the run's result (review of #832, round 7)
+  evidence: internal/adapters/runtime/scm/manager.go:255-262
+  action: decided
+  proposal: |-
+    ASSUMED: under scm each registration's log folder is written by its own account alone: a service's VarDir\logs\<service>, a task's run VarDir\logs\<service>.run
+- n: 20
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T18:25:01Z"
+  attempt: 1
+  claim: |-
+    round 1 of the #832 review made a run whose service could not be taken away fail; a migration that finished then read as failed, and a replay of it is not the same recovery as a cleanup (review of #832, round 7)
+  evidence: internal/adapters/runtime/scm/oneshot.go:50-60
+  action: decided
+  proposal: |-
+    ASSUMED: under scm a task's run that finished is reported as it finished even when its service cannot be taken away; what it left is taken by the next run of the task or the installation's removal, and only a run that did not finish joins the cleanup's failure to its error
