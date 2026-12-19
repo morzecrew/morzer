@@ -52,7 +52,7 @@ func ReadBundle(root string, files []string, rules Rules) (ports.BundleFiles, er
 			problems = append(problems, fmt.Sprintf("service %q: program.release %s is not in the release", name, file))
 		case !info.Mode().IsRegular():
 			problems = append(problems, fmt.Sprintf("service %q: program.release %s is not a regular file", name, file))
-		case info.Mode().Perm()&0o111 == 0:
+		case !rules.Windows && info.Mode().Perm()&0o111 == 0:
 			problems = append(problems, fmt.Sprintf("service %q: program.release %s is not executable (mode %04o)",
 				name, file, info.Mode().Perm()))
 		}

@@ -152,7 +152,7 @@ func TestLogsFollowAFileTruncatedUnderALongLine(t *testing.T) {
 	h := newHost(t)
 	h.up(t)
 	h.r.poll = 50 * time.Millisecond
-	path := writeLog(t, h, "app", "a1\n"+strings.Repeat("y", bufSize+10))
+	path := writeLog(t, h, "app", "a1\n"+strings.Repeat("y", 16<<10+10)) // longer than the frame reads at once
 	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	rc, err := h.r.Logs(bounded, h.cfg, ports.LogOptions{Services: []string{"app"}, Follow: true})
@@ -173,33 +173,4 @@ func TestLogsFollowAFileTruncatedUnderALongLine(t *testing.T) {
 	require.NoError(t, f.Close())
 	require.True(t, lines.Scan(), "the stream stalled")
 	assert.Equal(t, "app | b1", lines.Text())
-}
-
-// A long line still being written is framed once its newline is there, whole,
-// and not before; a flush frames it as it stands.
-func TestFrameWaitsForTheEndOfALongLine(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "log")
-	long := strings.Repeat("y", bufSize+10)
-	require.NoError(t, os.WriteFile(path, []byte("a\n"+long), 0o600))
-	var b strings.Builder
-	at, scanned, err := frame(&b, path, 0, 0, "app", 3, false)
-	require.NoError(t, err)
-	assert.Equal(t, "app | a\n", b.String())
-	assert.Equal(t, int64(2+len(long)), scanned, "searched to the end, so not searched again")
-
-	b.Reset()
-	_, _, err = frame(&b, path, at, scanned, "app", 3, true)
-	require.NoError(t, err)
-	assert.Equal(t, "app | "+long+"\n", b.String())
-
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-	require.NoError(t, err)
-	_, err = f.WriteString("z\nb\n")
-	require.NoError(t, err)
-	require.NoError(t, f.Close())
-	b.Reset()
-	_, scanned, err = frame(&b, path, at, scanned, "app", 3, false)
-	require.NoError(t, err)
-	assert.Equal(t, "app | "+long+"z\napp | b\n", b.String(), "found from where the search stopped")
-	assert.Zero(t, scanned)
 }

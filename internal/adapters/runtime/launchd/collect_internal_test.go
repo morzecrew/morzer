@@ -11,6 +11,7 @@ import (
 	"oras.land/oras-go/v2"
 	"oras.land/oras-go/v2/content/oci"
 
+	"github.com/morzecrew/morzer/internal/adapters/nativehost"
 	"github.com/morzecrew/morzer/internal/adapters/nativepayload"
 	"github.com/morzecrew/morzer/internal/adapters/nativepayload/payloadtest"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -21,10 +22,10 @@ import (
 func TestCollectPayloadsKeepsWhatRuns(t *testing.T) {
 	h := newHost(t)
 	h.up(t)
-	running, err := filepath.Glob(filepath.Join(programsDir(h.paths), "sha256-*"))
+	running, err := filepath.Glob(filepath.Join(nativehost.ProgramsDir(h.paths), "sha256-*"))
 	require.NoError(t, err)
 	require.Len(t, running, 2)
-	orphan, err := nativepayload.CopyProgram(programsDir(h.paths), filepath.Join(h.cfg.WorkingDir, "services.yaml"))
+	orphan, err := nativepayload.CopyProgram(nativehost.ProgramsDir(h.paths), filepath.Join(h.cfg.WorkingDir, "services.yaml"))
 	require.NoError(t, err)
 
 	h.r.platform = darwinArm
@@ -32,7 +33,7 @@ func TestCollectPayloadsKeepsWhatRuns(t *testing.T) {
 	ref := payloadtest.Layout(t, layout, "registry.example/xray", darwinArm, map[string]string{"xray": "x"})
 	src, err := oci.NewFromFS(ctx, os.DirFS(layout))
 	require.NoError(t, err)
-	store := nativepayload.New(imagesDir(h.paths))
+	store := nativepayload.New(nativehost.ImagesDir(h.paths))
 	_, err = store.Pull(ctx, oras.ReadOnlyTarget(src), "xray", ref, darwinArm)
 	require.NoError(t, err)
 	names := func(m domain.Manifest) []domain.Release { return []domain.Release{{Manifest: m}} }
@@ -63,7 +64,7 @@ func TestCollectPayloadsWaitsForARecordNamingNoProgram(t *testing.T) {
 	r := m.read("app")
 	r.Program = ""
 	require.NoError(t, m.write("app", r))
-	orphan, err := nativepayload.CopyProgram(programsDir(h.paths), filepath.Join(h.cfg.WorkingDir, "services.yaml"))
+	orphan, err := nativepayload.CopyProgram(nativehost.ProgramsDir(h.paths), filepath.Join(h.cfg.WorkingDir, "services.yaml"))
 	require.NoError(t, err)
 
 	err = h.r.CollectPayloads(context.Background(), nil)
@@ -87,7 +88,7 @@ func TestCollectPayloadsWaitsForALoadedJobToBeReloaded(t *testing.T) {
 	r := m.read("app")
 	r.Loaded = "sha256:the-definition-before"
 	require.NoError(t, m.write("app", r))
-	orphan, err := nativepayload.CopyProgram(programsDir(h.paths), filepath.Join(h.cfg.WorkingDir, "services.yaml"))
+	orphan, err := nativepayload.CopyProgram(nativehost.ProgramsDir(h.paths), filepath.Join(h.cfg.WorkingDir, "services.yaml"))
 	require.NoError(t, err)
 
 	err = h.r.CollectPayloads(context.Background(), nil)
@@ -118,7 +119,7 @@ func TestCollectPayloadsWaitsForAPlistAndRecordThatAgree(t *testing.T) {
 			h := newHost(t)
 			h.up(t)
 			spoil(t, h.r.manager(h.cfg))
-			orphan, err := nativepayload.CopyProgram(programsDir(h.paths), filepath.Join(h.cfg.WorkingDir, "services.yaml"))
+			orphan, err := nativepayload.CopyProgram(nativehost.ProgramsDir(h.paths), filepath.Join(h.cfg.WorkingDir, "services.yaml"))
 			require.NoError(t, err)
 			err = h.r.CollectPayloads(context.Background(), nil)
 			require.ErrorContains(t, err, `launchd service "app" is not as the last apply wrote it`)

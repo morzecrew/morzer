@@ -275,7 +275,7 @@ jobs:
     needs: [changes, quality]
     if: needs.changes.outputs.run_full == 'true' || needs.changes.outputs.code == 'true'
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -301,8 +301,12 @@ jobs:
       # services that run the test binary as LocalSystem (RFC 0074 P5): a stop
       # by Ctrl+Break and by the Job Object, what a crash and a clean exit
       # report and restart, the env file's secret, and the refusals before
-      # anything runs. And the log it rotates as it writes.
-      - run: go test -tags scm ./internal/adapters/runtime/scm/... ./internal/infra/logging/...
+      # anything runs. And the log it rotates as it writes. Then the scm
+      # runtime itself (P6): the runtime contract battery, less what scm lacks
+      # by decision, and what only SCM can answer -- a crash restarted alone, a
+      # stop that holds, a task run as a service of its own, the secrets each
+      # account reads, and a removal that leaves nothing registered.
+      - run: go test -tags scm -timeout 20m ./internal/adapters/runtime/scm/... ./internal/infra/logging/... ./test/scm/
 
       # The Windows halves of packages whose other tests are POSIX's until
       # their phases port them: the port probe, memory and file system, the

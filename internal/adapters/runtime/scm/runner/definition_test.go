@@ -44,6 +44,11 @@ func TestADefinitionLoads(t *testing.T) {
 	got, err := runner.Load(write(t, d))
 	require.NoError(t, err)
 	assert.Equal(t, d, got)
+
+	d.Stdout, d.Stderr = abs(t, "out"), abs(t, "err")
+	got, err = runner.Load(write(t, d))
+	require.NoError(t, err)
+	assert.Equal(t, d, got, "a task's run, with its two streams")
 }
 
 // A definition the scm runtime did not write as it writes one is refused,
@@ -61,6 +66,11 @@ func TestADefinitionThatIsNotWhole(t *testing.T) {
 		"working dir not absolute": func(d *runner.Definition) { d.WorkingDir = "data" },
 		"unknown restart":          func(d *runner.Definition) { d.Restart = "unless-stopped" },
 		"no stop timeout":          func(d *runner.Definition) { d.StopTimeout = 0 },
+		"stdout alone":             func(d *runner.Definition) { d.Stdout = abs(t, "out") },
+		"stderr alone":             func(d *runner.Definition) { d.Stderr = abs(t, "err") },
+		"stderr not absolute": func(d *runner.Definition) {
+			d.Stdout, d.Stderr = abs(t, "out"), "err"
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := valid(t)
@@ -89,27 +99,31 @@ func TestADefinitionThatIsNotWhole(t *testing.T) {
 	})
 }
 
-// A requested stop is a clean stop whatever the program exited with, and an
-// exit by itself is a failure unless it is 0 under a policy that does not
-// restart a clean exit (p5#5).
+// A requested stop is a clean stop whatever the program exited with, but for
+// a task's run, which did not finish; an exit by itself is a failure unless
+// it is 0 under a policy that does not restart a clean exit (p5#5).
 func TestWhatTheRunnerReports(t *testing.T) {
 	for _, c := range []struct {
 		requested bool
+		task      bool
 		restart   string
 		code      int
 		specific  bool
 		exit      uint32
 	}{
-		{true, "always", 0xc000013a, false, 0},
-		{true, "on-failure", 1, false, 0},
-		{false, "no", 3, true, 3},
-		{false, "on-failure", 3, true, 3},
-		{false, "on-failure", 0, false, 0},
-		{false, "no", 0, false, 0},
-		{false, "always", 0, false, 1067},
-		{false, "always", 0xc0000005, true, 0xc0000005},
+		{true, false, "always", 0xc000013a, false, 0},
+		{true, false, "on-failure", 1, false, 0},
+		{false, false, "no", 3, true, 3},
+		{false, false, "on-failure", 3, true, 3},
+		{false, false, "on-failure", 0, false, 0},
+		{false, false, "no", 0, false, 0},
+		{false, false, "always", 0, false, 1067},
+		{false, false, "always", 0xc0000005, true, 0xc0000005},
+		{true, true, "no", 0, false, 995},
+		{false, true, "no", 3, true, 3},
+		{false, true, "no", 0, false, 0},
 	} {
-		specific, exit := runner.Report(c.requested, c.restart, c.code)
+		specific, exit := runner.Report(c.requested, c.task, c.restart, c.code)
 		assert.Equal(t, c.specific, specific, "%+v", c)
 		assert.Equal(t, c.exit, exit, "%+v", c)
 	}

@@ -57,8 +57,10 @@ const protectedRootSDDL = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
 // installation's service accounts (tasks run as SYSTEM, decision 7); the
 // public one, a mode readable by others, adds read and execute for Users.
 // Under a root that is not the machine's, the user who made the tree keeps
-// full control of it, so a tree made without elevation stays theirs.
-func templateSDDL(mode fs.FileMode, dir bool, path string) string {
+// full control of it, so a tree made without elevation stays theirs. Each of
+// readers, a SID, may read a file besides: a service's account, for a secret
+// its service takes (decision 4).
+func templateSDDL(mode fs.FileMode, dir bool, path string, readers ...string) string {
 	inherit := ""
 	if dir {
 		inherit = "OICI"
@@ -70,6 +72,9 @@ func templateSDDL(mode fs.FileMode, dir bool, path string) string {
 	}
 	if user := currentUser(); user != "" && user != sidSystem && !inMachineTree(path) {
 		aces += grant("FA", user)
+	}
+	for _, sid := range readers {
+		aces += grant("FR", sid)
 	}
 	return "D:P" + aces
 }
@@ -105,8 +110,8 @@ func inMachineTree(path string) bool {
 }
 
 // templateACL is the access list templateSDDL names.
-func templateACL(path string, mode fs.FileMode, dir bool) (*windows.ACL, error) {
-	sd, err := windows.SecurityDescriptorFromString(templateSDDL(mode, dir, path))
+func templateACL(path string, mode fs.FileMode, dir bool, readers ...string) (*windows.ACL, error) {
+	sd, err := windows.SecurityDescriptorFromString(templateSDDL(mode, dir, path, readers...))
 	if err != nil {
 		return nil, domain.Internal(err, "cannot build the access list for %s", path)
 	}
@@ -122,8 +127,8 @@ const setProtectedDACL = windows.SECURITY_INFORMATION(windows.DACL_SECURITY_INFO
 
 // applyTemplate gives path the access list its mode names, inheritance off
 // (RFC 0079 decision 3).
-func applyTemplate(path string, mode fs.FileMode, dir bool) error {
-	dacl, err := templateACL(path, mode, dir)
+func applyTemplate(path string, mode fs.FileMode, dir bool, readers ...string) error {
+	dacl, err := templateACL(path, mode, dir, readers...)
 	if err != nil {
 		return err
 	}
@@ -134,8 +139,8 @@ func applyTemplate(path string, mode fs.FileMode, dir bool) error {
 }
 
 // modeDiffers says how path's access list differs from the one want names.
-func modeDiffers(path string, info fs.FileInfo, want fs.FileMode) (string, error) {
-	return templateDiffers(path, want, info.IsDir())
+func modeDiffers(path string, info fs.FileInfo, want fs.FileMode, readers ...string) (string, error) {
+	return templateDiffers(path, want, info.IsDir(), readers...)
 }
 
 type winACE struct {
@@ -198,12 +203,12 @@ func protected(sd *windows.SECURITY_DESCRIPTOR) bool {
 
 // templateDiffers says how path's DACL differs from the one its mode names,
 // or "" when it is that one (decision 3: CheckMode compares DACLs).
-func templateDiffers(path string, want fs.FileMode, dir bool) (string, error) {
+func templateDiffers(path string, want fs.FileMode, dir bool, readers ...string) (string, error) {
 	got, err := windows.GetNamedSecurityInfo(path, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
 	if err != nil {
 		return "", domain.Internal(err, "cannot read the access list of %s", path)
 	}
-	wantSD, err := windows.SecurityDescriptorFromString(templateSDDL(want, dir, path))
+	wantSD, err := windows.SecurityDescriptorFromString(templateSDDL(want, dir, path, readers...))
 	if err != nil {
 		return "", domain.Internal(err, "cannot build the access list for %s", path)
 	}

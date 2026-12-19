@@ -39,8 +39,13 @@ type Definition struct {
 	Environment map[string]string `json:"environment,omitempty"`
 	EnvFile     string            `json:"env_file,omitempty"`
 	Log         string            `json:"log"`
-	Restart     string            `json:"restart"`
-	StopTimeout time.Duration     `json:"stop_timeout"`
+	// Stdout and Stderr, both or neither, are files of a task's run of its
+	// own, which take the program's two streams as written, apart and with no
+	// stamp; the log keeps the runner's own lines (p6#12).
+	Stdout      string        `json:"stdout,omitempty"`
+	Stderr      string        `json:"stderr,omitempty"`
+	Restart     string        `json:"restart"`
+	StopTimeout time.Duration `json:"stop_timeout"`
 }
 
 // Load reads the definition at path, refusing a field it does not know and
@@ -71,6 +76,11 @@ func Load(path string) (Definition, error) {
 		return Definition{}, domain.Internal(nil, "the definition %s names program %q, which is not an .exe", path, d.Program)
 	case !filepath.IsAbs(d.Log):
 		return Definition{}, domain.Internal(nil, "the definition %s names log %q, which is not an absolute path", path, d.Log)
+	case (d.Stdout == "") != (d.Stderr == ""):
+		return Definition{}, domain.Internal(nil, "the definition %s names one of stdout and stderr, and not the other", path)
+	case d.Stdout != "" && (!filepath.IsAbs(d.Stdout) || !filepath.IsAbs(d.Stderr)):
+		return Definition{}, domain.Internal(nil, "the definition %s names stdout %q and stderr %q, which are not both absolute paths",
+			path, d.Stdout, d.Stderr)
 	case d.EnvFile != "" && !filepath.IsAbs(d.EnvFile):
 		return Definition{}, domain.Internal(nil, "the definition %s names env file %q, which is not an absolute path", path, d.EnvFile)
 	case d.WorkingDir != "" && !filepath.IsAbs(d.WorkingDir):
@@ -87,6 +97,11 @@ func Load(path string) (Definition, error) {
 // unexpectedly", on every platform this package builds for.
 const processAborted = 1067
 
+// operationAborted is ERROR_OPERATION_ABORTED, which a task's run reports
+// when it was asked to stop: the program did not finish, whatever it exited
+// with.
+const operationAborted = 995
+
 // Report is what the runner tells SCM once the program has ended: whether the
 // code is the service's own, and the code. A requested stop is a clean stop,
 // whatever the program exited with, so recovery actions answer crashes only.
@@ -94,9 +109,13 @@ const processAborted = 1067
 // the service's own. Under restart always an exit with 0 is one too, which SCM
 // records as ERROR_PROCESS_ABORTED, since a code of 0 reads as no error even
 // as the service's own. Recovery actions that act on such failures then
-// restart what the restart policy names (p5#5, p5#10).
-func Report(requested bool, restart string, code int) (specific bool, exit uint32) {
+// restart what the restart policy names (p5#5, p5#10). A task's run asked to
+// stop did not finish, which ERROR_OPERATION_ABORTED says, since a clean stop
+// would read as the task's success.
+func Report(requested, task bool, restart string, code int) (specific bool, exit uint32) {
 	switch {
+	case requested && task:
+		return false, operationAborted
 	case requested:
 		return false, 0
 	case code != 0:

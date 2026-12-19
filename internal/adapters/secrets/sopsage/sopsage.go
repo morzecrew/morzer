@@ -64,6 +64,10 @@ type Store struct {
 	// See WithRenderGate.
 	renderGate func(context.Context) error
 
+	// renderReaders, when set, names the accounts that may read a file the
+	// services take. See WithRenderReaders.
+	renderReaders func(ctx context.Context, services []string) ([]string, error)
+
 	// now is injectable so metadata timestamps are deterministic in tests.
 	now func() time.Time
 }
@@ -110,6 +114,13 @@ func WithRenderDirMode(mode func() fs.FileMode) Option {
 // passes through, so no path that writes plaintext can miss it.
 func WithRenderGate(gate func(context.Context) error) Option {
 	return func(s *Store) { s.renderGate = gate }
+}
+
+// WithRenderReaders writes each file readable by the accounts readers names
+// for its declaration's services, or for every service when it names none: a
+// Windows service's virtual account, which no uid names (RFC 0079 decision 4).
+func WithRenderReaders(readers func(ctx context.Context, services []string) ([]string, error)) Option {
+	return func(s *Store) { s.renderReaders = readers }
 }
 
 // lockName is the lock a write to the state holds. Not the deployment lock:
@@ -657,9 +668,15 @@ func (s *Store) Render(ctx context.Context, targetDir string, schema domain.Secr
 		// sharing a container no longer finds a replaced one until it
 		// restarts. Every apply renders, and most change nothing.
 		uid, gid := decl.Owner.IDs()
+		var readers []string
+		if s.renderReaders != nil {
+			if readers, err = s.renderReaders(ctx, decl.Services); err != nil {
+				return nil, err
+			}
+		}
 		data := []byte(value.Reveal())
-		if !atomicfs.UnchangedIn(root, fileName, data, 0o400, uid, gid) {
-			if err := atomicfs.WriteFileInAs(root, fileName, data, 0o400, uid, gid); err != nil {
+		if !atomicfs.UnchangedIn(root, fileName, data, 0o400, uid, gid, readers...) {
+			if err := atomicfs.WriteFileInAs(root, fileName, data, 0o400, uid, gid, readers...); err != nil {
 				return nil, decl.RenderError(err)
 			}
 		}

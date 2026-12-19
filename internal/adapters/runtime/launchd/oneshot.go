@@ -1,27 +1,16 @@
 package launchd
 
 import (
-	"bufio"
 	"context"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/morzecrew/morzer/internal/adapters/nativehost"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
-	"github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/ports"
-)
-
-// outputTailLines is how many of a run's last lines Output keeps, and
-// lineLimit how much of each.
-const (
-	outputTailLines = 20
-	lineLimit       = 4096
 )
 
 // RunOneShot runs a service's program once, as its user, through launchd: a
@@ -97,23 +86,8 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 		_ = m.bootout(context.WithoutCancel(ctx), label, what, def.StopTimeout)
 	}
 
-	out := ports.ExitResult{Duration: time.Since(started)}
-	var outTail, errTail []string
-	var cut bool
-	out.Stdout, outTail, cut = readStream(stdout)
-	out.Truncated = cut
-	out.Stderr, errTail, cut = readStream(stderr)
-	out.Truncated = out.Truncated || cut
-	tail := append(outTail, errTail...)
-	if len(tail) > outputTailLines {
-		tail = tail[len(tail)-outputTailLines:]
-	}
-	out.Output = strings.Join(tail, "\n")
-	// Read from files rather than through the runner, so scrubbed here as
-	// the runner scrubs what it captures.
-	out.Stdout = exec.Redact(r.redact, out.Stdout)
-	out.Stderr = exec.Redact(r.redact, out.Stderr)
-	out.Output = exec.Redact(r.redact, out.Output)
+	out := nativehost.ReadOutput(stdout, stderr, r.redact)
+	out.Duration = time.Since(started)
 	if err != nil {
 		return out, err
 	}
@@ -164,44 +138,4 @@ func (r *Runtime) waitRun(ctx context.Context, print func(context.Context, strin
 		case <-time.After(r.poll):
 		}
 	}
-}
-
-// readStream is a run's stream as written, its head kept up to the runner's
-// bound, and its last non-blank lines, each kept to lineLimit bytes, so a
-// stream of any size is read in bounded memory.
-func readStream(path string) (text string, tail []string, truncated bool) {
-	f, err := os.Open(path) //nolint:gosec // a file of the run's own, under the installation's log directory
-	if err != nil {
-		return "", nil, false
-	}
-	defer func() { _ = f.Close() }()
-	var head, line strings.Builder
-	rd := bufio.NewReader(f)
-	for {
-		frag, err := rd.ReadSlice('\n')
-		if room := exec.DefaultMaxCapture - head.Len(); room < len(frag) {
-			truncated = true
-			head.Write(frag[:max(room, 0)])
-		} else {
-			head.Write(frag)
-		}
-		if room := lineLimit - line.Len(); room > 0 {
-			line.Write(frag[:min(room, len(frag))])
-		}
-		if errors.Is(err, bufio.ErrBufferFull) {
-			continue
-		}
-		if s := strings.TrimRight(line.String(), "\r\n"); strings.TrimSpace(s) != "" {
-			tail = append(tail, s)
-			if len(tail) > outputTailLines {
-				tail = tail[1:]
-			}
-		}
-		line.Reset()
-		if err != nil {
-			truncated = truncated || !errors.Is(err, io.EOF)
-			break
-		}
-	}
-	return strings.TrimSuffix(head.String(), "\n"), tail, truncated
 }

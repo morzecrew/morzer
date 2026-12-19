@@ -20,11 +20,11 @@ const uidsNameAccounts = false
 // samePerm compares a file at path with the mode it should have: the
 // read-only attribute, all Go shows of a mode on Windows, and the access list
 // the mode names, so a file whose list was widened is written again.
-func samePerm(path string, got, want fs.FileMode) bool {
+func samePerm(path string, got, want fs.FileMode, readers ...string) bool {
 	if (got&0o200 == 0) != (want&0o200 == 0) {
 		return false
 	}
-	_, detail, err := CheckMode(path, want)
+	_, detail, err := CheckMode(path, want, readers...)
 	return err == nil && detail == ""
 }
 

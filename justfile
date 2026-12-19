@@ -124,6 +124,11 @@ test-launchd *args:
     go test -c -tags launchd -o "${TMPDIR:-/tmp}/morzer-launchd.test" ./test/launchd/
     sudo "${TMPDIR:-/tmp}/morzer-launchd.test" -test.v -test.timeout 20m {{args}}
 
+# The scm runtime against the real Service Control Manager (RFC 0074 P6):
+# Windows, from an elevated prompt.
+test-scm *args:
+    go test -tags scm -v -timeout 20m ./test/scm/ {{args}}
+
 # Same, with coverage, for the union.
 test-docker-cover:
     go test -tags docker -p 1 -timeout 25m -coverpkg=./internal/... \

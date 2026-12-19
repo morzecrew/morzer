@@ -14,6 +14,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // A tree under --root gets no scheduled task, even run as administrator;
@@ -25,6 +26,15 @@ func TestWindowsRegistersTasksOnlyForTheMachinesTree(t *testing.T) {
 	ctx := context.Background()
 	assert.True(t, newSupervisor(exec.New(), domain.DefaultPaths("demo")).Available(ctx))
 	assert.False(t, newSupervisor(exec.New(), domain.PathsUnder(t.TempDir(), "demo")).Available(ctx))
+}
+
+// Windows offers its native runtime beside the incumbent, which secrets ask
+// for their readers (RFC 0074 row 6).
+func TestWindowsOffersItsNativeRuntime(t *testing.T) {
+	runtimes := hostRuntimes(nil, nil, nil, 0, domain.PathsUnder(t.TempDir(), "demo"), nil)
+	require.Len(t, runtimes, 1)
+	assert.Equal(t, "scm", runtimes[0].Name())
+	assert.Implements(t, (*ports.SecretAccounts)(nil), runtimes[0])
 }
 
 // A command that never opens the machine's tree runs as anywhere; every other

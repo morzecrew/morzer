@@ -107,6 +107,22 @@ func TestAServiceIsRefusedWhatItCannotRun(t *testing.T) {
 		})
 	}
 
+	t.Run("a working_dir that is no Windows path, under a runtime for Windows", func(t *testing.T) {
+		windows := rules
+		windows.Windows, windows.RequireUser = true, false
+		for _, dir := range []string{`C:\data`, `D:\`, `c:\Program Files\demo`} {
+			_, err := nativeplan.Parse([]nativeplan.File{{Name: "s.yaml",
+				Data: []byte("services:\n  svc: {program: {release: bin/x.exe}, working_dir: '" + dir + "'}\n")}}, windows)
+			require.NoError(t, err, dir)
+		}
+		for _, dir := range []string{"/data", "C:/data", `C:data`, `\\host\share`, `C:\data\`, `C:\a\..\b`, `C:\a\\b`, `C:\a?b`, "C:\\data\\bad\tname"} {
+			_, err := nativeplan.Parse([]nativeplan.File{{Name: "s.yaml",
+				Data: []byte("services:\n  svc: {program: {release: bin/x.exe}, working_dir: '" + dir + "'}\n")}}, windows)
+			require.Error(t, err, dir)
+			assert.Contains(t, err.Error(), "working_dir must be an absolute Windows path", dir)
+		}
+	})
+
 	t.Run("a name with a dot", func(t *testing.T) {
 		_, err := parse(t, "services:\n  my.svc: {program: {release: bin/x}, user: u}\n")
 		require.Error(t, err)
@@ -363,6 +379,13 @@ func TestReadBundleReportsWhatVerifyJudges(t *testing.T) {
 			assert.Contains(t, err.Error(), `service "killswitch": program.release `+tc.want)
 		})
 	}
+
+	// Windows keeps no execute bit, so a runtime of its asks for none.
+	require.NoError(t, os.Chmod(filepath.Join(root, "bin/killswitch"), 0o644))
+	windows := rules
+	windows.Windows = true
+	_, err = nativeplan.ReadBundle(root, []string{"launchd/services.yaml"}, windows)
+	require.NoError(t, err)
 
 	_, err = nativeplan.ReadBundle(root, []string{"launchd/missing.yaml"}, rules)
 	require.Error(t, err)

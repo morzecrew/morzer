@@ -1,0 +1,360 @@
+# telltale: the log of phase 6 of spec 0074: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 74
+phase: 6
+entries:
+- n: 1
+  at: "2026-12-19T12:55:02Z"
+  plan: |-
+    P6, the SCM adapter (rows 11, 20, 21, 29, 89-106; owner's answers 2026-12-19: P7 takes acceptance, user absent or LocalSystem and group refused).
+    Spike first on the Windows 11 VM: a service SID computed from the name matches sc showsid; a virtual account reads a file through its own SID's ACE, and through a local group's it is a member of; a demand service run as a one-shot reports its exit code.
+    Files:
+    - internal/adapters/runtime/scm (new): scm.go, the Runtime (Name scm; rules: no user required, env secrets delivered; Platforms windows; Validate, Up, Down, Stop, Start, Restart, Exec unsupported) [rows 6, 8, 20, 21]; manager_windows.go, nativeplan.Manager over svc/mgr: Morzer.<installation>.<service>, quoted runner path plus __service-run <definition>, start type automatic for AtBoot and demand otherwise, disabled while stopped, recovery actions from restart with the non-crash flag, no SCM dependencies [rows 20, 21, 29, 94]; runner.go, the morzer.exe copy per version under VarDir\scm\bin\<sha256>, removed once no service names it [row 89]; accounts_windows.go, service SIDs, the installation's group, ACLs on definitions, env files and log folders [rows 11, 100]; status, logs, oneshot, doctor, pull/collect/locate (shared with launchd where the code is the same) [rows 8, 26, 27].
+    - internal/adapters/runner: the definition the adapter writes, resolved [rows 93, 101].
+    - internal/ports + internal/lifecycle/ops + internal/adapters/secrets/sopsage + internal/infra/atomicfs: rendered secrets and env files written readable by the accounts the runtime names for each declaration's services [row 11; 0079 rows 3, 4], one shared-layer correction, logged.
+    - internal/cli/host_windows.go: hostRuntimes gives scm; init picks it [row 6; 0079 rows 15, 42].
+    - .github/workflows/ci.yml: the scm contract batteries on windows-latest [row 1]; justfile windows-check.
+    - docs: the scm runtime in the runtime and service-file references; CHANGELOG.
+    Decisions the spec does not settle (logged as decided, with options and leans): the on-disk layout; how every service of an installation reads a secret naming none (an installation group); recovery-action delays; one-shot tasks as demand services; Stats; Logs with the runner's stamps; Status mapping; a service an operator disabled.
+- n: 2
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:01:13Z"
+  attempt: 1
+  claim: |-
+    row 11 names a virtual account per service and LocalSystem where a service declares it, but not how a service file declares it, nor what group means under scm, where launchd requires user and may create a group
+  evidence: internal/adapters/nativeplan/plan.go:35-47
+  action: departed
+  proposal: |-
+    ASSUMED: under scm a service that names no user runs as its virtual account, NT SERVICE\Morzer.<installation>.<service>; user: LocalSystem runs it as LocalSystem; any other user is refused, naming both; a group is refused, since Windows has no primary group to run as. Decided by the owner on 2026-12-19
+  options:
+  - |-
+    also LocalService and NetworkService: shared by every service that uses them, so they narrow no secret's readers
+  - "group accepted and ignored: a value that silently does nothing"
+  lean: absent or LocalSystem, group refused
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T13:01:13Z"
+  attempt: 1
+  claim: |-
+    RFC 0079 row 4 has a secret that names no services read by every service of the installation, which on Windows has no account to grant; a service's own SID can be computed from its name
+  evidence: internal/domain/secret.go:420-433
+  action: decided
+  proposal: |-
+    ASSUMED: each installation has a local group Morzer.<installation>, which each service's virtual account joins when it is registered and leaves when it is removed; a rendered secret or env file is readable by SYSTEM, Administrators and the SIDs of the services it names, or the group when it names none; installation remove deletes the group. Decided by the owner on 2026-12-19
+  options:
+  - |-
+    each service's SID at render: the store needs the release's service list, which only the runtime's plan has
+  - |-
+    refuse a secret naming no services under scm: a release for Windows must list every reader
+  lean: an installation group
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T13:01:13Z"
+  attempt: 1
+  claim: |-
+    rows 98-100 put a service's definition in a protected folder and its log in a folder of its own, and row 89 the runner's copies in the protected tree, without naming the folders, which registered services then point at
+  evidence: internal/adapters/runtime/launchd/launchd.go:136-145
+  action: decided
+  proposal: |-
+    ASSUMED: under the installation's VarDir, scm\<service>.json is a service's definition and scm\<service>.record.json its record, private to SYSTEM and Administrators; logs\<service>\<service>.log its log, in the one folder its account may write; scm\bin\<sha256>\morzer.exe the runner's copy, readable and runnable by Users as %ProgramFiles% is. Decided by the owner on 2026-12-19
+  options:
+  - |-
+    one copy store for every installation: removing a copy needs every installation's records
+  lean: as listed
+- n: 5
+  decision: 21
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:01:25Z"
+  attempt: 1
+  claim: |-
+    row 21 takes recovery actions from the restart policy but names no delay or reset, and SCM acts on a non-crash failure only when its failure-actions flag is set
+  evidence: internal/adapters/runtime/scm/runner/definition.go:1-30
+  action: departed
+  proposal: |-
+    ASSUMED: restart on-failure or always registers three restart actions 5 s apart, the failure count reset after a day, with the flag that acts on a non-zero exit set; restart no registers none
+  options:
+  - |-
+    launchd's 10 s throttle: a kill switch down twice as long after each crash
+  - "restart without limit at once: a crash loop takes a core"
+  lean: "5 s, reset after a day"
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T13:01:26Z"
+  attempt: 1
+  claim: |-
+    a one-shot task runs as its own account only through SCM, and §5.2 has Up never start one, so it must be registered somewhere RunOneShot can start it
+  evidence: internal/adapters/runtime/launchd/oneshot.go:27-60
+  action: decided
+  proposal: |-
+    ASSUMED: Up registers a one-shot task as a demand-start service with restart no, as launchd writes its plist; RunOneShot starts it, waits for it to stop, and reads its exit code from SCM and its output from its log
+  options:
+  - |-
+    register it for each run and delete it after: a service SCM never sees between runs, and a crash mid-run leaves one behind
+  lean: registered at Up
+- n: 7
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:01:26Z"
+  attempt: 1
+  claim: |-
+    row 8 has launchd answer Stats from the pid; under scm SCM knows the runner's pid, not the program's, and the program's tree is a Job Object only the runner holds
+  evidence: internal/adapters/runtime/launchd/status.go:170-216
+  action: departed
+  proposal: |-
+    ASSUMED: under scm Stats is refused with domain.ErrUnsupported, saying the program runs in a job only its runner holds; a job named by the service follows when a release needs the numbers
+  options:
+  - |-
+    name the runner's job and sum its processes: a second sample for CPU, and code nothing yet reads
+  lean: refused in v1
+- n: 8
+  decision: 24
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:01:26Z"
+  attempt: 1
+  claim: |-
+    row 24 refuses log instants under launchd, which writes no times; the SCM runner stamps each line as it reads it (row 104)
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:61-70
+  action: departed
+  proposal: |-
+    ASSUMED: under scm Logs gives each line's runner stamp as its instant when Timestamps is set, and Since filters by it
+  options:
+  - "refuse Timestamps as launchd does: the stamp is there and thrown away"
+  lean: give the stamps
+- n: 9
+  decision: 27
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:01:26Z"
+  attempt: 1
+  claim: |-
+    row 27 holds a launchd label an operator disabled; SCM's equivalent is a start type of disabled, which morzer's own stop also sets (row 20)
+  evidence: internal/adapters/runtime/launchd/launchd.go:296-330
+  action: departed
+  proposal: |-
+    ASSUMED: under scm Status reads a service's state and exit code from SCM; a service whose start type is disabled with no stop mark in its record is the operator's, held as row 27 holds a label, and doctor warns; morzer's stop marks the record before it disables the service
+  options:
+  - |-
+    treat every disabled service as morzer's: an operator's disable is undone by the next apply
+  lean: "as launchd's"
+- n: 10
+  at: "2026-12-19T13:02:32Z"
+  note: |-
+    Spike on the Windows 11 VM (build 26300), 2026-12-19: a service SID computed as S-1-5-80 and the SHA-1 of the uppercased name in UTF-16LE matches sc showsid, before the service exists; a service running as its virtual account reads a file through an ACE for its own SID, and through one for a local group it joined (NetLocalGroupAddMembers by SID) after CreateService and before its start, and is refused a file with neither; it writes in a folder granting its SID modify; SCM refuses to start it (Access is denied) from a folder only SYSTEM and Administrators can read, and starts it from one granting Users read and execute; a service returning (true, 7) stops with Win32ExitCode 1066 and ServiceSpecificExitCode 7.
+- n: 11
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T13:11:00Z"
+  attempt: 1
+  claim: |-
+    p6#6 registers a one-shot task at Up, but the shared plan installs no definition for a task and removes one it finds under a task's name, and a task may run any service with its own arguments and environment, a running one included, which one registered service cannot be
+  evidence: internal/adapters/nativeplan/converge.go:353-384
+  action: decided
+  proposal: |-
+    ASSUMED: RunOneShot registers, for each run, a demand-start service Morzer.<installation>.<service>.run running as its own virtual account with restart no, writes the run's definition with a log of the run's own, starts it, waits for it to stop, reads its exit code from SCM and its output from that log, then deletes the service, its definition and its log; a run's account reads what its service reads (supersedes p6#6)
+  options:
+  - |-
+    rewrite the registered one-shot's definition for each run: a task on a running service still needs a second service, and Converge removes the one-shot's
+  lean: "a service for each run, as launchd's .run label"
+- n: 12
+  decision: 93
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:16:07Z"
+  attempt: 1
+  claim: |-
+    row 93's definition sends the program's stdout and stderr, stamped, into the service's log beside the runner's own lines, but a task's stdout is read as data, sealed as its facts and passed through by morzer task, so a run needs its two streams apart and unstamped, as launchd's run writes them to files of its own
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:188-189
+  action: departed
+  proposal: |-
+    ASSUMED: a definition may name stdout and stderr, absolute paths, both or neither; when it does the runner creates each empty and writes the program's streams to them as written, and its own lines still go to the stamped log; RunOneShot names both for each run and reads them as launchd's run reads its two files
+  options:
+  - |-
+    drop the runner's lines from the run's log by their prefix: stdout and stderr stay mixed, so a task's facts carry its warnings
+  lean: two files for a run
+- n: 13
+  decision: 98
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T13:32:13Z"
+  attempt: 1
+  claim: |-
+    a virtual account cannot read the access list of VarDir\scm, which is SYSTEM's and Administrators' alone, so the runner's protected check of its definition's folder (row 98) fails with error 5 before the program runs; P5 ran its services as LocalSystem, which can
+  evidence: internal/adapters/runtime/scm/manager.go:265-279
+  action: departed
+  proposal: |-
+    ASSUMED: the installation's group may read the access list and attributes of VarDir\scm (READ_CONTROL, FILE_READ_ATTRIBUTES, SYNCHRONIZE; not inherited, no listing), which RFC 0079 decision 32's check accepts since it grants no write; each service's virtual account reads its own definition through the file's own entry
+  options:
+  - |-
+    a read entry for the group, inherited: every service reads every definition and record of its installation
+  - |-
+    the runner skips the check when it cannot read the folder: the check fails open
+  lean: "the group reads the folder's access list alone"
+- n: 14
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T13:32:13Z"
+  attempt: 1
+  claim: |-
+    SCM refuses a virtual account given an empty password, error 1057 (sc.exe create ... obj= "NT SERVICE\X" password= ""), and takes it with none, for a create and for a change of account
+  evidence: internal/adapters/runtime/scm/host_windows.go:152-158
+  action: decided
+  proposal: |-
+    ASSUMED: the scm adapter registers and changes a service's account with no password (NULL), never an empty one
+- n: 15
+  decision: 27
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-19T13:39:25Z"
+  attempt: 1
+  claim: |-
+    a registration written again, as for a manager of another version, kept SCM's start type from AtBoot and so lifted an operator's disable; Write now keeps a start type SCM has disabled, since Up enables what morzer's own stop disabled before it writes
+  evidence: |-
+    `go test -count=1 -run TestARegistrationWrittenAgainKeepsAnOperatorsHold ./internal/adapters/runtime/scm/` ok (failed before the fix: start type 0, the operator's hold was lifted)
+  action: decided
+- n: 16
+  decision: 89
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T13:50:56Z"
+  attempt: 1
+  claim: |-
+    row 89 has the next apply remove a copy of morzer.exe no service names; a held service an operator disabled may still run an older copy after its registration moves, so copies go where payloads and program copies go, at prune, which refuses while a running service is not what the last apply registered
+  evidence: internal/adapters/runtime/scm/collect.go:20-40
+  action: departed
+  proposal: |-
+    ASSUMED: a manager of another version registers its own copy of morzer.exe at the next apply, restarting only the services whose registration changed; prune removes a copy no service's registration names, and refuses while a running service runs other than what is registered
+  options:
+  - |-
+    apply removes the old copies: it would delete the one a held, still-running service runs
+  lean: prune removes them
+- n: 17
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T13:50:56Z"
+  attempt: 1
+  claim: |-
+    what launchd does on its host that scm does alike, the program store, the log reader, the bounded output read, the stop order and the status probe, was launchd's alone; scm corrects the shared layer with a third shared package beside row 57's two
+  evidence: internal/adapters/nativehost/store.go:1-40
+  action: departed
+  proposal: |-
+    ASSUMED: internal/adapters/nativehost holds what launchd and scm do alike on their hosts: the program store, the log reader, the bounded output read, the stop order and the status probe; each adapter keeps what its host manager alone does
+- n: 18
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:50:56Z"
+  attempt: 1
+  claim: |-
+    rendered secrets and env files are written with a template naming no account but SYSTEM and Administrators on Windows, and RFC 0079 row 3 grants a reader only through an owner Windows does not enforce; scm's accounts could read none
+  evidence: internal/ports/runtime.go:800-810
+  action: departed
+  proposal: |-
+    ASSUMED: a runtime that implements ports.SecretAccounts names, for a secret declaration's services, the accounts that may read the rendered file; sopsage and the env-file render write it readable by them and the render's verify checks it; atomicfs's WriteFile, WriteFileInAs, UnchangedIn and CheckMode take those readers, which Unix ignores
+- n: 19
+  decision: 8
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T13:50:56Z"
+  attempt: 1
+  claim: |-
+    the runtime contract battery has every runtime sample Stats, and scm refuses it (p6#7), so the battery could not run under scm
+  evidence: test/contract/runtime.go:43-47
+  action: departed
+  proposal: |-
+    ASSUMED: the runtime battery's PartStats may be declined by a runtime that refuses Stats; the battery then checks the refusal is domain.ErrUnsupported and reports the part skipped with its reason
+- n: 20
+  decision: 26
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:50:56Z"
+  attempt: 1
+  claim: |-
+    row 26 fails doctor for a declared identity that is missing; under scm the identities are the virtual accounts, which exist while their services do, and the installation's group, which no check reads: a group deleted by hand and made again by the next render has a new SID that only services registered again rejoin
+  evidence: internal/adapters/runtime/scm/doctor.go:20-37
+  action: departed
+  proposal: |-
+    ASSUMED: doctor's scm.accounts fails while the installation's group is missing or a registered service's virtual account is not in it, and apply rejoins each and restarts the services whose membership changed
+  options:
+  - |-
+    leave it: deleting the group by hand is an operator breaking what morzer made
+  lean: a doctor check and apply rejoining, in P7 or after
+- n: 21
+  decision: 26
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:50:56Z"
+  attempt: 1
+  claim: |-
+    row 26 fails doctor for a payload directory another user can replace; on Windows the machine tree's own check (RFC 0079 decision 32) refuses a tree anyone but SYSTEM and Administrators can write before any elevated command runs
+  evidence: internal/adapters/runtime/scm/doctor.go:19-23
+  action: departed
+  proposal: |-
+    ASSUMED: under scm, doctor's scm.programs checks that each payload, program copy and runner copy is there, and leaves who could replace them to RFC 0079 decision 32's check of the machine tree
+- n: 22
+  decision: 26
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-19T13:50:56Z"
+  attempt: 1
+  claim: |-
+    scm's definition drift compared only the runner's definition on disk; an operator's change to the command or account SCM holds now drifts too, and a disabled start type does not, which scm.held reports
+  evidence: |-
+    `go test -count=1 -run TestDriftReadsTheRegistration ./internal/adapters/runtime/scm/` ok
+  action: decided
+- n: 23
+  decision: 52
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:50:56Z"
+  attempt: 1
+  claim: |-
+    a zero stop_timeout is the adapter's default and scm's runner needs a value to stop by
+  evidence: internal/adapters/runtime/scm/manager.go:24-26
+  action: departed
+  proposal: |-
+    ASSUMED: under scm a service's stop timeout defaults to 20 seconds, launchd's ExitTimeOut, written into its definition
+- n: 24
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T13:50:56Z"
+  attempt: 1
+  claim: |-
+    §5.5 has Status report state, pid and last exit and tell stopped from absent; SCM's states are more than running and stopped
+  evidence: internal/adapters/runtime/scm/status.go:21-50
+  action: decided
+  proposal: |-
+    ASSUMED: under scm, Status reads running as running with the runner's pid, start-pending as created, stop-pending as exited, a disabled service as stopped, one never started (1077) as registered, not started, and any other as exited with its last exit code
+- n: 25
+  decision: 7
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-19T13:50:57Z"
+  attempt: 1
+  claim: |-
+    scm's rules reported the native runtimes' floor, 0.24.0, a manager with no scm; they now report 0.27.0, the first manager for Windows and with scm
+  evidence: internal/adapters/runtime/scm/scm.go:45-49
+  action: decided
+- n: 26
+  at: "2026-12-19T13:50:57Z"
+  note: |-
+    Restart under scm passes over a service the release defines that SCM does not hold, a task, as Compose passes over a service with no container; the contract battery's restart refusal covers only a service the configuration does not define.
+- n: 27
+  at: "2026-12-19T13:54:41Z"
+  review: |-
+    21 findings: 7 fixed (vocabulary check, dependency replacement under SCM, .exe at validation, doctor table, platforms page, registration drift, scm floor), 10 logged (p6#16-p6#23, p6#25, p6#26), 4 already logged (p6#5, p6#11, p6#13, p6#14 with p6#2, p6#3, p6#7, p6#8)

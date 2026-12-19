@@ -988,6 +988,7 @@ waits for its P1.
 | P4 — Windows as a host | #534, RFC 0079 | RFC 0079 accepted; nothing in P1–P3 |
 | P5 — the service runner | #535 | P1, P2 and P4 |
 | P6 — the SCM adapter | #535 | P5 |
+| P7 — Windows acceptance | #535 | P6 |
 
 - **P1 — native payloads** (#532): selection, verification, extraction, the
   store and generations (§5.3; decision 25). #532 also lists `release
@@ -1020,7 +1021,13 @@ waits for its P1.
 - **P6 — the SCM adapter** (#535). It waits for P5, builds decisions 11, 21
   and 29, and corrects the shared layer where SCM needs it, each correction
   logged: registration through `svc/mgr`, identities and their ACLs, the
-  port table, and `scm` chosen at `init` on Windows. **Windows waits on P4.**
+  port table, and `scm` chosen at `init` on Windows, with the contract
+  batteries on a Windows runner. **Windows waits on P4.**
+- **P7 — Windows acceptance** (#535). It waits for P6, and builds what RFC
+  0079 left for the phase that first lets an installation be made on
+  Windows: the operating page (its row 101), the acceptance record's recipe
+  and a recorded run (its row 114), and the hook refusal narrowed to what
+  `scm` runs (its row 81). Split from P6 by the author on 2026-12-19.
 - **Downstream:** platform-images#222 (the marker), now that decision 9 is
   ruled; platform-images#223 (a windows/amd64 payload) and dotdash#457 (the
   client under SCM), both on hold until P4 and P5; and dotdash#456 (the

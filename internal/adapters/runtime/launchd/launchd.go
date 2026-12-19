@@ -23,6 +23,7 @@ import (
 	"oras.land/oras-go/v2"
 
 	"github.com/morzecrew/morzer/internal/adapters/launchctl"
+	"github.com/morzecrew/morzer/internal/adapters/nativehost"
 	"github.com/morzecrew/morzer/internal/adapters/nativepayload"
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -232,40 +233,12 @@ func (r *Runtime) Down(ctx context.Context, cfg ports.RuntimeConfig, _ ports.Dow
 	if err != nil {
 		return err
 	}
-	for _, name := range stopOrder(installed) {
+	for _, name := range nativehost.StopOrder(installed) {
 		if err := m.Remove(ctx, name); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// stopOrder is installed services, each before what it recorded depending on.
-func stopOrder(installed []nativeplan.Installed) []string {
-	deps := map[string][]string{}
-	for _, i := range installed {
-		deps[i.Service] = i.DependsOn
-	}
-	var out []string
-	placed := map[string]bool{}
-	var place func(string, map[string]bool)
-	place = func(name string, walking map[string]bool) {
-		if placed[name] || walking[name] {
-			return
-		}
-		walking[name] = true
-		for _, other := range installed {
-			if slices.Contains(other.DependsOn, name) {
-				place(other.Service, walking)
-			}
-		}
-		placed[name] = true
-		out = append(out, name)
-	}
-	for _, i := range installed {
-		place(i.Service, map[string]bool{})
-	}
-	return out
 }
 
 // services is what a call names, or every service the installation has.
@@ -274,15 +247,8 @@ func (r *Runtime) services(ctx context.Context, m *manager, named []string) ([]s
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(named) > 0 {
-		for _, name := range named {
-			if !slices.ContainsFunc(installed, func(i nativeplan.Installed) bool { return i.Service == name }) {
-				return nil, nil, domain.Usage("this installation has no launchd service %q", name)
-			}
-		}
-		return named, installed, nil
-	}
-	return stopOrder(installed), installed, nil
+	names, err := nativehost.Select(installed, named, Name)
+	return names, installed, err
 }
 
 // Stop disables each service, then boots it out, so neither KeepAlive nor a

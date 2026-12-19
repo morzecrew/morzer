@@ -18,6 +18,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/bitlocker"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
+	scmruntime "github.com/morzecrew/morzer/internal/adapters/runtime/scm"
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/tasksched"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -260,8 +261,12 @@ func userPaths(product string) (domain.Paths, error) {
 	return domain.Paths{}, domain.Internal(nil, "there is no user layout for %s on Windows", product)
 }
 
-func hostRuntimes(exec.Runner, func(exec.Line), []string, int, domain.Paths, ports.HealthWaiter) []ports.Runtime {
-	return nil
+// hostRuntimes is runtimes_linux.go's counterpart: Windows runs scm beside
+// the incumbent, its services under the Service Control Manager (RFC 0074
+// row 6).
+func hostRuntimes(_ exec.Runner, _ func(exec.Line), redact []string, _ int,
+	paths domain.Paths, health ports.HealthWaiter) []ports.Runtime {
+	return []ports.Runtime{scmruntime.New(scmruntime.WithHost(paths, health), scmruntime.WithRedaction(redact))}
 }
 
 // newSupervisor writes the installation's tasks to Task Scheduler (RFC 0079

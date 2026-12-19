@@ -454,6 +454,84 @@ What the manager does with them:
   `dev.morzer.created`; one without it was there before, and is never
   changed.
 
+### scm
+
+The `scm` runtime runs each service as a native program under Windows'
+Service Control Manager, with no container. Each service is registered as
+`Morzer.<installation>.<service>` and run by a copy of `morzer.exe`, which
+starts the program, writes its output to the service's log and stops it when
+SCM asks. Its service file is the [`launchd`](#launchd) one, with these
+differences:
+
+```yaml
+runtimes:
+  scm:
+    files: [windows/services.yaml]
+requirements:
+  platforms: [windows]
+backup:
+  data: none
+compatibility:
+  min_manager_version: "0.27.0"
+```
+
+```yaml
+# windows/services.yaml
+services:
+  killswitch:
+    program: {release: windows/killswitch.exe}
+    user: LocalSystem
+  proxy:
+    program: {image: proxy, path: proxy.exe}
+    depends_on: [killswitch]
+    health:
+      - {type: tcp, address: "localhost:7890"}
+```
+
+- **A service that names no `user` runs as its own virtual account**,
+  `NT SERVICE\Morzer.<installation>.<service>`, which no other service shares
+  and which has no password. `user: LocalSystem` runs it as LocalSystem, which
+  has the whole machine. Any other `user`, and any `group`, is refused.
+- **A `release:` program is an `.exe`**, and each payload a service runs is
+  marked native for `windows/amd64`.
+- **A secret reaches a service as a file or as a variable** (`env`). A
+  service's definition holds no secret: its runner reads the variables from
+  the service's env file as it starts the program. A rendered secret, and an
+  env file, is readable by SYSTEM, Administrators and the accounts of the
+  services it names; one that names no service is readable by the local
+  group `Morzer.<installation>`, which every service's virtual account joins.
+  LocalSystem reads every one.
+- **The release keeps no data**, and **`requirements.platforms` lists
+  `windows`**, with `compatibility.min_manager_version` at least 0.27.0.
+
+What the manager does with them:
+
+- **A service starts at boot** when it depends on nothing, reads no rendered
+  secret and is not a task. Every other one waits for the manager's start at
+  boot, which renders the secrets and starts each in the order `depends_on`
+  gives. Only a service whose definition changed restarts.
+- **`restart` is SCM's recovery**: a service that ends, under `on-failure`
+  with an exit other than 0 or under `always` however it ends, is started
+  again 5 seconds later, and the count of failures goes back to none after a
+  day. Under `no` it stays stopped.
+- **A service's output goes to
+  `%ProgramData%\morzer\var\lib\<installation>\logs\<service>\<service>.log`**,
+  each line stamped with its time, so `--since`, `--timestamps` and
+  `logs --json` work. Past 10 MB the log moves aside to `.1`, five kept. The
+  folder is the one place the service's account may write.
+- **`morzer stop` disables each service and stops it**, so neither SCM nor a
+  reboot starts it; `start` enables and starts again what the stop disabled.
+  A service you disable yourself is left as you left it, and so is every
+  service that depends on it; `doctor`'s `scm.held` warns for it.
+- **A task runs as a service of its own**, `Morzer.<installation>.<service>.run`,
+  as an account of its own that reads what its service reads, and is removed
+  once it ends. Its standard output and standard error come back apart. There
+  is no container to enter, so `exec` is refused, and `stats` is refused too.
+- **A manager of another version runs its own copy of `morzer.exe`**: the
+  next `apply` moves each service to it, restarting it, and `prune` removes
+  the copy no service runs. `installation remove` deletes every service and
+  the installation's group.
+
 ## runtime (removed in 0.3.0)
 
 The original single-runtime block. **It is no longer read.** A manifest carrying

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/morzecrew/morzer/internal/adapters/nativehost"
 	"github.com/morzecrew/morzer/internal/adapters/nativepayload"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -44,7 +45,7 @@ func (r *Runtime) CollectPayloads(ctx context.Context, kept []domain.Release) er
 	for i, rel := range kept {
 		manifests[i] = rel.Manifest
 	}
-	if err := nativepayload.New(imagesDir(r.paths)).Collect(manifests); err != nil {
+	if err := nativepayload.New(nativehost.ImagesDir(r.paths)).Collect(manifests); err != nil {
 		return err
 	}
 
@@ -52,7 +53,7 @@ func (r *Runtime) CollectPayloads(ctx context.Context, kept []domain.Release) er
 	if err != nil {
 		return err
 	}
-	dir := programsDir(r.paths)
+	dir := nativehost.ProgramsDir(r.paths)
 	keep := map[string]bool{}
 	for service := range services {
 		program := m.read(service).Program

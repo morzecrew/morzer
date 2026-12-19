@@ -525,7 +525,11 @@ func (d *Deps) renderEnvFiles(ctx context.Context, schema domain.SecretSchema) e
 		if err != nil {
 			return err
 		}
-		if err := atomicfs.WriteFile(path, []byte(b.String()), 0o400); err != nil {
+		readers, err := d.SecretReaders(ctx, []string{service})
+		if err != nil {
+			return err
+		}
+		if err := atomicfs.WriteFile(path, []byte(b.String()), 0o400, readers...); err != nil {
 			return domain.SecretsError(err, "cannot write the env file for %s", service)
 		}
 	}
@@ -659,6 +663,18 @@ func (d *Deps) RenderOwner() (uid, gid int, err error) {
 		return user()
 	}
 	return -1, -1, nil
+}
+
+// SecretReaders is the accounts, as SIDs, that may read a rendered file the
+// services take, or every service when none is named, where the selected
+// runtime's services read theirs as accounts no uid names (scm); nil
+// elsewhere, where the file's owner is its reader.
+func (d *Deps) SecretReaders(ctx context.Context, services []string) ([]string, error) {
+	accounts, ok := d.Runtime.(ports.SecretAccounts)
+	if !ok {
+		return nil, nil
+	}
+	return accounts.SecretReaders(ctx, d.Paths.Product, services)
 }
 
 // SecretsDirMode is the secrets directory's mode: 0700, or 0711 where the

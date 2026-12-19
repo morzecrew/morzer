@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -39,6 +40,10 @@ const (
 	// PartLogInstants is an instant on every framed log line. Declining it
 	// still checks the framing, without asking for instants.
 	PartLogInstants Part = "log instants"
+	// PartStats is sampling a running service's resource use. Declining it
+	// checks Stats refuses with domain.ErrUnsupported, whose reason the
+	// operator reads.
+	PartStats Part = "resource use"
 )
 
 // Declined is a part a runtime lacks by design, and the decision that rules
@@ -411,6 +416,16 @@ func runInspectionSuite(t *testing.T, newRuntime RuntimeFactory, declined []Decl
 		}
 		assert.Positive(t, framed, "no line carried a container prefix:\n%s", body)
 	})
+
+	if why, ok := declines(declined, PartStats); ok {
+		t.Run("stats", func(t *testing.T) {
+			rt, cfg := newRuntime(t)
+			_, err := rt.Stats(ctx, cfg)
+			require.ErrorIs(t, err, domain.ErrUnsupported, "%s is declined, so Stats says so", PartStats)
+			t.Skipf("%s, declined: %s", PartStats, why)
+		})
+		return
+	}
 
 	t.Run("stats report a running container's memory", func(t *testing.T) {
 		rt, cfg := newRuntime(t)

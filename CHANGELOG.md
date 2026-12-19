@@ -19,8 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   map to access lists: SYSTEM and Administrators alone, and for a mode others
   may read, Users too. A release that unpacks to a name Windows cannot hold,
   a reserved device name, a `:`, a `\` or a name that differs from another
-  only in case, is refused naming the entry. No runtime runs on Windows yet, so `init`
-  there still refuses every release (RFC 0079 P2).
+  only in case, is refused naming the entry (RFC 0079 P2).
 - An operation step, a preflight check and a health check may name the
   `platforms` they run on, with `compatibility.min_manager_version` of at
   least `0.27.0`; on a platform it does not name, it is skipped. No hook runs
@@ -36,8 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On Windows, the manager can write an installation's jobs as scheduled tasks
   in Task Scheduler's folder `\Morzer\<installation>\`, run as SYSTEM: the
   start at boot and one task for each schedule, each schedule at the time it
-  names. No runtime runs on Windows yet, so `init` there still refuses every
-  release.
+  names.
   Each task writes its output, each line stamped, to its own log under the
   installation's `logs` directory, moved aside past 10 MB with five kept. The
   start at boot tries again itself every 30 seconds after a failure, and
@@ -65,6 +63,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or the manager's own `self-update` for one `install.ps1` cannot replace.
   A release ships the `windows/amd64` zip only beside its Windows acceptance
   record, and none has one yet (RFC 0079 P5).
+- The `scm` runtime runs a release's services on Windows under the Service
+  Control Manager, as native programs with no container, each registered as
+  `Morzer.<installation>.<service>` and run as a virtual account of its own,
+  or as LocalSystem where the service file says `user: LocalSystem`. A
+  secret, as a file or as an `env` variable, is readable by the accounts of
+  the services it names, or by the installation's group `Morzer.<installation>`
+  when it names none. Logs carry each line's time, a task runs as a service
+  of its own with its two streams apart, and `exec` and `stats` are refused.
+  `morzer stop` holds a service disabled until `start`. No acceptance run on
+  Windows has covered it yet (RFC 0074 P6).
 
 - `morzer rollback --restore` returns to the older release where a rollback is
   refused because the database moved past what it reads: it stops the

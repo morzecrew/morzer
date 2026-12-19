@@ -32,6 +32,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
 	launchdruntime "github.com/morzecrew/morzer/internal/adapters/runtime/launchd"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/quadlet"
+	scmruntime "github.com/morzecrew/morzer/internal/adapters/runtime/scm"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/scm/runner"
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	signminisign "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
@@ -1154,13 +1155,16 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 	// on a Mac, or as root in a build container, is checked as on Linux.
 	// launchd's adapter reads its files here before any host runs them
 	// (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, what P2 registers).
-	a.bundleRuntimes = []ports.Runtime{runtime, quadlet.New(runner), launchdruntime.New()}
+	a.bundleRuntimes = []ports.Runtime{runtime, quadlet.New(runner), launchdruntime.New(), scmruntime.New()}
 	var deps *ops.Deps
 	storeOpts := []sopsage.Option{
 		sopsage.WithLocker(locker),
 		// Asked at each render too: under launchd each service passes
 		// through the directory to its own file.
 		sopsage.WithRenderDirMode(func() fs.FileMode { return deps.SecretsDirMode() }),
+		sopsage.WithRenderReaders(func(ctx context.Context, services []string) ([]string, error) {
+			return deps.SecretReaders(ctx, services)
+		}),
 	}
 	if engineUser != nil {
 		// Asked at each render, of the runtime the installation selected:

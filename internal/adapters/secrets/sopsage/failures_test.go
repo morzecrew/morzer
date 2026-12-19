@@ -4,9 +4,13 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/adapters/secrets/sopsage"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -27,7 +31,7 @@ import (
 // unambiguous parse. The fixtures below are written that way for the same
 // reason the adapter asks for it.
 
-func scriptedStore(t *testing.T, encrypted string) (*sopsage.Store, *fakes.Scripted, string) {
+func scriptedStore(t *testing.T, encrypted string, opts ...sopsage.Option) (*sopsage.Store, *fakes.Scripted, string) {
 	t.Helper()
 
 	dir := t.TempDir()
@@ -44,11 +48,11 @@ func scriptedStore(t *testing.T, encrypted string) (*sopsage.Store, *fakes.Scrip
 	}
 
 	runner := fakes.NewScripted()
-	return sopsage.New(runner, file, identity,
+	return sopsage.New(runner, file, identity, append([]sopsage.Option{
 		sopsage.WithClock(func() time.Time {
 			return time.Date(2026, 8, 4, 12, 0, 0, 0, time.UTC)
 		}),
-	), runner, dir
+	}, opts...)...), runner, dir
 }
 
 // encrypted is a document with just enough SOPS metadata to be read as one.
@@ -201,6 +205,38 @@ func TestTheSOPSBinaryCanBeOverridden(t *testing.T) {
 	if !runner.Ran("/opt/tools/sops") {
 		t.Errorf("the configured binary was not used:\n%s", runner.CommandLines())
 	}
+}
+
+// Each file is written readable by the accounts its declaration's services
+// read as, asked with those services, or with none for a secret every service
+// reads; a failure to name them writes nothing.
+func TestRenderingAsksWhoReadsEachFile(t *testing.T) {
+	var asked [][]string
+	readers := func(_ context.Context, services []string) ([]string, error) {
+		asked = append(asked, services)
+		if slices.Contains(services, "broken") {
+			return nil, domain.Internal(nil, "no account for broken")
+		}
+		return []string{"S-1-5-80-1"}, nil
+	}
+	store, runner, dir := scriptedStore(t, encrypted, sopsage.WithRenderReaders(readers))
+	runner.OnOutput("decrypt", `{"values":{"db_password":"a-value","api_key":"k"}}`)
+	target := filepath.Join(dir, "run", "secrets")
+
+	_, err := store.Render(context.Background(), target, domain.SecretSchema{Secrets: []domain.SecretDeclaration{
+		{Name: "db_password", Services: []string{"app", "worker"}},
+		{Name: "api_key"},
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, [][]string{{"app", "worker"}, nil}, asked)
+
+	_, err = store.Render(context.Background(), target, domain.SecretSchema{Secrets: []domain.SecretDeclaration{
+		{Name: "api_key", Services: []string{"broken"}},
+	}})
+	require.Error(t, err)
+	data, rerr := os.ReadFile(filepath.Join(target, "api_key"))
+	require.NoError(t, rerr)
+	assert.Equal(t, "k", string(data), "the file from before, not rewritten")
 }
 
 // TestRenderingRemovesWhatNoDeclarationBacks. A stale file in the render
