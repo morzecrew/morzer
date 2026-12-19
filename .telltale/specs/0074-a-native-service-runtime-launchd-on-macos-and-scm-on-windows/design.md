@@ -25,8 +25,10 @@
   #830; decisions 89 to 106 record what its build and review added, from its
   phase log and p0, accepted by the author on 2026-12-19. P6 (the SCM
   adapter) shipped in #832; decisions 107 to 133 record what its build and
-  review added, and decision 89 was amended, from its phase log and p0,
-  accepted by the author on 2026-12-20. P7 (Windows acceptance) is next.
+  review added or decided, and decision 89 was amended, from its phase log
+  and p0, accepted by the author on 2026-12-20. Decision 107's stop mark and
+  decision 118's `doctor` check are not yet built: P7 (Windows acceptance),
+  next, builds them.
 - **Scope:** Runs a release's services natively, under the host's own service
   manager and with no container engine: `launchd` on macOS and `scm`, the
   Windows Service Control Manager. They are two runtimes chosen at `init`

@@ -512,8 +512,15 @@ decisions:
 - id: 115
   grade: ASSUMED
   text: |-
-    RunOneShot registers, for each run, a demand-start service Morzer.<installation>.<service>.run running as its own virtual account with restart no, writes the run's definition, starts it, waits for it to stop, reads its exit code from SCM and its output from the run's own files, then deletes the service, its definition and its files; a run's account reads what its service reads (supersedes p6#6)
+    RunOneShot registers, for each run, a demand-start service Morzer.<installation>.<service>.run running as the account its service names, its own virtual account or LocalSystem when the service names that, with restart no, writes the run's definition, starts it, waits for it to stop, reads its exit code from SCM and its output from the run's own files, then deletes the service, its definition and its files; a run's account reads what its service reads (supersedes p6#6)
   from: p6#11
+  history:
+  - at: "2026-12-19T21:37:15Z"
+    field: text
+    was: |-
+      RunOneShot registers, for each run, a demand-start service Morzer.<installation>.<service>.run running as its own virtual account with restart no, writes the run's definition, starts it, waits for it to stop, reads its exit code from SCM and its output from the run's own files, then deletes the service, its definition and its files; a run's account reads what its service reads (supersedes p6#6)
+    why: |-
+      a run of a service that names LocalSystem runs as LocalSystem, as row 109 and the adapter have it (review of #835)
 - id: 116
   grade: ASSUMED
   text: |-
