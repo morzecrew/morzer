@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/morzecrew/morzer/internal/adapters/nativehost"
 	"github.com/morzecrew/morzer/internal/adapters/nativepayload"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -73,7 +74,7 @@ func (r *Runtime) checkPrograms(ctx context.Context, cfg ports.RuntimeConfig) (s
 	}
 	paths := r.installation(cfg)
 	var problems []string
-	for _, dir := range []string{imagesDir(paths), programsDir(paths)} {
+	for _, dir := range []string{nativehost.ImagesDir(paths), nativehost.ProgramsDir(paths)} {
 		_, err := os.Stat(dir)
 		switch {
 		case err == nil:
@@ -82,8 +83,8 @@ func (r *Runtime) checkPrograms(ctx context.Context, cfg ports.RuntimeConfig) (s
 			problems = append(problems, fmt.Sprintf("cannot check %s: %v", dir, err))
 		}
 	}
-	store := nativepayload.New(imagesDir(paths))
-	for _, image := range payloads(p) {
+	store := nativepayload.New(nativehost.ImagesDir(paths))
+	for _, image := range nativehost.Payloads(p) {
 		if _, found, err := store.Lookup(image, cfg.Images[image], r.platform); err != nil || !found {
 			problems = append(problems, fmt.Sprintf("image %s has no payload for %s/%s here",
 				image, r.platform.OS, r.platform.Architecture))

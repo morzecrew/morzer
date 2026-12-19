@@ -2,12 +2,8 @@ package launchd
 
 import (
 	"context"
-	"maps"
 	"path/filepath"
-	"slices"
 
-	"github.com/morzecrew/morzer/internal/adapters/nativepayload"
-	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/release"
@@ -23,33 +19,7 @@ func (r *Runtime) Pull(ctx context.Context, cfg ports.RuntimeConfig, images []st
 	if err != nil {
 		return err
 	}
-	store := nativepayload.New(imagesDir(r.installation(cfg)))
-	for _, name := range payloads(p) {
-		ref, ok := cfg.Images[name]
-		if !ok || !slices.Contains(images, ref) {
-			continue
-		}
-		src, err := r.source(ctx, domain.ImageSpec{Ref: ref}, cfg.WorkingDir)
-		if err != nil {
-			return err
-		}
-		if _, err := store.Pull(ctx, src, name, ref, r.platform); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// payloads is the images the plan's services run, sorted.
-func payloads(p nativeplan.Plan) []string {
-	var out []string
-	for _, s := range p.Services {
-		if s.Program.Image != "" && !slices.Contains(out, s.Program.Image) {
-			out = append(out, s.Program.Image)
-		}
-	}
-	slices.Sort(out)
-	return out
+	return r.store(cfg).Pull(ctx, cfg, p, images)
 }
 
 // IngestImages unpacks, from the bundle's layout, the payload of each image
@@ -67,37 +37,5 @@ func (r *Runtime) IngestImages(ctx context.Context, layoutDir string, refs []str
 }
 
 func (r *Runtime) ingest(ctx context.Context, rel domain.Release, refs []string) error {
-	decl, ok := rel.Manifest.DeclaredRuntimes()[Name]
-	if !ok {
-		return nil
-	}
-	var files []string
-	layers := [][]domain.RuntimeFile{decl.Files}
-	for _, profile := range slices.Sorted(maps.Keys(decl.Profiles)) {
-		layers = append(layers, decl.Profiles[profile])
-	}
-	for _, f := range slices.Concat(layers...) {
-		if f.On(r.platform.OS) && !slices.Contains(files, f.File) {
-			files = append(files, f.File)
-		}
-	}
-	read, err := nativeplan.ReadBundle(rel.Root, files, rules)
-	if err != nil {
-		return err
-	}
-	store := nativepayload.New(imagesDir(r.paths))
-	for _, name := range read.Payloads {
-		spec, ok := rel.Manifest.Images[name]
-		if !ok || !slices.Contains(refs, spec.Ref) {
-			continue
-		}
-		src, err := r.source(ctx, spec, rel.Root)
-		if err != nil {
-			return err
-		}
-		if _, err := store.Pull(ctx, src, name, spec.Ref, r.platform); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.store(ports.RuntimeConfig{Product: r.paths.Product}).Ingest(ctx, rel, Name, rules, refs)
 }

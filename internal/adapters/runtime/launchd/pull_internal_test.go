@@ -12,6 +12,7 @@ import (
 	"oras.land/oras-go/v2"
 	"oras.land/oras-go/v2/content/oci"
 
+	"github.com/morzecrew/morzer/internal/adapters/nativehost"
 	"github.com/morzecrew/morzer/internal/adapters/nativepayload"
 	"github.com/morzecrew/morzer/internal/adapters/nativepayload/payloadtest"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -48,7 +49,7 @@ func TestPullUnpacksWhatAServiceRuns(t *testing.T) {
 
 	require.NoError(t, h.r.Pull(ctx, h.cfg, []string{ref, h.cfg.Images["db"]}))
 	assert.Equal(t, 1, opened, "only the image a service runs is fetched")
-	payload, found, err := nativepayload.New(imagesDir(h.paths)).Lookup("xray", ref, darwinArm)
+	payload, found, err := nativepayload.New(nativehost.ImagesDir(h.paths)).Lookup("xray", ref, darwinArm)
 	require.NoError(t, err)
 	require.True(t, found)
 
@@ -78,10 +79,10 @@ func TestIngestUnpacksWhatALaunchdServiceRuns(t *testing.T) {
 	}}
 
 	require.NoError(t, h.r.ingest(ctx, rel, []string{ref, rel.Manifest.Images["db"].Ref}))
-	_, found, err := nativepayload.New(imagesDir(h.paths)).Lookup("xray", ref, darwinArm)
+	_, found, err := nativepayload.New(nativehost.ImagesDir(h.paths)).Lookup("xray", ref, darwinArm)
 	require.NoError(t, err)
 	assert.True(t, found)
-	_, found, err = nativepayload.New(imagesDir(h.paths)).Lookup("db", rel.Manifest.Images["db"].Ref, darwinArm)
+	_, found, err = nativepayload.New(nativehost.ImagesDir(h.paths)).Lookup("db", rel.Manifest.Images["db"].Ref, darwinArm)
 	require.NoError(t, err)
 	assert.False(t, found, "an image no launchd service runs is not launchd's to unpack")
 

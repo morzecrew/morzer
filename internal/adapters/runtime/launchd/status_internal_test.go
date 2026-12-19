@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/adapters/nativehost"
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -130,9 +131,8 @@ func TestStatusRunsARunningServicesChecks(t *testing.T) {
 // today; the guard is for a file read under other rules.
 func TestStatusRunsNoOtherCheck(t *testing.T) {
 	c := &checker{ok: true}
-	r := &Runtime{health: c}
 	states := []ports.ServiceState{{Name: "app", State: ports.StateRunning, Health: ports.HealthUnknown}}
-	r.probe(ctx, map[string]nativeplan.Service{"app": {Health: []domain.HealthCheck{
+	nativehost.Probe(ctx, c, map[string]nativeplan.Service{"app": {Health: []domain.HealthCheck{
 		{Type: domain.HealthTCP, Address: "127.0.0.1:1080"},
 		{Type: domain.HealthCommand, Command: []string{"bin/ready"}},
 	}}}, states)
@@ -145,14 +145,13 @@ func TestStatusRunsNoOtherCheck(t *testing.T) {
 // unhealthy: whether a failure may be the bound's is judged for each check.
 func TestStatusJudgesEachCheckCutShortOnItsOwn(t *testing.T) {
 	c := &checker{hang: map[string]bool{"slow": true}}
-	r := &Runtime{health: c}
 	states := []ports.ServiceState{
 		{Name: "app", State: ports.StateRunning, Health: ports.HealthUnknown},
 		{Name: "db", State: ports.StateRunning, Health: ports.HealthUnknown},
 	}
 	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
 	defer cancel()
-	r.probe(short, map[string]nativeplan.Service{
+	nativehost.Probe(short, c, map[string]nativeplan.Service{
 		"app": {Health: []domain.HealthCheck{{Name: "slow", Type: domain.HealthHTTP, URL: "http://127.0.0.1:1/"}}},
 		"db":  {Health: []domain.HealthCheck{{Name: "refused", Type: domain.HealthTCP, Address: "127.0.0.1:1"}}},
 	}, states)

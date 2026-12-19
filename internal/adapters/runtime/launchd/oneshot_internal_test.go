@@ -96,23 +96,6 @@ func TestRunOneShotRefusals(t *testing.T) {
 	assert.Empty(t, h.f.took())
 }
 
-// A stream is read in bounded memory: its head up to the runner's bound, and
-// each of its last lines up to lineLimit.
-func TestReadStreamIsBounded(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "out")
-	long := strings.Repeat("x", 3*lineLimit)
-	require.NoError(t, os.WriteFile(path, []byte("a\n\n"+long+"\nlast"), 0o600))
-	text, tail, cut := readStream(path)
-	assert.False(t, cut)
-	assert.Equal(t, "a\n\n"+long+"\nlast", text)
-	assert.Equal(t, []string{"a", long[:lineLimit], "last"}, tail)
-
-	text, tail, cut = readStream(filepath.Join(t.TempDir(), "missing"))
-	assert.Empty(t, text)
-	assert.Empty(t, tail)
-	assert.False(t, cut)
-}
-
 // A run that fails before it loads, after its first stream was created,
 // leaves nothing behind either. killswitch depends on nothing, so the second
 // lookup is its second stream's.
