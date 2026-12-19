@@ -69,3 +69,66 @@ entries:
   at: "2026-12-19T02:35:23Z"
   note: |-
     Correction: at c284bc77 the code p0#3 cites is runner_windows.go:115-124 (lossy), and the code p0#5 cites is runner_windows.go:126-141 (load).
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T14:53:01Z"
+  attempt: 1
+  claim: |-
+    the shared plan read every native runtime's files by POSIX rules: working_dir C:\data was refused and /data taken, which the Windows runner refuses, and a release program was asked for an execute bit Windows does not keep, so release verify on Windows refused an .exe (review of #832)
+  evidence: internal/adapters/nativeplan/plan.go:329-340
+  action: decided
+  proposal: |-
+    ASSUMED: a native runtime for Windows reads its service files by Windows' rules on every host: working_dir is a drive letter, its root and clean names with no /, and a release program is asked for no execute bit, its .exe being the runtime's own rule
+- n: 9
+  decision: 21
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T14:53:01Z"
+  attempt: 1
+  claim: |-
+    SCM's start returns once the runner has connected, with the service start-pending; Converge then started a dependant beside a program that might never run (review of #832)
+  evidence: internal/adapters/runtime/scm/manager.go:355-390
+  action: departed
+  proposal: |-
+    ASSUMED: under scm a start waits, for at most 30 seconds, SCM's own bound, until the service reports itself running, which its runner does once the program runs, and refuses one that stops first with SCM's code and its runner's last lines
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-19T14:53:01Z"
+  attempt: 1
+  claim: |-
+    p6#3's installation group was taken by name: a local group of that name morzer did not create would have its members read the installation's secrets, and removal would delete it (review of #832)
+  evidence: internal/adapters/runtime/scm/host_windows.go:265-320
+  action: decided
+  proposal: |-
+    ASSUMED: morzer creates the installation's group with the comment 'The services of the morzer installation <installation>', refuses a group of the name without it, and leaves such a group in place at removal
+- n: 11
+  decision: 26
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-19T14:53:01Z"
+  attempt: 1
+  claim: |-
+    p6#20's apply half: Up puts each registered virtual account back in the installation's group and restarts its service unless held, so a group made again is read through again; doctor still has no check of the group
+  evidence: |-
+    `go test -count=1 -run TestUpPutsAnAccountBackInTheGroup ./internal/adapters/runtime/scm/` ok
+  action: decided
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T14:53:01Z"
+  attempt: 1
+  claim: |-
+    a task's run stopped through SCM ended as a clean stop, Win32 code 0, which RunOneShot read as the task's success (review of #832)
+  evidence: internal/adapters/runtime/scm/runner/definition.go:96-125
+  action: decided
+  proposal: |-
+    ASSUMED: a task's run asked to stop reports ERROR_OPERATION_ABORTED (995), and RunOneShot reads it as the task interrupted
+- n: 13
+  at: "2026-12-19T14:53:01Z"
+  note: |-
+    Review of #832: ExitResult.Output is to be the last lines of both streams in the order they arrived; nativehost.ReadOutput gives stdout's tail then stderr's, as launchd's did since P3. Left for its own change: the order needs the runner, and launchd, to record it.
