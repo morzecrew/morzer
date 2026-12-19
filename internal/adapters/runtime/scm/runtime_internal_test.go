@@ -526,3 +526,18 @@ func TestAGroupMadeAgainRestartsWhatJoinedTheOneBefore(t *testing.T) {
 	assert.Contains(t, calls, "Stop Morzer.demo.app", "its process runs with the group deleted")
 	assert.Equal(t, "S-1-5-21-Morzer.demo", m.read("app").Group)
 }
+
+// A runner SCM started as LocalSystem before the account changed, and that
+// has not read its definition yet, is stopped before the definition is
+// replaced: changing the registration does not change a process's account.
+func TestARunnerOfTheAccountGivenUpStopsBeforeTheDefinitionChanges(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	before := h.definition(t, "killswitch")
+	file := filepath.Join(h.cfg.WorkingDir, "services.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(serviceFile,
+		"    user: LocalSystem\n", "    args: [--new]\n", 1)), 0o644))
+	h.f.refuse["Stop Morzer.demo.killswitch"] = errors.New("access denied")
+	require.Error(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}))
+	assert.Equal(t, before, h.definition(t, "killswitch"), "the new definition is there for the LocalSystem runner to read")
+}

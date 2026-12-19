@@ -209,12 +209,12 @@ func (m *manager) Installed(context.Context) ([]nativeplan.Installed, error) {
 }
 
 // Write registers a service as its definition says, and records it.
-func (m *manager) Write(_ context.Context, def nativeplan.Definition) error {
+func (m *manager) Write(ctx context.Context, def nativeplan.Definition) error {
 	start := startDemand
 	if def.AtBoot {
 		start = startAuto
 	}
-	written, err := m.register(m.name(def.Service), def, m.definitionPath(def.Service), runner.Definition{
+	written, err := m.register(ctx, m.name(def.Service), def, m.definitionPath(def.Service), runner.Definition{
 		Log: m.logPath(def.Service), EnvFile: m.envFiles[def.Service],
 	}, start)
 	if err != nil {
@@ -239,7 +239,7 @@ type registered struct {
 // files gives, readable by the service's account, and registers SCM's service
 // name to run it with start (rows 21, 100). A service of its own account
 // joins the installation's group, once SCM has made that account.
-func (m *manager) register(name string, def nativeplan.Definition, path string, files runner.Definition,
+func (m *manager) register(ctx context.Context, name string, def nativeplan.Definition, path string, files runner.Definition,
 	start startType) (registered, error) {
 	account, sid := "", serviceSID(name)
 	if def.User == localSystem {
@@ -279,10 +279,16 @@ func (m *manager) register(name string, def nativeplan.Definition, path string, 
 	// SCM starts what the definition says as the account it has, so the
 	// two change in the order that never runs a definition as more than it
 	// was written for: an account given up for one of its own is registered
-	// before the definition, and any other change after it.
+	// before the definition, and any other change after it. A runner SCM
+	// started under the account given up keeps it, and may not have read
+	// its definition yet, so it is stopped before the definition changes;
+	// the Up that follows starts the service again.
 	first := exists && st.Config.Account == localSystem && account != localSystem
 	if first {
 		if err := m.host.Update(name, c); err != nil {
+			return registered{}, err
+		}
+		if err := m.stop(ctx, name, def.StopTimeout); err != nil {
 			return registered{}, err
 		}
 	}

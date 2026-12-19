@@ -55,7 +55,7 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 			err = errors.Join(err, cerr)
 		}
 	}()
-	if _, err := m.register(name, def, path, files, startDemand); err != nil {
+	if _, err := m.register(ctx, name, def, path, files, startDemand); err != nil {
 		return ports.ExitResult{}, err
 	}
 	if err := m.host.Start(name); err != nil {
