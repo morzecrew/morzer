@@ -92,3 +92,7 @@ entries:
   - |-
     fetch sops.exe in the driver: the run needs the internet, which the VM has not
   lean: sops.exe beside acceptance.exe
+- n: 8
+  at: "2026-12-19T23:45:12Z"
+  note: |-
+    Evidence, 2026-12-20, Windows 11 Pro 26H2 build 26300.9457 VM with no internet: just windows-acceptance-build 0.27.0 in a clean worktree at 51d3a89b, both phases across a restart passed and wrote a 497-line record ending 'the acceptance run passed'; just windows-acceptance-record 0.27.0 kept it, and refused a record of 0.26.0, one at another commit and one without the pass line. No record is committed: the owner chose proof only, the 0.27.0 release PR records. Sabotage on the VM, phase 1: the stop mark not set (caught: after stop, app named without the mark), an operator's hold not read (caught: morzer start fails at the held service), a task's service kept (caught: the task's service still registered). Each fix was red on the VM before it and green after: TestWindowsSearchesNotTheCurrentDirectory, TestAReencryptThatWaitedRecordsWhenItRan (real sops 3.13.3), TestWindowsDirectoriesAreNotJudgedByAMode, TestTheIdentityCheckRemediesWhatItCompares; TestDownRemovesEverything red on Linux before the fix. The scm lane passed on the VM and left nothing. Not covered: a release with a secret end to end on Windows (the sops fix is proven by the sopsage test against real sops on the VM and by doctor's probe in the run); sopsage's other tests assume Unix modes and are not run on Windows.
