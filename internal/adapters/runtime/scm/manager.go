@@ -370,6 +370,17 @@ func (m *manager) Restart(ctx context.Context, service string) error { return m.
 // records the digest it started with.
 func (m *manager) load(ctx context.Context, service string) error {
 	r := m.read(service)
+	// A hold an operator made since the Up chose this start is kept: the
+	// service stays as they left it, running or not (row 27). One morzer's
+	// stop disabled was enabled as the Up began, so one disabled now is
+	// held.
+	st, ok, err := m.host.Query(m.name(service))
+	if err != nil {
+		return err
+	}
+	if ok && st.Config.Start == startDisabled {
+		return nil
+	}
 	// What ran is not what runs once the stop begins: a start cut short
 	// leaves a record that says nothing started, and the next Up starts it
 	// again and waits for it.

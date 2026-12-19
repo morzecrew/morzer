@@ -613,9 +613,11 @@ func TestAHoldMadeWhileARunnerStartsIsKept(t *testing.T) {
 	file := filepath.Join(h.cfg.WorkingDir, "services.yaml")
 	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(serviceFile,
 		"    stop_timeout: 30s\n", "    stop_timeout: 31s\n", 1)), 0o644))
-	// The restart that follows is refused, as SCM refuses to start a
-	// service an operator disabled.
-	require.Error(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}))
+	// The restart planned before the hold is not made: the service runs
+	// on as the operator left it.
+	calls := h.up(t)
+	assert.NotContains(t, calls, "Stop Morzer.demo.app", "the restart stopped what the operator holds")
+	assert.Equal(t, stateRunning, app.st.State)
 	assert.Equal(t, startDisabled, app.st.Config.Start, "the write lifted the operator's hold")
 }
 
