@@ -415,7 +415,7 @@ decisions:
 - id: 81
   grade: ASSUMED
   text: |-
-    until a runtime runs on Windows (RFC 0074's P5), a hook is refused when the release lists windows, whatever runtime a Windows host would select; that phase narrows the refusal to what the selected runtime would run
+    a hook in a release that lists windows is refused where it would run on a Windows host: a backup, restore or migrate step is not refused when every runtime the release runs on windows by its own word (requirements.platforms narrowed by runtimes.<name>.runs_on) keeps no data, and the release runs at least one there; a runtime not narrowed off windows counts, as the domain names no runtime; preflight checks, other operation steps and command health checks stay refused (decision 6). Built in RFC 0074's P7 (#836)
   from: p3#13
   history:
   - at: "2026-12-17T20:18:11Z"
@@ -425,6 +425,13 @@ decisions:
     why: |-
       the owner, 2026-12-17: P4 was the supervisor; the Windows runtime comes in RFC 0074's P5
     from: p4#10
+  - at: "2026-12-19T23:02:41Z"
+    field: text
+    was: |-
+      until a runtime runs on Windows (RFC 0074's P5), a hook is refused when the release lists windows, whatever runtime a Windows host would select; that phase narrows the refusal to what the selected runtime would run
+    why: |-
+      the owner, 2026-12-20: a data hook no Windows host runs needs no refusal there; the domain names no runtime, so it goes by the release's runs_on
+    from: p0#31
 - id: 82
   grade: ASSUMED
   text: |-
@@ -682,3 +689,7 @@ declined:
 - from: p5#2
   at: "2026-12-18T18:31:21Z"
   why: "the owner, 2026-12-18: folded into the row answering p5#13"
+- from: p0#30
+  at: "2026-12-19T23:02:41Z"
+  why: |-
+    superseded by p0#31: the domain names no runtime, so the narrowing goes by runs_on

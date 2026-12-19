@@ -58,7 +58,15 @@ decisions:
 - id: 12
   grade: ASSUMED
   text: |-
-    **Hook portability.** **Lean:** on macOS hooks run as today (RFC 0055 §5.9). On Windows, where the ABI's executable bit, fd 3 and process group do not exist (§3), a release's hooks are refused at validation in v1, and a Windows hook form is designed when a release needs one, under #534. dotdash's `gateway` and `healthy` hooks are the first candidates. Was `OPEN`; ruled by the author 2026-12-05: as leaned. RFC 0079 decision 6 builds it with the host, adding `platforms` to hook entries so a release for several platforms narrows its hooks off Windows. Until a Windows hook form exists, dotdash#457 ships on Windows without its `gateway` and `healthy` hooks.
+    **Hook portability.** **Lean:** on macOS hooks run as today (RFC 0055 §5.9). On Windows, where the ABI's executable bit, fd 3 and process group do not exist (§3), a release's hooks are refused at validation in v1, but for a `backup`, `restore` or `migrate` hook when every runtime the release runs on Windows by its own word (`requirements.platforms` narrowed by `runs_on`) keeps no data, since no Windows host runs it (RFC 0079 row 81, 2026-12-20), and a Windows hook form is designed when a release needs one, under #534. dotdash's `gateway` and `healthy` hooks are the first candidates. Was `OPEN`; ruled by the author 2026-12-05: as leaned. RFC 0079 decision 6 builds it with the host, adding `platforms` to hook entries so a release for several platforms narrows its hooks off Windows. Until a Windows hook form exists, dotdash#457 ships on Windows without its `gateway` and `healthy` hooks.
+  history:
+  - at: "2026-12-19T23:00:10Z"
+    field: text
+    was: |-
+      **Hook portability.** **Lean:** on macOS hooks run as today (RFC 0055 §5.9). On Windows, where the ABI's executable bit, fd 3 and process group do not exist (§3), a release's hooks are refused at validation in v1, and a Windows hook form is designed when a release needs one, under #534. dotdash's `gateway` and `healthy` hooks are the first candidates. Was `OPEN`; ruled by the author 2026-12-05: as leaned. RFC 0079 decision 6 builds it with the host, adding `platforms` to hook entries so a release for several platforms narrows its hooks off Windows. Until a Windows hook form exists, dotdash#457 ships on Windows without its `gateway` and `healthy` hooks.
+    why: |-
+      a data hook no Windows host runs needs no refusal there; the domain names no runtime, so it goes by the release's runs_on (the owner, 2026-12-20)
+    from: p7#6
 - id: 13
   grade: ASSUMED
   text: |-
@@ -611,6 +619,21 @@ decisions:
   text: |-
     under scm a service an operator disables after an Up chose to start or restart it is left as it is, running or not, and fails that Up with 'service <name> was disabled while this Up ran, and is left as it is', so nothing that depends on it starts beside it; the next Up converges around the hold
   from: p0#21
+- id: 134
+  grade: ASSUMED
+  text: |-
+    the Windows acceptance run is a Go driver, built with morzer.exe at the version on any host and carrying the commit, copied to a stock Windows 11 and run there before and after a reboot; the record it prints is committed from the build host as .github/windows-acceptance/v<version>.txt. It covers init, apply, status, a task run, stop and start with one service held by hand, an update restarting only what changed, rollback, doctor, a reboot (services back, the held one still held), and installation remove leaving no service, group or folder. Decided by the owner on 2026-12-20, for P8
+  from: p7#2
+- id: 135
+  grade: ASSUMED
+  text: |-
+    under scm morzer's stop mark is the display name '<service name> (stopped by morzer)', set by the ChangeServiceConfig call that disables the service and taken away by the one that enables it; a service already disabled when the stop runs is stopped and left unmarked; a record carries no stop mark, since no release wrote one
+  from: p7#4
+- id: 136
+  grade: ASSUMED
+  text: |-
+    scm.accounts asks of each installed service whose record names its own account, as Up's rejoin does; an installation of LocalSystem services alone needs no group and passes without one; its remedy names morzer apply, morzer start while the installation is stopped, and a group morzer did not create with that refusal's own remedy
+  from: p7#7
 declined:
 - from: p5#10
   at: "2026-12-19T03:07:15Z"
