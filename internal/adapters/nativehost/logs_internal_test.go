@@ -61,27 +61,27 @@ func TestReadStreamIsBounded(t *testing.T) {
 	assert.False(t, cut)
 }
 
-// A value a bound splits is scrubbed as split: no prefix of it is kept, in a
-// line LineLimit cuts or a head the runner's bound cuts, and a value whole
-// is scrubbed wherever it is.
-func TestReadStreamScrubsWhatABoundSplits(t *testing.T) {
+// A value is scrubbed before a bound cuts the stream: a line LineLimit
+// cuts, or a head the runner's bound cuts, keeps no part of it.
+func TestReadStreamScrubsBeforeABoundCuts(t *testing.T) {
 	secret := "example-secret-value"
 	path := filepath.Join(t.TempDir(), "out")
-	cut := strings.Repeat("p", LineLimit-len(secret)+1) + secret + "\n"
+	cut := strings.Repeat("p", LineLimit-3) + secret + "\n" // the bound falls inside the value
 	whole := "token " + secret + " in a short line\n"
 	require.NoError(t, os.WriteFile(path, []byte(cut+whole), 0o600))
 	text, tail, _ := ReadStream(path, []string{secret})
 	require.Len(t, tail, 2)
-	assert.NotContains(t, tail[0], "example-secret-valu")
-	assert.Equal(t, strings.Repeat("p", LineLimit-len(secret)+1), tail[0])
+	assert.Len(t, tail[0], LineLimit)
+	assert.NotContains(t, tail[0], "example")
 	assert.Equal(t, "token "+domain.Redacted+" in a short line", tail[1])
-	assert.NotContains(t, text, secret)
+	assert.NotContains(t, text, "example")
 
 	big := strings.Repeat("q", exec.DefaultMaxCapture-5) + secret + "\n"
 	require.NoError(t, os.WriteFile(path, []byte(big), 0o600))
 	text, _, truncated := ReadStream(path, []string{secret})
 	assert.True(t, truncated)
-	assert.Equal(t, strings.Repeat("q", exec.DefaultMaxCapture-5), text, "the head keeps no prefix of the value")
+	assert.Len(t, text, exec.DefaultMaxCapture)
+	assert.NotContains(t, text, "example", "the head keeps a part of the value")
 }
 
 // A stamped log gives each line's instant only when asked, drops the lines
@@ -116,4 +116,21 @@ func TestReadOutputScrubsAValueOfSeveralLines(t *testing.T) {
 	got := ReadOutput(out, errs, []string{"credential-one\ncredential-two", "credential-two"})
 	assert.Equal(t, "before\n"+domain.Redacted+"\nafter", got.Output)
 	assert.NotContains(t, got.Stdout, "credential-one")
+}
+
+// A value is scrubbed as written, before a blank line is dropped or the last
+// lines are counted: one holding a blank line, or begun before the lines
+// kept, leaves nothing of itself.
+func TestReadOutputScrubsBeforeItKeepsLines(t *testing.T) {
+	dir := t.TempDir()
+	out, errs := filepath.Join(dir, "out"), filepath.Join(dir, "err")
+	require.NoError(t, os.WriteFile(errs, nil, 0o600))
+	require.NoError(t, os.WriteFile(out, []byte("before\ncredential-one\n\ncredential-two\nafter\n"), 0o600))
+	got := ReadOutput(out, errs, []string{"credential-one\n\ncredential-two"})
+	assert.Equal(t, "before\n"+domain.Redacted+"\nafter", got.Output)
+
+	long := "credential-start\n" + strings.Repeat("middle-of-the-value\n", OutputTailLines) + "credential-end"
+	require.NoError(t, os.WriteFile(out, []byte("before\n"+long+"\nafter\n"), 0o600))
+	got = ReadOutput(out, errs, []string{long})
+	assert.Equal(t, "before\n"+domain.Redacted+"\nafter", got.Output)
 }

@@ -34,16 +34,15 @@ func ReadOutput(stdout, stderr string, redact []string) ports.ExitResult {
 	if len(tail) > OutputTailLines {
 		tail = tail[len(tail)-OutputTailLines:]
 	}
-	out.Output = exec.Redact(redact, strings.Join(tail, "\n"))
+	out.Output = strings.Join(tail, "\n")
 	return out
 }
 
 // ReadStream is a run's stream as written, scrubbed by redact: its head kept
 // up to the runner's bound, and its last non-blank lines, each kept to
-// LineLimit bytes, so a stream of any size is read in bounded memory. What a
-// bound cuts is scrubbed as cut, so no part of a value it split is kept, and
-// the lines are scrubbed together, so a value of several lines is matched
-// whole.
+// LineLimit bytes, so a stream of any size is read in bounded memory. The
+// stream is scrubbed as it is read, before a bound cuts it or its lines are
+// kept, so no part of a value is.
 func ReadStream(path string, redact []string) (text string, tail []string, truncated bool) {
 	f, err := os.Open(path) //nolint:gosec // a file of the run's own, under the installation's log directory
 	if err != nil {
@@ -51,8 +50,7 @@ func ReadStream(path string, redact []string) (text string, tail []string, trunc
 	}
 	defer func() { _ = f.Close() }()
 	var head, line strings.Builder
-	lineCut := false
-	rd := bufio.NewReader(f)
+	rd := bufio.NewReader(exec.RedactReader(redact, f))
 	for {
 		frag, err := rd.ReadSlice('\n')
 		if room := exec.DefaultMaxCapture - head.Len(); room < len(frag) {
@@ -61,21 +59,13 @@ func ReadStream(path string, redact []string) (text string, tail []string, trunc
 		} else {
 			head.Write(frag)
 		}
-		if room := LineLimit - line.Len(); room >= len(frag) {
-			line.Write(frag)
-		} else {
-			line.Write(frag[:max(room, 0)])
-			lineCut = true
+		if room := LineLimit - line.Len(); room > 0 {
+			line.Write(frag[:min(room, len(frag))])
 		}
 		if errors.Is(err, bufio.ErrBufferFull) {
 			continue
 		}
-		s := strings.TrimRight(line.String(), "\r\n")
-		if lineCut {
-			s = exec.TrimCut(redact, s)
-		}
-		lineCut = false
-		if strings.TrimSpace(s) != "" {
+		if s := strings.TrimRight(line.String(), "\r\n"); strings.TrimSpace(s) != "" {
 			tail = append(tail, s)
 			if len(tail) > OutputTailLines {
 				tail = tail[1:]
@@ -87,14 +77,7 @@ func ReadStream(path string, redact []string) (text string, tail []string, trunc
 			break
 		}
 	}
-	if len(tail) > 0 {
-		tail = strings.Split(exec.Redact(redact, strings.Join(tail, "\n")), "\n")
-	}
-	text = strings.TrimSuffix(head.String(), "\n")
-	if truncated {
-		return exec.RedactCut(redact, text), tail, truncated
-	}
-	return exec.Redact(redact, text), tail, truncated
+	return strings.TrimSuffix(head.String(), "\n"), tail, truncated
 }
 
 func cannotRead(err error, path string) error { return domain.Internal(err, "cannot read %s", path) }

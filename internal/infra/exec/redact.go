@@ -1,6 +1,8 @@
 package exec
 
 import (
+	"bytes"
+	"io"
 	"sort"
 	"strings"
 
@@ -46,27 +48,61 @@ func newRedactor(values []string) *redactor {
 // reaches an error without passing through Run.
 func Redact(values []string, s string) string { return newRedactor(values).string(s) }
 
-// RedactCut is Redact for text cut short at its end, as a bounded capture
-// cuts it: a value the cut split no longer matches whole, so once the whole
-// values are scrubbed, an end that begins a value is dropped too.
-func RedactCut(values []string, s string) string { return TrimCut(values, Redact(values, s)) }
-
-// TrimCut drops from the end of s, cut short there, each part that begins a
-// value, until none does, and scrubs nothing else.
-func TrimCut(values []string, s string) string {
+// RedactReader is rd scrubbed of values as it is read, by Redact's rules, so
+// what is cut, split into lines or dropped afterwards was scrubbed whole
+// first. It holds back no more than a value could still be completing, and
+// never a value it has whole.
+func RedactReader(values []string, rd io.Reader) io.Reader {
 	r := newRedactor(values)
-	for cut := true; cut; {
-		cut = false
-		for _, v := range r.values {
-			for k := min(len(v)-1, len(s)); k > 0; k-- {
-				if strings.HasSuffix(s, v[:k]) {
-					s, cut = s[:len(s)-k], true
-					break
+	if len(r.values) == 0 {
+		return rd
+	}
+	return &redactReader{r: r, src: rd, keep: len(r.values[0]) - 1}
+}
+
+type redactReader struct {
+	r        *redactor
+	src      io.Reader
+	keep     int
+	raw, out []byte
+	err      error
+}
+
+func (x *redactReader) Read(p []byte) (int, error) {
+	for len(x.out) == 0 {
+		if x.err != nil {
+			return 0, x.err
+		}
+		x.err = x.fill()
+	}
+	n := copy(p, x.out)
+	x.out = x.out[n:]
+	return n, nil
+}
+
+// fill reads on, and scrubs what no value read later could still complete:
+// all of it once the source has ended.
+func (x *redactReader) fill() error {
+	buf := make([]byte, 32<<10)
+	n, err := x.src.Read(buf)
+	x.raw = append(x.raw, buf[:n]...)
+	split := len(x.raw)
+	if err == nil {
+		split = max(len(x.raw)-x.keep, 0)
+		// A value read whole across the split is held back whole.
+		for moved := true; moved; {
+			moved = false
+			for _, v := range x.r.values {
+				from := max(split-len(v)+1, 0)
+				if i := bytes.Index(x.raw[from:], []byte(v)); i >= 0 && from+i < split {
+					split, moved = from+i, true
 				}
 			}
 		}
 	}
-	return s
+	x.out = []byte(x.r.string(string(x.raw[:split])))
+	x.raw = append([]byte(nil), x.raw[split:]...)
+	return err
 }
 
 func (r *redactor) string(s string) string {
