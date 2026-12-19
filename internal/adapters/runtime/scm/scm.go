@@ -398,21 +398,13 @@ func (r *Runtime) Stop(ctx context.Context, cfg ports.RuntimeConfig, services []
 		if !ok {
 			continue
 		}
-		marked := false
-		if st.Config.Start != startDisabled && !rec.StopDisabled {
-			rec.StopDisabled, marked = true, true
-			if err := m.write(name, rec); err != nil {
+		// One already disabled is the operator's, or this stop's before:
+		// marking it would make the operator's hold read as morzer's
+		// (rows 27, 107).
+		if st.Config.Start != startDisabled {
+			if err := m.setStart(m.name(name), rec, true); err != nil {
 				return err
 			}
-		}
-		if err := m.setStart(m.name(name), rec, true); err != nil {
-			// A mark for a disable that did not happen would make a later
-			// disable of the operator's read as morzer's (row 27).
-			if now, ok, qerr := m.host.Query(m.name(name)); marked && qerr == nil && ok && now.Config.Start != startDisabled {
-				rec.StopDisabled = false
-				_ = m.write(name, rec)
-			}
-			return err
 		}
 		wait := rec.StopTimeout
 		if timeout > 0 {
@@ -440,12 +432,6 @@ func (r *Runtime) Start(ctx context.Context, cfg ports.RuntimeConfig, services [
 		rec := m.read(name)
 		if err := m.setStart(m.name(name), rec, false); err != nil {
 			return err
-		}
-		if rec.StopDisabled {
-			rec.StopDisabled = false
-			if err := m.write(name, rec); err != nil {
-				return err
-			}
 		}
 		if err := m.load(ctx, name); err != nil {
 			return err

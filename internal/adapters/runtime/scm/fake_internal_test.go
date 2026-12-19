@@ -145,7 +145,7 @@ func (f *fakeSCM) SetStart(name string, start startType) error {
 	if !ok {
 		return errors.New("no such service")
 	}
-	s.st.Config.Start = start
+	s.st.Config.Start, s.st.Config.Stopped = start, start == startDisabled
 	return nil
 }
 

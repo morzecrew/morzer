@@ -19,8 +19,10 @@ type host interface {
 	Query(name string) (status, bool, error)
 	Create(name string, c config) error
 	Update(name string, c config) error
-	// SetStart changes the service's start type alone, leaving the command
-	// and account SCM has as they are.
+	// SetStart changes the service's start type, leaving the command and
+	// account SCM has as they are. It is morzer's stop that disables a
+	// service through it, so disabled sets morzer's stop mark and any other
+	// start type takes it away, in the same call (row 107).
 	SetStart(name string, start startType) error
 	// Delete deletes the service, which SCM removes once nothing holds it.
 	Delete(name string) error
@@ -78,6 +80,11 @@ type config struct {
 	Start   startType
 	// Restart is the restart policy its recovery actions answer.
 	Restart string
+	// Stopped is morzer's stop mark: the service's display name says
+	// morzer's stop disabled it, which the next Up enables. Set in the call
+	// that disables the service, so the two cannot part; a service disabled
+	// without it is the operator's (rows 27, 107).
+	Stopped bool
 }
 
 // status is a service's state, as SCM reports it, with its registration.

@@ -16,9 +16,10 @@ var _ ports.HostChecker = (*Runtime)(nil)
 // unread is the remedy when a check could not read what it checks.
 const unread = "`morzer release verify` names what is wrong with the release's files; SCM answers only an elevated prompt"
 
-// HostChecks are doctor's checks of what scm needs of the host (rows 26, 27):
-// what the services run is here, and no service is held disabled by the
-// operator. Who can replace it is the machine tree's check, which every
+// HostChecks are doctor's checks of what scm needs of the host (rows 26, 27,
+// 118): what the services run is here, each service's own account is in the
+// installation's group, which reads the secrets that name no service, and no
+// service is held disabled by the operator. Who can replace it is the machine tree's check, which every
 // elevated command runs first (RFC 0079 decision 32).
 func (r *Runtime) HostChecks(cfg ports.RuntimeConfig, stopped bool) []ports.HostCheck {
 	return []ports.HostCheck{
@@ -26,6 +27,11 @@ func (r *Runtime) HostChecks(cfg ports.RuntimeConfig, stopped bool) []ports.Host
 			ID:          "scm.programs",
 			Description: "what the services run is here",
 			Run:         func(context.Context) (string, []string, string) { return r.checkPrograms(cfg) },
+		},
+		{
+			ID:          "scm.accounts",
+			Description: "each service's account is in the installation's group",
+			Run:         func(context.Context) (string, []string, string) { return r.checkAccounts(cfg) },
 		},
 		{
 			ID:          "scm.held",
@@ -69,6 +75,47 @@ func (r *Runtime) checkPrograms(cfg ports.RuntimeConfig) (string, []string, stri
 		}
 	}
 	return "every program the services run is here", problems, "run `morzer apply`, which puts each back"
+}
+
+// checkAccounts fails while the installation's group is gone, or a
+// service's own account is out of it: the service then reads no secret that
+// names no service. A LocalSystem service joins no group (row 118).
+func (r *Runtime) checkAccounts(cfg ports.RuntimeConfig) (string, []string, string) {
+	if err := r.onWindows(); err != nil {
+		return "", []string{domain.AsError(err).Message}, unread
+	}
+	m := r.manager(cfg)
+	units, err := m.units()
+	if err != nil {
+		return "", []string{domain.AsError(err).Message}, unread
+	}
+	group := groupName(m.product)
+	const remedy = "run `morzer apply`, which makes the group again and puts each account back in it"
+	var problems []string
+	found := false
+	for _, u := range units {
+		if rec := m.read(u.Service); rec.Account != "" || rec.Program == "" {
+			continue // LocalSystem, or never written
+		}
+		if !found {
+			found = true
+			sid, err := m.host.Group(group, false)
+			if err != nil {
+				return "", []string{domain.AsError(err).Message}, unread
+			}
+			if sid == "" {
+				return "", []string{fmt.Sprintf("the group %s is gone, so services read no secret that names none", group)}, remedy
+			}
+		}
+		in, err := m.host.Member(group, serviceSID(m.name(u.Service)))
+		if err != nil {
+			return "", []string{domain.AsError(err).Message}, unread
+		}
+		if !in {
+			problems = append(problems, fmt.Sprintf("service %s's account is not in the group %s", u.Service, group))
+		}
+	}
+	return "each service's account is in the group " + group, problems, remedy
 }
 
 func exists(path string) bool {

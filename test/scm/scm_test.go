@@ -242,6 +242,29 @@ func (l *lane) registered(t *testing.T) []string {
 	return out
 }
 
+// displayName is the name SCM shows for service.
+func (l *lane) displayName(t *testing.T, service string) string {
+	t.Helper()
+	out, err := sc("getdisplayname", l.name(service))
+	require.NoError(t, err, out)
+	_, name, ok := strings.Cut(out, "Name = ")
+	require.True(t, ok, out)
+	return strings.TrimSpace(name)
+}
+
+// check is what doctor's check id finds wrong.
+func (l *lane) check(t *testing.T, id string) []string {
+	t.Helper()
+	for _, c := range l.rt.HostChecks(l.cfg, false) {
+		if c.ID == id {
+			_, problems, _ := c.Run(context.Background())
+			return problems
+		}
+	}
+	t.Fatalf("no check %s", id)
+	return nil
+}
+
 func sc(args ...string) (string, error) {
 	out, err := exec.Command("sc.exe", args...).CombinedOutput() //nolint:gosec // the test's own arguments
 	return string(out), err
@@ -354,6 +377,7 @@ func TestSCMStopHoldsUntilStart(t *testing.T) {
 	ctx := context.Background()
 	require.NoError(t, l.rt.Stop(ctx, l.cfg, []string{"app"}, 30*time.Second))
 	assert.Equal(t, "stopped", l.state(t, "app").Status, "a stopped service read as absent")
+	assert.Equal(t, l.name("app")+" (stopped by morzer)", l.displayName(t, "app"), "the stop left no mark in SCM")
 
 	out, err := sc("start", l.name("app"))
 	require.Error(t, err, "SCM started a stopped service: %s", out)
@@ -362,6 +386,7 @@ func TestSCMStopHoldsUntilStart(t *testing.T) {
 	require.NoError(t, l.rt.Start(ctx, l.cfg, []string{"app"}))
 	require.Eventually(t, func() bool { return l.pid(t, "app") != 0 }, time.Minute, 500*time.Millisecond,
 		"Start did not start the stopped service")
+	assert.Equal(t, l.name("app"), l.displayName(t, "app"), "Start left the stop's mark")
 }
 
 // `morzer start` is an apply: an Up after Stop enables what the stop
@@ -374,6 +399,7 @@ func TestSCMAnUpAfterStopStartsWhatTheStopDisabled(t *testing.T) {
 	out, err := sc("config", l.name("worker"), "start=", "disabled")
 	require.NoError(t, err, out)
 	require.NoError(t, l.rt.Stop(ctx, l.cfg, nil, 30*time.Second))
+	assert.Equal(t, l.name("worker"), l.displayName(t, "worker"), "the stop marked the operator's disable as its own")
 
 	require.NoError(t, l.rt.Up(ctx, l.cfg, ports.UpOptions{Wait: true, WaitTimeout: 2 * time.Minute}))
 	assert.NotZero(t, l.pid(t, "app"), "Up did not start what the stop disabled")
@@ -472,10 +498,14 @@ func TestSCMUpRepairsTheGroup(t *testing.T) {
 	l := newLane(t)
 	l.up(t)
 	before := l.pid(t, "app")
+	assert.Empty(t, l.check(t, "scm.accounts"))
 	out, err := exec.Command("net.exe", "localgroup", "Morzer."+l.product, "/delete").CombinedOutput() //nolint:gosec // the lane's own group
 	require.NoError(t, err, string(out))
+	assert.Equal(t, []string{"the group Morzer." + l.product + " is gone, so services read no secret that names none"},
+		l.check(t, "scm.accounts"))
 
 	l.up(t)
+	assert.Empty(t, l.check(t, "scm.accounts"), "doctor did not see the group made again")
 	after := l.pid(t, "app")
 	assert.NotZero(t, after, "app did not run again with the group made again")
 	assert.NotEqual(t, before, after, "app kept running without the group")

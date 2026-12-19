@@ -426,7 +426,60 @@ func TestAFailedStopLeavesNoMark(t *testing.T) {
 	h.up(t)
 	h.f.refuse["SetStart Morzer.demo.app"] = errors.New("access denied")
 	require.Error(t, h.r.Stop(ctx, h.cfg, []string{"app"}, 0))
-	assert.False(t, h.r.manager(h.cfg).read("app").StopDisabled)
+	assert.False(t, h.f.services["Morzer.demo.app"].st.Config.Stopped)
+}
+
+// Morzer's stop marks its disable in SCM, in the call that disables the
+// service, and nowhere else, so the two cannot part; the next Up takes both
+// away together (row 107).
+func TestStopMarksItsDisableInSCMAlone(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	h.f.took()
+	recordPath := filepath.Join(h.paths.VarDir, "scm", "app.record.json")
+	before, err := os.ReadFile(recordPath)
+	require.NoError(t, err)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, []string{"app"}, 0))
+	app := h.f.services["Morzer.demo.app"]
+	assert.Equal(t, startDisabled, app.st.Config.Start)
+	assert.True(t, app.st.Config.Stopped)
+	assert.Equal(t, 1, strings.Count(strings.Join(h.f.took(), ","), "SetStart Morzer.demo.app"), "one call disables and marks")
+	after, err := os.ReadFile(recordPath)
+	require.NoError(t, err)
+	assert.Equal(t, string(before), string(after), "the stop wrote a mark of its own to the record")
+
+	h.up(t)
+	assert.Equal(t, startDemand, app.st.Config.Start)
+	assert.False(t, app.st.Config.Stopped)
+}
+
+// A service an operator disabled before morzer's stop is not marked by it:
+// the hold stays theirs through the stop and the Up after it.
+func TestAStopLeavesAnOperatorsDisableTheirs(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	app := h.f.services["Morzer.demo.app"]
+	app.st.Config.Start = startDisabled
+	require.NoError(t, h.r.Stop(ctx, h.cfg, []string{"app"}, 0))
+	assert.False(t, app.st.Config.Stopped, "morzer's stop marked the operator's disable")
+	h.up(t)
+	assert.Equal(t, startDisabled, app.st.Config.Start)
+}
+
+// A service morzer's stop disabled, written again by an Up that does not
+// start it, keeps its mark, so a later Up still enables it.
+func TestARegistrationWrittenAgainKeepsMorzersMark(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	file := filepath.Join(h.cfg.WorkingDir, "services.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(strings.Replace(serviceFile,
+		"    restart: always\n", "    restart: always\n    args: [--new]\n", 1)), 0o644))
+	require.NoError(t, h.r.Up(ctx, h.cfg, ports.UpOptions{Services: []string{"killswitch"}}))
+	app := h.f.services["Morzer.demo.app"]
+	assert.True(t, app.st.Config.Stopped, "the mark went with the rewrite")
+	h.up(t)
+	assert.Equal(t, startDemand, app.st.Config.Start)
 }
 
 // An account out of the installation's group, as when the group was made
@@ -704,4 +757,33 @@ func TestDownTakesWhatARunLeft(t *testing.T) {
 	_, err := os.Lstat(dir)
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 	assert.FileExists(t, filepath.Join(outside, "kept"), "Down followed a link out of the run's folder")
+}
+
+// scm.accounts fails while the installation's group is gone, or a service's
+// own account is out of it, which apply puts back; a LocalSystem service
+// joins no group (row 118).
+func TestDoctorChecksTheAccountsInTheGroup(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	accounts := func() []string {
+		for _, c := range h.r.HostChecks(h.cfg, false) {
+			if c.ID == "scm.accounts" {
+				assert.False(t, c.WarnOnly, "a service out of the group cannot read its secrets")
+				_, problems, remedy := c.Run(ctx)
+				if problems != nil {
+					assert.Contains(t, remedy, "morzer apply")
+				}
+				return problems
+			}
+		}
+		t.Fatal("no scm.accounts check")
+		return nil
+	}
+	assert.Empty(t, accounts())
+
+	delete(h.f.groups["Morzer.demo"], serviceSID("Morzer.demo.app"))
+	assert.Equal(t, []string{"service app's account is not in the group Morzer.demo"}, accounts())
+
+	delete(h.f.groups, "Morzer.demo")
+	assert.Equal(t, []string{"the group Morzer.demo is gone, so services read no secret that names none"}, accounts())
 }
