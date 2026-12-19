@@ -26,9 +26,11 @@
   phase log and p0, accepted by the author on 2026-12-19. P6 (the SCM
   adapter) shipped in #832; decisions 107 to 133 record what its build and
   review added or decided, and decision 89 was amended, from its phase log
-  and p0, accepted by the author on 2026-12-20. Decision 107's stop mark and
-  decision 118's `doctor` check are not yet built: P7 (Windows acceptance),
-  next, builds them.
+  and p0, accepted by the author on 2026-12-20. P7 shipped in #836:
+  decision 107's stop mark, decision 118's `doctor` check and RFC 0079 row
+  81's narrowing; decisions 134 to 136 record what it added, and decision 12
+  was amended, accepted by the author on 2026-12-20. P8 (Windows acceptance)
+  is next.
 - **Scope:** Runs a release's services natively, under the host's own service
   manager and with no container engine: `launchd` on macOS and `scm`, the
   Windows Service Control Manager. They are two runtimes chosen at `init`
@@ -992,7 +994,8 @@ waits for its P1.
 | P4 — Windows as a host | #534, RFC 0079 | RFC 0079 accepted; nothing in P1–P3 |
 | P5 — the service runner | #535 | P1, P2 and P4 |
 | P6 — the SCM adapter | #535 | P5 |
-| P7 — Windows acceptance | #535 | P6 |
+| P7 — the stop mark, the group's check, the hook narrowing | #535 | P6 |
+| P8 — Windows acceptance | #535 | P7 |
 
 - **P1 — native payloads** (#532): selection, verification, extraction, the
   store and generations (§5.3; decision 25). #532 also lists `release
@@ -1027,14 +1030,16 @@ waits for its P1.
   logged: registration through `svc/mgr`, identities and their ACLs, the
   port table, and `scm` chosen at `init` on Windows, with the contract
   batteries on a Windows runner. **Windows waits on P4.**
-- **P7 — Windows acceptance** (#535). It waits for P6, and builds what RFC
+- **P7 — the stop mark, the group's check, the hook narrowing** (#535). It
+  waits for P6, and builds decision 107, the stop mark set in the SCM call
+  that disables a service (#834), decision 118's `doctor` check of the
+  installation's group, and RFC 0079 row 81's hook refusal narrowed to what
+  a Windows host runs. Split from P6 by the author on 2026-12-19, and from
+  P8 on 2026-12-20.
+- **P8 — Windows acceptance** (#535). It waits for P7, and builds what RFC
   0079 left for the phase that first lets an installation be made on
-  Windows: the operating page (its row 101), the acceptance record's recipe
-  and a recorded run (its row 114), and the hook refusal narrowed to what
-  `scm` runs (its row 81). Split from P6 by the author on 2026-12-19. It
-  also builds decision 107, the stop mark set in the SCM call that disables
-  a service (#834), and decision 118's `doctor` check of the installation's
-  group, both added to P7 by the author on 2026-12-20.
+  Windows: the operating page (its row 101), and the acceptance record's
+  recipe and a recorded run (its row 114, decision 134).
 - **Downstream:** platform-images#222 (the marker), now that decision 9 is
   ruled; platform-images#223 (a windows/amd64 payload) and dotdash#457 (the
   client under SCM), both on hold until P4 and P5; and dotdash#456 (the
