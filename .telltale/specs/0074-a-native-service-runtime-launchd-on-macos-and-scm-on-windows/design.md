@@ -1029,7 +1029,10 @@ waits for its P1.
   0079 left for the phase that first lets an installation be made on
   Windows: the operating page (its row 101), the acceptance record's recipe
   and a recorded run (its row 114), and the hook refusal narrowed to what
-  `scm` runs (its row 81). Split from P6 by the author on 2026-12-19.
+  `scm` runs (its row 81). Split from P6 by the author on 2026-12-19. It
+  also builds decision 107, the stop mark set in the SCM call that disables
+  a service (#834), and decision 118's `doctor` check of the installation's
+  group, both added to P7 by the author on 2026-12-20.
 - **Downstream:** platform-images#222 (the marker), now that decision 9 is
   ruled; platform-images#223 (a windows/amd64 payload) and dotdash#457 (the
   client under SCM), both on hold until P4 and P5; and dotdash#456 (the
