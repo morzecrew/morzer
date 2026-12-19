@@ -132,3 +132,7 @@ entries:
   at: "2026-12-19T14:53:01Z"
   note: |-
     Review of #832: ExitResult.Output is to be the last lines of both streams in the order they arrived; nativehost.ReadOutput gives stdout's tail then stderr's, as launchd's did since P3. Left for its own change: the order needs the runner, and launchd, to record it.
+- n: 14
+  at: "2026-12-19T15:27:10Z"
+  note: |-
+    Review of #832, round 2: a group made again has a SID of its own, so Up also grants it the definitions' folder before restarting what it put back; without it the restarted runner cannot read the folder's access list (TestSCMUpRepairsTheGroup on the VM fails with the grant left out).
