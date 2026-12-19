@@ -20,7 +20,11 @@
   and decisions 86 and 87 the author's ruling of decision 84 on 2026-12-13
   and what #749 built from it, from
   [.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074-decision-84.md](logs/rfc-0074-decision-84.md), all
-  accepted by the author in #750.
+  accepted by the author in #750. P4 is RFC 0079, Windows as a host, built
+  in #812, #817, #818, #820 and #823. P5 (the service runner) shipped in
+  #830; decisions 89 to 106 record what its build and review added, from its
+  phase log and p0, accepted by the author on 2026-12-19. P6 (the SCM
+  adapter) is next.
 - **Scope:** Runs a release's services natively, under the host's own service
   manager and with no container engine: `launchd` on macOS and `scm`, the
   Windows Service Control Manager. They are two runtimes chosen at `init`

@@ -7,7 +7,14 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    **launchd first, then SCM.** The shared layer is built with the launchd adapter (P1–P3). Its interfaces are reviewed against SCM on paper in P2's review, and SCM, the second adapter (P5), corrects them, each correction logged. This is RFC 0023's own lesson: a port with one implementation is a guess, and Quadlet is what graded `ports.Runtime` (0023 §1, §15). macOS never waits on Windows. Agreed by the author 2026-12-04, in the discussion on #529.
+    **launchd first, then SCM.** The shared layer is built with the launchd adapter (P1–P3). Its interfaces are reviewed against SCM on paper in P2's review, and SCM, the second adapter (P6, split from P5's runner on 2026-12-19), corrects them, each correction logged. This is RFC 0023's own lesson: a port with one implementation is a guess, and Quadlet is what graded `ports.Runtime` (0023 §1, §15). macOS never waits on Windows. Agreed by the author 2026-12-04, in the discussion on #529.
+  history:
+  - at: "2026-12-19T03:08:41Z"
+    field: text
+    was: |-
+      **launchd first, then SCM.** The shared layer is built with the launchd adapter (P1–P3). Its interfaces are reviewed against SCM on paper in P2's review, and SCM, the second adapter (P5), corrects them, each correction logged. This is RFC 0023's own lesson: a port with one implementation is a guess, and Quadlet is what graded `ports.Runtime` (0023 §1, §15). macOS never waits on Windows. Agreed by the author 2026-12-04, in the discussion on #529.
+    why: the owner split P5 into the runner and the SCM adapter on 2026-12-19
+    from: p5#23
 - id: 2
   grade: ASSUMED
   text: |-
@@ -364,3 +371,100 @@ decisions:
       Refines decisions 27 and 70. Before it disables a label, the launchd runtime's Stop records it in the service's record beside its plist (stop_disabled), only where the label was not already disabled. An Up first enables each label so recorded, then clears the record, so a morzer start, or an apply after a boot that stopped the services, starts what morzer's stop disabled. A label disabled without the record is the operator's and stays held.
     why: |-
       An Up limited to some services, as a restart's recreate is (internal/lifecycle/ops/ops.go:548), enabled the labels a stop disabled on services it does not start, so a reboot could start them.
+- id: 89
+  grade: ASSUMED
+  text: |-
+    an SCM service runs a copy of morzer.exe through a hidden subcommand, kept in the machine's protected tree in a folder named by the copy's SHA-256; a manager of another version registers its own copy at the next apply, which restarts only the services whose registration changed, and removes a copy no service names; no service runs %ProgramFiles%\morzer\morzer.exe, so neither self-update nor install.ps1 is ever held by a running service. Decided by the owner on 2026-12-19; P6 builds the copy
+  from: p5#2
+- id: 90
+  grade: ASSUMED
+  text: |-
+    the runner allocates a console of its own and starts the program in a new process group; a stop, a shutdown or a preshutdown sends CTRL_BREAK_EVENT to that group, reports StopPending with a checkpoint each second, waits the service's stop_timeout, then terminates the Job Object; CTRL_C is never sent. A program that does not end on Ctrl+Break is terminated when the timeout passes
+  from: p5#3
+- id: 91
+  grade: ASSUMED
+  text: |-
+    when Ctrl+Break cannot be sent, as when the runner has no console, a stop terminates the job at once, writing why to the service's log
+  from: p5#15
+- id: 92
+  grade: ASSUMED
+  text: |-
+    the runner starts the program suspended, joins it to a Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, and only then resumes it with NtResumeProcess, so no process the program starts escapes the job, and none outlives the runner
+  from: p5#4
+- id: 93
+  grade: ASSUMED
+  text: |-
+    the runner is morzer's hidden subcommand __service-run, which Execute hands over before any wiring, the tree's guard or the .old cleanup; it takes one argument, the path of a definition holding one JSON object (service, program, args, working_dir, environment, env_file, log, restart, stop_timeout), refuses an unknown field or anything after the object, and refuses a definition whose folder fails RFC 0079 decision 32's protected check, or whose program, env file or log is not an absolute path
+  from: p5#7
+- id: 94
+  grade: ASSUMED
+  text: |-
+    the runner reports a requested stop as stopped with 0, whatever the program exited with, and so a stop SCM sends as the program ends by itself; a program that exits by itself with a non-zero code as a service-specific error carrying that code; one that exits 0 by itself as stopped with 0 under restart on-failure or no, and as ERROR_PROCESS_ABORTED (1067) under always, so recovery actions set to act on non-crash failures restart what the restart policy names
+  from: p5#5
+- id: 95
+  grade: ASSUMED
+  text: |-
+    a failure before the program runs ends the service with the Windows error it carries, such as ERROR_FILE_NOT_FOUND for a program that is not there, and with ERROR_BAD_CONFIGURATION when it carries none; SCM records it, and recovery actions treat it as a failure
+  from: p5#17
+- id: 96
+  grade: ASSUMED
+  text: |-
+    each service of the scm runtime has a definition of its own, whose path its command line names; the runner reads that one alone
+  from: p5#13
+- id: 97
+  grade: ASSUMED
+  text: |-
+    the runner refuses a definition whose program is not an absolute path ending in .exe, in any case
+  from: p5#18
+- id: 98
+  grade: ASSUMED
+  text: |-
+    the runner refuses a definition whose folder fails RFC 0079 decision 32's protected check; the folders above it, and the program, env file and log it names, are trusted to the machine's tree; a definition file given a looser access list than its folder's is not caught
+  from: p5#14
+- id: 99
+  grade: ASSUMED
+  text: |-
+    P6 writes each service's definition and env file, and the morzer.exe copy and release program it runs, only inside the machine's tree under %ProgramData%\morzer, where only SYSTEM and Administrators can write any folder from the root down
+  from: p0#5
+- id: 100
+  grade: ASSUMED
+  text: |-
+    P6 gives each service's account, by its NT SERVICE SID, read on the service's definition and env file and write on a log folder of the service's own, kept apart from the definition's folder, which stays SYSTEM's and Administrators' alone; P6's tests run a service under its virtual account
+  from: p5#19
+- id: 101
+  grade: ASSUMED
+  text: |-
+    P6's adapter writes every definition with its stop timeout and working directory resolved, the defaults of rows 52 and 60 applied; the runner applies no default of its own
+  from: p5#20
+- id: 102
+  grade: ASSUMED
+  text: |-
+    the program's environment is the runner's own, as SCM gives a service, then the definition's environment, then each NAME=value line of the service's env file, a trailing CR dropped, split at the first =, the value taken to the end of the line as Podman's --env-file reads it; an empty line is skipped, and a line with no = or no name refuses the start, naming the file and the line's number, never its text
+  from: p5#6
+- id: 103
+  grade: ASSUMED
+  text: |-
+    the runner writes the program's output, each line stamped, to the definition's log; past 10 MB, checked when it opens the log and as it writes, the log moves to .1 (older ones up to .5, the oldest dropped), from the implementation a task's log uses. The log moves aside first, so a reader holding it refuses the rotation before any kept log moves, and the kept ones move up only to the first missing one; a refused rotation leaves the log open where it is, tried again once it has grown another tenth of the limit (1 MB)
+  from: p5#8
+- id: 104
+  grade: ASSUMED
+  text: |-
+    the program's stdout and stderr share one pipe and one log, in the order the runner reads them, each line stamped as the runner reads it; the runner's own lines, why the program ended or was terminated and a start that failed, go to the same log prefixed 'morzer: '
+  from: p5#16
+- id: 105
+  grade: ASSUMED
+  text: |-
+    output the service's log cannot take is dropped, and the program keeps its pipe and runs on, as a task's run goes on without its log (RFC 0079 p4#15)
+  from: p0#3
+- id: 106
+  grade: ASSUMED
+  text: |-
+    a scheduled task's log on Windows is rotated when a run opens it and as the run writes past 10 MB, from the implementation the SCM runner uses
+  from: p5#21
+declined:
+- from: p5#10
+  at: "2026-12-19T03:07:15Z"
+  why: "the owner, 2026-12-19: folded into the row answering p5#5"
+- from: p5#12
+  at: "2026-12-19T03:08:16Z"
+  why: "the owner, 2026-12-19: folded into the row answering p5#8"
