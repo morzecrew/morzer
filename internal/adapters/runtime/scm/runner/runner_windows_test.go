@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -57,7 +58,12 @@ func child(mode string) int {
 	}
 	fmt.Println("up", os.Getpid())
 	self, _ := os.Executable()
+	// A helper the program leaves behind: out of the break's reach in a
+	// group of its own, and holding the runner's pipe, so only the job ends
+	// it and only WaitDelay lets the runner see the program end.
 	g := exec.Command(self, "__child", "sleep")
+	g.Stdout = os.Stdout
+	g.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 	if err := g.Start(); err == nil {
 		fmt.Println("grandchild", g.Process.Pid)
 	}
@@ -191,15 +197,17 @@ func gone(t *testing.T, log string) {
 	m := grandchild.FindStringSubmatch(log)
 	require.NotNil(t, m, "the program started no process:\n%s", log)
 	pid, _ := strconv.Atoi(m[1])
-	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, uint32(pid))
 	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
 		return // no such process
 	}
 	require.NoError(t, err, "cannot ask whether process %d, which the program started, still runs", pid)
 	defer func() { _ = windows.CloseHandle(h) }()
-	var code uint32
-	require.NoError(t, windows.GetExitCodeProcess(h, &code))
-	assert.NotEqual(t, uint32(259), code, "process %d, which the program started, still runs", pid) // STILL_ACTIVE
+	// The job's last handle closes as the service stops; its members end
+	// just after.
+	ended, err := windows.WaitForSingleObject(h, 5000)
+	require.NoError(t, err)
+	assert.Equal(t, uint32(windows.WAIT_OBJECT_0), ended, "process %d, which the program started, still runs", pid)
 }
 
 // A stop reaches the program as Ctrl+Break, which a Go program reads as an
