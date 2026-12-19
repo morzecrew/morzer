@@ -4444,6 +4444,14 @@ does not — pointing at <code>rotate</code> there would point at a command that
 <td>Under launchd, warns for a service whose label is disabled while the installation is not stopped: someone ran <code>launchctl disable</code>, and <code>apply</code> leaves it as they left it. Ok while <code>morzer stop</code> holds the installation.</td>
 </tr>
 <tr>
+<td><code>scm.programs</code></td>
+<td>Under scm, fails while a payload a service runs is not unpacked, or a program copy or a copy of <code>morzer.exe</code> an installed service runs is gone. Who could replace them is the machine tree's check, which every elevated command runs first. <code>apply</code> puts a missing one back.</td>
+</tr>
+<tr>
+<td><code>scm.held</code></td>
+<td>Under scm, warns for a service whose start type is disabled while the installation is not stopped: someone disabled it in Services or with <code>sc config</code>, and <code>apply</code> leaves it as they left it. Ok while <code>morzer stop</code> holds the installation.</td>
+</tr>
+<tr>
 <td><code>system.platform</code></td>
 <td>Fails when the installed release is not made for this operating system: its <a href="../manifest/#platforms"><code>requirements.platforms</code></a> leaves it out. A Linux installation's state restored on a Mac is how it happens. <code>apply</code> refuses on it too.</td>
 </tr>

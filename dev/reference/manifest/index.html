@@ -2044,6 +2044,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#scm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        scm
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -3086,6 +3097,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         launchd
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#scm" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        scm
       </span>
     </span>
   </a>
@@ -4308,6 +4330,79 @@ architecture the release runs launchd on.</p>
   installations that name it in its own directory record, under
   <code>dev.morzer.created</code>; one without it was there before, and is never
   changed.</li>
+</ul>
+<h3 id="scm">scm<a class="headerlink" href="#scm" title="Permanent link">&para;</a></h3>
+<p>The <code>scm</code> runtime runs each service as a native program under Windows'
+Service Control Manager, with no container. Each service is registered as
+<code>Morzer.&lt;installation&gt;.&lt;service&gt;</code> and run by a copy of <code>morzer.exe</code>, which
+starts the program, writes its output to the service's log and stops it when
+SCM asks. Its service file is the <a href="#launchd"><code>launchd</code></a> one, with these
+differences:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">runtimes</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">scm</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">files</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">windows/services.yaml</span><span class="p p-Indicator">]</span>
+<span class="nt">requirements</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">platforms</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">windows</span><span class="p p-Indicator">]</span>
+<span class="nt">backup</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">data</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">none</span>
+<span class="nt">compatibility</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">min_manager_version</span><span class="p">:</span><span class="w"> </span><span class="s">"0.27.0"</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><span class="c1"># windows/services.yaml</span>
+<span class="nt">services</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">killswitch</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">program</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">release</span><span class="p">:</span><span class="w"> </span><span class="nv">windows/killswitch.exe</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">user</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">LocalSystem</span>
+<span class="w">  </span><span class="nt">proxy</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">program</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">image</span><span class="p">:</span><span class="w"> </span><span class="nv">proxy</span><span class="p p-Indicator">,</span><span class="nt"> path</span><span class="p">:</span><span class="w"> </span><span class="nv">proxy.exe</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">depends_on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">killswitch</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">health</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="nv">tcp</span><span class="p p-Indicator">,</span><span class="nt"> address</span><span class="p">:</span><span class="w"> </span><span class="s">"localhost:7890"</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<ul>
+<li><strong>A service that names no <code>user</code> runs as its own virtual account</strong>,
+  <code>NT SERVICE\Morzer.&lt;installation&gt;.&lt;service&gt;</code>, which no other service shares
+  and which has no password. <code>user: LocalSystem</code> runs it as LocalSystem, which
+  has the whole machine. Any other <code>user</code>, and any <code>group</code>, is refused.</li>
+<li><strong>A <code>release:</code> program is an <code>.exe</code></strong>, and each payload a service runs is
+  marked native for <code>windows/amd64</code>.</li>
+<li><strong>A secret reaches a service as a file or as a variable</strong> (<code>env</code>). A
+  service's definition holds no secret: its runner reads the variables from
+  the service's env file as it starts the program. A rendered secret, and an
+  env file, is readable by SYSTEM, Administrators and the accounts of the
+  services it names; one that names no service is readable by the local
+  group <code>Morzer.&lt;installation&gt;</code>, which every service's virtual account joins.
+  LocalSystem reads every one.</li>
+<li><strong>The release keeps no data</strong>, and <strong><code>requirements.platforms</code> lists
+  <code>windows</code></strong>, with <code>compatibility.min_manager_version</code> at least 0.27.0.</li>
+</ul>
+<p>What the manager does with them:</p>
+<ul>
+<li><strong>A service starts at boot</strong> when it depends on nothing, reads no rendered
+  secret and is not a task. Every other one waits for the manager's start at
+  boot, which renders the secrets and starts each in the order <code>depends_on</code>
+  gives. Only a service whose definition changed restarts.</li>
+<li><strong><code>restart</code> is SCM's recovery</strong>: a service that ends, under <code>on-failure</code>
+  with an exit other than 0 or under <code>always</code> however it ends, is started
+  again 5 seconds later, and the count of failures goes back to none after a
+  day. Under <code>no</code> it stays stopped.</li>
+<li><strong>A service's output goes to
+  <code>%ProgramData%\morzer\var\lib\&lt;installation&gt;\logs\&lt;service&gt;\&lt;service&gt;.log</code></strong>,
+  each line stamped with its time, so <code>--since</code>, <code>--timestamps</code> and
+  <code>logs --json</code> work. Past 10 MB the log moves aside to <code>.1</code>, five kept. The
+  folder is the one place the service's account may write.</li>
+<li><strong><code>morzer stop</code> disables each service and stops it</strong>, so neither SCM nor a
+  reboot starts it; <code>start</code> enables and starts again what the stop disabled.
+  A service you disable yourself is left as you left it, and so is every
+  service that depends on it; <code>doctor</code>'s <code>scm.held</code> warns for it.</li>
+<li><strong>A task runs as a service of its own</strong>, <code>Morzer.&lt;installation&gt;.&lt;service&gt;.run</code>,
+  as an account of its own that reads what its service reads, and is removed
+  once it ends. Its standard output and standard error come back apart. There
+  is no container to enter, so <code>exec</code> is refused, and <code>stats</code> is refused too.</li>
+<li><strong>A manager of another version runs its own copy of <code>morzer.exe</code></strong>: the
+  next <code>apply</code> moves each service to it, restarting it, and <code>prune</code> removes
+  the copy no service runs. <code>installation remove</code> deletes every service and
+  the installation's group.</li>
 </ul>
 <h2 id="runtime-removed-in-030">runtime (removed in 0.3.0)<a class="headerlink" href="#runtime-removed-in-030" title="Permanent link">&para;</a></h2>
 <p>The original single-runtime block. <strong>It is no longer read.</strong> A manifest carrying
