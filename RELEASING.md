@@ -13,8 +13,14 @@ decision 14).
    `just acceptance-record <version>` writes on a Mac. It ships a Windows
    archive only when the pull request commits
    `.github/windows-acceptance/v<version>.txt`, the record of the acceptance
-   run on Windows 11. That run comes with RFC 0074's P5; until then no release
-   ships one.
+   run on Windows 11. `just windows-acceptance-build <version>` builds
+   `morzer.exe` and `acceptance.exe` into `dist/windows-acceptance`. Copy both,
+   with the `sops.exe` step 3 of the Windows installation fetches, to one
+   folder on a Windows 11 that holds no morzer, and from a terminal opened with
+   Run as administrator run `acceptance.exe`, restart, log in, and run
+   `acceptance.exe --after-reboot`. Copy the record it writes back, and
+   `just windows-acceptance-record <version> <record>` checks it ran this
+   version at this commit and passed, and keeps it.
 2. Tag the merge commit on `main` as `v<version>` and push the tag. The
    Release workflow runs CI on the tag, then waits for a reviewer to approve
    the `release` environment.

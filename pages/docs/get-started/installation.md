@@ -159,9 +159,9 @@ the installed binary with `sudo xattr -d com.apple.quarantine
 
 morzer is built for Windows 10 1809 and later, on amd64. It keeps everything under `%ProgramData%\morzer`, which only SYSTEM and
 Administrators can read or write, so every command that opens it runs from a
-terminal opened with **Run as administrator**. No release's services run on
-Windows yet; [Platforms](../explanation/platforms.md) says what a Windows host
-does today.
+terminal opened with **Run as administrator**. A release's services run there
+under the `scm` runtime, as [running on Windows](../operating/running-on-windows.md)
+describes.
 
 1. Open PowerShell with **Run as administrator**.
 2. Download the install script and run it, naming the release:
