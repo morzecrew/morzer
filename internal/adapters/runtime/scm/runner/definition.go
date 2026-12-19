@@ -39,8 +39,13 @@ type Definition struct {
 	Environment map[string]string `json:"environment,omitempty"`
 	EnvFile     string            `json:"env_file,omitempty"`
 	Log         string            `json:"log"`
-	Restart     string            `json:"restart"`
-	StopTimeout time.Duration     `json:"stop_timeout"`
+	// Stdout and Stderr, both or neither, are files of a task's run of its
+	// own, which take the program's two streams as written, apart and with no
+	// stamp; the log keeps the runner's own lines (p6#12).
+	Stdout      string        `json:"stdout,omitempty"`
+	Stderr      string        `json:"stderr,omitempty"`
+	Restart     string        `json:"restart"`
+	StopTimeout time.Duration `json:"stop_timeout"`
 }
 
 // Load reads the definition at path, refusing a field it does not know and
@@ -71,6 +76,11 @@ func Load(path string) (Definition, error) {
 		return Definition{}, domain.Internal(nil, "the definition %s names program %q, which is not an .exe", path, d.Program)
 	case !filepath.IsAbs(d.Log):
 		return Definition{}, domain.Internal(nil, "the definition %s names log %q, which is not an absolute path", path, d.Log)
+	case (d.Stdout == "") != (d.Stderr == ""):
+		return Definition{}, domain.Internal(nil, "the definition %s names one of stdout and stderr, and not the other", path)
+	case d.Stdout != "" && (!filepath.IsAbs(d.Stdout) || !filepath.IsAbs(d.Stderr)):
+		return Definition{}, domain.Internal(nil, "the definition %s names stdout %q and stderr %q, which are not both absolute paths",
+			path, d.Stdout, d.Stderr)
 	case d.EnvFile != "" && !filepath.IsAbs(d.EnvFile):
 		return Definition{}, domain.Internal(nil, "the definition %s names env file %q, which is not an absolute path", path, d.EnvFile)
 	case d.WorkingDir != "" && !filepath.IsAbs(d.WorkingDir):

@@ -64,7 +64,12 @@ func (s *service) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 	}
 	defer func() { _ = log.Close() }()
 	out := ui.StampLines(lossy{log}, time.Now)
-	p, err := start(d, out)
+	stdout, stderr, closeStreams, err := streams(d, out)
+	if err != nil {
+		return failed(out, err)
+	}
+	defer closeStreams()
+	p, err := start(d, stdout, stderr)
 	if err != nil {
 		return failed(out, err)
 	}
@@ -123,6 +128,24 @@ func (l lossy) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// streams is where the program's output goes: the stamped log, or the two
+// files a task's run names, each created empty (p6#12).
+func streams(d Definition, out io.Writer) (stdout, stderr io.Writer, closeAll func(), err error) {
+	if d.Stdout == "" {
+		return out, out, func() {}, nil
+	}
+	so, err := os.Create(d.Stdout)
+	if err != nil {
+		return nil, nil, nil, domain.Internal(err, "cannot create %s", d.Stdout)
+	}
+	se, err := os.Create(d.Stderr)
+	if err != nil {
+		_ = so.Close()
+		return nil, nil, nil, domain.Internal(err, "cannot create %s", d.Stderr)
+	}
+	return so, se, func() { _ = so.Close(); _ = se.Close() }, nil
+}
+
 // load reads the definition at path, once its folder is one only SYSTEM and
 // Administrators can change: what it names runs as the service's account.
 //
@@ -166,7 +189,7 @@ type program struct {
 // starts suspended, joins a Job Object that ends every member when the
 // runner's handle closes, and only then resumes, so nothing it starts escapes
 // the job (p5#4).
-func start(d Definition, out io.Writer) (*program, error) {
+func start(d Definition, stdout, stderr io.Writer) (*program, error) {
 	env, err := Environ(os.Environ(), d)
 	if err != nil {
 		return nil, err
@@ -185,7 +208,7 @@ func start(d Definition, out io.Writer) (*program, error) {
 		return nil, domain.Internal(err, "cannot set up the job object for service %s", d.Service)
 	}
 	cmd := exec.Command(d.Program, d.Args...) //nolint:gosec // the program the checked definition names
-	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = d.WorkingDir, env, out, out
+	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = d.WorkingDir, env, stdout, stderr
 	// A process the program started may hold its output open after it ends.
 	cmd.WaitDelay = time.Second
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_SUSPENDED}

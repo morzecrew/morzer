@@ -1,0 +1,484 @@
+package scm
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
+	"github.com/morzecrew/morzer/internal/adapters/runtime/scm/runner"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+)
+
+// exitTimeOut is how long a stop waits for a service that declares no
+// stop_timeout, launchd's ExitTimeOut, so the runner never applies a default
+// of its own (row 101).
+const exitTimeOut = 20 * time.Second
+
+// manager is one installation's services under SCM: nativeplan.Manager.
+type manager struct {
+	host     host
+	product  string
+	dir      string // VarDir\scm: definitions and records (p6#4)
+	logs     string // VarDir\logs: a folder of each service's own
+	envFiles map[string]string
+	// runner is the copy of morzer.exe the services run, written when write
+	// and it is absent.
+	runner func(write bool) (string, error)
+	poll   time.Duration
+	grace  time.Duration
+}
+
+// record is what Write wrote for a service, beside its definition.
+type record struct {
+	Digest      string        `json:"digest"`
+	DependsOn   []string      `json:"depends_on,omitempty"`
+	StopTimeout time.Duration `json:"stop_timeout"`
+	Program     string        `json:"program"`
+	Account     string        `json:"account,omitempty"`
+	AtBoot      bool          `json:"at_boot,omitempty"`
+	// Runner is the copy of morzer.exe its command line names, EnvFile the
+	// env file its definition names, and Definition the digest of that
+	// definition: a change of any is a registration to write again.
+	Runner     string `json:"runner"`
+	EnvFile    string `json:"env_file,omitempty"`
+	Definition string `json:"definition"`
+	// Loaded is the digest the service last started with, and StartedAs
+	// the registration it started under: once that is not the one written,
+	// as after a manager of another version wrote its own copy, what runs
+	// is not what is registered (row 89).
+	Loaded    string `json:"loaded,omitempty"`
+	StartedAs string `json:"started_as,omitempty"`
+	// StopDisabled marks a start type morzer's stop disabled, which the next
+	// Up enables; a service disabled without it is the operator's (row 27).
+	StopDisabled bool `json:"stop_disabled,omitempty"`
+}
+
+func (m *manager) name(service string) string { return serviceName(m.product, service) }
+
+// registration names what a service is registered to run: the runner's copy
+// and the definition.
+func (r record) registration() string { return r.Runner + " " + r.Definition }
+
+func (m *manager) definitionPath(service string) string {
+	return filepath.Join(m.dir, service+".json")
+}
+
+func (m *manager) recordPath(service string) string {
+	return filepath.Join(m.dir, service+".record.json")
+}
+
+// logDir is the one folder a service's accounts may write, its own and its
+// runs' (row 100).
+func (m *manager) logDir(service string) string { return filepath.Join(m.logs, service) }
+
+func (m *manager) logPath(service string) string {
+	return filepath.Join(m.logDir(service), service+".log")
+}
+
+func (m *manager) read(service string) record {
+	var r record
+	if data, err := os.ReadFile(m.recordPath(service)); err == nil { //nolint:gosec // the installation's own record
+		_ = json.Unmarshal(data, &r) // one that does not read is empty, as missing
+	}
+	return r
+}
+
+func (m *manager) write(service string, r record) error {
+	data, err := json.Marshal(r)
+	if err != nil {
+		return domain.Internal(err, "cannot encode service %q's record", service)
+	}
+	return atomicfs.WriteFile(m.recordPath(service), append(data, '\n'), 0o600)
+}
+
+// unit is an installed service with what SCM said of it.
+type unit struct {
+	nativeplan.Installed
+	st status
+}
+
+// units is each installed service, sorted, as SCM reports it. A run's own
+// service is not one.
+func (m *manager) units() ([]unit, error) {
+	names, err := m.host.Services(prefix(m.product))
+	if err != nil {
+		return nil, err
+	}
+	var services []string
+	for _, name := range names {
+		service := name[len(prefix(m.product)):]
+		if service != "" && !strings.Contains(service, ".") {
+			services = append(services, service)
+		}
+	}
+	slices.Sort(services)
+	var out []unit
+	for _, service := range services {
+		st, ok, err := m.host.Query(m.name(service))
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue // deleted since it was listed
+		}
+		r := m.read(service)
+		i := nativeplan.Installed{
+			Service: service, Digest: r.Digest, DependsOn: r.DependsOn,
+			Running: st.State == stateRunning || st.State == stateStarting,
+			AtBoot:  r.AtBoot,
+			Held:    st.Config.Start == startDisabled && !r.StopDisabled,
+		}
+		if !m.written(service, r, st) {
+			i.Digest = "" // not what Write wrote, so written again
+		}
+		if i.Running && r.StartedAs == r.registration() {
+			i.Loaded = r.Loaded
+		}
+		out = append(out, unit{Installed: i, st: st})
+	}
+	return out, nil
+}
+
+// written says the service is registered as its record says Write
+// registered it: its definition the one recorded, run by the copy recorded,
+// as the account and with the start type recorded.
+func (m *manager) written(service string, r record, st status) bool {
+	data, err := os.ReadFile(m.definitionPath(service)) //nolint:gosec // the installation's own definition
+	if err != nil || digest(data) != r.Definition || r.Program == "" ||
+		st.Config.Command != command(r.Runner, m.definitionPath(service)) {
+		return false
+	}
+	start := startDemand
+	if r.AtBoot {
+		start = startAuto
+	}
+	return st.Config.Account == r.Account && (st.Config.Start == start || st.Config.Start == startDisabled)
+}
+
+// Installed is each service SCM holds for the installation. A service
+// disabled is held unless morzer's stop disabled it: an Up enables those
+// before it converges, so every other one is the operator's (row 27, p6#9).
+//
+// One registered other than this manager would register it now, run by
+// another version's copy of morzer.exe or naming another env file, is written
+// again and restarted (row 89).
+func (m *manager) Installed(context.Context) ([]nativeplan.Installed, error) {
+	units, err := m.units()
+	if err != nil || len(units) == 0 {
+		return nil, err
+	}
+	copyPath, err := m.runner(false)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]nativeplan.Installed, len(units))
+	for i, u := range units {
+		out[i] = u.Installed
+		if r := m.read(u.Service); r.Runner != copyPath || r.EnvFile != m.envFiles[u.Service] {
+			out[i].Digest, out[i].Loaded = "", ""
+		}
+	}
+	return out, nil
+}
+
+// Write registers a service as its definition says, and records it.
+func (m *manager) Write(_ context.Context, def nativeplan.Definition) error {
+	start := startDemand
+	if def.AtBoot {
+		start = startAuto
+	}
+	written, err := m.register(m.name(def.Service), def, m.definitionPath(def.Service), runner.Definition{
+		Log: m.logPath(def.Service), EnvFile: m.envFiles[def.Service],
+	}, start)
+	if err != nil {
+		return err
+	}
+	r := m.read(def.Service)
+	r.Digest, r.DependsOn, r.StopTimeout, r.Program = def.Digest, def.DependsOn, def.StopTimeout, def.Program
+	r.Account, r.AtBoot, r.Runner, r.EnvFile, r.Definition = written.account, def.AtBoot, written.runner,
+		m.envFiles[def.Service], written.digest
+	// A registration written again takes the start type it names.
+	r.StopDisabled = false
+	return m.write(def.Service, r)
+}
+
+// registered is what register wrote.
+type registered struct {
+	account, runner, digest string
+}
+
+// register writes the definition of def to path, with the log and streams
+// files gives, readable by the service's account, and registers SCM's service
+// name to run it with start (rows 21, 100). A service of its own account
+// joins the installation's group, once SCM has made that account.
+func (m *manager) register(name string, def nativeplan.Definition, path string, files runner.Definition,
+	start startType) (registered, error) {
+	account, sid := "", serviceSID(name)
+	if def.User == localSystem {
+		account, sid = localSystem, ""
+	}
+	if err := atomicfs.MkdirAll(m.dir, 0o700); err != nil {
+		return registered{}, err
+	}
+	copyPath, err := m.runner(true)
+	if err != nil {
+		return registered{}, err
+	}
+	service := def.Service
+	if err := m.host.GiveFolder(m.logDir(service), m.writers(service)...); err != nil {
+		return registered{}, err
+	}
+	data, err := render(def, files)
+	if err != nil {
+		return registered{}, err
+	}
+	var readers []string
+	if sid != "" {
+		readers = []string{sid}
+	}
+	if err := atomicfs.WriteFile(path, data, 0o600, readers...); err != nil {
+		return registered{}, err
+	}
+	c := config{Command: command(copyPath, path), Account: account, Start: start, Restart: def.Restart}
+	_, exists, err := m.host.Query(name)
+	switch {
+	case err != nil:
+		return registered{}, err
+	case exists:
+		err = m.host.Update(name, c)
+	default:
+		err = m.host.Create(name, c)
+	}
+	if err != nil {
+		return registered{}, err
+	}
+	if sid != "" {
+		if _, err := m.host.Group(groupName(m.product), true); err != nil {
+			return registered{}, err
+		}
+		if err := m.host.Join(groupName(m.product), sid); err != nil {
+			return registered{}, err
+		}
+	}
+	return registered{account: account, runner: copyPath, digest: digest(data)}, nil
+}
+
+// writers is the accounts that write in a service's log folder: the
+// service's own, and its runs'.
+func (m *manager) writers(service string) []string {
+	return []string{serviceSID(m.name(service)), serviceSID(runName(m.product, service))}
+}
+
+// render is the runner's definition of def, with the files given, its stop
+// timeout resolved (row 101).
+func render(def nativeplan.Definition, files runner.Definition) ([]byte, error) {
+	files.Service, files.Program, files.Args, files.WorkingDir = def.Service, def.Program, def.Args, def.WorkingDir
+	files.Environment, files.Restart, files.StopTimeout = def.Environment, def.Restart, def.StopTimeout
+	if files.StopTimeout <= 0 {
+		files.StopTimeout = exitTimeOut
+	}
+	data, err := json.MarshalIndent(files, "", "  ")
+	if err != nil {
+		return nil, domain.Internal(err, "cannot encode service %q's definition", def.Service)
+	}
+	return append(data, '\n'), nil
+}
+
+// command is the command line SCM runs a service by: the runner's copy, its
+// hidden subcommand, and the definition, each quoted, as no path holds a quote.
+func command(copyPath, definition string) string {
+	return `"` + copyPath + `" ` + runner.Command + ` "` + definition + `"`
+}
+
+// Start starts a service that is not running.
+func (m *manager) Start(ctx context.Context, service string) error { return m.load(ctx, service) }
+
+// Restart stops a running service and starts it again, from the definition
+// on disk.
+func (m *manager) Restart(ctx context.Context, service string) error { return m.load(ctx, service) }
+
+// load stops the service, when SCM has it running, then starts it and
+// records the digest it started with.
+func (m *manager) load(ctx context.Context, service string) error {
+	r := m.read(service)
+	if err := m.stop(ctx, m.name(service), r.StopTimeout); err != nil {
+		return err
+	}
+	if err := m.host.Start(m.name(service)); err != nil {
+		return err
+	}
+	r.Loaded, r.StartedAs = r.Digest, r.registration()
+	return m.write(service, r)
+}
+
+// stop asks SCM to stop name, once it can take the request, and waits until
+// it has, for at most timeout, or exitTimeOut when it is not above zero, and
+// the grace after it. A service SCM does not hold is stopped.
+func (m *manager) stop(ctx context.Context, name string, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = exitTimeOut
+	}
+	budget := timeout + m.grace
+	wait, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	asked := false
+	for {
+		st, ok, err := m.host.Query(name)
+		if err != nil {
+			return err
+		}
+		if !ok || st.State == stateStopped {
+			return nil
+		}
+		// A service still starting cannot take a stop yet.
+		if st.State == stateRunning && !asked {
+			if err := m.host.Stop(name); err != nil {
+				if st, ok, qerr := m.host.Query(name); qerr == nil && (!ok || st.State == stateStopped) {
+					return nil // stopped by itself between the two calls
+				}
+				return err
+			}
+			asked = true
+		}
+		select {
+		case <-wait.Done():
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return domain.RuntimeError(nil, "service %s did not stop within %s", name, budget)
+		case <-time.After(m.poll):
+		}
+	}
+}
+
+// setStart gives a service the start type its record names, or disabled.
+func (m *manager) setStart(name string, r record, disabled bool) error {
+	st, ok, err := m.host.Query(name)
+	if err != nil || !ok {
+		return err
+	}
+	c := st.Config
+	switch {
+	case disabled:
+		c.Start = startDisabled
+	case r.AtBoot:
+		c.Start = startAuto
+	default:
+		c.Start = startDemand
+	}
+	return m.host.Update(name, c)
+}
+
+// enableStopped enables each service morzer's stop disabled among the
+// services in scope, then clears the mark, so a crash between the two costs
+// an enable of an enabled service. One out of scope keeps its mark for a
+// later Up.
+func (m *manager) enableStopped(scope map[string]bool) error {
+	units, err := m.units()
+	if err != nil {
+		return err
+	}
+	for _, u := range units {
+		r := m.read(u.Service)
+		if !r.StopDisabled || !scope[u.Service] {
+			continue
+		}
+		if err := m.setStart(m.name(u.Service), r, false); err != nil {
+			return err
+		}
+		r.StopDisabled = false
+		if err := m.write(u.Service, r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Remove stops the service, takes its account out of the installation's
+// group, deletes it, and removes its definition and record. Its log folder
+// stays, for `installation remove`.
+func (m *manager) Remove(ctx context.Context, service string) error {
+	return m.drop(ctx, m.name(service), m.read(service).StopTimeout, m.definitionPath(service), m.recordPath(service))
+}
+
+// drop stops name, takes its account out of the group, deletes it, waits
+// until SCM no longer holds it, and removes files.
+func (m *manager) drop(ctx context.Context, name string, timeout time.Duration, files ...string) error {
+	if err := m.stop(ctx, name, timeout); err != nil {
+		return err
+	}
+	if err := m.host.Leave(groupName(m.product), serviceSID(name)); err != nil {
+		return err
+	}
+	_, exists, err := m.host.Query(name)
+	if err != nil {
+		return err
+	}
+	if exists {
+		if err := m.host.Delete(name); err != nil {
+			return err
+		}
+		if err := m.gone(ctx, name); err != nil {
+			return err
+		}
+	}
+	for _, path := range files {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return domain.Internal(err, "cannot remove %s", path)
+		}
+	}
+	return nil
+}
+
+// gone waits, for the grace, until SCM no longer holds name: it removes a
+// deleted service once no handle to it is open, and a service of the same
+// name cannot be created until then.
+func (m *manager) gone(ctx context.Context, name string) error {
+	wait, cancel := context.WithTimeout(ctx, m.grace)
+	defer cancel()
+	for {
+		_, exists, err := m.host.Query(name)
+		if err != nil || !exists {
+			return err
+		}
+		select {
+		case <-wait.Done():
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			return domain.RuntimeError(nil, "SCM still holds service %s %s after it was deleted", name, m.grace).
+				WithHint("a program holding the service open, such as services.msc, keeps it; close it and run this again")
+		case <-time.After(m.poll):
+		}
+	}
+}
+
+// copies is the runner copies the installation's records name.
+func (m *manager) copies() (map[string]bool, error) {
+	units, err := m.units()
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, u := range units {
+		if r := m.read(u.Service); r.Runner != "" {
+			out[r.Runner] = true
+		}
+	}
+	return out, nil
+}
+
+func digest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}

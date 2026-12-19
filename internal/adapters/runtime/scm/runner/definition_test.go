@@ -44,6 +44,11 @@ func TestADefinitionLoads(t *testing.T) {
 	got, err := runner.Load(write(t, d))
 	require.NoError(t, err)
 	assert.Equal(t, d, got)
+
+	d.Stdout, d.Stderr = abs(t, "out"), abs(t, "err")
+	got, err = runner.Load(write(t, d))
+	require.NoError(t, err)
+	assert.Equal(t, d, got, "a task's run, with its two streams")
 }
 
 // A definition the scm runtime did not write as it writes one is refused,
@@ -61,6 +66,11 @@ func TestADefinitionThatIsNotWhole(t *testing.T) {
 		"working dir not absolute": func(d *runner.Definition) { d.WorkingDir = "data" },
 		"unknown restart":          func(d *runner.Definition) { d.Restart = "unless-stopped" },
 		"no stop timeout":          func(d *runner.Definition) { d.StopTimeout = 0 },
+		"stdout alone":             func(d *runner.Definition) { d.Stdout = abs(t, "out") },
+		"stderr alone":             func(d *runner.Definition) { d.Stderr = abs(t, "err") },
+		"stderr not absolute": func(d *runner.Definition) {
+			d.Stdout, d.Stderr = abs(t, "out"), "err"
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := valid(t)

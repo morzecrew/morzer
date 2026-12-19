@@ -168,3 +168,19 @@ entries:
   - |-
     rewrite the registered one-shot's definition for each run: a task on a running service still needs a second service, and Converge removes the one-shot's
   lean: "a service for each run, as launchd's .run label"
+- n: 12
+  decision: 93
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T13:16:07Z"
+  attempt: 1
+  claim: |-
+    row 93's definition sends the program's stdout and stderr, stamped, into the service's log beside the runner's own lines, but a task's stdout is read as data, sealed as its facts and passed through by morzer task, so a run needs its two streams apart and unstamped, as launchd's run writes them to files of its own
+  evidence: internal/adapters/runtime/scm/runner/runner_windows.go:188-189
+  action: departed
+  proposal: |-
+    ASSUMED: a definition may name stdout and stderr, absolute paths, both or neither; when it does the runner creates each empty and writes the program's streams to them as written, and its own lines still go to the stamped log; RunOneShot names both for each run and reads them as launchd's run reads its two files
+  options:
+  - |-
+    drop the runner's lines from the run's log by their prefix: stdout and stderr stay mixed, so a task's facts carry its warnings
+  lean: two files for a run

@@ -1,0 +1,312 @@
+package scm
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/adapters/runtime/scm/runner"
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+var ctx = context.Background()
+
+// passing answers every check as passed.
+type passing struct{}
+
+func (passing) WaitReady(_ context.Context, specs []ports.CheckSpec) ([]ports.HealthResult, error) {
+	out := make([]ports.HealthResult, len(specs))
+	for i, s := range specs {
+		out[i] = ports.HealthResult{Name: s.Check.Name, OK: true}
+	}
+	return out, nil
+}
+
+func (p passing) CheckOnce(ctx context.Context, specs []ports.CheckSpec) ([]ports.HealthResult, error) {
+	return p.WaitReady(ctx, specs)
+}
+
+const serviceFile = `services:
+  killswitch:
+    program: {release: bin/killswitch.exe}
+    user: LocalSystem
+    restart: always
+  app:
+    program: {release: bin/app.exe}
+    depends_on: [killswitch]
+    stop_timeout: 30s
+    health:
+      - type: tcp
+        address: 127.0.0.1:1080
+  migrate:
+    program: {release: bin/app.exe}
+    args: [migrate]
+    oneshot: true
+`
+
+type rig struct {
+	r     *Runtime
+	f     *fakeSCM
+	paths domain.Paths
+	cfg   ports.RuntimeConfig
+	sum   string
+}
+
+// newRig is the "demo" installation on a fake SCM, its release at 1.0.0.
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	root := t.TempDir()
+	paths := domain.PathsUnder(root, "demo")
+	f := newFakeSCM()
+	r := New(WithHost(paths, passing{}))
+	r.host = f
+	r.poll, r.grace = time.Millisecond, 50*time.Millisecond
+	h := &rig{r: r, f: f, paths: paths, sum: "aaaa"}
+	self := filepath.Join(root, "morzer.exe")
+	require.NoError(t, os.WriteFile(self, []byte("morzer"), 0o755))
+	r.self = func() (program, error) { return program{path: self, sum: h.sum}, nil }
+	dir := paths.ReleaseDir("1.0.0")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "bin"), 0o755))
+	for _, name := range []string{"bin/killswitch.exe", "bin/app.exe"} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(name), 0o755))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "services.yaml"), []byte(serviceFile), 0o644))
+	h.cfg = ports.RuntimeConfig{
+		Product: "demo", WorkingDir: dir, Files: []string{filepath.Join(dir, "services.yaml")},
+		EnvFiles: map[string]string{"app": filepath.Join(paths.RunDir, "env", "app.env")},
+	}
+	return h
+}
+
+func (h *rig) up(t *testing.T) []string {
+	t.Helper()
+	require.NoError(t, h.r.Up(ctx, h.cfg, ports.UpOptions{RemoveOrphans: true}))
+	return h.f.took()
+}
+
+func (h *rig) definition(t *testing.T, service string) runner.Definition {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(h.paths.VarDir, "scm", service+".json"))
+	require.NoError(t, err)
+	var d runner.Definition
+	require.NoError(t, json.Unmarshal(data, &d))
+	return d
+}
+
+// An Up registers each service to run the runner's copy on its definition,
+// as its own virtual account unless it names LocalSystem, starting at boot
+// only when it depends on nothing and reads no secret; joins each virtual
+// account to the installation's group; gives each log folder to the
+// service's and its runs' accounts; and registers no one-shot task. A second
+// Up changes nothing.
+func TestUpRegistersEachService(t *testing.T) {
+	h := newRig(t)
+	calls := h.up(t)
+	app, ks := serviceSID("Morzer.demo.app"), serviceSID("Morzer.demo.killswitch")
+	assert.Equal(t, []string{
+		"Create Morzer.demo.killswitch", "Start Morzer.demo.killswitch",
+		"Create Morzer.demo.app", "Group Morzer.demo", "Join " + app, "Start Morzer.demo.app",
+	}, calls)
+	assert.NotContains(t, h.f.groups["Morzer.demo"], ks, "LocalSystem is no account to join")
+
+	copyPath := filepath.Join(h.paths.VarDir, "scm", "bin", "aaaa", "morzer.exe")
+	data, err := os.ReadFile(copyPath)
+	require.NoError(t, err)
+	assert.Equal(t, "morzer", string(data))
+
+	appDef := filepath.Join(h.paths.VarDir, "scm", "app.json")
+	c := h.f.services["Morzer.demo.app"].st.Config
+	assert.Equal(t, config{Command: `"` + copyPath + `" __service-run "` + appDef + `"`, Start: startDemand,
+		Restart: "on-failure"}, c)
+	kc := h.f.services["Morzer.demo.killswitch"].st.Config
+	assert.Equal(t, localSystem, kc.Account)
+	assert.Equal(t, startAuto, kc.Start)
+	assert.Equal(t, "always", kc.Restart)
+
+	d := h.definition(t, "app")
+	assert.Equal(t, "app", d.Service)
+	assert.Equal(t, filepath.Join(h.paths.VarDir, "logs", "app", "app.log"), d.Log)
+	assert.Equal(t, h.cfg.EnvFiles["app"], d.EnvFile)
+	assert.Equal(t, 30*time.Second, d.StopTimeout)
+	assert.Equal(t, exitTimeOut, h.definition(t, "killswitch").StopTimeout, "the default, resolved")
+	assert.NotEmpty(t, d.WorkingDir)
+	assert.Equal(t, []string{app, serviceSID("Morzer.demo.app.run")}, h.f.folders[filepath.Dir(d.Log)])
+	_, err = os.Stat(filepath.Join(h.paths.VarDir, "scm", "migrate.json"))
+	assert.ErrorIs(t, err, os.ErrNotExist, "a task is registered for its run alone")
+
+	assert.Empty(t, h.up(t))
+}
+
+// A manager of another version runs a copy of its own: the next Up
+// registers each service again on it, restarting it (row 89).
+func TestUpMovesEachServiceToTheManagersCopy(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	h.sum = "bbbb"
+	calls := h.up(t)
+	assert.Contains(t, calls, "Update Morzer.demo.app")
+	assert.Contains(t, calls, "Stop Morzer.demo.app")
+	assert.Contains(t, h.f.services["Morzer.demo.app"].st.Config.Command, filepath.Join("bbbb", "morzer.exe"))
+}
+
+// Stop disables each service and marks it, and the next Up enables it
+// again; one an operator disabled is held, and Up leaves it as it is.
+func TestStopHoldsUntilTheNextUp(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, []string{"app"}, 0))
+	assert.Equal(t, startDisabled, h.f.services["Morzer.demo.app"].st.Config.Start)
+	assert.Equal(t, stateStopped, h.f.services["Morzer.demo.app"].st.State)
+	installed, err := h.r.manager(h.cfg).Installed(ctx)
+	require.NoError(t, err)
+	assert.False(t, installed[0].Held, "morzer's own stop holds nothing")
+
+	h.f.took()
+	h.up(t)
+	assert.Equal(t, startDemand, h.f.services["Morzer.demo.app"].st.Config.Start)
+	assert.Equal(t, stateRunning, h.f.services["Morzer.demo.app"].st.State)
+
+	h.f.services["Morzer.demo.app"].st.Config.Start = startDisabled
+	installed, err = h.r.manager(h.cfg).Installed(ctx)
+	require.NoError(t, err)
+	assert.True(t, installed[0].Held, "an operator's")
+}
+
+// Down stops and deletes every service, takes each account out of the group,
+// and removes the definitions; SCM may hold a deleted service a while.
+func TestDownRemovesEverything(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	h.f.lingers = 3
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
+	assert.Empty(t, h.f.services)
+	assert.Empty(t, h.f.groups["Morzer.demo"])
+	entries, err := os.ReadDir(filepath.Join(h.paths.VarDir, "scm"))
+	require.NoError(t, err)
+	for _, e := range entries {
+		assert.True(t, e.IsDir(), "left %s", e.Name())
+	}
+}
+
+// A run is a service of its own, as its own account, which reads what the
+// service reads: its streams come back apart, its code is the program's, and
+// nothing of it is left; one a crashed run left is removed first (p6#11, p6#12).
+func TestRunOneShotRunsAServiceOfItsOwn(t *testing.T) {
+	h := newRig(t)
+	h.f.task = fakeTask{stdout: "migrated\n", stderr: "a warning\n", win32: errServiceSpecific, specific: 3}
+	h.f.services["Morzer.demo.migrate.run"] = &fakeService{st: status{State: stateRunning}, deleted: -1}
+	res, err := h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{Env: map[string]string{"X": "1"}})
+	require.NoError(t, err)
+	assert.Equal(t, 3, res.ExitCode)
+	assert.Equal(t, "migrated", res.Stdout)
+	assert.Equal(t, "a warning", res.Stderr)
+	assert.Equal(t, "migrated\na warning", res.Output)
+
+	calls := h.f.took()
+	run := "Morzer.demo.migrate.run"
+	assert.Equal(t, []string{"Stop " + run, "Delete " + run, "Create " + run, "Group Morzer.demo",
+		"Join " + serviceSID(run), "Start " + run, "Leave " + serviceSID(run), "Delete " + run}, calls)
+	assert.Empty(t, h.f.services)
+	entries, err := os.ReadDir(filepath.Join(h.paths.VarDir, "logs", "migrate"))
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+// A run the runner ended before the program ran is not a run that failed.
+func TestRunOneShotRefusesWhatSCMCouldNotRun(t *testing.T) {
+	h := newRig(t)
+	h.f.task = fakeTask{win32: 1610}
+	_, err := h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, "Windows error 1610")
+}
+
+// A run past its timeout is stopped, and keeps what it wrote.
+func TestRunOneShotIsBounded(t *testing.T) {
+	h := newRig(t)
+	h.f.task = fakeTask{hangs: true}
+	_, err := h.r.RunOneShot(ctx, h.cfg, "migrate", ports.RunOptions{Timeout: 20 * time.Millisecond})
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, "did not finish within")
+	assert.Empty(t, h.f.services, "stopped and deleted")
+}
+
+// A service file under scm names no user but LocalSystem, and no group.
+func TestAccountsUnderSCM(t *testing.T) {
+	h := newRig(t)
+	file := filepath.Join(t.TempDir(), "services.yaml")
+	require.NoError(t, os.WriteFile(file, []byte(`services:
+  app:
+    program: {release: bin/app.exe}
+    user: _app
+    group: staff
+`), 0o644))
+	cfg := h.cfg
+	cfg.Files = []string{file}
+	_, err := h.r.Validate(ctx, cfg)
+	require.Error(t, err)
+	msg := domain.AsError(err).Message
+	assert.Contains(t, msg, `service "app" runs as user "_app"`)
+	assert.Contains(t, msg, `NT SERVICE\Morzer.<installation>.app`)
+	assert.Contains(t, msg, `names group "staff"`)
+}
+
+// A secret its services name is read by their accounts and their runs'; one
+// naming none by the installation's group.
+func TestSecretReaders(t *testing.T) {
+	h := newRig(t)
+	got, err := h.r.SecretReaders(ctx, "demo", []string{"app"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{serviceSID("Morzer.demo.app"), serviceSID("Morzer.demo.app.run")}, got)
+	got, err = h.r.SecretReaders(ctx, "demo", nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"S-1-5-21-Morzer.demo"}, got)
+	require.NoError(t, h.r.ReleaseHost(ctx, "demo"))
+	assert.Empty(t, h.f.groups)
+}
+
+// Status reads SCM's state and last exit code, in start order.
+func TestStatusReadsSCM(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	ks := h.f.services["Morzer.demo.killswitch"]
+	ks.st.State, ks.st.Win32, ks.st.Specific = stateStopped, errServiceSpecific, 2
+	states, err := h.r.Status(ctx, h.cfg)
+	require.NoError(t, err)
+	require.Len(t, states, 2)
+	assert.Equal(t, "killswitch", states[0].Name)
+	assert.Equal(t, ports.StateExited, states[0].State)
+	assert.Equal(t, 2, states[0].ExitCode)
+	assert.Equal(t, ports.StateRunning, states[1].State)
+	assert.Equal(t, ports.HealthHealthy, states[1].Health)
+}
+
+// Prune removes the runner copies no registration names.
+func TestCollectRemovesOldRunnerCopies(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	h.sum = "bbbb"
+	h.up(t)
+	require.NoError(t, h.r.CollectPayloads(ctx, nil))
+	entries, err := os.ReadDir(filepath.Join(h.paths.VarDir, "scm", "bin"))
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "bbbb", entries[0].Name())
+}
+
+// Off Windows the adapter reads a release's files and drives nothing.
+func TestOffWindowsItReadsFilesAlone(t *testing.T) {
+	r := New()
+	h := newRig(t)
+	_, err := r.Validate(ctx, h.cfg)
+	require.NoError(t, err)
+	err = r.Up(ctx, h.cfg, ports.UpOptions{})
+	require.ErrorIs(t, err, domain.ErrUnsupported)
+}

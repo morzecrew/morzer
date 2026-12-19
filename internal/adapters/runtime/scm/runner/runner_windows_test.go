@@ -50,6 +50,11 @@ func child(mode string) int {
 		time.Sleep(time.Hour)
 		return 0
 	}
+	if mode == "streams" {
+		fmt.Println("to stdout")
+		fmt.Fprintln(os.Stderr, "to stderr")
+		return 4
+	}
 	if code, ok := strings.CutPrefix(mode, "exit"); ok {
 		fmt.Println("up", os.Getpid())
 		time.Sleep(time.Second)
@@ -383,6 +388,28 @@ func TestACleanExitIsRestartedOnlyUnderAlways(t *testing.T) {
 		time.Sleep(3 * time.Second)
 		assert.Len(t, up.FindAllString(h.log(), -1), 1, "not restarted:\n%s", h.log())
 	})
+}
+
+// A task's run takes the program's two streams apart, as written and with no
+// stamp, into the files its definition names; the log keeps the runner's own
+// lines alone (p6#12).
+func TestARunsStreamsGoToTheirOwnFiles(t *testing.T) {
+	h := newHarness(t, "streams")
+	h.def.Restart = "no"
+	h.def.Stdout, h.def.Stderr = filepath.Join(h.dir, "run.out"), filepath.Join(h.dir, "run.err")
+	h.register(h.dir, false)
+	h.start()
+	st := h.wait(svc.Stopped, 30*time.Second)
+	require.Equal(t, svc.Stopped, st.State, h.log())
+	assert.Equal(t, uint32(4), st.ServiceSpecificExitCode)
+	out, err := os.ReadFile(h.def.Stdout)
+	require.NoError(t, err)
+	assert.Equal(t, "to stdout\n", string(out))
+	errOut, err := os.ReadFile(h.def.Stderr)
+	require.NoError(t, err)
+	assert.Equal(t, "to stderr\n", string(errOut))
+	assert.NotContains(t, h.log(), "to std")
+	assert.Contains(t, h.log(), "morzer: the program exited by itself, with code 4")
 }
 
 // The program gets the definition's environment, the env file's secret and
