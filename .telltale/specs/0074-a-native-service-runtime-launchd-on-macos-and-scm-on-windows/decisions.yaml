@@ -374,8 +374,16 @@ decisions:
 - id: 89
   grade: ASSUMED
   text: |-
-    an SCM service runs a copy of morzer.exe through a hidden subcommand, kept in the machine's protected tree in a folder named by the copy's SHA-256; a manager of another version registers its own copy at the next apply, which restarts only the services whose registration changed, and removes a copy no service names; no service runs %ProgramFiles%\morzer\morzer.exe, so neither self-update nor install.ps1 is ever held by a running service. Decided by the owner on 2026-12-19; P6 builds the copy
+    an SCM service runs a copy of morzer.exe through a hidden subcommand, kept in the machine's protected tree in a folder named by the copy's SHA-256; a manager of another version registers its own copy at the next apply, which restarts only the services whose registration changed; prune removes a copy no service's registration names, and refuses while a running service runs other than what is registered; no service runs %ProgramFiles%\morzer\morzer.exe, so neither self-update nor install.ps1 is ever held by a running service. Decided by the owner on 2026-12-19; P6 builds the copy
   from: p5#2
+  history:
+  - at: "2026-12-19T21:24:03Z"
+    field: text
+    was: |-
+      an SCM service runs a copy of morzer.exe through a hidden subcommand, kept in the machine's protected tree in a folder named by the copy's SHA-256; a manager of another version registers its own copy at the next apply, which restarts only the services whose registration changed, and removes a copy no service names; no service runs %ProgramFiles%\morzer\morzer.exe, so neither self-update nor install.ps1 is ever held by a running service. Decided by the owner on 2026-12-19; P6 builds the copy
+    why: |-
+      a held service an operator disabled may still run an older copy after its registration moves on, so copies are removed at prune, as P6 built it
+    from: p6#16
 - id: 90
   grade: ASSUMED
   text: |-
@@ -461,6 +469,148 @@ decisions:
   text: |-
     a scheduled task's log on Windows is rotated when a run opens it and as the run writes past 10 MB, from the implementation the SCM runner uses
   from: p5#21
+- id: 107
+  grade: ASSUMED
+  text: |-
+    under scm morzer's stop mark lives in SCM itself, set in the same ChangeServiceConfig call that disables the service (as a display-name suffix), so the mark and the disable cannot part; the Query-to-Update window in register stays, since SCM offers no lock on one service's configuration
+  from: p0#16
+- id: 108
+  grade: ASSUMED
+  text: |-
+    under scm Status reads a service's state and exit code from SCM; a service whose start type is disabled with no mark from morzer's stop is the operator's, held as row 27 holds a label, and doctor warns
+  from: p6#9
+- id: 109
+  grade: ASSUMED
+  text: |-
+    under scm a service that names no user runs as its virtual account, NT SERVICE\Morzer.<installation>.<service>; user: LocalSystem runs it as LocalSystem; any other user is refused, naming both; a group is refused, since Windows has no primary group to run as. Decided by the owner on 2026-12-19
+  from: p6#2
+- id: 110
+  grade: ASSUMED
+  text: |-
+    each installation has a local group Morzer.<installation>, which each service's virtual account joins when it is registered and leaves when it is removed; a rendered secret or env file is readable by SYSTEM, Administrators and the SIDs of the services it names, or the group when it names none; installation remove deletes the group. Decided by the owner on 2026-12-19
+  from: p6#3
+- id: 111
+  grade: ASSUMED
+  text: |-
+    under the installation's VarDir, scm\<service>.json is a service's definition and scm\<service>.record.json its record, private to SYSTEM and Administrators; logs\<service>\<service>.log its log, in the one folder its account may write; scm\bin\<sha256>\morzer.exe the runner's copy, readable and runnable by Users as %ProgramFiles% is. Decided by the owner on 2026-12-19
+  from: p6#4
+- id: 112
+  grade: ASSUMED
+  text: |-
+    restart on-failure or always registers three restart actions 5 s apart, the failure count reset after a day, with the flag that acts on a non-zero exit set; restart no registers none
+  from: p6#5
+- id: 113
+  grade: ASSUMED
+  text: |-
+    under scm Stats is refused with domain.ErrUnsupported, saying the program runs in a job only its runner holds; a job named by the service follows when a release needs the numbers
+  from: p6#7
+- id: 114
+  grade: ASSUMED
+  text: |-
+    under scm Logs gives each line's runner stamp as its instant when Timestamps is set, and Since filters by it
+  from: p6#8
+- id: 115
+  grade: ASSUMED
+  text: |-
+    RunOneShot registers, for each run, a demand-start service Morzer.<installation>.<service>.run running as the account its service names, its own virtual account or LocalSystem when the service names that, with restart no, writes the run's definition, starts it, waits for it to stop, reads its exit code from SCM and its output from the run's own files, then deletes the service, its definition and its files; a run's account reads what its service reads (supersedes p6#6)
+  from: p6#11
+  history:
+  - at: "2026-12-19T21:37:15Z"
+    field: text
+    was: |-
+      RunOneShot registers, for each run, a demand-start service Morzer.<installation>.<service>.run running as its own virtual account with restart no, writes the run's definition, starts it, waits for it to stop, reads its exit code from SCM and its output from the run's own files, then deletes the service, its definition and its files; a run's account reads what its service reads (supersedes p6#6)
+    why: |-
+      a run of a service that names LocalSystem runs as LocalSystem, as row 109 and the adapter have it (review of #835)
+- id: 116
+  grade: ASSUMED
+  text: |-
+    a definition may name stdout and stderr, absolute paths, both or neither; when it does the runner creates each empty and writes the program's streams to them as written, and its own lines still go to the stamped log; RunOneShot names both for each run and reads them as launchd's run reads its two files
+  from: p6#12
+- id: 117
+  grade: ASSUMED
+  text: |-
+    the installation's group may read the access list and attributes of VarDir\scm (READ_CONTROL, FILE_READ_ATTRIBUTES, SYNCHRONIZE; not inherited, no listing), which RFC 0079 decision 32's check accepts since it grants no write; each service's virtual account reads its own definition through the file's own entry
+  from: p6#13
+- id: 118
+  grade: ASSUMED
+  text: |-
+    doctor's scm.accounts fails while the installation's group is missing or a registered service's virtual account is not in it, and apply rejoins each and restarts the services whose membership changed
+  from: p6#20
+- id: 119
+  grade: ASSUMED
+  text: |-
+    the scm adapter registers and changes a service's account with no password (NULL), never an empty one
+  from: p6#14
+- id: 120
+  grade: ASSUMED
+  text: |-
+    a task's run asked to stop reports ERROR_OPERATION_ABORTED (995), and RunOneShot reads it as the task interrupted
+  from: p0#12
+- id: 121
+  grade: ASSUMED
+  text: |-
+    under scm a start waits, for at most 30 seconds, SCM's own bound, until the service reports itself running, which its runner does once the program runs, and refuses one that stops first with SCM's code and its runner's last lines
+  from: p0#9
+- id: 122
+  grade: ASSUMED
+  text: |-
+    internal/adapters/nativehost holds what launchd and scm do alike on their hosts: the program store, the log reader, the bounded output read, the stop order and the status probe; each adapter keeps what its host manager alone does
+  from: p6#17
+- id: 123
+  grade: ASSUMED
+  text: |-
+    a runtime that implements ports.SecretAccounts names, for a secret declaration's services, the accounts that may read the rendered file; sopsage and the env-file render write it readable by them and the render's verify checks it; atomicfs's WriteFile, WriteFileInAs, UnchangedIn and CheckMode take those readers, which Unix ignores
+  from: p6#18
+- id: 124
+  grade: ASSUMED
+  text: |-
+    the runtime battery's PartStats may be declined by a runtime that refuses Stats; the battery then checks the refusal is domain.ErrUnsupported and reports the part skipped with its reason
+  from: p6#19
+- id: 125
+  grade: ASSUMED
+  text: |-
+    under scm, doctor's scm.programs checks that each payload, program copy and runner copy is there, and leaves who could replace them to RFC 0079 decision 32's check of the machine tree
+  from: p6#21
+- id: 126
+  grade: ASSUMED
+  text: |-
+    under scm a service's stop timeout defaults to 20 seconds, launchd's ExitTimeOut, written into its definition
+  from: p6#23
+- id: 127
+  grade: ASSUMED
+  text: |-
+    under scm, Status reads running as running with the runner's pid, start-pending as created, stop-pending as exited, a disabled service as stopped, one never started (1077) as registered, not started, and any other as exited with its last exit code
+  from: p6#24
+- id: 128
+  grade: ASSUMED
+  text: |-
+    a native runtime for Windows reads its service files by Windows' rules on every host: working_dir is a drive letter, its root and clean names with no /, and a release program is asked for no execute bit, its .exe being the runtime's own rule
+  from: p0#8
+- id: 129
+  grade: ASSUMED
+  text: |-
+    morzer creates the installation's group with the comment 'The services of the morzer installation <installation>', refuses a group of the name without it, and leaves such a group in place at removal
+  from: p0#10
+- id: 130
+  grade: ASSUMED
+  text: |-
+    under scm a definition and the account SCM runs it as change in the order that never runs a definition as more than it was written for: a service leaving LocalSystem is registered under its own account before its definition is written, any other change writes the definition first
+  from: p0#15
+- id: 131
+  grade: ASSUMED
+  text: |-
+    under scm each registration's log folder is written by its own account alone: a service's VarDir\logs\<service>, a task's run VarDir\logs\<service>.run
+  from: p0#19
+- id: 132
+  grade: ASSUMED
+  text: |-
+    under scm a task's run that finished is reported as it finished even when its service cannot be taken away; what it left is taken by the next run of the task or the installation's removal, and only a run that did not finish joins the cleanup's failure to its error
+  from: p0#20
+- id: 133
+  grade: ASSUMED
+  text: |-
+    under scm a service an operator disables after an Up chose to start or restart it is left as it is, running or not, and fails that Up with 'service <name> was disabled while this Up ran, and is left as it is', so nothing that depends on it starts beside it; the next Up converges around the hold
+  from: p0#21
 declined:
 - from: p5#10
   at: "2026-12-19T03:07:15Z"
@@ -468,3 +618,6 @@ declined:
 - from: p5#12
   at: "2026-12-19T03:08:16Z"
   why: "the owner, 2026-12-19: folded into the row answering p5#8"
+- from: p6#6
+  at: "2026-12-19T21:24:03Z"
+  why: superseded by p6#11, a service registered for each run

@@ -24,7 +24,11 @@
   in #812, #817, #818, #820 and #823. P5 (the service runner) shipped in
   #830; decisions 89 to 106 record what its build and review added, from its
   phase log and p0, accepted by the author on 2026-12-19. P6 (the SCM
-  adapter) is next.
+  adapter) shipped in #832; decisions 107 to 133 record what its build and
+  review added or decided, and decision 89 was amended, from its phase log
+  and p0, accepted by the author on 2026-12-20. Decision 107's stop mark and
+  decision 118's `doctor` check are not yet built: P7 (Windows acceptance),
+  next, builds them.
 - **Scope:** Runs a release's services natively, under the host's own service
   manager and with no container engine: `launchd` on macOS and `scm`, the
   Windows Service Control Manager. They are two runtimes chosen at `init`
@@ -1027,7 +1031,10 @@ waits for its P1.
   0079 left for the phase that first lets an installation be made on
   Windows: the operating page (its row 101), the acceptance record's recipe
   and a recorded run (its row 114), and the hook refusal narrowed to what
-  `scm` runs (its row 81). Split from P6 by the author on 2026-12-19.
+  `scm` runs (its row 81). Split from P6 by the author on 2026-12-19. It
+  also builds decision 107, the stop mark set in the SCM call that disables
+  a service (#834), and decision 118's `doctor` check of the installation's
+  group, both added to P7 by the author on 2026-12-20.
 - **Downstream:** platform-images#222 (the marker), now that decision 9 is
   ruled; platform-images#223 (a windows/amd64 payload) and dotdash#457 (the
   client under SCM), both on hold until P4 and P5; and dotdash#456 (the
