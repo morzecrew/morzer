@@ -316,3 +316,36 @@ func TestOffWindowsItReadsFilesAlone(t *testing.T) {
 	err = r.Up(ctx, h.cfg, ports.UpOptions{})
 	require.ErrorIs(t, err, domain.ErrUnsupported)
 }
+
+// A service an operator disabled stays disabled when its registration is
+// written again, as a manager of another version writes it, and keeps
+// running the copy it started from, which prune does not take away from it.
+func TestARegistrationWrittenAgainKeepsAnOperatorsHold(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	app := h.f.services["Morzer.demo.app"]
+	app.st.Config.Start = startDisabled // sc config ... start= disabled; it runs on
+	h.sum = "bbbb"
+	calls := h.up(t)
+	assert.Contains(t, calls, "Update Morzer.demo.app", "moved to the new copy")
+	assert.NotContains(t, calls, "Stop Morzer.demo.app", "held, so not restarted")
+	assert.Equal(t, startDisabled, app.st.Config.Start, "the operator's hold was lifted")
+
+	err := h.r.CollectPayloads(ctx, nil)
+	require.Error(t, err, "app runs the old copy")
+	assert.Contains(t, domain.AsError(err).Message, `"app"`)
+	assert.DirExists(t, filepath.Join(h.paths.VarDir, "scm", "bin", "aaaa"))
+}
+
+// A service given an env file, as when a secret starts naming it, is written
+// again to read it, and restarted.
+func TestAnEnvFileGivenIsWrittenAndRestarts(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	env := filepath.Join(h.paths.RunDir, "env", "killswitch.env")
+	h.cfg.EnvFiles = map[string]string{"app": h.cfg.EnvFiles["app"], "killswitch": env}
+	calls := h.up(t)
+	assert.Contains(t, calls, "Update Morzer.demo.killswitch")
+	assert.Contains(t, calls, "Stop Morzer.demo.killswitch")
+	assert.Equal(t, env, h.definition(t, "killswitch").EnvFile)
+}

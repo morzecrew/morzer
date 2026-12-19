@@ -214,3 +214,14 @@ entries:
   action: decided
   proposal: |-
     ASSUMED: the scm adapter registers and changes a service's account with no password (NULL), never an empty one
+- n: 15
+  decision: 27
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-19T13:39:25Z"
+  attempt: 1
+  claim: |-
+    a registration written again, as for a manager of another version, kept SCM's start type from AtBoot and so lifted an operator's disable; Write now keeps a start type SCM has disabled, since Up enables what morzer's own stop disabled before it writes
+  evidence: |-
+    `go test -count=1 -run TestARegistrationWrittenAgainKeepsAnOperatorsHold ./internal/adapters/runtime/scm/` ok (failed before the fix: start type 0, the operator's hold was lifted)
+  action: decided

@@ -197,6 +197,16 @@ func (m *manager) Write(_ context.Context, def nativeplan.Definition) error {
 	if def.AtBoot {
 		start = startAuto
 	}
+	// A service SCM has disabled stays disabled: Up enables what morzer's
+	// own stop disabled before it writes, so one still disabled is held by
+	// an operator (row 27).
+	st, exists, err := m.host.Query(m.name(def.Service))
+	if err != nil {
+		return err
+	}
+	if exists && st.Config.Start == startDisabled {
+		start = startDisabled
+	}
 	written, err := m.register(m.name(def.Service), def, m.definitionPath(def.Service), runner.Definition{
 		Log: m.logPath(def.Service), EnvFile: m.envFiles[def.Service],
 	}, start)
@@ -207,8 +217,6 @@ func (m *manager) Write(_ context.Context, def nativeplan.Definition) error {
 	r.Digest, r.DependsOn, r.StopTimeout, r.Program = def.Digest, def.DependsOn, def.StopTimeout, def.Program
 	r.Account, r.AtBoot, r.Runner, r.EnvFile, r.Definition = written.account, def.AtBoot, written.runner,
 		m.envFiles[def.Service], written.digest
-	// A registration written again takes the start type it names.
-	r.StopDisabled = false
 	return m.write(def.Service, r)
 }
 
