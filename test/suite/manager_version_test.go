@@ -2,13 +2,18 @@ package suite
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/adapters/managerfeed/github"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
@@ -24,15 +29,16 @@ type fakeManagerFeed struct {
 	dir    string
 }
 
-func (f *fakeManagerFeed) Newest(context.Context) (ports.ManagerRelease, error) {
+func (f *fakeManagerFeed) Newest(context.Context, string, string) (newest, installable ports.ManagerRelease, err error) {
 	f.asked++
 	if f.err != nil {
-		return ports.ManagerRelease{}, f.err
+		return newest, installable, f.err
 	}
-	return ports.ManagerRelease{
+	r := ports.ManagerRelease{
 		Version: domain.MustParseVersion(f.newest),
 		URL:     "https://github.com/morzecrew/morzer/releases/tag/v" + f.newest,
-	}, nil
+	}
+	return r, r, nil
 }
 
 func (f *fakeManagerFeed) Download(_ context.Context, v domain.Version, dir string) error {
@@ -49,6 +55,89 @@ func (f *fakeManagerFeed) Download(_ context.Context, v domain.Version, dir stri
 		}
 	}
 	return nil
+}
+
+// githubFeed is the GitHub feed over a server whose release list publishes
+// each version with the assets named for it, and whose files under a
+// version's tag are those in dirs[version].
+func githubFeed(t *testing.T, assets map[string][]string, dirs map[string]string) *github.Feed {
+	t.Helper()
+	type asset struct {
+		Name string `json:"name"`
+	}
+	type release struct {
+		Tag    string  `json:"tag_name"`
+		Assets []asset `json:"assets"`
+	}
+	var list []release
+	for v, names := range assets {
+		r := release{Tag: "v" + v}
+		for _, name := range names {
+			r.Assets = append(r.Assets, asset{Name: name})
+		}
+		list = append(list, r)
+	}
+	body, err := json.Marshal(list)
+	require.NoError(t, err)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/releases", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) })
+	for v, dir := range dirs {
+		mux.Handle("/download/v"+v+"/", http.StripPrefix("/download/v"+v, http.FileServer(http.Dir(dir))))
+	}
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return github.At(srv.URL+"/releases", srv.URL+"/download", srv.Client())
+}
+
+// elsewhere is release v's archive for a platform this machine is not, all a
+// release built without this platform's acceptance record carries.
+func elsewhere(v string) string {
+	return ports.ManagerArchiveFor(domain.MustParseVersion(v), runtime.GOOS, "nonesuch")
+}
+
+// A newer release that publishes no archive for this platform is not one this
+// manager is told to take: `version --check` and doctor name the newest that
+// does, and a feed where none does says so (#825).
+func TestTheManagerCheckNamesTheNewestReleaseForThisPlatform(t *testing.T) {
+	h := appliedHarness(t)
+	ctx := context.Background()
+	h.Deps.ManagerFeed = githubFeed(t, map[string][]string{
+		"0.13.0": {elsewhere("0.13.0"), ports.SumsFileName},
+		"0.12.0": {ports.ManagerArchive(domain.MustParseVersion("0.12.0")), ports.SumsFileName},
+	}, nil)
+	h.Deps.ManagerVersion = domain.MustParseVersion("0.11.0")
+	h.Deps.ManagerPath = "/opt/morzer/bin/morzer"
+
+	got, err := ops.CheckManager(ctx, h.Deps)
+	require.NoError(t, err)
+	assert.Equal(t, "0.12.0", got.Newest)
+	assert.Equal(t, "install.sh --version 0.12.0 --require-signature --dir /opt/morzer/bin", got.Upgrade)
+
+	_, err = ops.SetSettings(ctx, h.Deps, ops.SetSettingsOptions{Set: map[string]string{"manager.check": "true"}})
+	require.NoError(t, err)
+	report, err := ops.Doctor(ctx, h.Deps)
+	require.NoError(t, err)
+	check := findCheck(t, report, "manager.version")
+	assert.Equal(t, "0.11.0 is running and no longer supported; 0.12.0 is the newest release", check.Message)
+	assert.Equal(t, "upgrade with install.sh --version 0.12.0 --require-signature --dir /opt/morzer/bin", check.Remedy)
+
+	// SECURITY.md supports the newest release whatever it carries, so a
+	// manager on the newest this platform has is behind, with nowhere to go.
+	h.Deps.ManagerVersion = domain.MustParseVersion("0.12.0")
+	got, err = ops.CheckManager(ctx, h.Deps)
+	require.NoError(t, err)
+	assert.Equal(t, "0.12.0", got.Newest)
+	assert.False(t, got.Outdated)
+	assert.False(t, got.Supported, "0.13.0 is the release SECURITY.md supports")
+	assert.Empty(t, got.Upgrade)
+	assert.Equal(t, "0.12.0 is running and no longer supported; no newer release publishes an archive for this platform yet",
+		got.Summary())
+
+	h.Deps.ManagerFeed = githubFeed(t, map[string][]string{"0.13.0": {elsewhere("0.13.0")}}, nil)
+	_, err = ops.CheckManager(ctx, h.Deps)
+	require.ErrorIs(t, err, domain.ErrValidation)
+	assert.Equal(t, "no published release carries an archive for "+runtime.GOOS+"/"+runtime.GOARCH,
+		domain.AsError(err).Message)
 }
 
 // `manager.version` asks nobody until the installation consents with

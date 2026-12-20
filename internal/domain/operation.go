@@ -193,6 +193,28 @@ func (r OperationRecord) FinishedFactsRun() bool {
 		r.Status.Terminal() && !r.Status.NeedsAttention()
 }
 
+// PointOfNoReturn is the reason the first step that closed the way back gave
+// for it, as the journal records it, or empty when no step did.
+func (r OperationRecord) PointOfNoReturn() string {
+	for _, s := range r.Steps {
+		if s.NoReturn != "" {
+			return s.NoReturn
+		}
+	}
+	return ""
+}
+
+// Unfinished reports whether the record holds the next operation back until
+// it is resumed or cleared: left running, needing a person, or interrupted
+// past its point of no return. An interruption is otherwise final, but past
+// that point it left what nothing may converge over, a restore's half-written
+// data or a return's pointer not yet moved, as surely as a crash does (#810).
+// One stopped before the point left nothing a converge cannot run over.
+func (r OperationRecord) Unfinished() bool {
+	return !r.Status.Terminal() || r.Status.NeedsAttention() ||
+		r.Status == StatusInterrupted && r.PointOfNoReturn() != ""
+}
+
 // DurationAt is Duration as of a given instant. A record that has finished
 // ignores it: the answer is a property of the record, not of when it is asked.
 func (r OperationRecord) DurationAt(now time.Time) time.Duration {

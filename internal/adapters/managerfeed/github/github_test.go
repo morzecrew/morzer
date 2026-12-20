@@ -33,21 +33,58 @@ func serve(t *testing.T, status int, body string) *github.Feed {
 // skipped, and a later patch to an older line does not outrank the newer line.
 func TestTheNewestIsTheHighestPublishedVersion(t *testing.T) {
 	feed := serve(t, http.StatusOK, `[
-		{"tag_name":"v0.11.4","html_url":"https://example.test/v0.11.4"},
-		{"tag_name":"v0.14.0","html_url":"https://example.test/v0.14.0","draft":true},
-		{"tag_name":"v0.15.0","html_url":"https://example.test/v0.15.0","prerelease":true},
-		{"tag_name":"v0.13.0-rc.2","html_url":"https://example.test/v0.13.0-rc.2"},
-		{"tag_name":"nightly","html_url":"https://example.test/nightly"},
-		{"tag_name":"v0.12.1+rebuild","html_url":"https://example.test/v0.12.1+rebuild"},
-		{"tag_name":"v0.12.1","html_url":"https://example.test/v0.12.1"},
-		{"tag_name":"v0.12.0","html_url":"https://example.test/v0.12.0"}
+		{"tag_name":"v0.11.4","html_url":"https://example.test/v0.11.4","assets":[{"name":"morzer_0.11.4_linux_amd64.tar.zst"}]},
+		{"tag_name":"v0.14.0","html_url":"https://example.test/v0.14.0","draft":true,"assets":[{"name":"morzer_0.14.0_linux_amd64.tar.zst"}]},
+		{"tag_name":"v0.15.0","html_url":"https://example.test/v0.15.0","prerelease":true,"assets":[{"name":"morzer_0.15.0_linux_amd64.tar.zst"}]},
+		{"tag_name":"v0.13.0-rc.2","html_url":"https://example.test/v0.13.0-rc.2","assets":[{"name":"morzer_0.13.0-rc.2_linux_amd64.tar.zst"}]},
+		{"tag_name":"nightly","html_url":"https://example.test/nightly","assets":[{"name":"morzer_nightly_linux_amd64.tar.zst"}]},
+		{"tag_name":"v0.12.1+rebuild","html_url":"https://example.test/v0.12.1+rebuild","assets":[{"name":"morzer_0.12.1+rebuild_linux_amd64.tar.zst"}]},
+		{"tag_name":"v0.12.1","html_url":"https://example.test/v0.12.1","assets":[{"name":"morzer_0.12.1_linux_amd64.tar.zst"}]},
+		{"tag_name":"v0.12.0","html_url":"https://example.test/v0.12.0","assets":[{"name":"morzer_0.12.0_linux_amd64.tar.zst"}]}
 	]`)
 
-	got, err := feed.Newest(context.Background())
+	newest, got, err := feed.Newest(context.Background(), "linux", "amd64")
 	require.NoError(t, err)
+	assert.Equal(t, newest, got)
 	assert.Equal(t, "0.12.1", got.Version.String())
 	assert.Equal(t, "https://github.com/morzecrew/morzer/releases/tag/v0.12.1", got.URL,
 		"the page is built from the tag, never taken from the feed")
+}
+
+// The newest a platform can install is a release that publishes its archive:
+// one built without a platform's acceptance record carries none for it, and is
+// skipped for an older one that does, by the names its assets list, while it
+// stays the newest release. A Windows archive is a zip, so a tar.zst under its
+// name is not one.
+func TestTheNewestPublishesAnArchiveForThePlatform(t *testing.T) {
+	feed := serve(t, http.StatusOK, `[
+		{"tag_name":"v0.14.0","assets":[
+			{"name":"SHA256SUMS"},
+			{"name":"morzer_0.14.0_linux_amd64.tar.zst"},
+			{"name":"morzer_0.14.0_windows_amd64.tar.zst"}]},
+		{"tag_name":"v0.13.0","assets":[
+			{"name":"morzer_0.13.0_linux_amd64.tar.zst"},
+			{"name":"morzer_0.13.0_darwin_arm64.tar.zst"},
+			{"name":"morzer_0.13.0_windows_amd64.zip"}]},
+		{"tag_name":"v0.12.0","assets":[{"name":"morzer_0.12.0_darwin_arm64.tar.zst"}]}
+	]`)
+
+	for platform, want := range map[[2]string]string{
+		{"linux", "amd64"}:   "0.14.0",
+		{"darwin", "arm64"}:  "0.13.0",
+		{"windows", "amd64"}: "0.13.0",
+	} {
+		newest, got, err := feed.Newest(context.Background(), platform[0], platform[1])
+		require.NoError(t, err, platform)
+		assert.Equal(t, "0.14.0", newest.Version.String(), platform)
+		assert.Equal(t, want, got.Version.String(), platform)
+		assert.Equal(t, "https://github.com/morzecrew/morzer/releases/tag/v"+want, got.URL, platform)
+	}
+
+	_, _, err := feed.Newest(context.Background(), "linux", "arm64")
+	require.ErrorIs(t, err, domain.ErrValidation)
+	assert.Equal(t, "no published release carries an archive for linux/arm64", domain.AsError(err).Message,
+		"a feed with releases, none for this platform, says so rather than that it lists none")
 }
 
 // A feed that cannot answer is an error, never a release.
@@ -65,7 +102,7 @@ func TestAFeedThatCannotAnswerIsAnError(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := serve(t, tc.status, tc.body).Newest(context.Background())
+			_, _, err := serve(t, tc.status, tc.body).Newest(context.Background(), "linux", "amd64")
 			require.Error(t, err)
 			e := domain.AsError(err)
 			assert.Contains(t, e.Message+" "+e.Hint, tc.want)
@@ -77,7 +114,7 @@ func TestAFeedThatCannotAnswerIsAnError(t *testing.T) {
 func TestAnUnreachableFeedIsAnError(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	srv.Close()
-	_, err := github.At(srv.URL, srv.URL, srv.Client()).Newest(context.Background())
+	_, _, err := github.At(srv.URL, srv.URL, srv.Client()).Newest(context.Background(), "linux", "amd64")
 	require.Error(t, err)
 	assert.Contains(t, domain.AsError(err).Message, "cannot reach the release feed")
 }

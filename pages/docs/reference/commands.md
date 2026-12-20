@@ -1271,8 +1271,9 @@ check compatibility programmatically rather than by trial and error.
 morzer version --check
 ```
 
-`--check` also asks GitHub for the newest published manager, skipping drafts
-and prereleases. It says whether this one is still supported and, when it is
+`--check` also asks GitHub for the newest published manager, skipping drafts,
+prereleases and any release that publishes no archive for this platform. It
+says whether this one is still supported and, when it is
 outdated, prints the command that upgrades it. Asking is the consent, so no
 setting gates it. Under `--json` the answer is `data.check`, with `running`,
 `newest`, `url`, `dev_build`, `outdated`, `supported` and `upgrade`. It exits 0
@@ -1286,7 +1287,7 @@ exit 2. See [upgrading the manager](../operating/upgrading-the-manager.md).
 ## self-update
 
 ```sh
-morzer self-update                     # the newest published release
+morzer self-update                     # the newest published release for this platform
 morzer self-update --to 0.13.1
 morzer self-update --from ./downloads  # offline: the archive, SHA256SUMS, SHA256SUMS.minisig and any SHA256SUMS.sigs
 morzer self-update --check             # what version --check says, and nothing else
@@ -1295,9 +1296,10 @@ morzer self-update --check             # what version --check says, and nothing 
 Replaces the binary this command ran from with a published release, in this
 order:
 
-1. It resolves the release: the newest published one, the one `--to` names, or
-   with `--from` the one whose archive for this platform that directory's
-   `SHA256SUMS` lists. With `--from` it asks nobody.
+1. It resolves the release: the newest published one that carries an archive
+   for this platform, the one `--to` names, or with `--from` the one whose
+   archive for this platform that directory's `SHA256SUMS` lists. With
+   `--from` it asks nobody.
 2. It downloads that release's archive for this platform, `SHA256SUMS`,
    `SHA256SUMS.minisig` and, when the release publishes one, `SHA256SUMS.sigs`,
    unless `--from` has them. Only a 404 is a release without
@@ -1315,7 +1317,8 @@ order:
 4. It unpacks the new binary beside this one and runs it with
    `version --json`. The binary has to report the release it was fetched as.
 5. It locks the binary's directory, so two `self-update` runs never race,
-   and takes every installation's deployment lock and notification-outbox
+   nor a `self-update` and `install.sh` or `install.ps1`, which take the same
+   lock, and takes every installation's deployment lock and notification-outbox
    lock, all without waiting. A held lock refuses the update and names what
    holds it.
    Under the locks it asks the binary at the path for its version again, in
@@ -1350,7 +1353,8 @@ It refuses:
   before the last update still runs it. Run it again once that one ends;
 - a release that publishes no archive for this platform, as one that ships
   no macOS archive on a Mac. It names the release, and `--to` names one
-  that does.
+  that does. Without `--to` it takes the newest release that does, and
+  refuses when none does.
 
 When an installation's units run another copy of the manager, it warns and
 names that copy, since replacing this one leaves those units where they are. A

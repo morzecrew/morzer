@@ -179,6 +179,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One service's log in the console drops the `name | ` prefix every line of it
   carried; a service with several replicas keeps theirs.
 
+- A release builds its macOS or Windows archive only when the tag's tree is
+  the one the acceptance run tested, apart from the records: a change merged
+  after the run fails the release, naming the files that differ, instead of
+  shipping in an archive whose record describes other code (#839).
+
 ### Removed
 
 - The console's `a` key. `Ctrl+P` lists the same commands, and the buttons'
@@ -189,6 +194,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `installation remove` under launchd, and under scm on Windows, said it kept
+  the named volumes of the runtime's project, which neither has, and did not
+  say it kept the services' logs. It now lists the logs folder,
+  `/var/lib/<installation>/logs` on a Mac and
+  `%ProgramData%\morzer\var\lib\<installation>\logs` on Windows, among what
+  it keeps, and names no named volumes: `--json`'s `data.volumes_kept` is
+  `false` there. Compose and Quadlet report their volumes as before.
+- With `minisign` installed, `install.sh` took any failure to download the
+  signature for a release that publishes none, and installed on the checksum
+  alone (#827). Only a 404 counts as no signature now: a server error, a
+  dropped connection or a redirect off https stops the install before the
+  downloaded binary runs. Through `wget`, which cannot tell a 404 from the
+  rest, any failure stops it.
+- `install.ps1` followed redirects off https unchecked when it looked up the
+  newest release, so under Windows PowerShell a lookup sent through plain
+  http could choose the version installed. The lookup now refuses every hop
+  off https, as its downloads do, and names where it went.
 - On Windows, `init` found no `sops.exe` beside `morzer.exe` when it ran in a
   folder that held another one, as the installation guide's download leaves
   it: Windows searches that folder first. The manager now searches its own
@@ -229,6 +251,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `--allow-cross-installation` too, and a backup holding no volumes under a
   release that declares no `restore` operation (#814). Each was refused only
   once the services had stopped, and the restore then needed a person.
+- A restore, a `rollback --restore` or an update stopped by ctrl-C, a
+  SIGTERM or `--timeout` once past its point of no return now holds back
+  `apply`, `start`, the start at boot and every other command a crashed one
+  holds back, until `--resume` finishes it or `status --clear-intervention`
+  gives it up (#810). Before, the next converge ran over what it left: a
+  half-restored database, or the newer release, still current, over the older
+  data a return had put back. One stopped before that point holds nothing
+  back.
 
 - `Ctrl+P`, `?` and the mouse work on the console's setup screen, which now
   opens beside the installations (#790).
@@ -247,6 +277,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that takes 24-bit colour, because `sudo` drops `COLORTERM`. It now asks the
   terminal, and draws in the palette's own colours when the terminal says it
   takes them.
+
+- `install.sh` and `install.ps1` take the lock `self-update` takes on the
+  binary's folder before they change anything in it, and hold it through the
+  `PATH` edit (#824). Two installs into one folder, or an install and a
+  `self-update`, could overlap: on Windows one could remove the other's way
+  back to the old `morzer.exe`. A run that finds the lock held refuses,
+  naming the binary, and `self-update` says an install may be the holder.
+  `install.sh` takes it with `flock`, or with `perl` on a Mac, which has no
+  `flock` command, and refuses on a machine with neither.
+  
+- `version --check`, doctor's `manager.version`, the console's update and
+  `self-update` without `--to` take the newest release that publishes an
+  archive for this platform (#825). A release ships its macOS archive only
+  once it has run on a Mac, and its Windows one only once it has run on
+  Windows, so they named an upgrade the installer then refused, and
+  `self-update` stopped at the download. Whether the running manager is
+  still supported is still read against the newest release whatever it
+  carries. A feed where no release carries this platform's archive now says
+  so.
 
 ## [0.26.0] - 2026-12-14
 
