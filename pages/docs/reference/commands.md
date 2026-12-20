@@ -528,7 +528,9 @@ unless only a resume may end it, `morzer status --clear-intervention=<id>`
 naming it. A resume continues the newest operation of its type, so it is
 offered for that one only: an older one held beside it, or one a newer
 operation of its type finished after, is offered `morzer doctor` and the
-named clear, as the refusal of what it holds back says. An operation still
+named clear, as the refusal of what it holds back says. A signing-key rotation
+beside the abandonment of it that did not finish is offered
+`rotate-signing-key --abandon`, which ends both. An operation still
 running is not listed, a resume included: the deployment lock names the
 operation a resume continues, as `resumes` in `lock_held_by`.
 `--json` carries them as `needs_attention`, each with `remedy`. The metrics

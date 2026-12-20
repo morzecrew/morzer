@@ -207,7 +207,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   restores, or after a newer one finished, it continued the other or was
   refused (#875). They now offer it only for the operation it continues, and
   any other only `morzer doctor` and `morzer status --clear-intervention=<id>`
-  naming it.
+  naming it, but a signing-key rotation beside an abandonment of it that did
+  not finish, which `rotate-signing-key --abandon` ends.
 - `doctor`'s `config.operations` reported the operation a resume was running
   as unfinished, which `status` does not list (#876). It now reports what
   `status` lists as needing attention, with the remedy `status` gives the
