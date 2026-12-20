@@ -504,8 +504,10 @@ func TestLaunchdAnInstallationLeavesAnothersJobsAlone(t *testing.T) {
 	assert.Equal(t, app, first.pid(t, "app"), "the second installation's removal touched the first's app")
 	assert.Equal(t, worker, first.pid(t, "worker"), "the second installation's removal touched the first's worker")
 	assert.FileExists(t, filepath.Join(launchd.DaemonDir, first.label("app")+".plist"))
-
-	// The second's cleanup releases the product's users, which the first's
-	// services run as: take the first down before it.
-	require.NoError(t, first.rt.Down(ctx, first.cfg, ports.DownOptions{}))
+	require.NoError(t, second.rt.ReleaseHost(ctx, second.product))
+	_, err = dscl("-read", "/Users/"+first.user)
+	require.NoError(t, err, "the second installation's removal deleted the user the first's app runs as")
+	_, err = dscl("-read", "/Groups/"+first.user)
+	require.NoError(t, err, "the second installation's removal deleted the group the first's app runs as")
+	assert.Equal(t, app, first.pid(t, "app"))
 }

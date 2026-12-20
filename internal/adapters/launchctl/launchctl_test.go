@@ -103,3 +103,17 @@ func TestDisabledReadsBothSpellings(t *testing.T) {
 	_, err = launchctl.New(r, launchctl.Path).Disabled(ctx)
 	require.Error(t, err)
 }
+
+func TestLabelsReadsListsLastColumn(t *testing.T) {
+	r := fakes.NewScripted().OnOutput("list", "PID\tStatus\tLabel\n"+
+		"-\t0\tcom.apple.SafariHistoryServiceAgent\n"+
+		"412\t0\tdev.morzer.acme.app\n"+
+		"-\t-9\tdev.morzer.acme.worker\n")
+	labels, err := launchctl.New(r, launchctl.Path).Labels(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"com.apple.SafariHistoryServiceAgent", "dev.morzer.acme.app", "dev.morzer.acme.worker"}, labels)
+
+	r = fakes.NewScripted().OnExit("list", 1, "denied")
+	_, err = launchctl.New(r, launchctl.Path).Labels(ctx)
+	require.Error(t, err)
+}

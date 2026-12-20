@@ -120,6 +120,26 @@ func (c Client) Print(ctx context.Context, label string) (map[string]string, boo
 	return props, true, nil
 }
 
+// Labels is every job the system domain has, by `launchctl list`'s last
+// column.
+func (c Client) Labels(ctx context.Context) ([]string, error) {
+	res, err := c.runner.Run(ctx, exec.Command{
+		Argv:          []string{c.path, "list"},
+		Timeout:       30 * time.Second,
+		CaptureOutput: true,
+	})
+	if err != nil {
+		return nil, domain.Internal(err, "cannot ask launchd which jobs it has")
+	}
+	var out []string
+	for line := range strings.Lines(res.Stdout) {
+		if f := strings.Fields(line); len(f) == 3 && f[2] != "Label" {
+			out = append(out, f[2])
+		}
+	}
+	return out, nil
+}
+
 // Disabled is the system domain's jobs switched off, which stay off across
 // boots until enabled. Older releases print `=> true` for a disabled one,
 // newer `=> disabled`.

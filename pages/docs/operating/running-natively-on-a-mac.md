@@ -132,7 +132,9 @@ root has no docker CLI passes.
 
 `sudo morzer installation remove --force --confirm <installation id>` takes
 every service down and removes it, with the users and groups morzer created
-that no other installation names. It keeps the data, the backups, the
+that no other installation names, and that no service of the same
+installation in another tree, under `--root` or the Mac's own, runs as while
+launchd holds it or starts it at boot. It keeps the data, the backups, the
 attestations, the journal, the secret state, the machine key and
 `/var/lib/<installation>/logs`, the services' logs and its own jobs', and lists
 them; launchd has no named volumes, so it names none. `--purge` takes those
