@@ -46,14 +46,46 @@ fi
 # where there is none or it cannot be read.
 installed() { "${MORZER}" "$@" --json status 2>/dev/null | jq -r '.data.installation_id // empty' || true; }
 
+# remove_record deletes what a purge keeps of the removal whose journal is $1,
+# file by file, then the directories that held them: the journal, its
+# statement, and the empty lock files the removal held. Only while VAR_DIR
+# holds nothing else, which an installation made since the removal would have
+# written, and each directory only once it is empty, so what is written
+# meanwhile stays.
+remove_record() {
+	local name op f rel files=()
+	name=$(basename "${1%.zst}" 2>/dev/null)
+	op=${name#operations-removed-}
+	op=${op%.jsonl}
+	while IFS= read -r -d '' f; do
+		rel=${f#"${VAR_DIR}"}
+		rel=${rel#/}
+		case "${rel}" in
+		"" | attestations | manager | manager/locks) ;;
+		"manager/${name}" | "manager/${name}.zst" | "attestations/${op}."*) files+=("${f}") ;;
+		manager/locks/*.lock)
+			[ -f "${f}" ] && [ ! -s "${f}" ] || return 1
+			files+=("${f}")
+			;;
+		*) return 1 ;;
+		esac
+	done < <(find "${VAR_DIR}" -print0)
+	[ "${#files[@]}" = 0 ] || rm -f -- "${files[@]}" || return 1
+	for f in "${VAR_DIR}/manager/locks" "${VAR_DIR}/manager" "${VAR_DIR}/attestations" "${VAR_DIR}"; do
+		[ ! -d "${f}" ] || rmdir -- "${f}" 2>/dev/null || return 1
+	done
+}
+
 # remove takes the run's installation away, as the end of the run, whether or
 # not the checks passed: it is the one installation on this Mac whose jobs a
 # test left in /Library/LaunchDaemons. Only the run's, and only by morzer: the
 # Mac's demo is the run's while it is the installation the first phase
 # recorded, and `installation remove --confirm` checks that again under its own
 # lock, jobs included. Anything else is left as it is, one that cannot be read
-# included, and so is the run's directory where the run's may still be there,
-# so this can be run again. A first phase from before #821 installed under a
+# included. So is the run's directory while the installation the run recorded
+# may still be there, so this can be run again to remove it; with none
+# recorded, a second run could remove nothing, and what a failed init left is
+# named for removal by hand. A first phase from before #821 installed under a
 # root of its own, in the run's directory, and that is what goes for it.
 remove() {
 	local status=$?
@@ -74,13 +106,13 @@ remove() {
 			"one an init left part way goes with: sudo morzer --product demo installation remove --force --purge"
 	fi
 	if [ -n "${id}" ]; then
-		if ! "${MORZER}" "${tree[@]}" installation remove --force --purge --confirm "${id}" >/dev/null 2>&1; then
+		local report
+		if ! report=$("${MORZER}" "${tree[@]}" --json installation remove --force --purge --confirm "${id}" 2>/dev/null); then
 			info "installation remove ${id} failed, so what is left of it is left as it is"
 			keep=1
-		elif [ "${tree[0]}" = --product ] && [ -z "$(installed --product demo)" ]; then
-			# What a purge keeps, the removal's own record, while no other
-			# installation has taken demo's place.
-			rm -rf -- "${VAR_DIR}"
+		elif [ "${tree[0]}" = --product ] &&
+			! remove_record "$(printf '%s' "${report}" | jq -r '.data.journal // empty')"; then
+			info "left ${VAR_DIR}: it holds more than the removal's own record, as an installation made since would"
 		fi
 	fi
 	if [ -n "${keep}" ]; then
