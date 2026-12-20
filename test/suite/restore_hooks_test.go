@@ -471,47 +471,72 @@ func TestARestoreThatPutsBackNothingIsRefusedBeforeAnythingStops(t *testing.T) {
 // The same restore journaled before that refusal existed and cut off before it
 // stopped anything is refused on `--resume` as a fresh one is, before the
 // services stop, pointing at the fresh restore of what the backup holds: a
-// resume keeps the components it was started with (#860).
+// resume keeps the components it was started with. Out of a backup that holds
+// nothing a restore puts back, no fresh restore is named, since none would put
+// anything back either (#860).
 func TestAResumeThatPutsBackNothingIsRefusedBeforeAnythingStops(t *testing.T) {
-	ctx := context.Background()
-	h, inst := hookedHarness(t, nil)
-	h.Runtime.Storage = ports.ProjectStorage{}
-	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
-	require.NoError(t, err)
-	refs, err := h.Deps.Backup.List(ctx)
-	require.NoError(t, err)
-	steps := []domain.StepRecord{{ID: "verify-backup", Status: domain.StepInterrupted, Restartable: true}}
-	for _, id := range []string{"check-compatibility", "check-space", "stop-services", "restore-volumes",
-		"restore-data", "reapply-release", "smoke-test"} {
-		steps = append(steps, domain.StepRecord{ID: id, Status: domain.StepPending, Restartable: true})
-	}
-	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
-		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
-		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
-		To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID, "components": "volumes"},
-		Steps: steps,
-	}))
-	h.Runtime.Calls = nil
+	for name, tc := range map[string]struct {
+		withoutData bool
+		holds       string
+		fresh       string
+	}{
+		"out of a backup with no volumes": {
+			holds: "holds the database and the files", fresh: " --component database,files",
+		},
+		"out of a backup with none of the product's data": {
+			withoutData: true, holds: "holds none of the product's data",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			h, inst := hookedHarness(t, nil)
+			h.Runtime.Storage = ports.ProjectStorage{}
+			_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+			require.NoError(t, err)
+			refs, err := h.Deps.Backup.List(ctx)
+			require.NoError(t, err)
+			if tc.withoutData {
+				h.Deps.Backup = withoutData{BackupEngine: h.Deps.Backup, id: refs[0].ID}
+			}
+			steps := []domain.StepRecord{{ID: "verify-backup", Status: domain.StepInterrupted, Restartable: true}}
+			for _, id := range []string{"check-compatibility", "check-space", "stop-services", "restore-volumes",
+				"restore-data", "reapply-release", "smoke-test"} {
+				steps = append(steps, domain.StepRecord{ID: id, Status: domain.StepPending, Restartable: true})
+			}
+			require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+				ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+				StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+				To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID, "components": "volumes"},
+				Steps: steps,
+			}))
+			h.Runtime.Calls = nil
 
-	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
-		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
-	})
+			_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+				Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+			})
 
-	require.Error(t, err, "a resume that put back nothing went ahead")
-	assert.Equal(t, domain.ExitBackup, domain.ExitCode(err))
-	assert.Contains(t, err.Error(), "holds the database and the files, and `--component volumes` puts back none of it")
-	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that was refused")
-	assert.Contains(t, domain.AsError(err).Hint,
-		"`morzer restore --backup "+refs[0].ID+" --component database,files --force --confirm "+inst.ID+"`",
-		"the refusal named a way through a resume cannot take")
-	records, err := h.Deps.State.Operations(ctx, ports.Filter{})
-	require.NoError(t, err)
-	for _, rec := range records {
-		if rec.Type != domain.OpTypeRestore {
-			continue
-		}
-		assert.Equal(t, "op-earlier", rec.ID, "the refusal journaled a restore of its own")
-		assert.Equal(t, domain.StepPending, stepStatuses(rec)["stop-services"], "the resume reached the stop")
+			require.Error(t, err, "a resume that put back nothing went ahead")
+			assert.Equal(t, domain.ExitBackup, domain.ExitCode(err))
+			assert.Contains(t, err.Error(), tc.holds+", and `--component volumes` puts back none of it")
+			assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that was refused")
+			hint := domain.AsError(err).Hint
+			if tc.fresh != "" {
+				assert.Contains(t, hint,
+					"`morzer restore --backup "+refs[0].ID+tc.fresh+" --force --confirm "+inst.ID+"`",
+					"the refusal named a way through a resume cannot take")
+			} else {
+				assert.NotContains(t, hint, "morzer restore", "the refusal named a restore that puts back nothing")
+			}
+			records, err := h.Deps.State.Operations(ctx, ports.Filter{})
+			require.NoError(t, err)
+			for _, rec := range records {
+				if rec.Type != domain.OpTypeRestore {
+					continue
+				}
+				assert.Equal(t, "op-earlier", rec.ID, "the refusal journaled a restore of its own")
+				assert.Equal(t, domain.StepPending, stepStatuses(rec)["stop-services"], "the resume reached the stop")
+			}
+		})
 	}
 }
 

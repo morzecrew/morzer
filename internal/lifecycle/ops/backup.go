@@ -812,11 +812,16 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 						freshRestoreCommand(*prior, inst.ID))
 				}
 				// Components that put back nothing of it likewise, pointed at
-				// the fresh restore of what it holds (#860).
+				// the fresh restore of what it holds, if a restore puts back
+				// any of it (#860).
 				if err := manifest.CheckRestoresSomething(opts.Components, rel.Version(), declared); err != nil {
+					restorable := manifest.Restorable(declared)
+					if len(restorable) == 0 {
+						return Result{}, err
+					}
 					fresh := *prior
 					fresh.Flags = maps.Clone(prior.Flags)
-					fresh.Flags[flagComponents] = joinComponents(manifest.Restorable(declared))
+					fresh.Flags[flagComponents] = joinComponents(restorable)
 					return Result{}, domain.AsError(err).WithHint(
 						"a resume keeps the components it was started with; restore again from the start: %s",
 						freshRestoreCommand(fresh, inst.ID))
