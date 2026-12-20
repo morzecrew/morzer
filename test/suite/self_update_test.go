@@ -484,6 +484,15 @@ func TestSelfUpdateOnWindowsCatchesEachInstallationUp(t *testing.T) {
 		"Task Scheduler did not start \\Morzer\\demo\\backup within 1m0s; " +
 		"`morzer --product demo apply --startup` starts them"}, res.Warnings)
 
+	// A supervisor that runs every missed schedule itself is asked nothing.
+	s, asked = windows(t, "0.12.0", "")
+	s.Deps.SupervisorFor = func(domain.Paths) ports.Supervisor { return fakes.NewSupervisor() }
+	res, err = ops.SelfUpdate(ctx, s.Deps, ops.SelfUpdateOptions{})
+	require.NoError(t, err)
+	assert.True(t, res.Updated)
+	assert.Empty(t, res.Warnings)
+	assert.Empty(t, *asked)
+
 	for name, tc := range map[string]struct {
 		platform, running string
 		opts              ops.SelfUpdateOptions
