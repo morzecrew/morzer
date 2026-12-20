@@ -572,12 +572,18 @@ func TestATreeUnderRootHasNoJobs(t *testing.T) {
 		machine[label] = data
 	}
 	newsyslog := filepath.Join(f.paths.Root(), "etc", "newsyslog.d")
-	s := launchd.New(f.sim, f.paths,
+	// A launchctl that is there, as root: the machine's tree would have it.
+	ctl := filepath.Join(t.TempDir(), "launchctl")
+	require.NoError(t, os.WriteFile(ctl, nil, 0o600))
+	opts := []launchd.Option{
 		launchd.WithDaemonDir(f.daemons),
 		launchd.WithNewsyslogDir(newsyslog),
 		launchd.WithRoot(func() bool { return true }),
 		launchd.WithClock(fixedClock, time.Millisecond, time.Minute),
-		launchd.UnderRoot())
+		launchd.WithLaunchctl(ctl),
+	}
+	require.True(t, launchd.New(f.sim, f.paths, opts...).Available(context.Background()))
+	s := launchd.New(f.sim, f.paths, append(opts, launchd.UnderRoot())...)
 	ctx := bounded(t)
 
 	assert.False(t, s.Available(ctx))
