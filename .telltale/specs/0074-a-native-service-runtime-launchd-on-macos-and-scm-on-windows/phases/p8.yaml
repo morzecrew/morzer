@@ -123,3 +123,7 @@ entries:
   at: "2026-12-20T00:02:53Z"
   note: |-
     Correcting p8#10: --purge keeps the removal's own record, its attestation and its journal, and lists both (remove.go keptAfterRemoval), so the run checks that nothing of the installation is left under opt, run and etc, and nothing under var\lib\<installation> but attestations and manager. Measured on the VM: the first purge left exactly those.
+- n: 13
+  at: "2026-12-20T00:05:19Z"
+  note: |-
+    Evidence after the review, 2026-12-20, same VM: just windows-acceptance-build 0.27.0 at afa7aca0 in a clean worktree; --clean refused the machine before the run (no %ProgramData%\morzer-acceptance); phase 1 passed (doctor 57 ok, 3 warnings, storage.directories now comparing access lists on the real tree); after the restart phase 2 passed, removed with --purge, and the VM held no Morzer.* service or group, %ProgramData%\morzer, %ProgramFiles%\morzer or the run's folder. windows-acceptance-record kept the 495-line record and refused one whose third line was Windows 10. On the VM: TestWindowsDirectoriesAreJudgedByTheirAccessList red with the access-list comparison taken out, green with it; TestWindowsEncryptsThroughStandardInput red with --encrypt, green with encrypt; the ops Remedies|Identity and sopsage Windows tests green. On Linux, four breaks of the identity and folder checks each failed their tests.
