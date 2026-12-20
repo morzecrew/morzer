@@ -398,6 +398,121 @@ func TestAResumeOfVolumesFromABackupWithNoneIsRefusedBeforeAnythingStops(t *test
 	assert.NotContains(t, hint, "volumes alone", "the refusal named a restore that puts back nothing")
 }
 
+// A restore whose selected components put back nothing of the backup stopped
+// the services, started them again and exited 0: the volumes out of a backup
+// that holds none, or only components no restore puts back. It is refused
+// before anything stops, as a backup error, naming what the backup holds and
+// the `--component` that puts it back, which then gets through (#860).
+func TestARestoreThatPutsBackNothingIsRefusedBeforeAnythingStops(t *testing.T) {
+	for name, tc := range map[string]struct {
+		edit      func(t *testing.T, dir string)
+		volumes   bool
+		selected  ports.Component
+		holds     string
+		remedy    ports.Component
+		hookAside bool
+	}{
+		"the volumes, out of a backup with none": {
+			selected: ports.ComponentVolumes, holds: "holds the database and the files",
+			remedy: "database,files",
+		},
+		"the config, under a release with a restore operation": {
+			volumes: true, selected: ports.ComponentConfig, holds: "holds the volumes, the database and the files",
+			remedy: "volumes,database,files",
+		},
+		"the config, under a release with none": {
+			edit: withoutRestoreHook, volumes: true, selected: ports.ComponentConfig,
+			holds: "holds the volumes, the database and the files", remedy: ports.ComponentVolumes, hookAside: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			h, inst := hookedHarness(t, tc.edit)
+			if !tc.volumes {
+				h.Runtime.Storage = ports.ProjectStorage{}
+			}
+			_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+			require.NoError(t, err)
+			refs, err := h.Deps.Backup.List(ctx)
+			require.NoError(t, err)
+			h.Runtime.Calls = nil
+
+			result, err := restoreAll(h, inst, tc.selected)
+
+			require.Error(t, err, "a restore that put back nothing went ahead")
+			refusal := domain.AsError(err)
+			assert.Equal(t, domain.ExitBackup, domain.ExitCode(err), "refused as another kind of mistake")
+			assert.Contains(t, refusal.Message, "backup "+refs[0].ID+" "+tc.holds+", and `--component "+
+				string(tc.selected)+"` puts back none of it under release "+h.Release.Version().String())
+			assert.Contains(t, refusal.Hint, "`--component "+string(tc.remedy)+"`")
+			if tc.hookAside {
+				assert.Contains(t, refusal.Hint, "only a release that declares a `restore` operation puts back the database and the files")
+			} else {
+				assert.NotContains(t, refusal.Hint, "declares a `restore` operation")
+			}
+			assert.Empty(t, result.Record.ID, "the refusal was journaled as a restore, so it came from a step")
+			records, err := h.Deps.State.Operations(ctx, ports.Filter{})
+			require.NoError(t, err)
+			for _, rec := range records {
+				assert.NotEqual(t, domain.OpTypeRestore, rec.Type, "the refusal left a restore record")
+			}
+			assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a restore that was refused")
+
+			var remedy []ports.Component
+			for _, c := range strings.Split(string(tc.remedy), ",") {
+				remedy = append(remedy, ports.Component(c))
+			}
+			_, err = restoreAll(h, inst, remedy...)
+			require.NoError(t, err, "the restore the refusal named does not get through")
+		})
+	}
+}
+
+// The same restore journaled before that refusal existed and cut off before it
+// stopped anything is refused on `--resume` as a fresh one is, before the
+// services stop, pointing at the fresh restore of what the backup holds: a
+// resume keeps the components it was started with (#860).
+func TestAResumeThatPutsBackNothingIsRefusedBeforeAnythingStops(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, nil)
+	h.Runtime.Storage = ports.ProjectStorage{}
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+		To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID, "components": "volumes"},
+		Steps: []domain.StepRecord{
+			{ID: "verify-backup", Status: domain.StepInterrupted, Restartable: true},
+			{ID: "stop-services", Status: domain.StepPending, Restartable: true},
+		},
+	}))
+	h.Runtime.Calls = nil
+
+	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+
+	require.Error(t, err, "a resume that put back nothing went ahead")
+	assert.Equal(t, domain.ExitBackup, domain.ExitCode(err))
+	assert.Contains(t, err.Error(), "holds the database and the files, and `--component volumes` puts back none of it")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that was refused")
+	assert.Contains(t, domain.AsError(err).Hint,
+		"`morzer restore --backup "+refs[0].ID+" --component database,files --force --confirm "+inst.ID+"`",
+		"the refusal named a way through a resume cannot take")
+	records, err := h.Deps.State.Operations(ctx, ports.Filter{})
+	require.NoError(t, err)
+	for _, rec := range records {
+		if rec.Type != domain.OpTypeRestore {
+			continue
+		}
+		assert.Equal(t, "op-earlier", rec.ID, "the refusal journaled a restore of its own")
+		assert.Equal(t, domain.StepPending, stepStatuses(rec)["stop-services"], "the resume reached the stop")
+	}
+}
+
 // otherKey is an age identity no backup in a test was encrypted to.
 func otherKey(t *testing.T) string {
 	t.Helper()
