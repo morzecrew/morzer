@@ -773,7 +773,21 @@ func TestAnInterruptionPastThePointOfNoReturnHoldsTheNextConverge(t *testing.T) 
 		}, true},
 		"a return stopping the release it leaves": {func(t *testing.T) (*harness, domain.Installation) {
 			h, inst, rebind := returnHarness(t)
-			interruptReturnAt(t, h, inst, rebind, "Down")
+			// Whatever it ends as, interrupted or rolled back, it is short
+			// of the data and holds nothing.
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			h.Runtime.OnCall = func(method string) {
+				if method == "Down" && ctx.Err() == nil {
+					cancel()
+					delete(h.Runtime.Fail, "Down")
+				}
+			}
+			h.Runtime.Fail["Down"] = context.Canceled
+			_, err := returnWith(ctx, h, inst, "")
+			require.ErrorIs(t, err, domain.ErrInterrupted)
+			h.Runtime.OnCall = nil
+			rebind()
 			return h, inst
 		}, false},
 	} {
