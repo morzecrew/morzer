@@ -115,13 +115,27 @@ decisions:
 - id: 24
   grade: ASSUMED
   text: |-
-    the gate holds an interrupted record whose journal shows a step that passed the point of no return, and names its resume where that operation has one (apply, update, stop, start, a restore whose journal lets it start again, a signing-key rotation, a secret migration); otherwise it names morzer doctor and morzer status --clear-intervention, which gives it up.
+    the gate holds an interrupted record whose journal shows a step that passed the point of no return, and names its resume where that operation has one (apply, update, stop, start, a restore whose journal lets it start again, a signing-key rotation, a secret migration or its --finish); a rotation being abandoned is sent to --abandon instead; otherwise it names morzer doctor and morzer status --clear-intervention, which gives it up.
   from: p0#7
+  history:
+  - at: "2026-12-20T21:46:40Z"
+    field: text
+    was: |-
+      the gate holds an interrupted record whose journal shows a step that passed the point of no return, and names its resume where that operation has one (apply, update, stop, start, a restore whose journal lets it start again, a signing-key rotation, a secret migration); otherwise it names morzer doctor and morzer status --clear-intervention, which gives it up.
+    why: |-
+      corrected to what the code does, from #870's review; the author's ruling of 2026-12-20 stands
 - id: 25
   grade: ASSUMED
   text: |-
-    without a restore operation the volumes are all a restore puts back; a backup with none is refused before the stop, by CheckRestoreHook, naming that it holds no volumes.
+    without a restore operation the volumes are all a restore puts back; a backup that holds none is refused before the stop, by CheckRestoreHook, naming the database or files it holds that only a restore hook puts back when the selection includes them, and otherwise that it holds no volumes.
   from: p0#4
+  history:
+  - at: "2026-12-20T21:46:40Z"
+    field: text
+    was: |-
+      without a restore operation the volumes are all a restore puts back; a backup with none is refused before the stop, by CheckRestoreHook, naming that it holds no volumes.
+    why: |-
+      corrected to what the code does, from #870's review; the author's ruling of 2026-12-20 stands
 - id: 26
   grade: ASSUMED
   text: |-
