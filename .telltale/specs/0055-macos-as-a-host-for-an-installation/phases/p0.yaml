@@ -31,3 +31,35 @@ entries:
   at: "2026-12-13T04:27:20Z"
   note: |-
     Decision 1 (p0#4): network.routing is now registered before the installation is loaded (internal/lifecycle/ops/doctor.go doctorChecks), so a Mac's doctor says it also when the installation's state cannot be read, and when there is none.
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T17:56:29Z"
+  attempt: 1
+  claim: |-
+    the release built a darwin archive beside an acceptance record without checking that the tag was the tree the record tested; 0.25.0's record predates its root-key change (#839, fixed in #842)
+  evidence: ".github/scripts/acceptance-record-matches-tag.sh:35-43"
+  action: decided
+  proposal: |-
+    ASSUMED: a release builds its macOS or Windows archive only when the tag's tree is the recorded commit's, apart from .github/macos-acceptance and .github/windows-acceptance; otherwise the release fails, naming the files that differ. The recorded commit is fetched from origin by id, which GitHub serves from refs/pull/<n>/head after the branch is deleted.
+  options:
+  - |-
+    trust the record's version line alone: a record made before a late commit ships an untested tree
+  lean: compare the trees
+- n: 7
+  decision: 9
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T17:56:29Z"
+  attempt: 1
+  claim: |-
+    since #849 a tree under --root gets no launchd jobs, so the Mac acceptance run's restart phase installs demo on the Mac's own tree, and its cleanup could remove an installation the run did not make
+  evidence: ".github/scripts/acceptance-reboot.sh:83-90"
+  action: departed
+  proposal: |-
+    ASSUMED: the Mac acceptance run's restart phase installs demo on the Mac's own tree, refuses a Mac already holding a demo installation, and needs Docker Desktop to share /opt. It records the installation id once init succeeds; phase two checks demo is that installation before reading any evidence. The cleanup removes demo only by installation remove --purge --confirm <recorded id> while status names that id, deletes by hand only what the purge kept of that removal (its journal, statement and empty lock files) and empty directories, leaves anything it cannot prove is the run's, and keeps the run directory while a second run could still remove the installation.
+  options:
+  - |-
+    a test-only flag giving a --root tree units: a path to machine units that only tests use
+  lean: "the Mac's own tree, guarded by the recorded id"
