@@ -1277,6 +1277,35 @@
   
   
     <li class="md-nav__item">
+      <a href="../../operating/running-on-windows/" class="md-nav__link">
+        
+  
+  
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+  
+  <span class="md-ellipsis">
+    
+  
+  Running on Windows
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../operating/managing-from-elsewhere/" class="md-nav__link">
         
   
@@ -2863,9 +2892,9 @@ the installed binary with <code>sudo xattr -d com.apple.quarantine
 <h2 id="on-windows">On Windows<a class="headerlink" href="#on-windows" title="Permanent link">&para;</a></h2>
 <p>morzer is built for Windows 10 1809 and later, on amd64. It keeps everything under <code>%ProgramData%\morzer</code>, which only SYSTEM and
 Administrators can read or write, so every command that opens it runs from a
-terminal opened with <strong>Run as administrator</strong>. No release's services run on
-Windows yet; <a href="../../explanation/platforms/">Platforms</a> says what a Windows host
-does today.</p>
+terminal opened with <strong>Run as administrator</strong>. A release's services run there
+under the <code>scm</code> runtime, as <a href="../../operating/running-on-windows/">running on Windows</a>
+describes.</p>
 <ol>
 <li>Open PowerShell with <strong>Run as administrator</strong>.</li>
 <li>

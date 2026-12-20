@@ -1096,6 +1096,35 @@
   
   
     <li class="md-nav__item">
+      <a href="../../operating/running-on-windows/" class="md-nav__link">
+        
+  
+  
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+  
+  <span class="md-ellipsis">
+    
+  
+  Running on Windows
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../operating/managing-from-elsewhere/" class="md-nav__link">
         
   
@@ -2860,7 +2889,8 @@ same holds there: nothing isolates it, and the network is the release's. A
 service runs as an account of its own, which reads only the secrets its
 service takes, or as LocalSystem, which has the whole machine. A secret's
 <code>owner</code> is not enforced on Windows; who reads a secret is the services it
-names. Every field is in <a href="../../reference/manifest/#scm"><code>runtimes.scm</code></a>.</p>
+names. Every field is in <a href="../../reference/manifest/#scm"><code>runtimes.scm</code></a>,
+and running one is in <a href="../../operating/running-on-windows/">running on Windows</a>.</p>
 <h2 id="one-release-for-linux-and-a-mac">One release for Linux and a Mac<a class="headerlink" href="#one-release-for-linux-and-a-mac" title="Permanent link">&para;</a></h2>
 <p>A product whose Mac side must open a TUN can still be one release. Its
 containers run as Compose services on Linux, and on a Mac a native program
@@ -2974,6 +3004,17 @@ run as administrator releases.</p>
 <li><strong>The launchd runtime</strong> is tested on every change against stand-ins for
   <code>launchctl</code> and <code>dscl</code>, which run nothing. No acceptance run on a Mac has
   covered it yet, so no native installation is verified on Apple silicon.</li>
+<li><strong>On Windows</strong>, every change runs the Windows halves of the unit tests, the
+  Task Scheduler adapter and the scm runtime against a hosted Windows runner's
+  real Task Scheduler and Service Control Manager, and <code>install.ps1</code>. Every
+  release that ships a Windows archive has passed the acceptance run by hand
+  on a Windows 11 that held no morzer, across a restart: init, apply, status,
+  a task, an update that restarts only the service it changed, rollback,
+  <code>doctor</code>, stop and start with a service held by hand, and after the restart,
+  the services back, the hold kept, and a removal that leaves no service,
+  group or scheduled task. Its record, with the Windows edition and build, is
+  committed in the release's pull request. A release without that record
+  ships no Windows archive.</li>
 </ul>
 <p>Intel Macs are not supported: the macOS build is <code>darwin/arm64</code> only, and
 <code>install.sh</code> refuses on one. A shell under Rosetta on Apple silicon gets the

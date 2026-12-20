@@ -1096,6 +1096,35 @@
   
   
     <li class="md-nav__item">
+      <a href="../../operating/running-on-windows/" class="md-nav__link">
+        
+  
+  
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+  
+  <span class="md-ellipsis">
+    
+  
+  Running on Windows
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../operating/managing-from-elsewhere/" class="md-nav__link">
         
   
@@ -4601,8 +4630,16 @@ before the next boot.</p>
 <td>Fails while BitLocker does not protect the volume that holds the run directory and the age identity, with <a href="../parameters/#installation-settings-are-not-parameters"><code>secrets.allow_unencrypted_disk</code></a> set or not. Windows Home and Pro encrypt <code>C:</code> during setup but leave it with no key protector, which BitLocker reports as off. The remedy names the three PowerShell commands that turn it on: <code>Enable-BitLocker -MountPoint C: -TpmProtector</code>, <code>Add-BitLockerKeyProtector -MountPoint C: -RecoveryPasswordProtector</code>, keeping the recovery password off the machine, and <code>Resume-BitLocker -MountPoint C:</code>. A data volume cannot take a TPM protector, so for one the remedy names <code>Enable-BitLocker -MountPoint D: -RecoveryPasswordProtector</code> and <code>Enable-BitLockerAutoUnlock -MountPoint D:</code>. A run directory or age identity on a volume mounted in a folder fails, since BitLocker is asked about drive letters.</td>
 </tr>
 <tr>
+<td><code>secrets.identity</code></td>
+<td>Compares the machine key's access list with the one <code>init</code> writes, SYSTEM and Administrators its only readers, where Linux compares its mode. Warns while it differs, or cannot be read.</td>
+</tr>
+<tr>
 <td><code>secrets.owner</code></td>
 <td>Warns while the release declares an <code>owner</code> for a secret: a uid names no account on Windows, so a rendered secret is readable by SYSTEM and Administrators.</td>
+</tr>
+<tr>
+<td><code>storage.directories</code></td>
+<td>Compares each managed folder's access list with the one <code>init</code> writes for its mode, where Linux compares the mode. <code>init --repair</code> writes it again.</td>
 </tr>
 <tr>
 <td><code>system.os</code></td>
