@@ -400,7 +400,13 @@ func (m *consoleModel) reviewSafety(r ConsoleReview) []string {
 	var safe, warn []string
 	for _, s := range r.Steps {
 		if s.WillRun && (s.ID == "pre-update-backup" || s.ID == "restore-point") {
-			safe = append(safe, p.OK(sym.OK)+" "+p.Text("a backup is taken first: "+clean(s.Description)))
+			line := clean(s.Description)
+			// A restore point takes no backup: it keeps the release
+			// that was running, to bring back on failure.
+			if s.ID == "pre-update-backup" {
+				line = "a backup is taken first: " + line
+			}
+			safe = append(safe, p.OK(sym.OK)+" "+p.Text(line))
 			break
 		}
 	}

@@ -293,6 +293,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   replaced, where the file still holds what that run wrote. Its render used
   to find the files already written and skip, leaving nothing to put back.
 
+- A `morzer rollback` stopped by ctrl-C, a SIGTERM or `--timeout` before it
+  records the older release is now rolled back at once, as a failed one is,
+  and exits 130: run it again (#855). Before, it stayed interrupted, and the
+  newer release ran over the older one's configuration and secrets until
+  somebody ran something else. A rollback that fails or is stopped there now
+  also renders the newer release's secrets again and, once the older
+  release's services had begun to start, brings the newer release back up
+  and waits for its health checks, exiting 12 if it does not come back. A
+  failed one used to put back the pointer and the configuration alone,
+  leaving the older release's services running over them without a secret
+  only the newer release declares. Once it has recorded the older release,
+  a stopped rollback is left as it is. A rollback that cannot decrypt the
+  secrets now stops before it moves the pointer; it used to fail with the
+  pointer on the older release and the newer one still running.
+
 - An operation stopped by ctrl-C, a SIGTERM or `--timeout` whose rollback
   then does not complete, an `installation import` among them, now exits 12
   rather than 130 (#813). What it left needs a person, and a script reading
@@ -317,6 +332,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `Ctrl+P`, `?` and the mouse work on the console's setup screen, which now
   opens beside the installations (#790).
+
+- In the console, a review whose plan keeps the running release to bring
+  back on failure and takes no backup, as an update set to skip its backup
+  does, said a backup is taken first. It now says what it keeps, as it does
+  for a `rollback`.
 
 - In the console, with a service's log open, moving to another service in the
   Services list shows that service's log, where it went on showing the first.

@@ -109,6 +109,22 @@ runs; without one, what it did stays until the next boot. One that has not run
 yet did nothing, and one that failed was undone when it failed. One the older release declares and the newer
 dropped is written back, and runs at the next boot.
 
+## When a rollback fails or is stopped
+
+A rollback checks the older release and decrypts the secrets before it changes
+anything, so a refusal there exits with its own code and leaves the newer
+release as it was. A failure after that, before the rollback records the older
+release as installed, puts the newer one back: its configuration files, its
+secrets and the release pointer, and, once the older release's services had
+begun to start, the newer release's services, waited for until their health
+checks pass. That is [exit 11](../reference/exit-codes.md). Stopped by ctrl-C,
+a SIGTERM or `--timeout`, it does the same and exits 130: run the rollback
+again. If the newer release cannot be put back, the rollback exits 12 with both
+failures in the error; `morzer doctor` shows what is running.
+
+Once it has recorded the older release, a rollback is not undone: stopped
+there, it stays interrupted, with the older release installed and running.
+
 ## When rollback is not the answer
 
 If the rollback is refused, return with the backup taken on the older release:
