@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -174,4 +175,25 @@ func TestDoctorDoesNotReportNoIdentityAsideWhenItCannotLook(t *testing.T) {
 		}
 	}
 	t.Fatal("doctor ran no secrets.identity-aside check")
+}
+
+// An import stopped after the move is finished by running it again, and doctor
+// names its record where it says to clear it: the bare clear acknowledges the
+// first record held, which beside another is not necessarily this one (#877).
+func TestDoctorNamesTheImportItSaysToClear(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	ctx := context.Background()
+	require.NoError(t, os.WriteFile(h.Deps.Paths.AgeIdentityFile()+".lowered-20261210T000000Z", []byte("kept"), 0o400))
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		SchemaVersion: domain.OperationSchemaVersion, ID: "op_import", Type: domain.OpTypeImport,
+		Status: domain.StatusRunning, StartedAt: domain.NewTime(time.Now()),
+	}))
+
+	report, err := ops.Doctor(ctx, h.Deps)
+	require.NoError(t, err)
+	aside := findCheck(t, report, "secrets.identity-aside")
+	assert.Equal(t, string(events.CheckWarn), aside.Status, "%s", aside.Message)
+	assert.Contains(t, aside.Message, "did not finish")
+	assert.Contains(t, aside.Remedy, "`morzer status --clear-intervention=op_import`")
 }

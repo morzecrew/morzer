@@ -59,7 +59,7 @@ its reason. A later failure then undoes only what came after it, ends at
 `requires-manual-intervention`, and the reason is in the error and the journal.
 An operation interrupted past it is journaled `interrupted`, as any is, but
 holds the next one back, as a crashed one does, until `--resume` finishes it or
-`status --clear-intervention` gives it up.
+`status --clear-intervention=<id>` gives it up.
 
 ## The distinction that matters most
 

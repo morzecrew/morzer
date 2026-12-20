@@ -201,6 +201,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The messages of a failed or refused operation, of `update`, of a restore
+  that was interrupted and of `doctor`'s `secrets.identity-aside` told the
+  operator to run the bare `morzer status --clear-intervention`, which
+  acknowledges the first record held and, beside another, not necessarily the
+  one the message is about (#877). Each now names the record, as
+  `--clear-intervention=<id>`.
 - `status` did not list two kinds of operation that hold back the next
   `apply`, `start` and `update` and the start at boot: one left running by a
   process that died, and one interrupted past its point of no return (#856).

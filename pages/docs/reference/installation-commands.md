@@ -304,7 +304,8 @@ The move cannot be undone by the import. A failure after it leaves the
 operation needing intervention, and every other operation waits. Run the same
 import again with `--force`: it finds no identity to move, makes the key in the
 export's suite and adopts the state. Then clear the flag with
-`morzer status --clear-intervention`.
+`morzer status --clear-intervention=<id>`, naming the import that stopped, as
+`doctor` does.
 
 #### What it does not do
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // RFC 0058: a document gives values to the release the channel staged. The
@@ -348,6 +349,11 @@ func TestAResumeAfterASyncChangedAPendingValueIsRefused(t *testing.T) {
 	e := domain.AsError(err)
 	assert.Contains(t, e.Message, "values pending for admin_email changed")
 	assert.Contains(t, e.Hint, "without --resume")
+	// The run it says to write off, by its id (#877).
+	interrupted, err := r.h.Deps.State.Operations(ctx, ports.Filter{Type: domain.OpTypeUpdate, Limit: 1})
+	require.NoError(t, err)
+	require.Len(t, interrupted, 1)
+	assert.Contains(t, e.Hint, "`morzer status --clear-intervention="+interrupted[0].ID+"`")
 
 	_, err = ops.Update(ctx, r.h.Deps, ops.UpdateOptions{To: "1.3.0"})
 	require.NoError(t, err)

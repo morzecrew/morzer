@@ -136,7 +136,7 @@ func TestAResumeAfterTheDataWentBackDoesNotRestoreItAgain(t *testing.T) {
 	require.Equal(t, []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook}, h.Backup.Restores)
 	hint := domain.AsError(err).Hint
 	assert.Contains(t, hint, "morzer restore --resume --force --confirm "+inst.ID)
-	assert.Contains(t, hint, "`morzer status --clear-intervention` and then `morzer apply` starts the current "+
+	assert.Contains(t, hint, "`morzer status --clear-intervention="+interrupted.Record.ID+"` and then `morzer apply` starts the current "+
 		"release instead and abandons the restore")
 
 	// Done once, the checks of the backup are not done again: a backup

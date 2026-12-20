@@ -38,7 +38,7 @@ migrating a database the previous release cannot read. It is not a louder versio
 
 The systemd unit sets `RestartPreventExitStatus=12` so a unit that hits it does
 not spin. The failed operation keeps surfacing in `status` and `doctor` until an
-operator clears it with `morzer status --clear-intervention`.
+operator clears it with `morzer status --clear-intervention=<id>`, naming it.
 
 The boot job also exits 12 when a [boot step](manifest.md#holding-the-services)
 that holds the services failed at this boot, so that it does not spin either.

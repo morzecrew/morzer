@@ -486,7 +486,7 @@ A service that does not come back healthy fails the restart, and nothing is put
 back. It files no attestation: it moves neither a version nor a configuration.
 
 An interrupted restart has no `--resume`. Clear it with
-`morzer status --clear-intervention` and run it again.
+`morzer status --clear-intervention=<id>` and run it again.
 
 To restart everything, use `stop` and `start`.
 
@@ -1003,7 +1003,7 @@ now has it. A PID that is still running keeps the record, unless its start time
 shows a later process, and so does a holder on another host.
 
 Any other task keeps its record until you clear it with
-`morzer status --clear-intervention`, which records it as `failed`. The task's
+`morzer status --clear-intervention=<id>`, which records it as `failed`. The task's
 container belongs to the runtime and is not stopped with the manager, so a
 restore or a reindex may still be running: check that it has exited first. An
 `apply`, `update`, `restore` or sync converge killed midway is still resumed or
