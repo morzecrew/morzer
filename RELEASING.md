@@ -10,7 +10,10 @@ decision 14).
    into the version's section and moves the version the docs name, as #653
    did for 0.24.0. A release ships a macOS archive only when that pull request
    commits `.github/macos-acceptance/v<version>.txt`, which
-   `just acceptance-record <version>` writes on a Mac. It ships a Windows
+   `just acceptance-record <version>` writes on a Mac that holds no
+   installation of `demo` and whose Docker Desktop shares `/opt`: the run
+   installs `demo` on the Mac's own tree for the restart, since a tree under
+   `--root` gets no launchd jobs. It ships a Windows
    archive only when the pull request commits
    `.github/windows-acceptance/v<version>.txt`, the record of the acceptance
    run on Windows 11. `just windows-acceptance-build <version>` builds

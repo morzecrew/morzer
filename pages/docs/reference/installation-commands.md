@@ -192,7 +192,7 @@ carries one.
 | `--proxy-credentials` | The secret holding `user:password` for the `--proxy` at the same position, where a secret store exists. |
 | `--proxy-credentials-file` | Or a file holding `user:password` for the `--proxy` at the same position, read as `--credentials-file` is, for a machine whose secret state is not readable: a `/proc/self/fd/N` path keeps it off the command line. Repeat once per `--proxy`, an empty file for none; not beside `--proxy-credentials`. |
 | `--mode` | Rebuild as a sandbox with `dev`, which also **drops the export's backup targets**. Omitted keeps whatever the export was; a sandbox can never be imported as production. See [dev mode](../operating/unattended-updates.md#dev-mode-a-machine-that-is-a-sandbox-from-birth). |
-| `--install-units` | Install the init system's units, systemd's, or launchd's jobs on a Mac, when it is available, as `init` does. Default `true`. |
+| `--install-units` | Install the init system's units, systemd's, or launchd's jobs on a Mac, when it is available, as `init` does. A tree under `--root` gets none. Default `true`. |
 | `--lower-floor` | `secrets` names a lowering of the secrets floor: an export from before a [migration to hybrid keys](secret-commands.md#secret-recipients-migrate) may replace the migrated installation here. See [lowering the secrets floor](#lowering-the-secrets-floor). |
 
 With `--from-backup` the positional argument is a backup id rather than a path.
@@ -471,6 +471,13 @@ The command ends by saying what it kept and where; `--json` carries the same
 list as `data.kept`. `data.volumes_kept` says it kept the named volumes, which
 no path can say. Under launchd or scm, which have none, it is `false`, and the
 list names the logs instead.
+
+A tree under the hidden `--root` flag has no units or jobs of its own. Those an
+earlier version wrote for one, in the machine's directory under the names the
+machine's installation of the product uses, are left in place, and the removal
+names them, though not in `--json`. Remove them by hand, or, where the machine
+holds an installation of the product, run `morzer init --repair
+--install-units` for it, which writes its own back.
 
 #### The record it leaves
 

@@ -15,7 +15,8 @@ encrypted secrets, real health checks — that you can delete with `rm -rf`.
 Every path the manager owns derives from a single prefix, and the hidden
 `--root` flag moves all of them — including the absolute configuration targets a
 manifest declares. It exists for testing, and it is the fastest way to see what
-this does.
+this does. A tree under it gets no systemd units, launchd jobs or scheduled
+tasks, so nothing starts it at boot or runs its schedules.
 
 From a clone of the repository:
 

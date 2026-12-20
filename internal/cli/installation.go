@@ -191,6 +191,7 @@ func newInstallationRemoveCommand(app *App) *cobra.Command {
 				return err
 			}
 			printRemovalKept(app, report)
+			printUnitsLeftForTree(app, unitsWrittenForTree(machineUnitDir, app.Deps.Paths), report.DryRun)
 			return nil
 		},
 	}
@@ -220,6 +221,29 @@ func printRemovalKept(app *App, report ops.RemoveReport) {
 		title = "would keep"
 	}
 	app.notice(ui.Callout{Title: title, Body: body})
+}
+
+// printUnitsLeftForTree names the unit an earlier version wrote for a tree
+// under --root in the machine's directory, which the removal leaves: it, and
+// the units beside it, carry the names the machine's installation of the
+// product uses, so the tree claims none of them (#821). Said, since nothing
+// else tells the operator they still name the tree the removal took away.
+func printUnitsLeftForTree(app *App, unit string, dryRun bool) {
+	if unit == "" {
+		return
+	}
+	title := "left in place"
+	if dryRun {
+		title = "would leave in place"
+	}
+	product := app.Deps.Paths.Product
+	app.notice(ui.Callout{Title: title, Body: []string{
+		unit + " names this tree's installation file: an earlier morzer wrote it, and the units beside it, " +
+			"for this tree under the names the machine's installation of " + product + " uses, " +
+			"and a tree under --root claims none of them",
+		"remove them by hand, or, where the machine holds an installation of " + product +
+			", run `morzer init --repair --install-units` for it, which writes its own back",
+	}})
 }
 
 func newInstallationExportCommand(app *App) *cobra.Command {
@@ -424,7 +448,8 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 			"targets. Omitted keeps whatever the export was; a sandbox can never "+
 			"be imported as production")
 	cmd.Flags().BoolVar(&installUnits, "install-units", true,
-		"install the init system's units, systemd's or a Mac's launchd jobs, when it is available")
+		"install the init system's units, systemd's or a Mac's launchd jobs, when it is available; "+
+			"a tree under --root gets none")
 	cmd.Flags().StringVar(&lowerFloor, "lower-floor", "",
 		"secrets lets an export of a lower secrets floor replace the installation here, moving "+
 			"a machine identity of another suite aside; journaled and attested")

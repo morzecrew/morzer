@@ -19,13 +19,15 @@
 set -euo pipefail
 
 REBOOT_DIR="${ACCEPTANCE_REBOOT_DIR:-/private/var/morzer-acceptance-reboot}"
-ROOT="${REBOOT_DIR}/root"
 MORZER="${REBOOT_DIR}/bin/morzer"
-VAR_DIR="${ROOT}/var/lib/demo"
+# The Mac's own installation of demo, since a tree under --root gets no jobs
+# (#821); the first phase refused a Mac that held one.
+VAR_DIR=/var/lib/demo
 BOOT_JOB=dev.morzer.demo
-# The installation's own jobs, and no other product's that shares a prefix.
-JOBS=("${BOOT_JOB}" "${BOOT_JOB}-backup" "${BOOT_JOB}-update" "${BOOT_JOB}-fleet"
-	"${BOOT_JOB}-sync" "${BOOT_JOB}-doctor" "${BOOT_JOB}-metrics")
+# The id of the installation the first phase made, which it recorded once init
+# had made it on a Mac that held none: what makes the Mac's demo the run's.
+RECORDED=""
+[ ! -f "${REBOOT_DIR}/installation-id" ] || RECORDED=$(cat "${REBOOT_DIR}/installation-id")
 
 step() { printf '\n\033[1m== %s ==\033[0m\n' "$*"; }
 info() { printf '   %s\n' "$*"; }
@@ -40,34 +42,102 @@ if [ "${1:-}" != --remove ]; then
 	[ -x "${MORZER}" ] || fail "no installation from the first phase in ${REBOOT_DIR}"
 fi
 
-# remove takes the installation, its jobs and its directory away, as the end of
-# the run, whether or not the checks passed: it is the one installation on this
-# Mac whose jobs a test left in /Library/LaunchDaemons.
+# installed prints the id of the installation the arguments name, or nothing
+# where there is none or it cannot be read.
+installed() { "${MORZER}" "$@" --json status 2>/dev/null | jq -r '.data.installation_id // empty' || true; }
+
+# remove_record deletes what a purge keeps of the removal whose journal is $1,
+# file by file, then the directories that held them: the journal, its
+# statement, and the empty lock files the removal held. Only while VAR_DIR
+# holds nothing else, which an installation made since the removal would have
+# written, and each directory only once it is empty, so what is written
+# meanwhile stays.
+remove_record() {
+	local name op f rel files=()
+	name=$(basename "${1%.zst}" 2>/dev/null)
+	op=${name#operations-removed-}
+	op=${op%.jsonl}
+	while IFS= read -r -d '' f; do
+		rel=${f#"${VAR_DIR}"}
+		rel=${rel#/}
+		case "${rel}" in
+		"" | attestations | manager | manager/locks) ;;
+		"manager/${name}" | "manager/${name}.zst" | "attestations/${op}."*) files+=("${f}") ;;
+		manager/locks/*.lock)
+			[ -f "${f}" ] && [ ! -s "${f}" ] || return 1
+			files+=("${f}")
+			;;
+		*) return 1 ;;
+		esac
+	done < <(find "${VAR_DIR}" -print0)
+	[ "${#files[@]}" = 0 ] || rm -f -- "${files[@]}" || return 1
+	for f in "${VAR_DIR}/manager/locks" "${VAR_DIR}/manager" "${VAR_DIR}/attestations" "${VAR_DIR}"; do
+		[ ! -d "${f}" ] || rmdir -- "${f}" 2>/dev/null || return 1
+	done
+}
+
+# remove takes the run's installation away, as the end of the run, whether or
+# not the checks passed: it is the one installation on this Mac whose jobs a
+# test left in /Library/LaunchDaemons. Only the run's, and only by morzer: the
+# Mac's demo is the run's while it is the installation the first phase
+# recorded, and `installation remove --confirm` checks that again under its own
+# lock, jobs included. Anything else is left as it is, one that cannot be read
+# included. So is the run's directory while the installation the run recorded
+# may still be there, so this can be run again to remove it; with none
+# recorded, a second run could remove nothing, and what a failed init left is
+# named for removal by hand. A first phase from before #821 installed under a
+# root of its own, in the run's directory, and that is what goes for it.
 remove() {
 	local status=$?
 	step "removing the restart's installation and its jobs"
-	local id=""
-	[ ! -x "${MORZER}" ] ||
-		id=$("${MORZER}" --root "${ROOT}" --json status 2>/dev/null | jq -r '.data.installation_id // empty' || true)
-	if [ -n "${id}" ]; then
-		"${MORZER}" --root "${ROOT}" installation remove --force --confirm "${id}" >/dev/null 2>&1 ||
-			info "installation remove failed; the jobs below are removed by hand"
+	local tree=() id="" keep=""
+	if [ -d "${REBOOT_DIR}/root" ]; then
+		tree=(--root "${REBOOT_DIR}/root")
+		id=$(installed "${tree[@]}")
+	elif [ -n "${RECORDED}" ]; then
+		tree=(--product demo)
+		id=$(installed "${tree[@]}")
+		if [ "${id}" != "${RECORDED}" ]; then
+			info "this Mac's demo is ${id:-an installation that cannot be read}, not the run's ${RECORDED}, so it is left as it is"
+			id="" keep=1
+		fi
+	else
+		info "the first phase recorded no installation in ${REBOOT_DIR}, so none is removed;" \
+			"one an init left part way goes with: sudo morzer --product demo installation remove --force --purge"
 	fi
-	local label
-	for label in "${JOBS[@]}"; do
-		[ -e "/Library/LaunchDaemons/${label}.plist" ] || continue
-		launchctl bootout "system/${label}" >/dev/null 2>&1 || true
-		rm -f -- "/Library/LaunchDaemons/${label}.plist"
-	done
-	rm -f -- /etc/newsyslog.d/"${BOOT_JOB}".conf
-	case "${REBOOT_DIR}" in
-	/private/var/morzer-acceptance-reboot*) rm -rf -- "${REBOOT_DIR}" ;;
-	*) info "left ${REBOOT_DIR}, which is not where the first phase installs" ;;
-	esac
+	if [ -n "${id}" ]; then
+		local report
+		if ! report=$("${MORZER}" "${tree[@]}" --json installation remove --force --purge --confirm "${id}" 2>/dev/null); then
+			info "installation remove ${id} failed, so what is left of it is left as it is"
+			keep=1
+		elif [ "${tree[0]}" = --product ] &&
+			! remove_record "$(printf '%s' "${report}" | jq -r '.data.journal // empty')"; then
+			info "left ${VAR_DIR}: it holds more than the removal's own record, as an installation made since would"
+		fi
+	fi
+	if [ -n "${keep}" ]; then
+		info "left ${REBOOT_DIR}: run $0 --remove again once morzer can remove installation ${RECORDED:-${id}}," \
+			"or remove what is left of it, and ${REBOOT_DIR}, by hand"
+	else
+		case "${REBOOT_DIR}" in
+		/private/var/morzer-acceptance-reboot*) rm -rf -- "${REBOOT_DIR}" ;;
+		*) info "left ${REBOOT_DIR}, which is not where the first phase installs" ;;
+		esac
+	fi
 	return "${status}"
 }
 trap remove EXIT
 [ "${1:-}" != --remove ] || exit 0
+[ -n "${RECORDED}" ] ||
+	fail "the first phase in ${REBOOT_DIR} recorded no installation on this Mac's own tree, which one from before #821 did not make: run both phases again"
+
+# What the restart did is read from the Mac's demo, so it has to be the
+# installation the first phase made, and not one that took its place since.
+step "this Mac's demo is the installation the first phase made"
+id=$(installed --product demo)
+[ "${id}" = "${RECORDED}" ] ||
+	fail "this Mac's demo is ${id:-an installation that cannot be read}, not the run's ${RECORDED}: run both phases again"
+info "installation ${id}"
 
 BOOT=$(sysctl -n kern.boottime | sed -E 's/^\{ sec = ([0-9]+),.*/\1/')
 [ -n "${BOOT}" ] || fail "cannot read when this Mac booted"
@@ -95,7 +165,7 @@ info "runs = ${runs:-none}, last exit code = ${code:-none}, state = $(print "${B
 [ "${code}" = 0 ] || fail "the boot job's last run exited ${code:-without a code}"
 
 step "the journal holds an apply begun after the boot, which succeeded"
-history=$("${MORZER}" --root "${ROOT}" --json history --limit 0)
+history=$("${MORZER}" --product demo --json history --limit 0)
 applies=$(printf '%s' "${history}" | jq --argjson boot "${BOOT}" '[.data.operations[]
 	| select(.type == "apply" and .status == "succeeded" and (.started_at | fromdateiso8601) > $boot)] | length')
 [ "${applies}" -ge 1 ] ||
@@ -103,7 +173,7 @@ applies=$(printf '%s' "${history}" | jq --argjson boot "${BOOT}" '[.data.operati
 info "${applies} apply(ies) since the boot"
 
 step "the start at boot rendered the run directory again"
-secrets="${ROOT}/var/run/demo/secrets"
+secrets=/var/run/demo/secrets
 [ -d "${secrets}" ] || fail "${secrets} is missing: the start at boot did not render the secrets again"
 [ "$(stat -f %m "${secrets}")" -gt "${BOOT}" ] ||
 	fail "${secrets} is older than the boot, so it was not rendered by the start at boot"
@@ -117,7 +187,7 @@ stamp="${VAR_DIR}/manager/stamps/backup"
 # The first phase takes no backup, and the job logs carry no time to tell one
 # boot from another, so the one backup there is has to be this boot's: two say
 # the Mac restarted more than once, or its schedule came round as well.
-backups=$("${MORZER}" --root "${ROOT}" --json backup list)
+backups=$("${MORZER}" --product demo --json backup list)
 count=$(printf '%s' "${backups}" | jq '.data | length')
 newer=$(printf '%s' "${backups}" | jq --argjson boot "${BOOT}" '[.data[] | select((.at | fromdateiso8601) > $boot)] | length')
 [ "${count}" = 1 ] && [ "${newer}" = 1 ] ||

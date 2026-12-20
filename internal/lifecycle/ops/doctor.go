@@ -2438,13 +2438,30 @@ func (d *Deps) checkUnits(inst domain.Installation) preflight.Check {
 		Fatal:       false,
 		Run: func(ctx context.Context) events.CheckResult {
 			if !d.Supervisor.Available(ctx) {
-				// Only root reads and loads a Mac's system jobs, so
-				// not being able to ask is not the same as having none;
-				// on Windows only an administrator does.
-				switch {
-				case win && !d.unitsRun():
-					return preflight.OK("a tree under --root gets no scheduled tasks: Task Scheduler runs every task as SYSTEM, " +
+				// A tree under --root gets none: they would run as root
+				// or SYSTEM a tree somebody else may change, and replace
+				// the machine installation's of the same product (#821,
+				// RFC 0079 decision 104). Only root reads and loads a
+				// Mac's system jobs, so not being able to ask is not the
+				// same as having none; on Windows only an administrator
+				// does. Stated, as a passing result that still has
+				// something to say: nothing starts such a tree at boot or
+				// runs its schedules.
+				if !d.unitsRun() {
+					said := preflight.OK("a tree under --root gets no systemd units: systemd would run them as root, " +
 						"and only the machine's tree is protected for that")
+					switch {
+					case win:
+						said = preflight.OK("a tree under --root gets no scheduled tasks: Task Scheduler runs every task as SYSTEM, " +
+							"and only the machine's tree is protected for that")
+					case mac:
+						said = preflight.OK("a tree under --root gets no launchd jobs: launchd runs every job as root, " +
+							"and only the machine's tree is protected for that")
+					}
+					said.Stated = true
+					return said
+				}
+				switch {
 				case mac:
 					return preflight.Warn("run `sudo morzer doctor`",
 						"launchd's jobs can be read only as root; %s", doesWithout(ctx))

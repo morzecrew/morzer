@@ -194,6 +194,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On Linux and a Mac, a tree under `--root` got systemd units or launchd jobs
+  in the machine's directories, named by its product alone and run as root
+  (#821). `init --root /srv/test acme` replaced the units of the machine's
+  own `acme` installation, `installation remove --root /srv/test acme`
+  deleted them, and root ran a tree somebody else may change at boot and on
+  schedule. A tree under `--root` now gets none: `init`, `init --repair`,
+  `installation import` and the reconciliation install none for it; its
+  removal, catch-up, update and `self-update` read none of the machine's as
+  its own, on Windows as well; and `doctor`'s `system.units` says so without
+  `--verbose`. Units an earlier version wrote for such a tree are left alone,
+  since they carry the machine's names, and `installation remove` names
+  them: where the machine holds an installation of the same product,
+  `morzer init --repair --install-units` writes its own back.
 - `installation remove` under launchd, and under scm on Windows, said it kept
   the named volumes of the runtime's project, which neither has, and did not
   say it kept the services' logs. It now lists the logs folder,

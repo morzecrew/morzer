@@ -293,6 +293,12 @@ func initrdNetwork(exec.Runner) func(context.Context) string { return nil }
 // administrators only, and completion lists installations from <root>\etc.
 func supervisedProducts(string, bool) []string { return nil }
 
+// machineUnitDir and unitsWrittenForTree name nothing on Windows, where a tree
+// under --root never had a task (RFC 0079 decision 104).
+const machineUnitDir = ""
+
+func unitsWrittenForTree(string, domain.Paths) string { return "" }
+
 // terminalKeys are the signals the console's keys raise.
 var terminalKeys = []os.Signal{os.Interrupt}
 

@@ -139,21 +139,24 @@ func TestAnExitTwelveAtBootHoldsEveryLaterStartUntilAnOperatorApplies(t *testing
 const macGuarantees = "each schedule runs at the time it names, with no spread; " +
 	"a job has no time limit and no order after the start at boot"
 
-// A Mac's doctor reads its jobs as root, and says what root alone can read
-// rather than calling the jobs missing.
+// A Mac's doctor says a tree under --root, as the suite's is, gets no launchd
+// jobs, and what its jobs do without where it has them (#821). (ops' own tests
+// read the machine's tree, whose jobs only root can read.)
 func TestAMacsDoctorReadsItsJobsAsRoot(t *testing.T) {
 	h := darwinInstalled(t)
 	h.Deps.Supervisor = h.Supervisor
 	h.Supervisor.Present = false
 
 	mac := doctorCheck(t, h, "system.units")
-	assert.Equal(t, events.CheckWarn, mac.Status)
-	assert.Equal(t, "launchd's jobs can be read only as root; "+macGuarantees, mac.Message)
-	assert.Equal(t, "run `sudo morzer doctor`", mac.Remedy)
+	assert.Equal(t, events.CheckOK, mac.Status)
+	assert.Equal(t, "a tree under --root gets no launchd jobs: launchd runs every job as root, "+
+		"and only the machine's tree is protected for that", mac.Message)
 
 	h.Deps.Platform = "linux"
 	linux := doctorCheck(t, h, "system.units")
 	assert.Equal(t, events.CheckOK, linux.Status, linux.Message)
+	assert.Equal(t, "a tree under --root gets no systemd units: systemd would run them as root, "+
+		"and only the machine's tree is protected for that", linux.Message)
 
 	// As root, with every job loaded, it says what a Mac does without.
 	h.Supervisor.Present = true
