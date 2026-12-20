@@ -106,6 +106,10 @@ func TestATreeUnderRootIsNotToldToInstallItsBootSteps(t *testing.T) {
 		"as root, and only the machine's tree is protected for that", under.Message)
 	assert.Empty(t, under.Remedy)
 	assert.True(t, under.Stated, "doctor's folded view hides why the steps do not run")
+	none := (&Deps{Platform: "linux", Paths: domain.PathsUnder(t.TempDir(), "demo"), Supervisor: sup,
+		State: currentOnly{}}).checkBootSteps(inst).Run(ctx)
+	assert.Equal(t, "the release declares no boot step", none.Message)
+	assert.False(t, none.Stated)
 
 	machine, warned := run(domain.DefaultPaths("demo"))
 	assert.Equal(t, []string{"the release's boot steps modules are not installed: this machine manages no " +

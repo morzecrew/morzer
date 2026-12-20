@@ -423,9 +423,22 @@ func TestAnInstallationLeavesAnothersJobsAlone(t *testing.T) {
 	assert.Len(t, h.f.wrote, wrote, "a refusal made a user or group")
 	assert.NoDirExists(t, filepath.Join(other.paths.VarDir, "launchd"))
 
+	// A plist of its own for a label the first tree's job holds, as a tree
+	// stopped before the other loaded it has, reads as not this tree's either.
+	app, err := os.ReadFile(filepath.Join(h.paths.VarDir, "launchd", Label("demo", "app")+".plist"))
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Join(other.paths.VarDir, "launchd"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(other.paths.VarDir, "launchd", Label("demo", "app")+".plist"), app, 0o644))
 	installed, err := other.r.manager(other.cfg).Installed(ctx)
 	require.NoError(t, err)
 	assert.Empty(t, installed, "the other tree's jobs read as this one's")
+	drift, err := other.r.DefinitionDrift(ctx, other.cfg)
+	require.NoError(t, err)
+	for _, d := range drift {
+		if d.Service == "killswitch" {
+			assert.Empty(t, d.Running, "the other tree's plist at boot read as this one's")
+		}
+	}
 	require.NoError(t, other.r.Stop(ctx, other.cfg, nil, 0))
 	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
 	assert.Empty(t, h.f.took(), "a stop or a removal touched the other tree's jobs")
