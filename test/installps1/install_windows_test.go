@@ -490,20 +490,21 @@ func TestInstallPs1RefusesWhileTheFolderIsLocked(t *testing.T) {
 	assert.Equal(t, "morzer "+version, reports(t, m.target(), version))
 }
 
-// While the script replaces morzer.exe and edits the PATH it holds the
-// folder's lock, so a self-update, which takes it before its swap, refuses,
-// and so does a second install. The copy of the script waits, holding it,
-// until the test lets go, and the PATH it then edits is the one it finds.
+// The folder's lock is held from before the script stages morzer.exe until
+// it has edited the PATH, so a self-update, which takes it before its swap,
+// refuses meanwhile, and so does a second install. The copy of the script
+// waits at the PATH edit, morzer.exe already in place, until the test lets
+// go, and the PATH it then edits is the one it finds.
 func TestInstallPs1HoldsTheLockThroughThePathEdit(t *testing.T) {
 	for _, shell := range shells(t) {
 		t.Run(shell, func(t *testing.T) {
 			r, m := newRelease(t, version, nil), newMachine(t)
 			gate := t.TempDir()
 			ready, proceed := filepath.Join(gate, "ready"), filepath.Join(gate, "go")
-			paused := edited(t, script(t, r, m), "        $lock = LockFolder $Dir $target\n",
-				"        $lock = LockFolder $Dir $target\n"+
-					"        [IO.File]::WriteAllText('"+ready+"', '')\n"+
-					"        while (-not (Test-Path -LiteralPath '"+proceed+"')) { Start-Sleep -Milliseconds 50 }\n")
+			const edit = "            $key = $PathHive.CreateSubKey($PathKey)\n"
+			paused := edited(t, script(t, r, m), edit,
+				"            [IO.File]::WriteAllText('"+ready+"', '')\n"+
+					"            while (-not (Test-Path -LiteralPath '"+proceed+"')) { Start-Sleep -Milliseconds 50 }\n"+edit)
 
 			first := command("", shell, paused, version, nil, "-Version", version, "-Dir", m.dir)
 			var stdout, stderr strings.Builder
@@ -512,7 +513,8 @@ func TestInstallPs1HoldsTheLockThroughThePathEdit(t *testing.T) {
 			// A test that fails before letting go must not leave it waiting.
 			t.Cleanup(func() { _ = os.WriteFile(proceed, nil, 0o600); _ = first.Wait() })
 			require.Eventually(t, func() bool { _, err := os.Stat(ready); return err == nil }, time.Minute, 50*time.Millisecond,
-				"the script never took the lock: %s%s", &stdout, &stderr)
+				"the script never reached the PATH edit: %s%s", &stdout, &stderr)
+			assert.Equal(t, "morzer "+version, reports(t, m.target(), version))
 
 			if release, err := lock.Directory(m.dir); !errors.Is(err, domain.ErrLocked) {
 				t.Errorf("self-update's lock on the folder was not refused while the script held it: %v", err)
