@@ -284,3 +284,16 @@ func TestAPlistRefusesWhatXMLCannotCarry(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, strings.HasPrefix(Label("demo", "xray"), labelPrefix))
 }
+
+// A plist's StandardOutPath is the dictionary's own, not a variable of that
+// name, and a plist cut short names none (#857).
+func TestStandardOutIsThePlistsOwn(t *testing.T) {
+	data, err := render("x", "/a/out.log", "/a/err.log", nativeplan.Definition{
+		Service: "x", Program: "/p", WorkingDir: "/", User: "u",
+		Environment: map[string]string{"StandardOutPath": "/elsewhere"},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "/a/out.log", standardOut(data))
+	assert.Empty(t, standardOut(data[:len(data)/2]))
+	assert.Empty(t, standardOut(nil))
+}

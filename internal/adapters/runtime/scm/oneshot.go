@@ -32,6 +32,9 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 		return ports.ExitResult{}, err
 	}
 	m := r.manager(cfg)
+	if err := m.refuseHeld(p, service); err != nil {
+		return ports.ExitResult{}, err
+	}
 	if err := p.Prepare(ctx, m, r.health, cfg, r.locate(cfg), service); err != nil {
 		return ports.ExitResult{}, err
 	}

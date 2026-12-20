@@ -70,6 +70,14 @@ A service launchd loads at boot is one that depends on nothing, reads no
 rendered secret and is not a task. Ask launchd about any of them with
 `sudo launchctl print system/dev.morzer.<installation>.<service>`.
 
+A label names the installation alone, so a tree under `--root` and the Mac's
+own installation of the same product share their labels, and only one of the
+two can run its services under launchd. `apply`, `start`, and every other
+command that registers a service or runs a task, refuse, exit 3, a label
+launchd holds or loads at boot for the other one, naming its tree, before
+they write anything. `stop`, `restart`, `status` and `installation remove`
+leave the other one's jobs as they are.
+
 ## Stop, start and reboot
 
 - **`sudo morzer stop` disables each service, then stops it**, dependants
@@ -124,7 +132,9 @@ root has no docker CLI passes.
 
 `sudo morzer installation remove --force --confirm <installation id>` takes
 every service down and removes it, with the users and groups morzer created
-that no other installation names. It keeps the data, the backups, the
+that no other installation names, and that no service of the same
+installation in another tree, under `--root` or the Mac's own, runs as while
+launchd holds it or starts it at boot. It keeps the data, the backups, the
 attestations, the journal, the secret state, the machine key and
 `/var/lib/<installation>/logs`, the services' logs and its own jobs', and lists
 them; launchd has no named volumes, so it names none. `--purge` takes those

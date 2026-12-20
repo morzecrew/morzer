@@ -99,7 +99,7 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 		return f.dscl(cmd.Argv)
 	}
 	args := cmd.Argv[1:]
-	if args[0] != "print" && args[0] != "print-disabled" {
+	if args[0] != "print" && args[0] != "print-disabled" && args[0] != "list" {
 		f.calls = append(f.calls, strings.Join(args, " "))
 	}
 	if code, ok := f.refuse[args[0]]; ok {
@@ -161,6 +161,13 @@ func (f *fakeLaunchd) Run(ctx context.Context, cmd exec.Command) (exec.Result, e
 			out += fmt.Sprintf("\tpid = %d\n", job.pid)
 		}
 		return exec.Result{Stdout: out + "}\n"}, nil
+	case "list":
+		var b strings.Builder
+		b.WriteString("PID\tStatus\tLabel\n")
+		for _, l := range slices.Sorted(maps.Keys(f.jobs)) {
+			fmt.Fprintf(&b, "-\t0\t%s\n", l)
+		}
+		return exec.Result{Stdout: b.String()}, nil
 	case "print-disabled":
 		var b strings.Builder
 		b.WriteString("disabled services = {\n")

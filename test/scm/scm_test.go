@@ -158,9 +158,17 @@ func newLane(t *testing.T) *lane {
 	suffix := make([]byte, 4)
 	_, err := rand.Read(suffix)
 	require.NoError(t, err)
-	l := &lane{product: "mzc" + hex.EncodeToString(suffix)}
-	l.paths = domain.PathsUnder(filepath.Join(base, l.product), l.product)
-	l.file = filepath.Join(base, l.product+"-services.yaml")
+	product := "mzc" + hex.EncodeToString(suffix)
+	return laneOf(t, product, filepath.Join(base, product))
+}
+
+// laneOf is newLane for an installation of product, which another lane may
+// be too, under root.
+func laneOf(t *testing.T, product, root string) *lane {
+	t.Helper()
+	l := &lane{product: product}
+	l.paths = domain.PathsUnder(root, l.product)
+	l.file = root + "-services.yaml"
 	l.fixture = strings.NewReplacer(
 		"ROLE", roleVar, "PORT", portVar, "EXIT", exitVar,
 		"APP_AT", strconv.Itoa(freePort(t)), "WORKER_AT", strconv.Itoa(freePort(t)),
@@ -551,4 +559,26 @@ func TestSCMRemoveLeavesNothingOnTheHost(t *testing.T) {
 	assert.Empty(t, left, "Down left definitions or records behind")
 	_, _, _, err = windows.LookupSID("", "Morzer."+l.product)
 	assert.Error(t, err, "the installation's group outlived it")
+}
+
+// Another installation of the product, under a root of its own, as a tree
+// under --root beside the machine's is, keeps the names SCM holds for the
+// first: its Up is refused naming the first's tree, and its Down and its
+// release leave the first's services running and their group (#857).
+func TestSCMAnInstallationLeavesAnothersServicesAlone(t *testing.T) {
+	ctx := context.Background()
+	first := newLane(t)
+	first.up(t)
+	app, worker := first.pid(t, "app"), first.pid(t, "worker")
+
+	second := laneOf(t, first.product, filepath.Join(base, first.product+"-other"))
+	err := second.rt.Up(ctx, second.cfg, ports.UpOptions{Wait: true, WaitTimeout: time.Minute})
+	require.Error(t, err)
+	assert.Equal(t, "SCM holds "+first.name("app")+" for the installation of "+first.product+" under "+
+		first.paths.Root()+", and this installation would replace it", domain.AsError(err).Message)
+	require.NoError(t, second.rt.Down(ctx, second.cfg, ports.DownOptions{}))
+	require.NoError(t, second.rt.ReleaseHost(ctx, second.product))
+	assert.Equal(t, app, first.pid(t, "app"), "the second installation's removal touched the first's app")
+	assert.Equal(t, worker, first.pid(t, "worker"), "the second installation's removal touched the first's worker")
+	assert.Empty(t, first.check(t, "scm.accounts"), "the second installation's release took the first's group")
 }

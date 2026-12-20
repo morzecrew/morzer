@@ -30,19 +30,22 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 	if err != nil {
 		return ports.ExitResult{}, err
 	}
+	m := r.manager(cfg)
+	label := m.label(service) + ".run"
+	if err := m.refuseHeld(ctx, p, label); err != nil {
+		return ports.ExitResult{}, err
+	}
 	// A task may run before the first Up, as a migration does.
 	if err := r.identities(ctx, cfg.Product, p, true); err != nil {
 		return ports.ExitResult{}, err
 	}
-	if err := p.Prepare(ctx, r.manager(cfg), r.health, cfg, r.locate(cfg), service); err != nil {
+	if err := p.Prepare(ctx, m, r.health, cfg, r.locate(cfg), service); err != nil {
 		return ports.ExitResult{}, err
 	}
 	// A service declared to restart would otherwise run forever under
 	// KeepAlive, and a run is never loaded at boot.
 	def.Restart, def.AtBoot = "no", false
 
-	m := r.manager(cfg)
-	label := m.label(service) + ".run"
 	what := "the one-shot " + service
 	plist := filepath.Join(m.ownDir, label+".plist")
 	stdout, stderr := filepath.Join(m.logDir, label+".out"), filepath.Join(m.logDir, label+".err")

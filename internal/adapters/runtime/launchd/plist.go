@@ -125,3 +125,39 @@ func plistText(s string) bool {
 	}
 	return true
 }
+
+// standardOut is the StandardOutPath of the plist data, the dictionary's own
+// and not a variable of that name, or "" where it names none, or is not a
+// plist.
+func standardOut(data []byte) string {
+	d := xml.NewDecoder(bytes.NewReader(data))
+	depth, key := 0, ""
+	for {
+		tok, err := d.Token()
+		if err != nil {
+			return ""
+		}
+		switch t := tok.(type) {
+		case xml.EndElement:
+			depth--
+		case xml.StartElement:
+			// plist, then dict, then its keys and values.
+			if depth++; depth != 3 {
+				continue
+			}
+			depth--
+			var text string
+			if err := d.DecodeElement(&text, &t); err != nil {
+				return ""
+			}
+			if t.Name.Local == "key" {
+				key = text
+				continue
+			}
+			if key == "StandardOutPath" && t.Name.Local == "string" {
+				return text
+			}
+			key = ""
+		}
+	}
+}

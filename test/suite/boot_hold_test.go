@@ -565,16 +565,19 @@ func TestDoctorDoesNotReportStepsAStopSkipped(t *testing.T) {
 	assert.Equal(t, events.CheckOK, got.Status, got.Message)
 }
 
-// No systemd, or a machine that manages no units: the steps are not installed,
-// and doctor says so as apply does (decision 32). A release with no step has
-// nothing to report.
+// A machine that manages no units: the steps are not installed, and doctor
+// says so as apply does (decision 32). A tree under --root, as the suite's
+// is, runs none, and doctor says that, as system.units does (#858); ops' own
+// tests read the machine's tree with no systemd running. A release with no
+// step has nothing to report.
 func TestDoctorSaysTheStepsAreNotInstalledWhereNoUnitsAre(t *testing.T) {
 	h := withSteps(t, "demo", twoBootSteps)
 	h.Supervisor.Present = false
 	applyBaseline(t, h)
 	got := doctorCheck(t, h, "system.boot-steps")
-	assert.Equal(t, events.CheckWarn, got.Status, got.Message)
-	assert.Contains(t, got.Message, "the release's boot steps killswitch, modules are not installed")
+	assert.Equal(t, events.CheckOK, got.Status, got.Message)
+	assert.Equal(t, "a tree under --root runs none of the release's boot steps, killswitch, modules: "+
+		"systemd would run them as root, and only the machine's tree is protected for that", got.Message)
 
 	h = withSteps(t, "demo", twoBootSteps)
 	delete(h.Supervisor.Installed, "demo.service")
