@@ -766,6 +766,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-a-rollback-fails-or-is-stopped" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When a rollback fails or is stopped
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-rollback-is-not-the-answer" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2549,6 +2560,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#when-a-rollback-fails-or-is-stopped" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When a rollback fails or is stopped
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-rollback-is-not-the-answer" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2725,6 +2747,19 @@ at this boot and succeeded, its <a href="../../reference/manifest/#undoing-a-ste
 runs; without one, what it did stays until the next boot. One that has not run
 yet did nothing, and one that failed was undone when it failed. One the older release declares and the newer
 dropped is written back, and runs at the next boot.</p>
+<h2 id="when-a-rollback-fails-or-is-stopped">When a rollback fails or is stopped<a class="headerlink" href="#when-a-rollback-fails-or-is-stopped" title="Permanent link">&para;</a></h2>
+<p>A rollback checks the older release and decrypts the secrets before it changes
+anything, so a refusal there exits with its own code and leaves the newer
+release as it was. A failure after that, before the rollback records the older
+release as installed, puts the newer one back: its configuration files, its
+secrets and the release pointer, and, once the older release's services had
+begun to start, the newer release's services, waited for until their health
+checks pass. That is <a href="../../reference/exit-codes/">exit 11</a>. Stopped by ctrl-C,
+a SIGTERM or <code>--timeout</code>, it does the same and exits 130: run the rollback
+again. If the newer release cannot be put back, the rollback exits 12 with both
+failures in the error; <code>morzer doctor</code> shows what is running.</p>
+<p>Once it has recorded the older release, a rollback is not undone: stopped
+there, it stays interrupted, with the older release installed and running.</p>
 <h2 id="when-rollback-is-not-the-answer">When rollback is not the answer<a class="headerlink" href="#when-rollback-is-not-the-answer" title="Permanent link">&para;</a></h2>
 <p>If the rollback is refused, return with the backup taken on the older release:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>rollback<span class="w"> </span>--restore<span class="w"> </span>--force<span class="w"> </span>--confirm<span class="w"> </span>&lt;installation-id&gt;
