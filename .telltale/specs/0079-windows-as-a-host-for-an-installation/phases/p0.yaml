@@ -440,3 +440,27 @@ entries:
   - "remove them: deletes units the machine's own installation may use"
   - "a JSON field: hard to take back"
   lean: name them on stderr
+- n: 41
+  decision: 106
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    two install.ps1 runs at once could each read the machine PATH, add their folder and write it back, losing one folder (#854, fixed in #864)
+  evidence: install.ps1:283-290
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 edits the machine PATH under the named mutex Global\morzer-install-path, held for the read and write alone inside the folder's lock, waited 10 s, then refused with morzer.exe in place and the PATH unchanged; an abandoned mutex is taken and the value re-read.
+- n: 42
+  decision: 86
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    a start at boot whose --timeout ran out during an attempt exited with that attempt's own code, and with 130 when it ran out in the wait, so the exit depended on timing (#852, fixed in #867)
+  evidence: internal/lifecycle/ops/startup.go:53-62
+  action: departed
+  proposal: |-
+    ASSUMED: on Windows apply --startup's --timeout bounds its attempts and the waits between them; a retryable failure once the deadline has passed times out as one in the wait (exit 130), never as the attempt's own code.

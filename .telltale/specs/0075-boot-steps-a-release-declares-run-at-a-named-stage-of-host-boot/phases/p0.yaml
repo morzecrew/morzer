@@ -58,3 +58,19 @@ entries:
   at: "2026-12-13T04:26:05Z"
   note: |-
     p0#4's warning on a step unit not removed after the install carries the remedy the error names: a unit systemd still holds as failed once its file is gone is found by no later listing, which reads the files, so 'systemctl reset-failed <unit>' in the warning is the only way out the operator is told (internal/lifecycle/ops/boot_steps.go pruneStepUnits).
+- n: 7
+  decision: 32
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    a tree under --root was told to run init --repair --install-units, which it cannot, since it gets no units (#858, fixed in #869)
+  evidence: internal/lifecycle/ops/boot_check.go:202
+  action: departed
+  proposal: |-
+    ASSUMED: a --root tree's system.boot-steps passes and states it runs none of the release's steps, naming them, and apply does not warn.
+  options:
+  - |-
+    warn as for a machine without systemd: a warning the operator cannot act on
+  lean: state it and pass

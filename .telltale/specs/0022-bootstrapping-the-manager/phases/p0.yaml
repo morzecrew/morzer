@@ -29,3 +29,26 @@ entries:
   action: decided
   proposal: |-
     ASSUMED: install.sh takes flock(2) on its --dir (through flock(1), or perl where there is none, as on a Mac) before staging, holds it until it exits, and refuses while it is held; a machine with neither refuses. self-update's refusal names an install as a possible holder.
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    through wget, install.sh followed a redirect from https to http: GNU Wget's --https-only does not stop one, and busybox wget has neither --https-only nor --max-redirect (#853, fixed in #864)
+  evidence: install.sh:324-359
+  action: decided
+  proposal: |-
+    ASSUMED: install.sh holds every download to https: curl with --proto '=https'; wget, which no flag holds there, by reading each Location back from wget -q -S and discarding the download when one is neither https:// nor a rooted path; a wget that prints no response headers (wget2 under -q) is refused, naming curl.
+  options:
+  - |-
+    follow redirects in the script on GNU Wget alone: busybox cannot stop at one
+  - "refuse wget entirely: a machine with only busybox wget could not install"
+  - |-
+    detect wget2 and give it --https-only: untested, for machines stock Fedora does not ship
+  lean: read each Location back and refuse a wget that hides them
+- n: 4
+  at: "2026-12-20T21:50:28Z"
+  note: |-
+    The author decided on 2026-12-20 to keep refusing a machine whose only downloader is wget2: stock Fedora 40 to 45 ship curl and no wget, and supporting wget2 would be a path no test covers.

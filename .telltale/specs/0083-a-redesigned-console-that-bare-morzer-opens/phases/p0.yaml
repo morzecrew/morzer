@@ -201,3 +201,15 @@ entries:
     assume truecolor on xterm-256color: wrong on a terminal that has 256 colours only
   - ask the terminal with XTGETTCAP, taking RGB with its value too
   lean: ask the terminal with XTGETTCAP, taking RGB with its value too
+- n: 14
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    the review said 'a backup is taken first: keep X to bring back on failure' for every step that keeps something, a restore point included (#866)
+  evidence: internal/ui/tty/review.go:407
+  action: decided
+  proposal: |-
+    ASSUMED: the review names a restore point by what it keeps (its description), and says 'a backup is taken first' only for the pre-update backup.

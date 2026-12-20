@@ -1,0 +1,51 @@
+# telltale: the log of spec 0001 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 1
+phase: 0
+entries:
+- n: 1
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    a plain rollback interrupted before it recorded the older release stayed interrupted with that release's files over the newer one's, and a failed one put back only the configuration and the pointer, leaving the older release's secrets and containers (#855, fixed in #866)
+  evidence: internal/lifecycle/ops/rollback.go:188
+  action: decided
+  proposal: |-
+    ASSUMED: a plain rollback sets CompensateInterrupted and has a restore-point after preflight and load-secrets and before point-to-previous; its undo renders the newer release's secrets and, once the older release's services were touched, brings the newer release up and waits for its health checks; a failed bring-back ends at requires-manual-intervention (exit 12).
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    a plain rollback never resumes, and point-to-previous writes the operation's own id into the record before the render, so copies of what the render replaces kept on disk would outlive the commit
+  evidence: internal/lifecycle/ops/rollback.go:475-485
+  action: decided
+  proposal: |-
+    ASSUMED: a plain rollback keeps its render's copies in memory only: it never resumes, and point-to-previous writes the operation's own ID into the record before the render, which record-state writes again, so copies on disk would outlive the commit.
+  options:
+  - |-
+    copies on disk under another validity key: worth it only if rollback --resume ever exists
+  lean: copies in memory
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    a plain rollback ran load-secrets after point-to-previous, so a secret state it could not decrypt left the run failed with the pointer on the older release (#866 review)
+  evidence: internal/lifecycle/ops/rollback.go:483
+  action: decided
+  proposal: |-
+    ASSUMED: in a plain rollback, preflight and load-secrets run before the pointer moves; a refusal there changes nothing and exits with its own code.
+- n: 4
+  at: "2026-12-20T21:50:28Z"
+  note: |-
+    The author confirmed on 2026-12-20 that a plain rollback keeps its render's copies in memory only, and that a failed rollback whose newer release does not come back exits 12 instead of 11 (#866).
