@@ -1244,8 +1244,10 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 		StateFor: func(p domain.Paths) ports.StateStore { return state.New(p) },
 		// And their locks, for the one command that holds all of them.
 		LockerFor: func(p domain.Paths) ports.Locker { return lock.ForLayout(p) },
-		Runtime:   runtime,
-		Runtimes:  runtimes,
+		// And their supervisors, for the catch-up that command runs.
+		SupervisorFor: func(p domain.Paths) ports.Supervisor { return newSupervisor(runner, p) },
+		Runtime:       runtime,
+		Runtimes:      runtimes,
 		// Every adapter, whichever this host drives, for the platforms
 		// each runs on: `init` counts by them (RFC 0084 decision 12).
 		KnownRuntimes: a.bundleRuntimes,
