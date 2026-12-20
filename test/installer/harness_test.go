@@ -32,6 +32,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -69,6 +70,9 @@ type release struct {
 	hits    *hitLog
 
 	apiBroken atomic.Bool
+	// answers holds, by file name, a handler that answers for the file in
+	// place of serving it.
+	answers sync.Map
 }
 
 // hitLog records what was fetched, so a test can assert that nothing was —
@@ -173,14 +177,20 @@ func newRelease(t *testing.T, opts fixtureOptions) *release {
 	}
 
 	hits := &hitLog{}
+	rel := &release{dir: dir, archive: archive, digest: digest, hits: hits}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/releases/download/"+fixtureTag+"/",
 		func(w http.ResponseWriter, r *http.Request) {
 			hits.add(r.URL.Path)
 			name := filepath.Base(r.URL.Path)
+			if answer, ok := rel.answers.Load(name); ok {
+				if h, ok := answer.(http.HandlerFunc); ok {
+					h(w, r)
+					return
+				}
+			}
 			http.ServeFile(w, r, filepath.Join(dir, name))
 		})
-	rel := &release{dir: dir, archive: archive, digest: digest, hits: hits}
 	mux.HandleFunc("/repos/morzecrew/morzer/releases/latest",
 		func(w http.ResponseWriter, r *http.Request) {
 			hits.add(r.URL.Path)
@@ -212,6 +222,10 @@ func newRelease(t *testing.T, opts fixtureOptions) *release {
 // breakAPI makes the release API answer 404, which is what a proxy that allows
 // the download host and not api.github.com looks like from in here.
 func (r *release) breakAPI() { r.apiBroken.Store(true) }
+
+// answer makes the server answer requests for the file name with h, in place
+// of serving the file.
+func (r *release) answer(name string, h http.HandlerFunc) { r.answers.Store(name, h) }
 
 // argvLog is what the stub binary recorded, one invocation per line.
 func (r *release) argvLog(t *testing.T) string {
@@ -383,6 +397,16 @@ func (r result) requireSays(t *testing.T, wants ...string) result {
 	for _, want := range wants {
 		if !strings.Contains(r.all(), want) {
 			t.Errorf("the output does not mention %q:\n%s", want, r.all())
+		}
+	}
+	return r
+}
+
+func (r result) requireNotSays(t *testing.T, unwanted ...string) result {
+	t.Helper()
+	for _, u := range unwanted {
+		if strings.Contains(r.all(), u) {
+			t.Errorf("the output mentions %q:\n%s", u, r.all())
 		}
 	}
 	return r

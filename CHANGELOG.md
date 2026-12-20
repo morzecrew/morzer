@@ -194,6 +194,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With `minisign` installed, `install.sh` took any failure to download the
+  signature for a release that publishes none, and installed on the checksum
+  alone (#827). Only a 404 counts as no signature now: a server error, a
+  dropped connection or a redirect off https stops the install before the
+  downloaded binary runs. Through `wget`, which cannot tell a 404 from the
+  rest, any failure stops it.
+- `install.ps1` followed redirects off https unchecked when it looked up the
+  newest release, so under Windows PowerShell a lookup sent through plain
+  http could choose the version installed. The lookup now refuses every hop
+  off https, as its downloads do, and names where it went.
 - On Windows, `init` found no `sops.exe` beside `morzer.exe` when it ran in a
   folder that held another one, as the installation guide's download leaves
   it: Windows searches that folder first. The manager now searches its own
