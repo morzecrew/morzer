@@ -120,6 +120,17 @@ rotates those.
 `doctor` runs none of the Docker Desktop checks under launchd, so a Mac where
 root has no docker CLI passes.
 
+## Removing it
+
+`sudo morzer installation remove --force --confirm <installation id>` takes
+every service down and removes it, with the users and groups morzer created
+that no other installation names. It keeps the data, the backups, the
+attestations, the journal, the secret state, the machine key and
+`/var/lib/<installation>/logs`, the services' logs and its own jobs', and lists
+them; launchd has no named volumes, so it names none. `--purge` takes those
+too, all but the removal's own attestation and journal, which it lists. See
+[`installation remove`](../reference/installation-commands.md#installation-remove).
+
 ## Next
 
 - [Native services on a Mac](../authoring/native-services.md) is what a

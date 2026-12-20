@@ -194,6 +194,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `installation remove` under launchd, and under scm on Windows, said it kept
+  the named volumes of the runtime's project, which neither has, and did not
+  say it kept the services' logs. It now lists the logs folder,
+  `/var/lib/<installation>/logs` on a Mac and
+  `%ProgramData%\morzer\var\lib\<installation>\logs` on Windows, among what
+  it keeps, and names no named volumes: `--json`'s `data.volumes_kept` is
+  `false` there. Compose and Quadlet report their volumes as before.
 - With `minisign` installed, `install.sh` took any failure to download the
   signature for a release that publishes none, and installed on the checksum
   alone (#827). Only a 404 counts as no signature now: a server error, a
