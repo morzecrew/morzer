@@ -644,6 +644,18 @@ decisions:
       install.ps1 -PrintOnly runs unelevated and changes nothing. install.ps1 refuses a root that is a link or junction, a morzer.exe that is a link or a folder, and a downloaded binary whose version output does not name the release, as install.sh does. It stops when SHA256SUMS.minisig is published but cannot be downloaded (any failure but a 404, which it reports as no signature published), where install.sh still installs on the checksum alone (#827)
     why: |-
       the owner, 2026-12-18, on review of #828: install.sh has no check on its folder; the rule is unchanged
+- id: 120
+  grade: ASSUMED
+  text: |-
+    the manager searches its own executable's directory, then the machine's PATH, and never the current directory: it sets NoDefaultCurrentDirectoryInExePath in its own environment, so a sops.exe in the folder a command is typed in neither hides nor replaces the one beside morzer.exe; sops and every child given the whole environment inherit it; a child given a filtered environment, Windows PowerShell for BitLocker and Task Scheduler among them, does not, and PowerShell runs nothing from the current folder unless it is named with .\
+  from: p0#32
+  history:
+  - at: "2026-12-20T01:47:43Z"
+    field: text
+    was: |-
+      the manager searches its own executable's directory, then the machine's PATH, and never the current directory: it sets NoDefaultCurrentDirectoryInExePath for itself and what it starts, so a sops.exe in the folder a command is typed in neither hides nor replaces the one beside morzer.exe
+    why: |-
+      the author, on #840's review: record what #838 built; filtered children do not get the variable, and PowerShell does not search the current folder anyway
 declined:
 - from: p1#13
   at: "2026-12-17T01:10:49Z"

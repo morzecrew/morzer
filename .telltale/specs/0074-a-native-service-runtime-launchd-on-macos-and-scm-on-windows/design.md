@@ -29,8 +29,13 @@
   and p0, accepted by the author on 2026-12-20. P7 shipped in #836:
   decision 107's stop mark, decision 118's `doctor` check and RFC 0079 row
   81's narrowing; decisions 134 to 136 record what it added, and decision 12
-  was amended, accepted by the author on 2026-12-20. P8 (Windows acceptance)
-  is next.
+  was amended, accepted by the author on 2026-12-20. P8 shipped in #838:
+  the acceptance run on Windows 11, its record's recipes, the operating page,
+  and the five Windows fixes the run found; decisions 137 to 142 record what
+  it added, accepted by the author on 2026-12-20. Every phase has shipped;
+  decision 141, the removal report under a native runtime, is not built
+  yet, and #833 (the order of a task's output lines) and #839 (a release's
+  records checked against its tag) stay open.
 - **Scope:** Runs a release's services natively, under the host's own service
   manager and with no container engine: `launchd` on macOS and `scm`, the
   Windows Service Control Manager. They are two runtimes chosen at `init`
