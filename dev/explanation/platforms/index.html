@@ -2964,6 +2964,10 @@ after a failed exit, so the start at boot tries again itself every 30 seconds
 until it succeeds, ends needing a human, or is stopped. The rest is as on a
 Mac, the catch-up and the hold after an exit 12 included, which <code>morzer apply</code>
 run as administrator releases.</p>
+<p>A tree under <code>--root</code> gets none of these, on any platform, and <code>doctor</code> says
+so under <code>system.units</code>. Root, or SYSTEM on Windows, would run a tree somebody
+else may change, and the jobs are named by the product alone, so a tree's would
+replace those of the machine's installation of the same product.</p>
 <p>Four things are weaker than under systemd, on a Mac and on Windows:</p>
 <ul>
 <li><strong>A schedule runs at the time it names.</strong> systemd delays each run, by a

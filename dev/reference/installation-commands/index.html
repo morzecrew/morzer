@@ -3263,7 +3263,7 @@ carries one.</p>
 </tr>
 <tr>
 <td><code>--install-units</code></td>
-<td>Install the init system's units, systemd's, or launchd's jobs on a Mac, when it is available, as <code>init</code> does. Default <code>true</code>.</td>
+<td>Install the init system's units, systemd's, or launchd's jobs on a Mac, when it is available, as <code>init</code> does. A tree under <code>--root</code> gets none. Default <code>true</code>.</td>
 </tr>
 <tr>
 <td><code>--lower-floor</code></td>
@@ -3618,6 +3618,12 @@ its own statement to them.</p>
 list as <code>data.kept</code>. <code>data.volumes_kept</code> says it kept the named volumes, which
 no path can say. Under launchd or scm, which have none, it is <code>false</code>, and the
 list names the logs instead.</p>
+<p>A tree under the hidden <code>--root</code> flag has no units or jobs of its own. Those an
+earlier version wrote for one, in the machine's directory under the names the
+machine's installation of the product uses, are left in place, and the removal
+names them, though not in <code>--json</code>. Remove them by hand, or, where the machine
+holds an installation of the product, run <code>morzer init --repair
+--install-units</code> for it, which writes its own back.</p>
 <h4 id="the-record-it-leaves">The record it leaves<a class="headerlink" href="#the-record-it-leaves" title="Permanent link">&para;</a></h4>
 <p>Like other operations, the removal journals its steps and files a signed
 <a href="../attestations/">attestation</a>, which it pushes to the configured targets. The

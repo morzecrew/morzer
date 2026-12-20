@@ -3863,7 +3863,7 @@ them with no installation.</p>
 </tr>
 <tr>
 <td><code>--install-units</code></td>
-<td>Install the init system's units, systemd's, or launchd's jobs on a Mac, when it is available. Default <code>true</code>.</td>
+<td>Install the init system's units, systemd's, or launchd's jobs on a Mac, when it is available. A tree under <code>--root</code> gets none, as <code>doctor</code>'s <code>system.units</code> says. Default <code>true</code>.</td>
 </tr>
 <tr>
 <td><code>--backup-schedule</code></td>
@@ -4380,7 +4380,7 @@ unfinished.</p>
 <tbody>
 <tr>
 <td><code>system.units</code></td>
-<td>A unit this installation should have is missing, switched off, not loaded or failed, or its contents differ from what this manager writes: an older manager's, one a package or a hand edit left. A unit that only differs is rewritten by the next <code>apply</code>, or by <code>morzer stop</code> again while the product is stopped; the rest by <code>morzer init --repair --install-units</code>, which also switches back on a unit somebody switched off.</td>
+<td>A unit this installation should have is missing, switched off, not loaded or failed, or its contents differ from what this manager writes: an older manager's, one a package or a hand edit left. A unit that only differs is rewritten by the next <code>apply</code>, or by <code>morzer stop</code> again while the product is stopped; the rest by <code>morzer init --repair --install-units</code>, which also switches back on a unit somebody switched off. A tree under <code>--root</code> gets no units, launchd jobs or scheduled tasks, and the check says so: root, or SYSTEM on Windows, would run a tree somebody else may change, and they are named by the product alone, so they would replace those of the machine's installation of it.</td>
 </tr>
 <tr>
 <td><code>config.drift</code></td>
