@@ -5379,8 +5379,9 @@ each with <code>suite</code>, <code>id</code> and <code>fingerprint</code>.</p>
 check compatibility programmatically rather than by trial and error.</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>version<span class="w"> </span>--check
 </code></pre></div>
-<p><code>--check</code> also asks GitHub for the newest published manager, skipping drafts
-and prereleases. It says whether this one is still supported and, when it is
+<p><code>--check</code> also asks GitHub for the newest published manager, skipping drafts,
+prereleases and any release that publishes no archive for this platform. It
+says whether this one is still supported and, when it is
 outdated, prints the command that upgrades it. Asking is the consent, so no
 setting gates it. Under <code>--json</code> the answer is <code>data.check</code>, with <code>running</code>,
 <code>newest</code>, <code>url</code>, <code>dev_build</code>, <code>outdated</code>, <code>supported</code> and <code>upgrade</code>. It exits 0
@@ -5401,7 +5402,7 @@ exit 2. See <a href="../../operating/upgrading-the-manager/">upgrading the manag
 </tbody>
 </table>
 <h2 id="self-update">self-update<a class="headerlink" href="#self-update" title="Permanent link">&para;</a></h2>
-<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>self-update<span class="w">                     </span><span class="c1"># the newest published release</span>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>self-update<span class="w">                     </span><span class="c1"># the newest published release for this platform</span>
 morzer<span class="w"> </span>self-update<span class="w"> </span>--to<span class="w"> </span><span class="m">0</span>.13.1
 morzer<span class="w"> </span>self-update<span class="w"> </span>--from<span class="w"> </span>./downloads<span class="w">  </span><span class="c1"># offline: the archive, SHA256SUMS, SHA256SUMS.minisig and any SHA256SUMS.sigs</span>
 morzer<span class="w"> </span>self-update<span class="w"> </span>--check<span class="w">             </span><span class="c1"># what version --check says, and nothing else</span>
@@ -5409,9 +5410,10 @@ morzer<span class="w"> </span>self-update<span class="w"> </span>--check<span cl
 <p>Replaces the binary this command ran from with a published release, in this
 order:</p>
 <ol>
-<li>It resolves the release: the newest published one, the one <code>--to</code> names, or
-   with <code>--from</code> the one whose archive for this platform that directory's
-   <code>SHA256SUMS</code> lists. With <code>--from</code> it asks nobody.</li>
+<li>It resolves the release: the newest published one that carries an archive
+   for this platform, the one <code>--to</code> names, or with <code>--from</code> the one whose
+   archive for this platform that directory's <code>SHA256SUMS</code> lists. With
+   <code>--from</code> it asks nobody.</li>
 <li>It downloads that release's archive for this platform, <code>SHA256SUMS</code>,
    <code>SHA256SUMS.minisig</code> and, when the release publishes one, <code>SHA256SUMS.sigs</code>,
    unless <code>--from</code> has them. Only a 404 is a release without
@@ -5463,7 +5465,8 @@ changes and it exits 0.</p>
   before the last update still runs it. Run it again once that one ends;</li>
 <li>a release that publishes no archive for this platform, as one that ships
   no macOS archive on a Mac. It names the release, and <code>--to</code> names one
-  that does.</li>
+  that does. Without <code>--to</code> it takes the newest release that does, and
+  refuses when none does.</li>
 </ul>
 <p>When an installation's units run another copy of the manager, it warns and
 names that copy, since replacing this one leaves those units where they are. A
