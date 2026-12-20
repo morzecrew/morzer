@@ -148,3 +148,7 @@ entries:
     take them away after the locks are released, at the process's end: a second removal could be holding them
   - list them among what the removal kept
   lean: leave them, unlisted
+- n: 16
+  at: "2026-12-20T00:25:10Z"
+  note: |-
+    After #838's first review, VM 2026-12-20 at 3bf2749d: a morzer.exe stamped with another commit is refused before init; --after-reboot run without a restart is refused naming the boot time and the first phase's end; --clean in the middle of a run took away the services, group, tasks, tree and manager; the full run passed across a restart (Windows started 10 s after the first phase ended; app automatic, worker on demand), the record was written after the clean, and windows-acceptance-record kept it. The first purge left four empty lock files under manager\locks, which the run now accepts (p8#15).
