@@ -195,11 +195,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - On Windows, a start at boot given `--timeout` whose time ran out during an
-  attempt that then failed exited with that attempt's failure, such as 3 for
-  a refused preflight, and not with 130 as when the time runs out while it
-  waits to try again: which one depended on how long the attempt took
-  (#852). It now exits 130 wherever the time runs out, saying it timed out
-  waiting to try again, with the attempt's failure in its log.
+  attempt that then failed in a way it tries again after, such as a refused
+  preflight, exited with that failure's code, 3 for the preflight. Had the
+  time run out while it waited to try again, it exited 130, timed out
+  waiting to try the start at boot again: which one depended on how long the
+  attempt took (#852). Such a run now times out as one that ran out while
+  waiting, with the attempt's failure in its log. An attempt cut off by the
+  time itself, or ending needing a human, still exits as it did.
 - On Linux and a Mac, a tree under `--root` got systemd units or launchd jobs
   in the machine's directories, named by its product alone and run as root
   (#821). `init --root /srv/test acme` replaced the units of the machine's
