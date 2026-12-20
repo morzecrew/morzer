@@ -378,6 +378,61 @@ func TestAResumeAfterTheReleaseWasRecordedKeepsItsFiles(t *testing.T) {
 	assert.Equal(t, recorded, readConfig(t, h), "1.3.0 was left over 1.2.0's configuration")
 }
 
+// crashOnRecord dies as the update records its release, once the pointer is
+// written and before anything after it runs.
+type crashOnRecord struct{ ports.StateStore }
+
+func (s crashOnRecord) SetCurrentRelease(ctx context.Context, r domain.ReleaseRecord) error {
+	if err := s.StateStore.SetCurrentRelease(ctx, r); err != nil {
+		return err
+	}
+	if r.Version.String() == "1.3.0" {
+		panic(crash{})
+	}
+	return nil
+}
+
+// Copies a crash left beside the release recorded after them are no undo
+// for it: a resume rolled back, before its render or after, keeps the
+// recorded release's files.
+func TestCopiesLeftPastTheRecordedReleaseAreNotPutBack(t *testing.T) {
+	for name, tc := range map[string]struct {
+		fail func(h *harness)
+		step string
+	}{
+		"before the render": {func(h *harness) { h.Deps.Secrets = &renderFailsOnce{SecretStore: h.Deps.Secrets} }, "render-secrets"},
+		"after the render":  {func(h *harness) { h.Health.FailingWaits = 1 }, "health-checks"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := convergedHarness(t)
+			src := stageRecoverableUpgradeSource(t, h)
+			state := h.Deps.State
+			h.Deps.State = crashOnRecord{StateStore: state}
+			func() {
+				defer func() {
+					if r := recover(); r != (crash{}) {
+						panic(r)
+					}
+				}()
+				_, _ = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+				t.Fatal("the update finished without recording 1.3.0")
+			}()
+			h.Deps.State = state
+			require.Equal(t, "1.3.0", h.current())
+			require.Len(t, undoCopies(t, h), 1, "the crash left no copies")
+			recorded := readConfig(t, h)
+
+			tc.fail(h)
+			result, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Options: ops.Options{Resume: true}, Ref: src})
+			require.Error(t, err)
+			assert.Equal(t, domain.StatusCompensated, result.Record.Status, "%v", err)
+			assert.Equal(t, tc.step, result.Record.Error.StepID, "the resume failed somewhere else")
+			assert.Equal(t, "1.3.0", h.current())
+			assert.Equal(t, recorded, readConfig(t, h), "1.2.0's configuration was put back under 1.3.0")
+		})
+	}
+}
+
 // A rollback that does not complete after an interruption exits 12, not 130:
 // what it left needs a person, which a script reading 130 as a clean
 // cancellation would not look at.

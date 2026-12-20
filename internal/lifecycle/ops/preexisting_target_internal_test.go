@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/state"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 )
 
@@ -75,30 +77,65 @@ func TestTheSummaryNamesACopyWhosePathSaysMode(t *testing.T) {
 // as the files a first start's render created where its containers could not
 // be taken down.
 func TestTheRestorePointLeavesWhatTheRenderUndid(t *testing.T) {
-	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo")}
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	d := &Deps{Paths: paths, State: state.New(paths)}
+	ctx := context.Background()
 	target := filepath.Join(t.TempDir(), "demo.conf")
 	require.NoError(t, os.WriteFile(target, []byte("rendered"), 0o600))
-	require.NoError(t, d.keepUndo("op_1", map[string]configBackup{target: {Content: []byte("before"), Mode: 0o600}}))
+	require.NoError(t, d.keepUndo(ctx, "op_1", map[string]configBackup{
+		target: {Content: []byte("before"), Mode: 0o600},
+	}))
 
 	ran := &engine.State{}
 	ran.Set(keyConfigBackups, map[string]configBackup{target: {Created: true}})
-	require.NoError(t, d.putBackKept(ran, "op_1"))
+	require.NoError(t, d.putBackKept(ctx, ran, "op_1"))
 	got, err := os.ReadFile(target)
 	require.NoError(t, err)
 	assert.Equal(t, "rendered", string(got), "the copies overrode what the render's own undo left")
 
-	require.NoError(t, d.putBackKept(&engine.State{}, "op_1"))
+	require.NoError(t, d.putBackKept(ctx, &engine.State{}, "op_1"))
 	got, err = os.ReadFile(target)
 	require.NoError(t, err)
 	assert.Equal(t, "before", string(got))
+}
+
+// The copies undo only under the record they were kept under. Once the release
+// is recorded again, the same release by another operation included, they put
+// nothing back; written back as it was, as a failed update's staging undo
+// writes it, the record makes them the undo again.
+func TestCopiesUndoOnlyUnderTheRecordTheyWereKeptUnder(t *testing.T) {
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	d := &Deps{Paths: paths, State: state.New(paths)}
+	ctx := context.Background()
+	was := domain.ReleaseRecord{Name: "demo", Version: domain.MustParseVersion("1.2.0"),
+		Root: "/releases/1.2.0", Digest: "sha256:12", OperationID: "op_0"}
+	require.NoError(t, d.State.SetCurrentRelease(ctx, was))
+	target := filepath.Join(t.TempDir(), "demo.conf")
+	require.NoError(t, os.WriteFile(target, []byte("rendered"), 0o600))
+	require.NoError(t, d.keepUndo(ctx, "op_1", map[string]configBackup{
+		target: {Created: true},
+	}))
+
+	again := was
+	again.OperationID = "op_1"
+	require.NoError(t, d.State.SetCurrentRelease(ctx, again))
+	kept, err := d.keptUndo(ctx, "op_1")
+	require.NoError(t, err)
+	assert.Empty(t, kept, "the copies were the undo under the release recorded again")
+
+	require.NoError(t, d.State.SetCurrentRelease(ctx, was))
+	kept, err = d.keptUndo(ctx, "op_1")
+	require.NoError(t, err)
+	assert.Len(t, kept, 1)
 }
 
 // An operation that keeps no copies removes nobody else's: an apply records
 // its release, and may be rolled back, beside an update's copies that a resume
 // still needs.
 func TestAnOperationWithoutCopiesRemovesNone(t *testing.T) {
-	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo")}
-	require.NoError(t, d.keepUndo("op_1", map[string]configBackup{"/etc/demo.conf": {Created: true}}))
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	d := &Deps{Paths: paths, State: state.New(paths)}
+	require.NoError(t, d.keepUndo(context.Background(), "op_1", map[string]configBackup{"/etc/demo.conf": {Created: true}}))
 	d.removeUndo("")
 	d.dropUndo(Options{}, domain.OperationRecord{Status: domain.StatusCompensated})
 	assert.FileExists(t, filepath.Join(d.undoDir("op_1"), "configuration.json"))

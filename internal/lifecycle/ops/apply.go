@@ -645,7 +645,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 			// A resume of a run that replaced files renders again, though
 			// they hold what it wrote: skipped, the step would undo nothing,
 			// and what the copies hold would be put back by nobody (#813).
-			if kept, err := d.keptUndo(opts.undo); err != nil || kept != nil {
+			if kept, err := d.keptUndo(ctx, opts.undo); err != nil || len(kept) > 0 {
 				return false, err
 			}
 			rendered, err := renderAll(ctx, st)
@@ -721,7 +721,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 
 			// What an earlier run of this operation replaced, which the
 			// files no longer hold: its copies, not what is there now.
-			backups, err := d.keptUndo(opts.undo)
+			backups, err := d.keptUndo(ctx, opts.undo)
 			if err != nil {
 				return err
 			}
@@ -798,7 +798,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 				if d.SelectedEngineUser() != nil {
 					mode |= 0o004
 				}
-				if err := d.keepUndo(opts.undo, backups); err != nil {
+				if err := d.keepUndo(ctx, opts.undo, backups); err != nil {
 					return err
 				}
 				if err := atomicfs.WriteFile(target, rendered[target], os.FileMode(mode)); err != nil {
@@ -1532,9 +1532,9 @@ func stepRecordState(d *Deps, inst domain.Installation, rel domain.Release, opts
 				return err
 			}
 			// Nothing rolls the operation back past the pointer, so the
-			// copies of what its render replaced undo nothing now, and a
-			// resume's undo must not put them back under this release
-			// (#813).
+			// copies of what its render replaced undo nothing now. Left by
+			// a crash or a failure to remove them, they are still nobody's:
+			// they name the release recorded when they were kept (keptUndo).
 			d.removeUndo(opts.undo)
 			// Only after the release is recorded as current. A crash
 			// between the two leaves a candidate for a release that
@@ -1971,51 +1971,82 @@ func (d *Deps) undoDir(opID string) string {
 	return filepath.Join(d.Paths.ManagerDir(), "undo", opID)
 }
 
+// undoCopies is what keepUndo keeps on disk.
+type undoCopies struct {
+	// RecordedBy is the operation that recorded the release current when the
+	// copies were kept. They put the files back under that record and no
+	// other, and every record written names the operation that wrote it.
+	RecordedBy string                  `json:"recorded_by"`
+	Files      map[string]configBackup `json:"files"`
+}
+
+func (d *Deps) undoFile(opID string) string {
+	return filepath.Join(d.undoDir(opID), "configuration.json")
+}
+
 // keepUndo writes the copies of what the render has replaced so far, before
 // it replaces the next file. Nothing for an operation that keeps none.
-func (d *Deps) keepUndo(opID string, backups map[string]configBackup) error {
+//
+// ponytail: rewrites every copy for each file, n(n+1)/2 entries for n files;
+// one file per copy if releases come to render hundreds.
+func (d *Deps) keepUndo(ctx context.Context, opID string, files map[string]configBackup) error {
 	if opID == "" {
 		return nil
 	}
-	data, err := json.Marshal(backups)
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(undoCopies{RecordedBy: current.OperationID, Files: files})
 	if err != nil {
 		return domain.Internal(err, "cannot encode the copies of the configuration")
 	}
-	return atomicfs.WriteFile(filepath.Join(d.undoDir(opID), "configuration.json"), data, 0o600)
+	return atomicfs.WriteFile(d.undoFile(opID), data, 0o600)
 }
 
-// keptUndo reads the copies an earlier run of the operation kept, nil when
-// it kept none.
-func (d *Deps) keptUndo(opID string) (map[string]configBackup, error) {
+// keptUndo reads the copies an earlier run of the operation kept that are
+// still its undo, nil when it kept none.
+//
+// None once the release is recorded again: record-state has recorded the
+// operation's, past which nothing rolls it back, and a crash before it removed
+// them leaves them beside it (#813).
+func (d *Deps) keptUndo(ctx context.Context, opID string) (map[string]configBackup, error) {
 	if opID == "" {
 		return nil, nil
 	}
-	path := filepath.Join(d.undoDir(opID), "configuration.json")
+	path := d.undoFile(opID)
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
-	var backups map[string]configBackup
+	var kept undoCopies
 	if err == nil {
-		err = json.Unmarshal(data, &backups)
+		err = json.Unmarshal(data, &kept)
 	}
 	if err != nil {
 		return nil, domain.InstallationError(err, "cannot read the copies of the configuration at %s", path).
 			WithHint("they are what this operation's undo puts back; run `morzer doctor`")
 	}
-	return backups, nil
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if current.OperationID != kept.RecordedBy {
+		return nil, nil
+	}
+	return kept.Files, nil
 }
 
 // putBackKept puts back what an earlier run of the operation replaced, when
 // this run's render did not run to do it: a resume that fails or is rolled
 // back before it gets there (#813). Nothing when the render ran here, whose
 // own undo has put the copies back by now.
-func (d *Deps) putBackKept(st *engine.State, opID string) error {
+func (d *Deps) putBackKept(ctx context.Context, st *engine.State, opID string) error {
 	if _, ran := st.Get(keyConfigBackups); ran {
 		return nil
 	}
-	kept, err := d.keptUndo(opID)
-	if err != nil || kept == nil {
+	kept, err := d.keptUndo(ctx, opID)
+	if err != nil || len(kept) == 0 {
 		return err
 	}
 	st.Set(keyConfigBackups, kept)

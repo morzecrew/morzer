@@ -1546,7 +1546,7 @@ func stepRestorePoint(d *Deps, installation func(context.Context) (domain.Instal
 		OnFailure:   engine.Abort,
 		Execute:     func(context.Context, *engine.State) error { return nil },
 		Compensate: func(ctx context.Context, st *engine.State) error {
-			if err := d.putBackKept(st, undo); err != nil {
+			if err := d.putBackKept(ctx, st, undo); err != nil {
 				return err
 			}
 			inst, err := installation(ctx)
