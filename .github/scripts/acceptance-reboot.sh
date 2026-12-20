@@ -19,9 +19,10 @@
 set -euo pipefail
 
 REBOOT_DIR="${ACCEPTANCE_REBOOT_DIR:-/private/var/morzer-acceptance-reboot}"
-ROOT="${REBOOT_DIR}/root"
 MORZER="${REBOOT_DIR}/bin/morzer"
-VAR_DIR="${ROOT}/var/lib/demo"
+# The Mac's own installation of demo, since a tree under --root gets no jobs
+# (#821); the first phase refused a Mac that held one.
+VAR_DIR=/var/lib/demo
 BOOT_JOB=dev.morzer.demo
 # The installation's own jobs, and no other product's that shares a prefix.
 JOBS=("${BOOT_JOB}" "${BOOT_JOB}-backup" "${BOOT_JOB}-update" "${BOOT_JOB}-fleet"
@@ -40,17 +41,17 @@ if [ "${1:-}" != --remove ]; then
 	[ -x "${MORZER}" ] || fail "no installation from the first phase in ${REBOOT_DIR}"
 fi
 
-# remove takes the installation, its jobs and its directory away, as the end of
-# the run, whether or not the checks passed: it is the one installation on this
-# Mac whose jobs a test left in /Library/LaunchDaemons.
+# remove takes the installation, its jobs and its directories away, as the end
+# of the run, whether or not the checks passed: it is the one installation on
+# this Mac whose jobs a test left in /Library/LaunchDaemons.
 remove() {
 	local status=$?
 	step "removing the restart's installation and its jobs"
 	local id=""
 	[ ! -x "${MORZER}" ] ||
-		id=$("${MORZER}" --root "${ROOT}" --json status 2>/dev/null | jq -r '.data.installation_id // empty' || true)
+		id=$("${MORZER}" --product demo --json status 2>/dev/null | jq -r '.data.installation_id // empty' || true)
 	if [ -n "${id}" ]; then
-		"${MORZER}" --root "${ROOT}" installation remove --force --confirm "${id}" >/dev/null 2>&1 ||
+		"${MORZER}" --product demo installation remove --force --purge --confirm "${id}" >/dev/null 2>&1 ||
 			info "installation remove failed; the jobs below are removed by hand"
 	fi
 	local label
@@ -60,8 +61,14 @@ remove() {
 		rm -f -- "/Library/LaunchDaemons/${label}.plist"
 	done
 	rm -f -- /etc/newsyslog.d/"${BOOT_JOB}".conf
+	# What a purge keeps, the removal's own record, and whatever a failed
+	# removal left, are this run's only while its directory is there: the
+	# first phase made it once it had found no installation of demo.
 	case "${REBOOT_DIR}" in
-	/private/var/morzer-acceptance-reboot*) rm -rf -- "${REBOOT_DIR}" ;;
+	/private/var/morzer-acceptance-reboot*)
+		[ ! -d "${REBOOT_DIR}" ] || rm -rf -- /etc/demo /var/lib/demo /opt/demo /var/run/demo
+		rm -rf -- "${REBOOT_DIR}"
+		;;
 	*) info "left ${REBOOT_DIR}, which is not where the first phase installs" ;;
 	esac
 	return "${status}"
@@ -95,7 +102,7 @@ info "runs = ${runs:-none}, last exit code = ${code:-none}, state = $(print "${B
 [ "${code}" = 0 ] || fail "the boot job's last run exited ${code:-without a code}"
 
 step "the journal holds an apply begun after the boot, which succeeded"
-history=$("${MORZER}" --root "${ROOT}" --json history --limit 0)
+history=$("${MORZER}" --product demo --json history --limit 0)
 applies=$(printf '%s' "${history}" | jq --argjson boot "${BOOT}" '[.data.operations[]
 	| select(.type == "apply" and .status == "succeeded" and (.started_at | fromdateiso8601) > $boot)] | length')
 [ "${applies}" -ge 1 ] ||
@@ -103,7 +110,7 @@ applies=$(printf '%s' "${history}" | jq --argjson boot "${BOOT}" '[.data.operati
 info "${applies} apply(ies) since the boot"
 
 step "the start at boot rendered the run directory again"
-secrets="${ROOT}/var/run/demo/secrets"
+secrets=/var/run/demo/secrets
 [ -d "${secrets}" ] || fail "${secrets} is missing: the start at boot did not render the secrets again"
 [ "$(stat -f %m "${secrets}")" -gt "${BOOT}" ] ||
 	fail "${secrets} is older than the boot, so it was not rendered by the start at boot"
@@ -117,7 +124,7 @@ stamp="${VAR_DIR}/manager/stamps/backup"
 # The first phase takes no backup, and the job logs carry no time to tell one
 # boot from another, so the one backup there is has to be this boot's: two say
 # the Mac restarted more than once, or its schedule came round as well.
-backups=$("${MORZER}" --root "${ROOT}" --json backup list)
+backups=$("${MORZER}" --product demo --json backup list)
 count=$(printf '%s' "${backups}" | jq '.data | length')
 newer=$(printf '%s' "${backups}" | jq --argjson boot "${BOOT}" '[.data[] | select((.at | fromdateiso8601) > $boot)] | length')
 [ "${count}" = 1 ] && [ "${newer}" = 1 ] ||

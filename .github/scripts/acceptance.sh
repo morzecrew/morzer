@@ -1980,8 +1980,11 @@ fi
 # an installation whose jobs launchd runs: the 1.2.0 bundle the run began
 # with (RFC 0060 decision 8). The registry is gone, but its images are in the
 # engine's store already, so neither its install nor the start at boot pulls
-# anything. It is under a root of its own, run by a copy of the manager only
-# root can replace, since launchd runs it as root.
+# anything. It is the Mac's own installation of demo, in /etc, /var/lib and
+# /opt, as the run on Windows uses the machine's tree: a tree under --root gets
+# no jobs (#821). So the Mac must hold no installation of demo, and Docker
+# Desktop must share /opt, as the installation guide has it. It is run by a
+# copy of the manager only root can replace, since launchd runs it as root.
 # Its containers come down, and its run directory goes, as a restart leaves
 # them, so the start at boot has both to bring back. After the restart and a
 # login, acceptance-reboot.sh checks that it did, and that it caught up a
@@ -1989,7 +1992,6 @@ fi
 
 if [ "${OS}" = Darwin ] && [ -n "${ACCEPTANCE_REBOOT_DIR:-}" ]; then
 	REBOOT_DIR="${ACCEPTANCE_REBOOT_DIR}"
-	REBOOT_ROOT="${REBOOT_DIR}/root"
 	REBOOT_MORZER="${REBOOT_DIR}/bin/morzer"
 	DAEMONS=/Library/LaunchDaemons
 
@@ -1997,6 +1999,11 @@ if [ "${OS}" = Darwin ] && [ -n "${ACCEPTANCE_REBOOT_DIR:-}" ]; then
 	for job in "" -backup -update -fleet -sync -doctor -metrics; do
 		[ ! -e "${DAEMONS}/dev.morzer.demo${job}.plist" ] ||
 			fail "${DAEMONS}/dev.morzer.demo${job}.plist is installed already; remove that installation's jobs first"
+	done
+	# acceptance-reboot.sh takes these away once the run is over, which only
+	# a directory of this run's may be.
+	for dir in /etc/demo /var/lib/demo /opt/demo; do
+		[ ! -e "${dir}" ] || fail "${dir} is there: this Mac holds an installation of demo; remove it first"
 	done
 	[ ! -e "${REBOOT_DIR}" ] ||
 		fail "${REBOOT_DIR} is left from an earlier run: finish it with --after-reboot, or remove it"
@@ -2008,13 +2015,13 @@ if [ "${OS}" = Darwin ] && [ -n "${ACCEPTANCE_REBOOT_DIR:-}" ]; then
 	docker image inspect "${REGISTRY}/demo/app@${APP_DIGEST}" >/dev/null 2>&1 ||
 		fail "app is not local by the reference the 1.2.0 bundle pins, and the registry is stopped"
 
-	"${REBOOT_MORZER}" --root "${REBOOT_ROOT}" init \
+	"${REBOOT_MORZER}" init \
 		--release "${WORK}/bundle-1.2.0" \
 		--profile embedded \
 		--domain reboot.example \
 		--no-recovery-recipient \
 		--set http_port="${REBOOT_HTTP_PORT}"
-	"${REBOOT_MORZER}" --root "${REBOOT_ROOT}" apply
+	"${REBOOT_MORZER}" --product demo apply
 	[ -f "${DAEMONS}/dev.morzer.demo.plist" ] || fail "init installed no boot job in ${DAEMONS}"
 	info "jobs: $(for f in "${DAEMONS}"/dev.morzer.demo*.plist; do basename "${f}" .plist; done | tr '\n' ' ')"
 
@@ -2024,18 +2031,19 @@ if [ "${OS}" = Darwin ] && [ -n "${ACCEPTANCE_REBOOT_DIR:-}" ]; then
 	# counts from its plist, so the first boot finds the backup due and the
 	# catch-up runs it, as one missed while the Mac was off.
 	step "a backup the restart will have missed"
-	"${REBOOT_MORZER}" --root "${REBOOT_ROOT}" config set backup.schedule="*-*-* $(date -v-2M +%H:%M)"
-	[ ! -e "${REBOOT_ROOT}/var/lib/demo/manager/stamps/backup" ] ||
+	"${REBOOT_MORZER}" --product demo config set backup.schedule="*-*-* $(date -v-2M +%H:%M)"
+	[ ! -e /var/lib/demo/manager/stamps/backup ] ||
 		fail "the backup has a stamp already, so nothing would be missed"
 	touch -t "$(date -v-1d +%Y%m%d%H%M)" "${DAEMONS}/dev.morzer.demo-backup.plist"
 	info "the backup is due since $(date -v-2M +%H:%M), and its job counts from $(date -v-1d '+%F %H:%M')"
 
-	# A restart clears /var/run, and the rendered secrets with it, but not this
-	# root's copy of it, which is under a directory that outlives the restart.
+	# A restart clears /var/run, and the rendered secrets with it; removed
+	# here as well, so the start at boot is seen to render them again
+	# whatever the restart leaves.
 	step "its containers down, and its run directory gone, as a restart leaves them"
 	docker compose -p demo down --remove-orphans >/dev/null
-	rm -rf -- "${REBOOT_ROOT}/var/run/demo"
-	[ ! -e "${REBOOT_ROOT}/var/run/demo" ] || fail "the restart's run directory is still there"
+	rm -rf -- /var/run/demo
+	[ ! -e /var/run/demo ] || fail "the restart's run directory is still there"
 
 	step "restart this Mac, log in, then run: just acceptance-record --after-reboot <version>"
 fi
