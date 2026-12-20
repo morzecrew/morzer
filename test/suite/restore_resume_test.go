@@ -136,7 +136,8 @@ func TestAResumeAfterTheDataWentBackDoesNotRestoreItAgain(t *testing.T) {
 	require.Equal(t, []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook}, h.Backup.Restores)
 	hint := domain.AsError(err).Hint
 	assert.Contains(t, hint, "morzer restore --resume --force --confirm "+inst.ID)
-	assert.Contains(t, hint, "`morzer apply` starts the current release instead and abandons the restore")
+	assert.Contains(t, hint, "`morzer status --clear-intervention` and then `morzer apply` starts the current "+
+		"release instead and abandons the restore")
 
 	// Done once, the checks of the backup are not done again: a backup
 	// gone since must not fail a resume that no longer reads it.
@@ -365,18 +366,23 @@ func TestAResumeIsConfirmedAgain(t *testing.T) {
 
 // Anything but a backup since the restore began refuses the resume, naming a
 // fresh restore: an apply may have written to the volumes already put back,
-// and a stop changes the steps.
+// and a stop changes the steps. Either runs only once the restore, cut off
+// past the point of no return, is cleared (#810).
 func TestAResumeIsRefusedOverAnOperationThatCameAfter(t *testing.T) {
 	for name, tc := range map[string]struct {
 		between func(t *testing.T, h *harness)
 		refused bool
 	}{
 		"apply": {func(t *testing.T, h *harness) {
-			_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+			_, err := ops.ClearIntervention(context.Background(), h.Deps, "")
+			require.NoError(t, err)
+			_, err = ops.Apply(context.Background(), h.Deps, ops.Options{})
 			require.NoError(t, err)
 		}, true},
 		"stop": {func(t *testing.T, h *harness) {
-			_, err := ops.Stop(context.Background(), h.Deps, ops.StopOptions{})
+			_, err := ops.ClearIntervention(context.Background(), h.Deps, "")
+			require.NoError(t, err)
+			_, err = ops.Stop(context.Background(), h.Deps, ops.StopOptions{})
 			require.NoError(t, err)
 		}, true},
 		"backup": {func(t *testing.T, h *harness) {
@@ -719,4 +725,97 @@ func TestAResumeChecksTheSpaceOnlyOnceItHoldsTheLock(t *testing.T) {
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), "injected: the check ran",
 		"the resume swept the staging of an operation holding the lock")
+}
+
+// A restore or a return cut off once it began writing the data holds back
+// every converge, as one a crash left running does, and the gate names the
+// resume; `--clear-intervention` lets it go. Cut off before, it left nothing a
+// converge cannot run over, and holds nothing back (#810).
+func TestAnInterruptionPastThePointOfNoReturnHoldsTheNextConverge(t *testing.T) {
+	interruptAt := func(t *testing.T, h *harness, inst domain.Installation, call string) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		h.Runtime.OnCall = func(method string) {
+			if method == call {
+				cancel()
+			}
+		}
+		h.Runtime.Fail[call] = context.Canceled
+		defer func() {
+			h.Runtime.OnCall = nil
+			delete(h.Runtime.Fail, call)
+		}()
+		result, err := ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+			Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID,
+		})
+		require.Error(t, err)
+		require.Equal(t, domain.StatusInterrupted, result.Record.Status)
+	}
+	for name, tc := range map[string]struct {
+		interrupt func(t *testing.T) (*harness, domain.Installation)
+		held      bool
+	}{
+		"a restore writing the volumes": {func(t *testing.T) (*harness, domain.Installation) {
+			h, inst, _ := restoreHarness(t)
+			_, _ = interruptRestore(t, h, inst, ports.RestoreVolumes, ops.RestoreOptions{})
+			return h, inst
+		}, true},
+		"a restore stopping the services": {func(t *testing.T) (*harness, domain.Installation) {
+			h, inst, _ := restoreHarness(t)
+			interruptAt(t, h, inst, "Down")
+			return h, inst
+		}, false},
+		"a return once the pointer moved": {func(t *testing.T) (*harness, domain.Installation) {
+			h, inst, rebind := returnHarness(t)
+			interruptReturnAt(t, h, inst, rebind, "Up")
+			return h, inst
+		}, true},
+		"a return stopping the release it leaves": {func(t *testing.T) (*harness, domain.Installation) {
+			h, inst, rebind := returnHarness(t)
+			interruptReturnAt(t, h, inst, rebind, "Down")
+			return h, inst
+		}, false},
+	} {
+		for verb, run := range map[string]func(h *harness) error{
+			"apply": func(h *harness) error {
+				_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+				return err
+			},
+			"start": func(h *harness) error {
+				_, err := ops.Start(context.Background(), h.Deps, ops.Options{})
+				return err
+			},
+			"the start at boot": func(h *harness) error {
+				_, err := ops.Apply(context.Background(), h.Deps, ops.Options{Startup: true})
+				return err
+			},
+		} {
+			t.Run(name+", then "+verb, func(t *testing.T) {
+				h, inst := tc.interrupt(t)
+				calls := len(h.Runtime.Calls)
+
+				err := run(h)
+
+				if !tc.held {
+					require.NoError(t, err)
+					return
+				}
+				require.Error(t, err, "%s ran over what the interrupted operation left", verb)
+				assert.Equal(t, domain.ExitPreflight, domain.ExitCode(err))
+				assert.Contains(t, err.Error(), "did not finish")
+				assert.Contains(t, err.Error(), "past its point of no return")
+				assert.Contains(t, domain.AsError(err).Hint, "morzer restore --resume --force --confirm "+inst.ID)
+				assert.Empty(t, h.callsSince(calls), "the refusal came after the runtime was called")
+				doctor, derr := ops.Doctor(context.Background(), h.Deps)
+				require.NoError(t, derr)
+				assert.Equal(t, "fail", findCheck(t, doctor, "config.operations").Status)
+
+				cleared, err := ops.ClearIntervention(context.Background(), h.Deps, "")
+				require.NoError(t, err)
+				assert.Contains(t, cleared.Summary, "interrupted past its point of no return")
+				require.NoError(t, run(h), "the cleared record still held it back")
+			})
+		}
+	}
 }

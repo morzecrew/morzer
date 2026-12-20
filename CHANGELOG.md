@@ -221,6 +221,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migrated database. Each step's journal record now carries it as
   `no_return`.
 
+- A restore, a `rollback --restore` or an update stopped by ctrl-C, a
+  SIGTERM or `--timeout` once past its point of no return now holds back
+  `apply`, `start`, the start at boot and every other command a crashed one
+  holds back, until `--resume` finishes it or `status --clear-intervention`
+  gives it up (#810). Before, the next converge ran over what it left: a
+  half-restored database, or the newer release, still current, over the older
+  data a return had put back. One stopped before that point holds nothing
+  back.
+
 - `Ctrl+P`, `?` and the mouse work on the console's setup screen, which now
   opens beside the installations (#790).
 
