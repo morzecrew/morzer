@@ -141,16 +141,22 @@ func (d *Deps) checkIdentityAside() preflight.Check {
 			}
 			// An import stopped after the move is finished by running it
 			// again (RFC 0077 row 22).
-			if unfinished, err := d.State.UnfinishedOperations(ctx); err == nil {
-				if i := slices.IndexFunc(unfinished, func(rec domain.OperationRecord) bool {
-					return rec.Type == domain.OpTypeImport
-				}); i >= 0 {
-					// Named, as the bare clear acknowledges the first
-					// record held, not necessarily this one (#877).
-					return preflight.Warn(fmt.Sprintf("run the same `morzer installation import --force` again "+
-						"to finish it, then `morzer status --clear-intervention=%s`", unfinished[i].ID),
-						"an import moved the machine identity aside to %s and did not finish", strings.Join(aside, ", "))
+			if unfinished, err := d.State.UnfinishedOperations(ctx); err == nil &&
+				slices.ContainsFunc(unfinished, func(rec domain.OperationRecord) bool { return rec.Type == domain.OpTypeImport }) {
+				// Named, as the bare clear acknowledges the first record
+				// held, not necessarily this one (#877): the import whose
+				// journal says it moved a file found here. One killed
+				// before its record said so is named by none, and status
+				// names each record held.
+				clear := "then clear its record as `morzer status` names it"
+				for _, rec := range unfinished {
+					if rec.Type == domain.OpTypeImport && slices.Contains(aside, rec.Flags["identity_aside"]) {
+						clear = fmt.Sprintf("then `morzer status --clear-intervention=%s`", rec.ID)
+						break
+					}
 				}
+				return preflight.Warn("run the same `morzer installation import --force` again to finish it, "+clear,
+					"an import moved the machine identity aside to %s and did not finish", strings.Join(aside, ", "))
 			}
 			return preflight.Warn("remove it once no backup or export you keep needs it",
 				"the identity an import that lowered the secrets floor moved aside is still kept: %s",
