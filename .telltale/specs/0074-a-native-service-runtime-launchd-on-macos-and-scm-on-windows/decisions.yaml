@@ -634,6 +634,36 @@ decisions:
   text: |-
     scm.accounts asks of each installed service whose record names its own account, as Up's rejoin does; an installation of LocalSystem services alone needs no group and passes without one; its remedy names morzer apply, morzer start while the installation is stopped, and a group morzer did not create with that refusal's own remedy
   from: p7#7
+- id: 137
+  grade: ASSUMED
+  text: |-
+    on Windows the secret state is encrypted through sops encrypt reading standard input, with --filename-override state.json and --input-type json, which needs sops 3.10 or later (the installation guide fetching 3.13.3, and doctor warning below it); elsewhere through /dev/stdin, which every sops reads
+  from: p8#2
+- id: 138
+  grade: ASSUMED
+  text: |-
+    on Windows storage.directories compares each managed folder's access list with the template its mode names, as init writes it, and secrets.identity compares the machine key's, warning when it differs or cannot be read; on Linux and macOS both compare modes with their messages as before. Supersedes p8#3
+  from: p8#9
+- id: 139
+  grade: ASSUMED
+  text: |-
+    Down removes the copies of morzer.exe with the definitions once SCM holds no service of the installation, since nothing runs them then
+  from: p8#4
+- id: 140
+  grade: ASSUMED
+  text: |-
+    the Windows acceptance run installs the sops.exe and morzer.exe beside acceptance.exe into %ProgramFiles%\morzer, as the installation guide does, and refuses a morzer.exe whose --json version is not the version and commit acceptance.exe was built at; it refuses a machine with %ProgramData%\morzer, %ProgramFiles%\morzer or a Morzer.* service, then marks the machine its own; its second phase refuses unless Windows started after the first phase ended, and checks that app starts automatically and worker on demand; installation remove runs with --purge, after which nothing of the installation may stay but the removal's journal, its attestation and the empty locks it held; acceptance.exe --clean acts only on a machine carrying the run's mark and no other installation, and keeps the mark until nothing else is left; the record ends with 'the acceptance run passed' and is written after the clean; windows-acceptance-record requires its version line, the commit at HEAD, Windows 11 on its third line, and the pass line
+  from: p8#7
+- id: 141
+  grade: ASSUMED
+  text: |-
+    under a native runtime installation remove names the services' logs among what it keeps, and does not name named volumes
+  from: p8#5
+- id: 142
+  grade: ASSUMED
+  text: |-
+    a purge leaves the empty lock files it held under manager\locks, unlisted, beside the journal and attestation it keeps of itself; the Windows acceptance run accepts them and nothing else there
+  from: p8#15
 declined:
 - from: p5#10
   at: "2026-12-19T03:07:15Z"
@@ -644,3 +674,7 @@ declined:
 - from: p6#6
   at: "2026-12-19T21:24:03Z"
   why: superseded by p6#11, a service registered for each run
+- from: p8#3
+  at: "2026-12-20T01:34:12Z"
+  why: |-
+    superseded by p8#9: a folder judged by existence alone passes one opened to Users
