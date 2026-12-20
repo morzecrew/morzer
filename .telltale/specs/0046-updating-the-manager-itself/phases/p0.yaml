@@ -23,3 +23,20 @@ entries:
   at: "2026-12-20T17:56:30Z"
   note: |-
     #843: a supported line lapsing with no installable newer release reports OK, with the summary 'no newer release publishes an archive for this platform yet' (internal/lifecycle/ops/manager_version.go:98). Rows 3 and 16 still hold.
+- n: 4
+  decision: 3
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T18:06:07Z"
+  attempt: 1
+  claim: |-
+    since #843 doctor does not warn about a newer release that publishes no archive for this platform: with 0.12.0 running and 0.12.1 published without one, Outdated is false and the summary reads '0.12.0 is the newest release'; note p0#3 said rows 3 and 16 still hold, which is wrong for row 3
+  evidence: internal/lifecycle/ops/manager_version.go:72-79
+  action: departed
+  proposal: |-
+    ASSUMED: doctor's manager.version warns about a newer release only when this platform has an archive for it; a newer release without one counts toward whether the running line is still supported (row 16), and the summary names it.
+  options:
+  - |-
+    warn about any newer published release, as row 3 says: a warning whose upgrade command the installer refuses
+  lean: |-
+    warn only about an installable one, and say in the summary that a newer one is published

@@ -77,3 +77,15 @@ entries:
   action: decided
   proposal: |-
     ASSUMED: a plain restore refuses another installation's backup before the stop and before the key is asked about, as a return does.
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T18:06:07Z"
+  attempt: 1
+  claim: |-
+    p0#3 says the gate names the held record's resume, but only some operations have one: an import or a backup is sent to morzer doctor and acknowledgement, and a restore is offered a resume only when its journal lets one start where it stopped; this entry supersedes p0#3
+  evidence: internal/lifecycle/preflight/preflight.go:711-735
+  action: decided
+  proposal: |-
+    ASSUMED: the gate holds an interrupted record whose journal shows a step that passed the point of no return, and names its resume where that operation has one (apply, update, stop, start, a restore whose journal lets it start again, a signing-key rotation, a secret migration); otherwise it names morzer doctor and morzer status --clear-intervention, which gives it up.
