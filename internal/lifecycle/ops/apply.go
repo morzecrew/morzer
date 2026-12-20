@@ -1738,16 +1738,15 @@ func holdsBack(rec domain.OperationRecord, owner ports.LockOwner, held bool) boo
 // point of no return, each stays until its resume or
 // `morzer status --clear-intervention` clears it.
 //
-// Running now is a running record whose holder has the deployment lock: under
-// its id, or under a new one of its type, which a resume takes while keeping
-// the record's id. A record left running while nobody holds the lock is a
-// crash's.
+// Running now is a running record while an operation of its type holds the
+// deployment lock, which withLock takes under the record's type. Its type and
+// not its id: a resume keeps the record's id and locks under a new one. A
+// record left running while nobody holds the lock is a crash's.
 func (d *Deps) needingAttention(ctx context.Context, recs []domain.OperationRecord) []domain.OperationRecord {
 	owner, held := d.deploymentLock(ctx)
 	var out []domain.OperationRecord
 	for _, rec := range recs {
-		running := held && rec.Status == domain.StatusRunning &&
-			(rec.ID == owner.OperationID || string(rec.Type) == owner.Type)
+		running := held && rec.Status == domain.StatusRunning && string(rec.Type) == owner.Type
 		if holdsBack(rec, owner, held) && !running {
 			out = append(out, rec)
 		}
