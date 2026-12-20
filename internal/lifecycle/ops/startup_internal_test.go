@@ -58,6 +58,28 @@ func TestAStartAtBootTriesAgainUntilItSucceedsNeedsAHumanOrIsInterrupted(t *test
 	}
 }
 
+// --timeout ends a start at boot the same way whether it runs out while the
+// start waits to try again or during an attempt that then fails: timed out,
+// exit 130, with the attempt's failure warned for the hint to point at. Run
+// out during an attempt, the attempt's own failure was returned instead, so
+// the exit depended on how long the attempt took (#852).
+func TestAStartAtBootOutOfTimeDuringAnAttemptTimesOutAsOneWaiting(t *testing.T) {
+	d, seen := warned(t)
+	d.Platform = "windows"
+	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+	defer cancel()
+	runs := 0
+	_, err := retryStartup(ctx, d, func() (Result, error) {
+		runs++
+		<-ctx.Done()
+		return Result{}, domain.RuntimeError(errors.New("no engine"), "the engine does not answer yet")
+	})
+	assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err), "%v", err)
+	assert.Contains(t, err.Error(), "timed out waiting to try the start at boot again")
+	assert.Equal(t, 1, runs, "the start was tried again past its --timeout")
+	assert.True(t, mentions(*seen, "the engine does not answer yet"), "the attempt's failure was not reported: %q", *seen)
+}
+
 // Windows keeps a Mac's record of an exit 12 at boot, and an operator's run
 // that succeeds removes it; Linux leaves both to systemd.
 func TestAnExitTwelveAtBootIsRecordedOnWindowsAndAMac(t *testing.T) {
