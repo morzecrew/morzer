@@ -441,6 +441,52 @@ func TestOnlyTheRecordAResumeContinuesIsOfferedIt(t *testing.T) {
 		notOffered(t, "the gate", "op_older", domain.AsError(err).Hint)
 	})
 
+	// The journal orders two that started in the same second by which
+	// reached it first, the order a resume reads; clearing the older writes
+	// it last, which puts it first in the order operations last ran.
+	t.Run("two crashed applies started in one second, the older cleared", func(t *testing.T) {
+		h := appliedHarness(t)
+		at := domain.NewTime(time.Now().Add(time.Hour))
+		for _, id := range []string{"op_older", "op_newer"} {
+			require.NoError(t, h.Deps.State.AppendOperation(context.Background(), domain.OperationRecord{
+				SchemaVersion: domain.OperationSchemaVersion, ID: id, Type: domain.OpTypeApply,
+				Status: domain.StatusRunning, StartedAt: at,
+			}))
+		}
+		_, err := ops.ClearIntervention(context.Background(), h.Deps, "op_older")
+		require.NoError(t, err)
+
+		status, err := ops.GetStatus(context.Background(), h.Deps)
+		require.NoError(t, err)
+		require.Len(t, status.NeedsAttention, 1)
+		require.Equal(t, "op_newer", status.NeedsAttention[0].ID)
+		assert.Contains(t, status.NeedsAttention[0].Remedy, "`morzer apply --resume`",
+			"status offered no resume to the record a resume continues")
+
+		// Which it does: the resume takes op_newer, and refuses it only
+		// for the steps a hand-built record lacks.
+		_, err = ops.Apply(context.Background(), h.Deps, ops.Options{Resume: true})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "operation op_newer journaled 0 steps")
+	})
+
+	t.Run("a crashed apply a newer one finished after", func(t *testing.T) {
+		h := appliedHarness(t)
+		at := time.Now().Add(time.Hour)
+		for _, rec := range []domain.OperationRecord{
+			{ID: "op_crashed", Status: domain.StatusRunning, StartedAt: domain.NewTime(at)},
+			{ID: "op_finished", Status: domain.StatusSucceeded, StartedAt: domain.NewTime(at.Add(time.Minute))},
+		} {
+			rec.SchemaVersion, rec.Type = domain.OperationSchemaVersion, domain.OpTypeApply
+			require.NoError(t, h.Deps.State.AppendOperation(context.Background(), rec))
+		}
+
+		status, err := ops.GetStatus(context.Background(), h.Deps)
+		require.NoError(t, err)
+		require.Len(t, status.NeedsAttention, 1)
+		notOffered(t, "status", "op_crashed", status.NeedsAttention[0].Remedy)
+	})
+
 	t.Run("a restore a newer one finished after", func(t *testing.T) {
 		h, inst, _ := restoreHarness(t)
 		held, _ := interruptRestore(t, h, inst, ports.RestoreVolumes, ops.RestoreOptions{})

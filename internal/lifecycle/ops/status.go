@@ -278,7 +278,7 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 	}
 	held := d.needingAttention(ctx, recs, lock)
 	// From the read above, which serves every field (#573).
-	next := resumes(recs, held)
+	next := d.resumes(ctx, recs, held)
 	for _, rec := range held {
 		remedy := preflight.NoUnfinishedOperation([]domain.OperationRecord{rec}, next).Run(ctx).Remedy
 		out.NeedsAttention = append(out.NeedsAttention, Attention{OperationRecord: rec, Remedy: remedy})

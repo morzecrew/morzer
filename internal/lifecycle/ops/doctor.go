@@ -634,7 +634,7 @@ func (d *Deps) checkUnfinishedOperations() preflight.Check {
 			// bare clear acknowledges the first record held, and a resume
 			// continues the newest of its type, neither necessarily this
 			// one (#875).
-			remedy := preflight.NoUnfinishedOperation(listed, d.resumesOf(ctx, listed)).Run(ctx).Remedy
+			remedy := preflight.NoUnfinishedOperation(listed, d.resumes(ctx, nil, listed)).Run(ctx).Remedy
 			if len(listed) > 1 {
 				remedy += "; `morzer status` says what clears each of the others"
 			}
