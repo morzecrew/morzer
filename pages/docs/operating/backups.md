@@ -494,6 +494,11 @@ Restore under a release that declares one, or name the components:
 volumes are all a restore puts back, so a backup with none is refused before
 anything stops too, whatever `--component` names.
 
+A restore whose `--component` puts back nothing of the backup is refused before
+anything stops as well, naming what the backup holds and the `--component`
+that puts it back: `--component volumes` out of a backup that holds no volumes,
+or `--component config` alone, which no restore puts back.
+
 !!! warning "A failed restore needs a human"
 
     Restore declares that it requires manual intervention on failure. A

@@ -480,14 +480,16 @@ func TestAResumeThatPutsBackNothingIsRefusedBeforeAnythingStops(t *testing.T) {
 	require.NoError(t, err)
 	refs, err := h.Deps.Backup.List(ctx)
 	require.NoError(t, err)
+	steps := []domain.StepRecord{{ID: "verify-backup", Status: domain.StepInterrupted, Restartable: true}}
+	for _, id := range []string{"check-compatibility", "check-space", "stop-services", "restore-volumes",
+		"restore-data", "reapply-release", "smoke-test"} {
+		steps = append(steps, domain.StepRecord{ID: id, Status: domain.StepPending, Restartable: true})
+	}
 	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
 		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
 		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
 		To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID, "components": "volumes"},
-		Steps: []domain.StepRecord{
-			{ID: "verify-backup", Status: domain.StepInterrupted, Restartable: true},
-			{ID: "stop-services", Status: domain.StepPending, Restartable: true},
-		},
+		Steps: steps,
 	}))
 	h.Runtime.Calls = nil
 
