@@ -79,6 +79,12 @@ error, a dropped connection, a redirect off https — stops the install, since t
 checksum alone comes from the same place as the archive. `wget` cannot tell the
 two apart, so on a machine without `curl` either one stops it.
 
+Every download stays on https: one that a redirect takes to plain http stops
+the install, through `curl` or `wget`. `wget` follows such a redirect, so the
+script reads back the response headers it prints with `-S`, discards the
+download and names where it was sent. A `wget` that prints none, as wget2
+does, is not trusted, and the script asks for `curl`.
+
 What it never does: run `sudo` on its own initiative — if the prefix needs root
 it prints the command to re-run and exits non-zero — install anything but
 `<dir>/morzer`, or leave a partial download behind.

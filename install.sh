@@ -327,9 +327,36 @@ fetch() {
 	# describes would not help.
 	if [ "$downloader" = curl ]; then
 		curl -fsSL --proto '=https' --tlsv1.2 -o "$2" "$1"
-	else
-		wget -q -O "$2" "$1"
+		return
 	fi
+	# wget has no such flag: GNU wget's --https-only holds only in recursive
+	# mode, and busybox wget can neither refuse a scheme nor stop at a
+	# redirect. Both print every response's headers with -S, even with -q,
+	# so each Location is read back here and the download thrown away when
+	# one leaves https. A Location that is a bare relative name counts as
+	# leaving, since busybox takes one for a host over plain http. A wget
+	# that prints no headers, as wget2 does under -q, cannot show where the
+	# download went, so it is not trusted.
+	fetch_headers="$(wget -q -S -O "$2" "$1" 2>&1)" || return
+	case "$fetch_headers" in
+	*HTTP/*) ;;
+	*)
+		rm -f "$2"
+		die "wget printed no response headers for ${1},
+       so this cannot tell whether a redirect took it off https.
+       Install curl and run this again."
+		;;
+	esac
+	if fetch_off="$(printf '%s\n' "$fetch_headers" | awk '
+		{ sub(/\r$/, ""); sub(/^[ \t]+/, "") }
+		tolower($0) ~ /^location[ \t]*:/ {
+			sub(/^[^:]*:[ \t]*/, "")
+			if (tolower($0) !~ /^https:\/\// && $0 !~ /^\//) { print; exit 1 }
+		}')"; then
+		return
+	fi
+	rm -f "$2"
+	die "${1} was redirected to ${fetch_off}, which is not https"
 }
 
 # sums_digest_of prints the digest the downloaded SHA256SUMS gives a name, and
@@ -521,7 +548,7 @@ else
 	if [ "$downloader" = curl ]; then
 		sig_status="$(curl -sSL --proto '=https' --tlsv1.2 -w '%{http_code}' \
 			-o "${work}/SHA256SUMS.minisig" "$sig_url")" || sig_status=failed
-	elif wget -q -O "${work}/SHA256SUMS.minisig" "$sig_url"; then
+	elif fetch "$sig_url" "${work}/SHA256SUMS.minisig"; then
 		sig_status=200
 	else
 		# wget exits 8 for every error status alike, so through it a

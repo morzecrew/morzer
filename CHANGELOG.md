@@ -224,6 +224,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   newest release, so under Windows PowerShell a lookup sent through plain
   http could choose the version installed. The lookup now refuses every hop
   off https, as its downloads do, and names where it went.
+- `install.sh` on a machine with `wget` and no `curl` followed a redirect from
+  https to plain http for every download, the archive, `SHA256SUMS` and the
+  signature alike, so the checksum could come from the same place as a
+  substituted archive (#853). The script now reads back every redirect
+  `wget` followed, from the headers it prints with `-S`, and stops the
+  install before the downloaded binary runs when one left https, naming
+  where it went. GNU wget and busybox wget print them; a `wget` that prints
+  none, as wget2 does, is refused with a request to install `curl`.
 - On Windows, `init` found no `sops.exe` beside `morzer.exe` when it ran in a
   folder that held another one, as the installation guide's download leaves
   it: Windows searches that folder first. The manager now searches its own
