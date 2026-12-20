@@ -352,6 +352,30 @@ func TestAnUpdateInterruptedAfterRecordingItsReleaseIsNotRolledBack(t *testing.T
 	assert.Equal(t, "retire-parameters", result.Record.Error.StepID, "interrupted somewhere else")
 	assert.Equal(t, "1.3.0", h.current())
 	assert.NotEqual(t, before, readConfig(t, h), "1.3.0 is recorded over 1.2.0's configuration")
+	assert.Empty(t, undoCopies(t, h), "copies of 1.2.0's files outlived the release they undo")
+}
+
+// A resume of an update that recorded its release, rolled back, keeps the
+// recorded release's files: what the first run replaced is no undo for it.
+func TestAResumeAfterTheReleaseWasRecordedKeepsItsFiles(t *testing.T) {
+	h := convergedHarness(t)
+	src := stageRecoverableUpgradeSource(t, h)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	state := h.Deps.State
+	h.Deps.State = cancelOnRecord{StateStore: state, cancel: cancel}
+	_, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
+	require.Error(t, err)
+	h.Deps.State = state
+	recorded := readConfig(t, h)
+
+	h.Deps.Secrets = &renderFailsOnce{SecretStore: h.Deps.Secrets}
+	result, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Options: ops.Options{Resume: true}, Ref: src})
+	require.Error(t, err)
+	assert.Equal(t, domain.StatusCompensated, result.Record.Status, "%v", err)
+	assert.Equal(t, "render-secrets", result.Record.Error.StepID, "the resume failed somewhere else")
+	assert.Equal(t, "1.3.0", h.current())
+	assert.Equal(t, recorded, readConfig(t, h), "1.3.0 was left over 1.2.0's configuration")
 }
 
 // A rollback that does not complete after an interruption exits 12, not 130:

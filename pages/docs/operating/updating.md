@@ -189,7 +189,7 @@ installed, or while it was itself a resume. Until it ends, the update keeps a
 copy of each configuration file it replaces under
 `/var/lib/<product>/manager/undo/<operation-id>/`, mode 0600, so a resumed run
 that fails puts back the files the first run replaced. The copies go once the
-update succeeds or is rolled back.
+update records the new release as installed, or is rolled back.
 
 If bringing it back fails as well, the deployment matches neither release —
 some services may be the new release's and some the old one's — and the update

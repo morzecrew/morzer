@@ -92,3 +92,14 @@ func TestTheRestorePointLeavesWhatTheRenderUndid(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "before", string(got))
 }
+
+// An operation that keeps no copies removes nobody else's: an apply records
+// its release, and may be rolled back, beside an update's copies that a resume
+// still needs.
+func TestAnOperationWithoutCopiesRemovesNone(t *testing.T) {
+	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo")}
+	require.NoError(t, d.keepUndo("op_1", map[string]configBackup{"/etc/demo.conf": {Created: true}}))
+	d.removeUndo("")
+	d.dropUndo(Options{}, domain.OperationRecord{Status: domain.StatusCompensated})
+	assert.FileExists(t, filepath.Join(d.undoDir("op_1"), "configuration.json"))
+}

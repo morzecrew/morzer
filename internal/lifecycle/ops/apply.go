@@ -1533,6 +1533,11 @@ func stepRecordState(d *Deps, inst domain.Installation, rel domain.Release, opts
 			if err := d.State.SetCurrentRelease(ctx, record); err != nil {
 				return err
 			}
+			// Nothing rolls the operation back past the pointer, so the
+			// copies of what its render replaced undo nothing now, and a
+			// resume's undo must not put them back under this release
+			// (#813).
+			d.removeUndo(opts.undo)
 			// Only after the release is recorded as current. A crash
 			// between the two leaves a candidate for a release that
 			// is already installed, which the next poll resolves by
@@ -2019,19 +2024,27 @@ func (d *Deps) putBackKept(st *engine.State, opID string) error {
 	return restoreConfigBackups(st, false)
 }
 
-// dropUndo removes the copies an operation kept once it has succeeded or been
-// rolled back: then nothing resumes it, and nothing is left to put back. They
-// stay while it may be resumed, or needs a person.
+// dropUndo removes the copies an operation kept once it has been rolled back:
+// nothing resumes it, and nothing is left to put back. On the way to success,
+// recording the release removes them (record-state). They stay while it may be
+// resumed, or needs a person.
 //
 // ponytail: an operation that ends failed or needing a person and is never
 // resumed leaves its copies, owner-only; sweep the directory if that matters.
 func (d *Deps) dropUndo(opts Options, rec domain.OperationRecord) {
-	if opts.undo == "" || opts.DryRun ||
-		rec.Status != domain.StatusSucceeded && rec.Status != domain.StatusCompensated {
+	if rec.Status == domain.StatusCompensated {
+		d.removeUndo(opts.undo)
+	}
+}
+
+// removeUndo removes an operation's copies. Failing to is a warning: nothing
+// needs them any more.
+func (d *Deps) removeUndo(opID string) {
+	if opID == "" {
 		return
 	}
-	if err := os.RemoveAll(d.undoDir(opts.undo)); err != nil {
-		d.warnf("could not remove the copies under %s, which are no longer needed: %v", d.undoDir(opts.undo), err)
+	if err := os.RemoveAll(d.undoDir(opID)); err != nil {
+		d.warnf("could not remove the copies under %s, which are no longer needed: %v", d.undoDir(opID), err)
 	}
 }
 
