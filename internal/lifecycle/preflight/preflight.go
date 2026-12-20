@@ -728,7 +728,7 @@ func NoUnfinishedOperation(records []domain.OperationRecord, resumes map[domain.
 			// --abandon reads the abandonment and the rotation it names
 			// (ops' stoppedRotation), and --resume refuses an abandonment;
 			// only a rotation's abandonment journals the flag.
-			abandoned := next.ID != "" && next.Flags["abandons"] == rec.ID
+			abandoned := rec.ID != "" && next.Flags["abandons"] == rec.ID
 			resumed := rec.Type
 			if next.ID == "" || next.ID != rec.ID && !abandoned {
 				resumed = "" // no resume continues it

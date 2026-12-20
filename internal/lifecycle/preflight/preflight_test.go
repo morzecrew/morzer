@@ -751,15 +751,18 @@ func TestNoUnfinishedOperation(t *testing.T) {
 				}
 			})
 		}
-		// Nor does an empty id match a record that has none.
-		t.Run("a record with no id", func(t *testing.T) {
-			res := preflight.NoUnfinishedOperation([]domain.OperationRecord{
-				{Type: domain.OpTypeUpdate, Status: domain.StatusRunning},
-			}, map[domain.OperationType]domain.OperationRecord{domain.OpTypeUpdate: {}}).Run(context.Background())
-			if strings.Contains(res.Remedy, "--resume") {
-				t.Errorf("remedy %q offers a resume to a record with no id", res.Remedy)
-			}
-		})
+		// Nor does an empty id match a record that has none, nor the
+		// abandonment a newest record without one names.
+		for name, newest := range map[string]domain.OperationRecord{"no newest": {}, "a newest": {ID: "op-newer"}} {
+			t.Run("a record with no id, "+name, func(t *testing.T) {
+				res := preflight.NoUnfinishedOperation([]domain.OperationRecord{
+					{Type: domain.OpTypeUpdate, Status: domain.StatusRunning},
+				}, map[domain.OperationType]domain.OperationRecord{domain.OpTypeUpdate: newest}).Run(context.Background())
+				if strings.Contains(res.Remedy, "--resume") {
+					t.Errorf("remedy %q offers a resume to a record with no id", res.Remedy)
+				}
+			})
+		}
 	})
 
 	// --abandon ends the rotation an abandonment that did not finish names;
