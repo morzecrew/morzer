@@ -886,6 +886,29 @@ func TestAnInstallationLeavesAnothersServicesAlone(t *testing.T) {
 	refusedFor(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}), "Morzer.demo.app", other.paths.Root())
 }
 
+// A command line names the definition its runner reads last, quoted as Write
+// renders it or bare, as an operator's `sc.exe config` may leave it: only a
+// definition in another tree's makes a registration that tree's (#857).
+func TestAHolderIsReadFromTheLastArgument(t *testing.T) {
+	h := newRig(t)
+	other := h.otherTree(t)
+	m := h.r.manager(h.cfg)
+	own := filepath.Join(m.dir, "app.json")
+	theirs := filepath.Join(other.r.manager(other.cfg).dir, "app.json")
+	for cmd, want := range map[string]string{
+		`"x" __service-run "` + own + `"`:    "",
+		`"x" __service-run ` + own:           "",
+		`"x" __service-run ` + own + " ":     "",
+		`"x" __service-run "` + theirs + `"`: other.paths.Root(),
+		`"x" __service-run ` + theirs:        other.paths.Root(),
+		`C:\elsewhere.exe`:                   "",
+	} {
+		root, held := m.holder(status{Config: config{Command: cmd}})
+		assert.Equal(t, want, root, cmd)
+		assert.Equal(t, want != "", held, cmd)
+	}
+}
+
 // A task's run another tree registered is not this tree's to delete, as a run
 // a manager that stopped mid-run left is, at the run or at a removal (#857).
 func TestATaskLeavesAnotherTreesRunAlone(t *testing.T) {

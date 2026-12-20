@@ -167,10 +167,16 @@ func (m *manager) units() ([]unit, error) {
 // holder is the root of another installation's tree whose definition SCM runs
 // by the registration st, and false where none is: a tree under --root keeps
 // the names the machine's installation uses (#857), and a command line names
-// the definition its runner reads, last.
+// the definition its runner reads, last: quoted, as Write renders it, or bare,
+// as an operator's `sc.exe config` may leave it.
 func (m *manager) holder(st status) (string, bool) {
-	cmd := strings.TrimSuffix(st.Config.Command, `"`)
-	return nativehost.Elsewhere(cmd[strings.LastIndex(cmd, `"`)+1:], filepath.Dir(m.dir), m.product)
+	last := strings.TrimRight(st.Config.Command, " \t")
+	if quoted, ok := strings.CutSuffix(last, `"`); ok {
+		last = quoted[strings.LastIndex(quoted, `"`)+1:]
+	} else {
+		last = last[strings.LastIndexAny(last, " \t")+1:]
+	}
+	return nativehost.Elsewhere(last, filepath.Dir(m.dir), m.product)
 }
 
 // refuseHeld refuses, before anything is written, a service of p, or the run
