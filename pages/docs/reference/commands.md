@@ -353,6 +353,12 @@ needs the same `--set` again. A value that differs, or one the run was not
 given, is refused by name; change it after the update with
 [`config set`](parameters.md#changing-one-after-install).
 
+An update stopped by ctrl-C, a SIGTERM or `--timeout` is rolled back as a
+failed one is, and exits 130, or 12 if the rollback does not complete. So
+`--resume` continues one whose process died, one stopped past the point it can
+no longer be rolled back over or once it recorded the new release, and a resume
+that was itself stopped.
+
 A `--resume` also starts behind the point its run could no longer be rolled back
 over, such as migrations the release it replaced cannot read. The journal
 records it on the step that passed it, so a failure in the resumed run is not
@@ -411,7 +417,9 @@ the older release up over it, recording the schema the backup holds. A backup
 taken on a newer release than the one returned to is refused. Destructive, as
 `restore` is: it requires `--force` and `--confirm <installation-id>`, and runs
 as a `restore` in the journal, with the release it returned to in its
-`return_to` flag. An interrupted one is finished with
+`return_to` flag. Interrupted before the backup goes back, it puts the newer
+release's files back and leaves it serving, exiting 130, or 12 if that does
+not complete; once the backup is going back, it is finished with
 `morzer restore --resume --force --confirm <installation-id>`.
 [Rolling back](../operating/rolling-back.md#when-rollback-is-not-the-answer)
 has the order of its steps.

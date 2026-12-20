@@ -270,17 +270,11 @@ func TestAResumedUpdateKeepsAllowOlder(t *testing.T) {
 	later := h.Deps.Now().Add(time.Minute)
 	h.Deps.Now = func() time.Time { return later }
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	h.Runtime.OnCall = func(method string) {
-		if method == "Up" {
-			cancel()
-		}
-	}
-	first, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{To: "1.2.0", AllowOlder: true})
-	require.Error(t, err)
-	require.Equal(t, domain.StatusInterrupted, first.Record.Status, "%v", err)
-	h.Runtime.OnCall = nil
+	// Killed rather than interrupted, which before the point of no return
+	// is rolled back and not resumed (#813).
+	crashAt(t, h, "Up", func() {
+		_, _ = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{To: "1.2.0", AllowOlder: true})
+	})
 
 	_, err = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{
 		To: "1.2.0", Options: ops.Options{Resume: true},
@@ -302,18 +296,11 @@ func TestAResumeKeepsAllowOlderOnlyForTheSameRelease(t *testing.T) {
 	later := h.Deps.Now().Add(time.Minute)
 	h.Deps.Now = func() time.Time { return later }
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	h.Runtime.OnCall = func(method string) {
-		if method == "Up" {
-			cancel()
-		}
-	}
+	crashAt(t, h, "Up", func() {
+		_, _ = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{To: "1.2.0", AllowOlder: true})
+	})
 	// An older release than 1.3.0 in the store, other than the one the
-	// interrupted run was installing.
-	_, err = ops.Update(ctx, h.Deps, ops.UpdateOptions{To: "1.2.0", AllowOlder: true})
-	require.Error(t, err)
-	h.Runtime.OnCall = nil
+	// killed run was installing.
 
 	other := filepath.Join(t.TempDir(), "bundle-1.1.0")
 	copyBundle(t, testBundlePath(t), other)

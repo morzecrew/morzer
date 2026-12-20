@@ -331,6 +331,11 @@ type Options struct {
 	// replace it (RFC 0048 decision 4): the tick checked before the update,
 	// and a file can appear while the backup runs.
 	Unattended bool
+
+	// undo is the operation whose render keeps on disk what it replaces,
+	// for its own undo and a resumed run's (#813): the ID of its first run,
+	// which a resume keeps. Empty keeps it in memory alone.
+	undo string
 }
 
 // NewOperationID returns a ULID: lexicographically sortable and

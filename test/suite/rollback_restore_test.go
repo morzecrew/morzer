@@ -244,31 +244,28 @@ func TestAReturnRefusesWhatItCannotReturnWith(t *testing.T) {
 	}
 }
 
-// Cut off before the pointer moves or after, `restore --resume` finishes the
-// return, from either release.
+// Killed before the pointer moves, or cut off after, `restore --resume`
+// finishes the return, from either release. Cut off before the data, it is
+// rolled back instead (#813).
 func TestAnInterruptedReturnIsFinishedByRestoreResume(t *testing.T) {
 	for _, at := range []string{"Down", "Up"} {
 		t.Run("at "+at, func(t *testing.T) {
 			h, inst, rebind := returnHarness(t)
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			h.Runtime.OnCall = func(method string) {
-				if method == at {
-					cancel()
-				}
+			if at == "Down" {
+				crashAt(t, h, at, func() { _, _ = returnWith(context.Background(), h, inst, "") })
+			} else {
+				cancelAt(h, at, func(ctx context.Context) {
+					result, err := returnWith(ctx, h, inst, "")
+					require.Error(t, err)
+					require.Equal(t, domain.StatusInterrupted, result.Record.Status)
+					assert.Contains(t, domain.AsError(err).Hint, "morzer restore --resume")
+				})
 			}
-			h.Runtime.Fail[at] = context.Canceled
-			result, err := returnWith(ctx, h, inst, "")
-			require.Error(t, err)
-			require.Equal(t, domain.StatusInterrupted, result.Record.Status)
-			assert.Contains(t, domain.AsError(err).Hint, "morzer restore --resume")
-			h.Runtime.OnCall = nil
-			delete(h.Runtime.Fail, at)
 
 			// A new command, so a new engine, bound to wherever the
 			// pointer was left.
 			rebind()
-			result, err = ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+			result, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
 				Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
 			})
 			require.NoError(t, err)
@@ -446,9 +443,9 @@ func TestAReturnWhoseKeyCannotDecryptTheBackupIsRefusedBeforeTheStop(t *testing.
 	assert.Equal(t, "14", readSchemaMarker(t, h), "the backup was put back")
 }
 
-// interruptReturnAt cuts a return off as it makes a runtime call, before
-// anything is written, and hands back a fresh engine as the next command
-// would have.
+// interruptReturnAt cuts a return off as it makes a runtime call, past the
+// point of no return, and hands back a fresh engine as the next command would
+// have.
 func interruptReturnAt(t *testing.T, h *harness, inst domain.Installation, rebind func(), call string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -467,6 +464,14 @@ func interruptReturnAt(t *testing.T, h *harness, inst domain.Installation, rebin
 	rebind()
 }
 
+// crashReturnAt is interruptReturnAt for a process that dies as it makes the
+// call: an interruption there, before the data, would be rolled back (#813).
+func crashReturnAt(t *testing.T, h *harness, inst domain.Installation, rebind func(), call string) {
+	t.Helper()
+	crashAt(t, h, call, func() { _, _ = returnWith(context.Background(), h, inst, "") })
+	rebind()
+}
+
 func resumeReturn(h *harness, inst domain.Installation) (ops.Result, error) {
 	return ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
 		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
@@ -479,8 +484,10 @@ func resumeReturn(h *harness, inst domain.Installation) (ops.Result, error) {
 func TestAReturnIsResumedOnlyWhereItLeftOff(t *testing.T) {
 	t.Run("after an apply", func(t *testing.T) {
 		h, inst, rebind := returnHarness(t)
-		interruptReturnAt(t, h, inst, rebind, "Down")
-		_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+		crashReturnAt(t, h, inst, rebind, "Down")
+		_, err := ops.ClearIntervention(context.Background(), h.Deps, "")
+		require.NoError(t, err)
+		_, err = ops.Apply(context.Background(), h.Deps, ops.Options{})
 		require.NoError(t, err)
 		h.Runtime.Calls = nil
 
@@ -517,7 +524,7 @@ func TestAReturnIsResumedOnlyWhereItLeftOff(t *testing.T) {
 	// is installed.
 	t.Run("onto a release it was not between", func(t *testing.T) {
 		h, inst, rebind := returnHarness(t)
-		interruptReturnAt(t, h, inst, rebind, "Pull")
+		crashReturnAt(t, h, inst, rebind, "Pull")
 		ctx := context.Background()
 		current, err := h.Deps.State.CurrentRelease(ctx)
 		require.NoError(t, err)
@@ -534,7 +541,7 @@ func TestAReturnIsResumedOnlyWhereItLeftOff(t *testing.T) {
 		h, inst, rebind := returnHarness(t)
 		// Before the stop: a resume past it has stopped the product,
 		// and the step that stages asks again itself.
-		interruptReturnAt(t, h, inst, rebind, "Pull")
+		crashReturnAt(t, h, inst, rebind, "Pull")
 		h.Deps.Backup = noRoom{h.Deps.Backup}
 		h.Runtime.Calls = nil
 
@@ -681,23 +688,21 @@ func TestAnInterruptedReturnCanBeFinishedWithAParameterOnlyTheNewerDeclares(t *t
 			require.NoError(t, err)
 			require.Equal(t, "on", installed.Parameters["beta"])
 
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			h.Runtime.OnCall = func(method string) {
-				if method == at {
-					cancel()
-				}
+			// Before the data, killed: cut off there, it is rolled back
+			// (#813).
+			if at == "Pull" {
+				crashAt(t, h, at, func() { _, _ = returnWith(context.Background(), h, inst, "") })
+			} else {
+				cancelAt(h, at, func(ctx context.Context) {
+					result, err := returnWith(ctx, h, inst, "")
+					require.Error(t, err)
+					require.Equal(t, domain.StatusInterrupted, result.Record.Status)
+				})
 			}
-			h.Runtime.Fail[at] = context.Canceled
-			result, err := returnWith(ctx, h, inst, "")
-			require.Error(t, err)
-			require.Equal(t, domain.StatusInterrupted, result.Record.Status)
-			h.Runtime.OnCall = nil
-			delete(h.Runtime.Fail, at)
 			require.Equal(t, left, installedVersion(context.Background(), t, h))
 
 			rebind()
-			result, err = ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+			result, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
 				Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
 			})
 			require.NoError(t, err)

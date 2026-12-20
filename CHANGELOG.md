@@ -256,6 +256,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migrated database. Each step's journal record now carries it as
   `no_return`.
 
+- An `update` or a `rollback --restore` stopped by ctrl-C, a SIGTERM or
+  `--timeout` before its point of no return is now rolled back at once, as a
+  failed one is, and exits 130: run it again (#813). Before, it stayed
+  interrupted, and until somebody resumed it the release still serving ran
+  over the configuration and secrets rendered for the other one. Past the
+  point, once it has recorded the new release, or when it was itself a
+  resume, it is left for `--resume`, as before. The update keeps a copy of
+  each configuration file it replaces under the manager's `undo` directory,
+  mode 0600, until it records the new release or is rolled back, so a run
+  resumed after a crash that then fails puts back what the first run
+  replaced, where the file still holds what that run wrote. Its render used
+  to find the files already written and skip, leaving nothing to put back.
+
+- An operation stopped by ctrl-C, a SIGTERM or `--timeout` whose rollback
+  then does not complete, an `installation import` among them, now exits 12
+  rather than 130 (#813). What it left needs a person, and a script reading
+  130 as a clean cancellation would not look.
+
 - `morzer restore` and `morzer rollback --restore` refuse a key that cannot
   decrypt the backup, the one `--identity` names or this machine's own,
   before anything stops, naming `--identity` (#815). Only the header of each

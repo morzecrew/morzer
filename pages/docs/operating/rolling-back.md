@@ -133,7 +133,8 @@ left there. It is a restore, so it is destructive and confirmed as one:
 1. The backup is verified and checked against the older release, and the older
    release's configuration and images are prepared, while the newer one still
    serves. A refusal here changes nothing, and a failure puts back the newer
-   release's secrets and configuration and leaves it serving.
+   release's secrets and configuration and leaves it serving. So does ctrl-C,
+   a SIGTERM or `--timeout`; run the return again.
 2. The newer release stops, its one-off `run` containers with it, and the
    backup goes back with the *older* release's restore hook, its volumes into
    the older release's project.
@@ -142,12 +143,12 @@ left there. It is a restore, so it is destructive and confirmed as one:
 
 Once the backup starts going back, nothing is undone: starting the newer release over the older data
 would let its migrations carry it forward again. A failure there needs a person,
-as a restore's does, and an interrupted one is finished with `morzer restore
---resume --force --confirm <installation-id>`. Until then, `apply`, `start`
-and the start at boot are held back, since they would start the release the
-pointer names over the older data; `morzer status --clear-intervention` gives
-the return up. The journal records it as a `restore` that names the release
-it returned to.
+as a restore's does, and one interrupted there, or whose process died, is
+finished with `morzer restore --resume --force --confirm <installation-id>`.
+Until then, `apply`, `start` and the start at boot are held back, since they
+would start the release the pointer names over the older data; `morzer status
+--clear-intervention` gives the return up. The journal records it as a
+`restore` that names the release it returned to.
 
 A plain `morzer restore` is the other way: it puts a backup back under the
 *currently installed* release and runs that release's migrations over it, so the
