@@ -811,6 +811,21 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 							"or with `--component volumes` to put back the volumes alone: %s",
 						freshRestoreCommand(*prior, inst.ID))
 				}
+				// Components that put back nothing of it likewise, pointed at
+				// the fresh restore of what it holds, if a restore puts back
+				// any of it (#860).
+				if err := manifest.CheckRestoresSomething(opts.Components, rel.Version(), declared); err != nil {
+					restorable := manifest.Restorable(declared)
+					if len(restorable) == 0 {
+						return Result{}, err
+					}
+					fresh := *prior
+					fresh.Flags = maps.Clone(prior.Flags)
+					fresh.Flags[flagComponents] = joinComponents(restorable)
+					return Result{}, domain.AsError(err).WithHint(
+						"a resume keeps the components it was started with; restore again from the start: %s",
+						freshRestoreCommand(fresh, inst.ID))
+				}
 				// And a backup the release's narrowed backup hook never wrote
 				// into, should the release have changed since: an interrupted
 				// restore holds no update back.
@@ -843,6 +858,11 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// records a restore that never began.
 		_, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore, d.platform())
 		if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
+			return Result{}, err
+		}
+		// And components that put back nothing of it, which stopped the
+		// services and started them again for nothing (#860).
+		if err := manifest.CheckRestoresSomething(opts.Components, rel.Version(), declared); err != nil {
 			return Result{}, err
 		}
 		if err := manifest.CheckHookCapture(opts.Components, declared, rel.Manifest.NarrowsOperation(domain.OpBackup)); err != nil {
@@ -1041,17 +1061,23 @@ const (
 	flagCrossInstallation = "allow_cross_installation"
 )
 
+// joinComponents is components as the flag journals them and `--component`
+// takes them.
+func joinComponents(cs []ports.Component) string {
+	names := make([]string, len(cs))
+	for i, c := range cs {
+		names[i] = string(c)
+	}
+	return strings.Join(names, ",")
+}
+
 // restoreFlags journals what a resume needs to restore the same thing again:
 // the backup, the components and the cross-installation flag (RFC 0051
 // decision 8).
 func restoreFlags(backupID string, opts RestoreOptions) map[string]string {
 	flags := map[string]string{flagBackupID: backupID, "force": "true"}
 	if len(opts.Components) > 0 {
-		names := make([]string, len(opts.Components))
-		for i, c := range opts.Components {
-			names[i] = string(c)
-		}
-		flags[flagComponents] = strings.Join(names, ",")
+		flags[flagComponents] = joinComponents(opts.Components)
 	}
 	if opts.AllowCrossInstallation {
 		flags[flagCrossInstallation] = "true"

@@ -180,6 +180,12 @@ func Rollback(ctx context.Context, d *Deps, opts RollbackOptions) (Result, error
 		To:          previous.Version,
 		Steps:       rollbackSteps(d, inst, current, previous, previousRel, opts),
 		Flags:       rollbackFlags(previous, opts),
+		// Before it records the older release, an interrupted rollback
+		// puts the newer one back, as a failed one does: left
+		// interrupted, the newer release would run over the older one's
+		// rendered files, and nothing resumes a rollback (#855). Once it
+		// has recorded it, it stays, as the pointer then says.
+		CompensateInterrupted: true,
 	}
 
 	var result engine.Result
@@ -434,6 +440,15 @@ func rollbackRefusal(r RollbackReport) error {
 
 // rollbackSteps moves the pointer, then converges to the previous release using
 // apply's pipeline.
+//
+// A failure or an interruption before record-state is undone as an update's
+// is (#855): the configuration's undo puts back the files it replaced, the
+// pointer's puts the newer release back on record, and the restore point,
+// undone last, renders the newer release's secrets again and, once the older
+// release's services began to start, brings the newer one back up. The
+// render's copies stay in memory: a rollback is never resumed, so no later
+// process reads them, and on disk they would name the record point-to-previous
+// writes, which record-state writes again (keptUndo).
 func rollbackSteps(
 	d *Deps,
 	inst domain.Installation,
@@ -457,21 +472,28 @@ func rollbackSteps(
 	converge.Leaving = current
 	apply := applySteps(d, inst, previousRel, converge)
 
-	// Preflight, apply's first step, runs before the pointer moves. It aborts
-	// rather than compensates, because it is meant to run before anything
-	// mutates; behind the move, a refusal left the pointer on the previous
-	// release while the current one's containers kept running.
-	steps := []engine.Step{apply[0], stepPointToPrevious(d, current, previous, previousRel)}
-	steps = append(steps, apply[1:]...)
+	// Preflight and load-secrets, the steps before the render, run before the
+	// pointer moves. They abort rather than compensate, because they are meant
+	// to run before anything mutates; behind the move, a refusal left the
+	// pointer on the previous release while the current one's containers kept
+	// running.
+	//
+	// The restore point before the move, so it is undone after it: the newer
+	// release comes back up with the pointer already on it.
+	render := stepIndex(apply, "render-secrets")
+	steps := append(apply[:render:render],
+		stepRestorePoint(d, d.State.LoadInstallation, current, false, ""),
+		stepPointToPrevious(d, current, previous, previousRel))
+	steps = append(steps, apply[render:]...)
 	return append(steps, stepRetireParameters(d, previousRel))
 }
 
 // stepPointToPrevious swaps the release pointer and the current symlink.
 //
 // It runs before convergence rather than after so that the compensation, which
-// runs newest-first and therefore last, has something to undo: a failed
-// rollback must leave the pointer where the operation found it. The final
-// apply step writes the same pointer again, which is idempotent.
+// runs newest-first and therefore after the converge's, has something to undo:
+// a failed rollback must leave the pointer where the operation found it. The
+// final apply step writes the same pointer again, which is idempotent.
 func stepPointToPrevious(d *Deps, current, previous domain.ReleaseRecord, previousRel domain.Release) engine.Step {
 	return engine.Step{
 		ID:          "point-to-previous",

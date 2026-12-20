@@ -201,6 +201,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `morzer restore` whose `--component` put back nothing of the backup
+  stopped the services, started them again and exited 0: `--component
+  volumes` out of a backup that holds no volumes, under a release that
+  declares a `restore` operation, and a selection that leaves out every
+  component a restore puts back, such as `--component config`, out of a
+  backup that holds volumes (#860). It is now refused before anything stops,
+  with exit 10, naming what the backup holds and the `--component` that puts
+  it back; a script that ran such a restore and read exit 0 now gets the
+  refusal. A `--resume` of such a restore that had stopped nothing is refused
+  likewise, naming the fresh restore.
 - On Linux and a Mac, a tree under `--root` got systemd units or launchd jobs
   in the machine's directories, named by its product alone and run as root
   (#821). `init --root /srv/test acme` replaced the units of the machine's
@@ -231,6 +241,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   newest release, so under Windows PowerShell a lookup sent through plain
   http could choose the version installed. The lookup now refuses every hop
   off https, as its downloads do, and names where it went.
+- `install.sh` on a machine with `wget` and no `curl` followed a redirect from
+  https to plain http for every download, the archive, `SHA256SUMS` and the
+  signature alike, so the checksum could come from the same place as a
+  substituted archive (#853). The script now reads back every redirect
+  `wget` followed, from the headers it prints with `-S`, and stops the
+  install before the downloaded binary runs when one left https, naming
+  where it went. GNU wget and busybox wget print them; a `wget` that prints
+  none, as wget2 does, is refused with a request to install `curl`.
+- Two `install.ps1` runs into different folders at once could each read the
+  machine `PATH` before the other wrote it, so the later write dropped the
+  earlier folder while both reported it added (#854). The edit now takes a
+  lock every install on the machine shares, held for the edit alone; an
+  install kept waiting for it more than 10 seconds stops with `morzer.exe`
+  in place and the `PATH` as it was, and running it again adds the folder.
 - On Windows, `init` found no `sops.exe` beside `morzer.exe` when it ran in a
   folder that held another one, as the installation guide's download leaves
   it: Windows searches that folder first. The manager now searches its own
@@ -276,6 +300,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   replaced, where the file still holds what that run wrote. Its render used
   to find the files already written and skip, leaving nothing to put back.
 
+- A `morzer rollback` stopped by ctrl-C, a SIGTERM or `--timeout` before it
+  records the older release is now rolled back at once, as a failed one is,
+  and exits 130: run it again (#855). Before, it stayed interrupted, and the
+  newer release ran over the older one's configuration and secrets until
+  somebody ran something else. A rollback that fails or is stopped there now
+  also renders the newer release's secrets again and, once the older
+  release's services had begun to start, brings the newer release back up
+  and waits for its health checks, exiting 12 if it does not come back. A
+  failed one used to put back the pointer and the configuration alone,
+  leaving the older release's services running over them without a secret
+  only the newer release declares. Once it has recorded the older release,
+  a stopped rollback is left as it is. A rollback that cannot decrypt the
+  secrets now stops before it moves the pointer; it used to fail with the
+  pointer on the older release and the newer one still running.
+
 - An operation stopped by ctrl-C, a SIGTERM or `--timeout` whose rollback
   then does not complete, an `installation import` among them, now exits 12
   rather than 130 (#813). What it left needs a person, and a script reading
@@ -300,6 +339,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `Ctrl+P`, `?` and the mouse work on the console's setup screen, which now
   opens beside the installations (#790).
+
+- In the console, a review whose plan keeps the running release to bring
+  back on failure and takes no backup, as an update set to skip its backup
+  does, said a backup is taken first. It now says what it keeps, as it does
+  for a `rollback`.
 
 - In the console, with a service's log open, moving to another service in the
   Services list shows that service's log, where it went on showing the first.

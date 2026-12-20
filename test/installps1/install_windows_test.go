@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -550,10 +552,8 @@ func TestInstallPs1HoldsTheLockThroughThePathEdit(t *testing.T) {
 			r, m := newRelease(t, version, nil), newMachine(t)
 			gate := t.TempDir()
 			ready, proceed := filepath.Join(gate, "ready"), filepath.Join(gate, "go")
-			const edit = "            $key = $PathHive.CreateSubKey($PathKey)\n"
-			paused := edited(t, script(t, r, m), edit,
-				"            [IO.File]::WriteAllText('"+ready+"', '')\n"+
-					"            while (-not (Test-Path -LiteralPath '"+proceed+"')) { Start-Sleep -Milliseconds 50 }\n"+edit)
+			const edit = "$key = $PathHive.CreateSubKey($PathKey)"
+			paused := edited(t, script(t, r, m), edit, pause(ready, proceed)+edit)
 
 			first := command("", shell, paused, version, nil, "-Version", version, "-Dir", m.dir)
 			var stdout, stderr strings.Builder
@@ -585,6 +585,121 @@ func TestInstallPs1HoldsTheLockThroughThePathEdit(t *testing.T) {
 			assert.Equal(t, before, readMachinePath(t, m), "the folder was added to the PATH twice")
 		})
 	}
+}
+
+// Two installs into different folders at once each add their folder to the
+// machine PATH (#854). The edit reads the value, appends and writes it back,
+// and the folder's lock cannot keep a second install out of it when that
+// install is into another folder, so a lock the whole machine shares does.
+// The first install pauses inside its edit, after its read; the second, into
+// another folder, must wait for it rather than read the same value, which
+// would leave one folder or the other off the PATH.
+func TestInstallPs1AddsTwoFoldersInstalledAtOnce(t *testing.T) {
+	r := newRelease(t, version, nil)
+	m, other := newMachine(t), newMachine(t)
+	require.Equal(t, m.pathKey, other.pathKey, "the two installs must edit one PATH")
+	const before = `%SystemRoot%\system32;C:\Tools`
+	writeMachinePath(t, m, before)
+
+	gate := t.TempDir()
+	ready, proceed, reached := filepath.Join(gate, "ready"), filepath.Join(gate, "go"), filepath.Join(gate, "reached")
+	const read = "if (-not (OnPath $current $Dir)) {"
+	first := command("", "powershell", edited(t, script(t, r, m), read, pause(ready, proceed)+read),
+		version, nil, "-Version", version, "-Dir", m.dir)
+	var stdout, stderr strings.Builder
+	first.Stdout, first.Stderr = &stdout, &stderr
+	require.NoError(t, first.Start())
+	t.Cleanup(func() { _ = os.WriteFile(proceed, nil, 0o600); _ = first.Wait() })
+	require.Eventually(t, func() bool { _, err := os.Stat(ready); return err == nil }, time.Minute, 50*time.Millisecond,
+		"the first install never read the PATH: %s%s", &stdout, &stderr)
+
+	// The second says when it has come to the edit, before it takes the
+	// lock: what it does from there is what this test is about.
+	const edit = "if (-not $onPath -and -not $NoModifyPath) {\n"
+	second := command("", "powershell", edited(t, script(t, r, other), edit, edit+"[IO.File]::WriteAllText('"+reached+"', '')\n"),
+		version, nil, "-Version", version, "-Dir", other.dir)
+	var stdout2, stderr2 strings.Builder
+	second.Stdout, second.Stderr = &stdout2, &stderr2
+	require.NoError(t, second.Start())
+	done := make(chan error, 1)
+	go func() { done <- second.Wait() }()
+	require.Eventually(t, func() bool { _, err := os.Stat(reached); return err == nil }, time.Minute, 50*time.Millisecond,
+		"the second install never came to the PATH edit: %s%s", &stdout2, &stderr2)
+
+	var secondErr error
+	ended := false
+	select {
+	case secondErr = <-done:
+		ended = true
+		t.Errorf("the second install edited the PATH while the first was inside its edit: %s%s", &stdout2, &stderr2)
+	case <-time.After(3 * time.Second):
+	}
+	require.NoError(t, os.WriteFile(proceed, nil, 0o600))
+	require.NoError(t, first.Wait(), "%s%s", &stdout, &stderr)
+	if !ended {
+		secondErr = <-done
+	}
+	require.NoError(t, secondErr, "%s%s", &stdout2, &stderr2)
+	assert.Equal(t, before+";"+m.dir+";"+other.dir, readMachinePath(t, m))
+}
+
+// pathLock is the name of the lock every install takes around its edit of the
+// machine PATH.
+const pathLock = `Global\morzer-install-path`
+
+// An install that finds the PATH's lock held past its wait refuses, saying
+// so, and leaves the PATH as it was, with morzer.exe already in place; a run
+// once the lock is free adds the folder. A lock that an install which ended
+// inside its edit left abandoned is taken, not refused.
+func TestInstallPs1WaitsForTheLockOnThePath(t *testing.T) {
+	t.Run("held", func(t *testing.T) {
+		r, m := newRelease(t, version, nil), newMachine(t)
+		const before = `%SystemRoot%\system32`
+		writeMachinePath(t, m, before)
+		name, err := windows.UTF16PtrFromString(pathLock)
+		require.NoError(t, err)
+		// A mutex belongs to the thread that took it.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		held, err := windows.CreateMutex(nil, true, name)
+		require.NoError(t, err)
+		defer func() { _ = windows.ReleaseMutex(held); _ = windows.CloseHandle(held) }()
+
+		res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir)
+		require.Equal(t, 1, res.code, res.all())
+		assert.Contains(t, res.stderr, "another install has held the lock on the machine PATH")
+		assert.Equal(t, before, readMachinePath(t, m))
+		assert.Equal(t, "morzer "+version, reports(t, m.target(), version))
+
+		require.NoError(t, windows.ReleaseMutex(held))
+		res = run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir)
+		require.Equal(t, 0, res.code, res.all())
+		assert.Equal(t, before+";"+m.dir, readMachinePath(t, m))
+	})
+
+	t.Run("abandoned", func(t *testing.T) {
+		r, m := newRelease(t, version, nil), newMachine(t)
+		name, err := windows.UTF16PtrFromString(pathLock)
+		require.NoError(t, err)
+		// Kept open, so the mutex outlives the process that abandons it.
+		open, err := windows.CreateMutex(nil, false, name)
+		require.NoError(t, err)
+		defer func() { _ = windows.CloseHandle(open) }()
+		out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command",
+			"$m = [Threading.Mutex]::new($false, '"+pathLock+"'); [void]$m.WaitOne(); exit 0").CombinedOutput()
+		require.NoError(t, err, string(out))
+
+		res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir)
+		require.Equal(t, 0, res.code, res.all())
+		assert.Equal(t, m.dir, readMachinePath(t, m))
+	})
+}
+
+// pause is PowerShell that says it has come this far, by making the file
+// ready, then waits until the file proceed exists.
+func pause(ready, proceed string) string {
+	return "[IO.File]::WriteAllText('" + ready + "', ''); " +
+		"while (-not (Test-Path -LiteralPath '" + proceed + "')) { Start-Sleep -Milliseconds 50 }; "
 }
 
 // edited is the script at path with old, which it must hold exactly once,
