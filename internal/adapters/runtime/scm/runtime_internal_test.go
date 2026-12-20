@@ -886,6 +886,43 @@ func TestAnInstallationLeavesAnothersServicesAlone(t *testing.T) {
 	refusedFor(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}), "Morzer.demo.app", other.paths.Root())
 }
 
+// A removal sweeps its own definitions, records and runner copies once SCM
+// holds none of its services, whatever another tree's of the product it
+// holds, as on a host where both ran before one tree per product was the
+// rule (#874).
+func TestARemovalSweepsItsFilesBesideAnotherTreesServices(t *testing.T) {
+	h := newRig(t)
+	other := h.otherTree(t)
+	other.up(t)
+	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
+	h.up(t)
+	// What a removal that deleted its services and could not remove their
+	// files leaves for the next to find.
+	dir := filepath.Join(other.paths.VarDir, "scm")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "bin", "aaaa"), 0o755))
+	for _, name := range []string{"app.json", "app.record.json", filepath.Join("bin", "aaaa", "morzer.exe")} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("{}"), 0o600))
+	}
+
+	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
+	left, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	require.NoError(t, err)
+	assert.Empty(t, left, "the removal kept its definitions while the other tree's services were there")
+	assert.NoDirExists(t, filepath.Join(dir, "bin"))
+	assert.Empty(t, h.f.took(), "the removal touched the other tree's services")
+
+	// Nor does a service SCM listed and then no longer has keep them.
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "app.json"), []byte("{}"), 0o600))
+	h.f.services["Morzer.demo.gone"] = &fakeService{deleted: 0}
+	require.NoError(t, other.r.manager(other.cfg).sweep())
+	assert.NoFileExists(t, filepath.Join(dir, "app.json"), "a service deleted as the removal looked kept its files")
+
+	// While one of its own is there, it keeps them.
+	require.NoError(t, os.WriteFile(filepath.Join(h.paths.VarDir, "scm", "stray.json"), []byte("{}"), 0o600))
+	require.NoError(t, h.r.manager(h.cfg).sweep())
+	assert.FileExists(t, filepath.Join(h.paths.VarDir, "scm", "stray.json"))
+}
+
 // A command line names the definition its runner reads last, quoted as Write
 // renders it or bare, as an operator's `sc.exe config` may leave it: only a
 // definition in another tree's makes a registration that tree's (#857).

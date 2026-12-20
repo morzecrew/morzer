@@ -671,12 +671,24 @@ func (m *manager) dropRuns(ctx context.Context) error {
 }
 
 // sweep removes every definition and record, the copies of morzer.exe, and
-// each task's run folder, once SCM holds no service of the installation: a removal that deleted a
-// service and could not remove its files leaves them for the next to find.
+// each task's run folder, once SCM holds no service of the installation: a
+// removal that deleted a service and could not remove its files leaves them
+// for the next to find. Another tree's services of the product, as on a host
+// where both ran before a host ran a product from one tree only, are not this
+// installation's (#874).
 func (m *manager) sweep() error {
 	names, err := m.host.Services(prefix(m.product))
-	if err != nil || len(names) > 0 {
+	if err != nil {
 		return err
+	}
+	for _, name := range names {
+		st, ok, err := m.host.Query(name)
+		if err != nil {
+			return err
+		}
+		if _, held := m.holder(st); ok && !held {
+			return nil
+		}
 	}
 	left, err := filepath.Glob(filepath.Join(m.dir, "*.json"))
 	if err != nil {
