@@ -103,6 +103,11 @@ administrator**. Windows will not replace a running `morzer.exe`, so the
 update moves it aside to `morzer.exe.old`, which the next `morzer` to start
 removes. A manager started before the update can still be running the old
 file; until it ends, the next `self-update` is refused, exit 4, and says so.
+A scheduled task whose trigger fires between those two renames finds no
+`morzer.exe` and does not start, so once the swap is done `self-update` runs
+each installation's catch-up, as the start at boot does: a backup, update,
+fleet publish or `doctor` that came due meanwhile starts once, and the command
+waits for it to end.
 
 The [console](the-console.md#updating-morzer-itself) runs the same command:
 once a check found a newer morzer, `↑ Update morzer` in its Releases reviews
@@ -134,6 +139,16 @@ administrator**, naming the folder the tasks run `morzer.exe` from,
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Version <version> -RequireSignature -Dir "$env:ProgramFiles\morzer"
+```
+
+`install.ps1` replaces a `morzer.exe` already in place with the same two
+renames, and runs no catch-up after them: a scheduled task whose trigger fires
+in between does not start, and waits for its next trigger. To start each one
+that came due meanwhile, run the start at boot for each installation from the
+same terminal; it converges the installation, then runs the catch-up:
+
+```powershell
+morzer --product <product> apply --startup
 ```
 
 `--dir` matters. Left to itself, the script picks `/usr/local/bin` or

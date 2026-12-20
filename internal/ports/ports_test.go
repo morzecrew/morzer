@@ -547,6 +547,38 @@ func TestUnderKeepsTheTargetTheOperatorNamed(t *testing.T) {
 	}
 }
 
+// Without a restore hook a restore puts back the volumes alone, so a backup
+// that holds none is refused whatever is selected, naming what it holds: the
+// backup engine refused it only once the services were stopped (#814).
+func TestARestoreWithNoHookOfABackupWithNoVolumesIsRefused(t *testing.T) {
+	v := domain.MustParseVersion("1.1.0")
+	noVolumes := ports.BackupManifest{ID: "b4", Components: []ports.ComponentRecord{
+		{Component: ports.ComponentDatabase}, {Component: ports.ComponentConfig},
+	}}
+	for _, selected := range [][]ports.Component{
+		{ports.ComponentVolumes}, {ports.ComponentConfig}, {ports.ComponentVolumes, ports.ComponentManifest},
+	} {
+		err := noVolumes.CheckRestoreHook(selected, v, false)
+		if err == nil || !strings.Contains(err.Error(),
+			"backup b4 holds no volumes, and release 1.1.0 declares no restore operation to put back the rest") {
+			t.Errorf("%v out of a backup with no volumes, under a release with no hook: %v", selected, err)
+		} else if strings.Contains(domain.AsError(err).Hint, "--component volumes") {
+			t.Errorf("%v: the remedy names a restore of volumes the backup does not hold: %q",
+				selected, domain.AsError(err).Hint)
+		}
+		if err := noVolumes.CheckRestoreHook(selected, v, true); err != nil {
+			t.Errorf("%v was refused under a release that declares the hook: %v", selected, err)
+		}
+	}
+	// The database selected is still refused as the database, by name, and
+	// without the volumes for a remedy.
+	err := noVolumes.CheckRestoreHook(nil, v, false)
+	if err == nil || !strings.Contains(err.Error(), "holds the database component, ") ||
+		strings.Contains(domain.AsError(err).Hint, "--component volumes") {
+		t.Errorf("a database with no hook and no volumes: %v", err)
+	}
+}
+
 // A restore needs a restore hook when it puts back a database or files the
 // backup holds, and only then: a backup of volumes alone, a selection that
 // leaves both out, or a release that declares the hook all pass.

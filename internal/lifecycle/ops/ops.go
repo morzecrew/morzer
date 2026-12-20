@@ -68,6 +68,12 @@ type Deps struct {
 	// (RFC 0046 decision 7). Nil in a build that never does.
 	LockerFor func(domain.Paths) ports.Locker
 
+	// SupervisorFor opens the supervisor of another installation, for
+	// `self-update`'s catch-up on Windows: Task Scheduler's adapter reads
+	// the stamps and writes the logs of the installation it was opened for.
+	// Nil in a build that never catches another installation up.
+	SupervisorFor func(domain.Paths) ports.Supervisor
+
 	// Runtime is the adapter for the runtime the installation in hand is
 	// fixed to: SelectRuntime points it there from the installation's
 	// state, and `init` and `installation import` when they learn it.

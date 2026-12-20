@@ -255,6 +255,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migrated database. Each step's journal record now carries it as
   `no_return`.
 
+- `morzer restore` and `morzer rollback --restore` refuse a key that cannot
+  decrypt the backup, the one `--identity` names or this machine's own,
+  before anything stops, naming `--identity` (#815). Only the header of each
+  encrypted component the restore reads is read. `morzer restore` refuses
+  before anything stops another installation's backup without
+  `--allow-cross-installation` too, and a backup holding no volumes under a
+  release that declares no `restore` operation (#814). Each was refused only
+  once the services had stopped, and the restore then needed a person.
 - A restore, a `rollback --restore` or an update stopped by ctrl-C, a
   SIGTERM or `--timeout` once past its point of no return now holds back
   `apply`, `start`, the start at boot and every other command a crashed one
@@ -281,6 +289,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that takes 24-bit colour, because `sudo` drops `COLORTERM`. It now asks the
   terminal, and draws in the palette's own colours when the terminal says it
   takes them.
+
+- On Windows, a scheduled task whose trigger fired between the two renames of
+  a `self-update` found no `morzer.exe`, failed to start and waited for its
+  next trigger, a day later for a daily backup (#826). Once the swap is done,
+  `self-update` now runs each installation's catch-up, as the start at boot
+  does: each scheduled job that came due since its last run starts once. One
+  it cannot start is a warning. `install.ps1` replacing a running manager
+  leaves the same gap and says so in its help, with the command that catches
+  up: `morzer --product <product> apply --startup`.
 
 - `install.sh` and `install.ps1` take the lock `self-update` takes on the
   binary's folder before they change anything in it, and hold it through the

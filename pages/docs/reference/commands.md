@@ -395,7 +395,7 @@ restore from instead.
 | `--to` | Roll back to this installed version rather than the immediate previous one. |
 | `--restore[=<backup-id>]` | Return with a backup taken on the release returned to: the newest such when bare, which after an update is its pre-update backup. |
 | `--confirm` | The installation id, typed to confirm `--restore`. |
-| `--identity` | An age identity that can decrypt the backup `--restore` uses, as `restore --identity` takes one; this machine's own key by default. |
+| `--identity` | An age identity that can decrypt the backup `--restore` uses, as `restore --identity` takes one; this machine's own key by default. A key that is not a recipient of the backup is refused before anything stops. |
 
 Each rollback promotes the release it displaced to *previous*, so a second
 rollback without `--to` returns to where the first started. Reaching a release
@@ -1176,6 +1176,7 @@ waiting to destroy a production database.
 | `--backup` | Backup id. The most recent when omitted. |
 | `--component` | Limit the restore to these components: `database`, `files`, `config`, `manifest`, `volumes`. `secrets`, a retired component, is still accepted for older backups. |
 | `--confirm` | The installation id, typed to confirm a destructive restore. |
+| `--identity` | An age identity that can decrypt the backup; this machine's own key by default. |
 | `--allow-cross-installation` | Restore a backup that belongs to a different installation. |
 
 `--allow-cross-installation` is separate from `--force` because `--force` is
@@ -1199,7 +1200,11 @@ anything.
 
 A backup holding a `database` or `files` is refused, before stopping anything,
 when the installed release declares no `restore` operation to put them back.
-`--component volumes` restores the volumes alone.
+`--component volumes` restores the volumes alone, and a backup with no volumes
+is refused under such a release whatever `--component` names. Refused before
+stopping anything too: another installation's backup without
+`--allow-cross-installation`, and a key, the one `--identity` names or this
+machine's own, that is not a recipient of what the restore reads.
 
 `--resume` finishes an interrupted restore from the step that was cut off, with
 the backup and the components it was started with: `--backup`, `--component`
@@ -1326,6 +1331,14 @@ order:
    start removes `morzer.exe.old`.
 7. It records a `manager-update` operation, with the old and new versions, in
    each installation's journal, then releases the locks.
+8. On Windows, a scheduled task whose trigger fired between the two renames
+   found no `morzer.exe` and did not start, and Task Scheduler leaves it to
+   its next trigger. So once the locks are released, it runs each
+   installation's catch-up, as the start at boot does: each scheduled
+   backup, update, fleet publish and `doctor` that came due since its last
+   run starts once, one at a time, and the command waits for each to end.
+   `--timeout` does not bound it. One it cannot start is a warning, since
+   the swap succeeded.
 
 It only moves forward. A release older than this one, named with `--to` or
 carried by `--from`, is refused at exit 2. Moving back is a re-run of

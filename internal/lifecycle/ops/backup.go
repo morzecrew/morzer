@@ -788,8 +788,24 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// pointed at the fresh one, since a resume keeps its components.
 		if stoppedNothing(*prior) {
 			if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
+				// Another installation's backup likewise, with the choice
+				// the restore was started with.
+				if err := refuseOtherInstallationsBackup(manifest, inst.ID, opts.AllowCrossInstallation); err != nil {
+					allowed := *prior
+					allowed.Flags = maps.Clone(prior.Flags)
+					allowed.Flags[flagCrossInstallation] = "true"
+					return Result{}, domain.AsError(err).WithHint(
+						"if this machine is a rebuild of that one, run `morzer installation import <export> "+
+							"--identity <key>` first; otherwise restore again from the start, allowing it: %s",
+						freshRestoreCommand(allowed, inst.ID))
+				}
 				_, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore, d.platform())
 				if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
+					// With no volumes, only another release restores it,
+					// which no resume can be.
+					if len(manifest.VolumeRecords()) == 0 {
+						return Result{}, err
+					}
 					return Result{}, domain.AsError(err).WithHint(
 						"restore again from the start under a release that declares a `restore` operation, "+
 							"or with `--component volumes` to put back the volumes alone: %s",
@@ -815,6 +831,12 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		if !manifest.HoldsProductData() {
 			return Result{Summary: fmt.Sprintf(
 				"backup %s holds no product data, so there is nothing to restore", ref.ID)}, nil
+		}
+		// Another installation's backup, before the key is asked about: a
+		// machine that was initialised rather than imported has a key the
+		// backup is not encrypted to, and the remedy is the import.
+		if err := refuseOtherInstallationsBackup(manifest, inst.ID, opts.AllowCrossInstallation); err != nil {
+			return Result{}, err
 		}
 		// A database with no restore hook to put it back, refused here and
 		// not in a step: before anything stops, and before the journal
@@ -860,8 +882,10 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// since the check sweeps what a killed restore staged, and before
 		// it that could be the staging of a restore still running (RFC 0081
 		// decision 36). Not in a dry run, which runs no step's check either.
+		// The key is asked about again too: its path is not journaled, and
+		// the resume's may be another (#815).
 		if prior != nil && stoppedNothing(*prior) && !opts.DryRun {
-			if err := checkStagingSpace(ctx, d, inst, rel, ref, opts); err != nil {
+			if err := checkStaging(ctx, d, inst, rel, ref, opts); err != nil {
 				return err
 			}
 		}
@@ -1288,8 +1312,9 @@ func putsBackDatabase(manifest ports.BackupManifest, selected []ports.Component)
 	})
 }
 
-// stepCheckStagingSpace refuses a restore whose staging will not fit, while the
-// product is still up (RFC 0081 decision 26).
+// stepCheckStagingSpace refuses a restore whose staging will not fit, or whose
+// key cannot decrypt what it stages (#815), while the product is still up (RFC
+// 0081 decision 26).
 //
 // Each part on its own, as the two steps over the data stage them: the volumes'
 // staging is removed before the hook's begins, so their sum would refuse a
@@ -1309,7 +1334,7 @@ func putsBackDatabase(manifest ports.BackupManifest, selected []ports.Component)
 func stepCheckStagingSpace(d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions) engine.Step {
 	return engine.Step{
 		ID:          "check-space",
-		Description: "check there is room to stage the backup",
+		Description: "check there is room and a key to stage the backup",
 		Restartable: true,
 		OnFailure:   engine.Abort,
 		Timeout:     helperPullTimeout + time.Minute,
@@ -1322,7 +1347,7 @@ func stepCheckStagingSpace(d *Deps, inst domain.Installation, rel domain.Release
 					return err
 				}
 			}
-			return checkStagingSpace(ctx, d, inst, rel, ref, opts)
+			return checkStaging(ctx, d, inst, rel, ref, opts)
 		},
 	}
 }
@@ -1370,9 +1395,10 @@ func (d *Deps) restoresAVolume(ctx context.Context, ref ports.BackupRef, opts Re
 	return err != nil || len(manifest.VolumeRecords()) > 0
 }
 
-// checkStagingSpace asks the engine whether each part a restore stages fits, on
-// its own, since each part's staging is removed before the next begins.
-func checkStagingSpace(
+// checkStaging asks the engine whether each part a restore stages fits, on its
+// own, since each part's staging is removed before the next begins, and
+// whether the key the restore was given, or this machine's, decrypts it.
+func checkStaging(
 	ctx context.Context, d *Deps, inst domain.Installation, rel domain.Release, ref ports.BackupRef, opts RestoreOptions,
 ) error {
 	for _, part := range []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook} {
@@ -1381,6 +1407,9 @@ func checkStagingSpace(
 			return err
 		}
 		if err := d.Backup.CheckStagingSpace(ctx, ref, bound); err != nil {
+			return err
+		}
+		if err := d.Backup.CheckIdentity(ctx, ref, bound); err != nil {
 			return err
 		}
 	}

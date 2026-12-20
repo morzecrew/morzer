@@ -25,6 +25,7 @@ import (
 	"github.com/morzecrew/morzer/internal/infra/state"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/fakes"
 )
 
 // managerScript stands in for a manager binary: it answers `version --json`
@@ -397,6 +398,116 @@ func TestSelfUpdateWithNothingNewerReplacesNothing(t *testing.T) {
 			assert.False(t, res.Updated)
 			assert.Equal(t, tc.running, s.reports(t))
 			assert.Empty(t, s.managerUpdates(t, "demo"))
+		})
+	}
+}
+
+// afterSwap is an installation's supervisor that catches up as Task
+// Scheduler's does, saying what it was asked for, what binary was at the
+// manager's path then, and whether the installation's lock was free.
+type afterSwap struct {
+	*fakes.Supervisor
+	s     *selfUpdateHost
+	paths domain.Paths
+	asked *[]string
+	err   error
+}
+
+func (a *afterSwap) CatchUp(ctx context.Context, p ports.UnitParams) ([]string, error) {
+	reports, err := a.s.Deps.ManagerUnpacker.Version(ctx, a.s.Deps.ManagerPath)
+	require.NoError(a.s.t, err)
+	release, err := lock.New(a.paths.LockDir()).Acquire(ctx, "deployment", ports.LockOptions{})
+	if err == nil {
+		_ = release()
+	}
+	*a.asked = append(*a.asked, fmt.Sprintf("%s for %s on %s, lock free %t",
+		a.paths.Product, p.Product, reports, err == nil))
+	// As Task Scheduler's adapter, a job counts as ran only when it started
+	// and nothing failed it.
+	if a.err != nil {
+		return nil, a.err
+	}
+	return []string{backupTask(p.Product)}, nil
+}
+
+// backupTask is the name Task Scheduler gives product's backup task.
+func backupTask(product string) string { return `\Morzer\` + product + `\backup` }
+
+// On Windows a swap is two renames, and a task whose trigger fires between
+// them fails to start. Once the swap's locks are released, self-update has
+// each installation's supervisor catch up what came due, and one that cannot
+// is a warning on a swap that succeeded (#826). Elsewhere one rename leaves
+// no gap, and a self-update that swapped nothing has none either.
+func TestSelfUpdateOnWindowsCatchesEachInstallationUp(t *testing.T) {
+	ctx := context.Background()
+	windows := func(t *testing.T, running string, fail string) (*selfUpdateHost, *[]string) {
+		s := newSelfUpdateHost(t, running)
+		s.Deps.Platform = "windows"
+		var asked []string
+		s.Deps.Bus = events.NewBus()
+		s.Deps.Bus.SubscribeFunc(func(e events.Event) {
+			if e.Kind == events.KindMessage && strings.HasPrefix(e.Message, "caught up ") {
+				asked = append(asked, e.Message)
+			}
+		})
+		s.Deps.SupervisorFor = func(p domain.Paths) ports.Supervisor {
+			c := &afterSwap{Supervisor: fakes.NewSupervisor(), s: s, paths: p, asked: &asked}
+			if p.Product == fail {
+				c.err = domain.Internal(nil, "Task Scheduler did not start \\Morzer\\%s\\backup within 1m0s", fail)
+			}
+			return c
+		}
+		return s, &asked
+	}
+
+	s, asked := windows(t, "0.12.0", "")
+	res, err := ops.SelfUpdate(ctx, s.Deps, ops.SelfUpdateOptions{})
+	require.NoError(t, err)
+	assert.True(t, res.Updated)
+	assert.Equal(t, []string{
+		"demo for demo on 0.13.0, lock free true",
+		"caught up demo's " + backupTask("demo"),
+		"other for other on 0.13.0, lock free true",
+		"caught up other's " + backupTask("other"),
+	}, *asked, "each installation caught up by its own supervisor, after the swap, with its lock free")
+	assert.Empty(t, res.Warnings)
+
+	s, asked = windows(t, "0.12.0", "demo")
+	res, err = ops.SelfUpdate(ctx, s.Deps, ops.SelfUpdateOptions{})
+	require.NoError(t, err, "the swap succeeded")
+	assert.True(t, res.Updated)
+	assert.Equal(t, []string{
+		"demo for demo on 0.13.0, lock free true",
+		"other for other on 0.13.0, lock free true",
+		"caught up other's " + backupTask("other"),
+	}, *asked, "one failed catch-up does not stop the next, and says nothing ran")
+	assert.Equal(t, []string{"cannot start demo's scheduled tasks that came due during the swap: " +
+		"Task Scheduler did not start \\Morzer\\demo\\backup within 1m0s; " +
+		"`morzer --product demo apply --startup` starts them"}, res.Warnings)
+
+	// A supervisor that runs every missed schedule itself is asked nothing.
+	s, asked = windows(t, "0.12.0", "")
+	s.Deps.SupervisorFor = func(domain.Paths) ports.Supervisor { return fakes.NewSupervisor() }
+	res, err = ops.SelfUpdate(ctx, s.Deps, ops.SelfUpdateOptions{})
+	require.NoError(t, err)
+	assert.True(t, res.Updated)
+	assert.Empty(t, res.Warnings)
+	assert.Empty(t, *asked)
+
+	for name, tc := range map[string]struct {
+		platform, running string
+		opts              ops.SelfUpdateOptions
+	}{
+		"linux":           {"linux", "0.12.0", ops.SelfUpdateOptions{}},
+		"a dry run":       {"windows", "0.12.0", ops.SelfUpdateOptions{DryRun: true}},
+		"nothing to swap": {"windows", "0.13.0", ops.SelfUpdateOptions{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, asked := windows(t, tc.running, "")
+			s.Deps.Platform = tc.platform
+			_, err := ops.SelfUpdate(ctx, s.Deps, tc.opts)
+			require.NoError(t, err)
+			assert.Empty(t, *asked)
 		})
 	}
 }
