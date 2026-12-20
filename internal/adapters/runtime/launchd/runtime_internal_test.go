@@ -377,3 +377,85 @@ func TestUpPutsBackAnEditedPlist(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, os.SameFile(before, after), "an unchanged plist is not replaced")
 }
+
+// otherTree is another installation of "demo", under a root of its own, on
+// the same launchd and its LaunchDaemons: as a tree under --root and the
+// machine's installation of one product are.
+func (h *host) otherTree(t *testing.T) *host {
+	t.Helper()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	health := &passing{}
+	r := New(WithHost(h.f, paths, health), WithDaemonDir(h.r.daemonDir))
+	r.ids, r.poll, r.grace = h.r.ids, h.r.poll, h.r.grace
+	o := &host{r: r, f: h.f, health: health, paths: paths}
+	o.release(t, "1.0.0", map[string]string{"bin/killswitch": "ks-1", "bin/app": "app-1"})
+	return o
+}
+
+// refusedFor asserts err refuses a label launchd holds for the installation
+// under root.
+func refusedFor(t *testing.T, err error, label, root string) {
+	t.Helper()
+	require.Error(t, err)
+	assert.Equal(t, domain.CodePreflight, domain.AsError(err).Code)
+	assert.Equal(t, "launchd holds "+label+" for the installation of demo under "+root+
+		", and this installation would replace it", domain.AsError(err).Message)
+}
+
+// A tree under --root keeps the labels the machine's installation of the
+// product uses, so neither installation replaces the other's jobs: an Up or a
+// task refuses a label launchd holds for another tree, naming it, before it
+// writes anything, and a Down or a stop leaves the other's jobs as they are
+// (#857).
+func TestAnInstallationLeavesAnothersJobsAlone(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	other := h.otherTree(t)
+	boot := filepath.Join(h.r.daemonDir, Label("demo", "killswitch")+".plist")
+	plist, err := os.ReadFile(boot)
+	require.NoError(t, err)
+	wrote := len(h.f.wrote)
+
+	refusedFor(t, other.r.Up(ctx, other.cfg, ports.UpOptions{}), "dev.morzer.demo.app", h.paths.Root())
+	_, err = other.r.RunOneShot(ctx, other.cfg, "killswitch", ports.RunOptions{})
+	refusedFor(t, err, "dev.morzer.demo.app", h.paths.Root())
+	assert.Empty(t, h.f.took(), "a refusal loaded, enabled or booted out a job")
+	assert.Len(t, h.f.wrote, wrote, "a refusal made a user or group")
+	assert.NoDirExists(t, filepath.Join(other.paths.VarDir, "launchd"))
+
+	installed, err := other.r.manager(other.cfg).Installed(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, installed, "the other tree's jobs read as this one's")
+	require.NoError(t, other.r.Stop(ctx, other.cfg, nil, 0))
+	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
+	assert.Empty(t, h.f.took(), "a stop or a removal touched the other tree's jobs")
+	got, err := os.ReadFile(boot)
+	require.NoError(t, err)
+	assert.Equal(t, string(plist), string(got))
+	assert.Empty(t, h.up(t), "the first tree's jobs are not as it left them")
+
+	// Stopped, its job at boot is still its own, by the log its plist names.
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	h.f.took()
+	refusedFor(t, other.r.Up(ctx, other.cfg, ports.UpOptions{}), "dev.morzer.demo.killswitch", h.paths.Root())
+	assert.Empty(t, h.f.took())
+
+	// Once it is gone the other tree may run, and then the first refuses.
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
+	other.up(t)
+	refusedFor(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}), "dev.morzer.demo.app", other.paths.Root())
+}
+
+// A task's run another tree has loaded is not this tree's to boot out, as a
+// run a manager that stopped mid-run left is (#857).
+func TestATaskLeavesAnotherTreesRunAlone(t *testing.T) {
+	h := newHost(t)
+	other := h.otherTree(t)
+	label := Label("demo", "killswitch") + ".run"
+	h.f.jobs[label] = &fakeJob{path: filepath.Join(h.paths.VarDir, "launchd", label+".plist"), running: true, leaving: -1}
+
+	_, err := other.r.RunOneShot(ctx, other.cfg, "killswitch", ports.RunOptions{})
+	refusedFor(t, err, label, h.paths.Root())
+	assert.Empty(t, h.f.took())
+	assert.True(t, h.f.jobs[label].running)
+}

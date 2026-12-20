@@ -31,6 +31,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/adapters/health"
+	lctl "github.com/morzecrew/morzer/internal/adapters/launchctl"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/launchd"
 	"github.com/morzecrew/morzer/internal/domain"
 	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
@@ -134,11 +135,18 @@ type lane struct {
 // through the adapter (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, #660).
 func newLane(t *testing.T) *lane {
 	t.Helper()
-	require.Zero(t, os.Geteuid(), "the launchd lane runs as root: `just test-launchd`")
 	suffix := make([]byte, 4)
 	_, err := rand.Read(suffix)
 	require.NoError(t, err)
-	l := &lane{product: "mzc" + hex.EncodeToString(suffix)}
+	return laneOf(t, "mzc"+hex.EncodeToString(suffix))
+}
+
+// laneOf is newLane for an installation of product, which another lane may
+// be too, under a root of its own.
+func laneOf(t *testing.T, product string) *lane {
+	t.Helper()
+	require.Zero(t, os.Geteuid(), "the launchd lane runs as root: `just test-launchd`")
+	l := &lane{product: product}
 	l.user = "_" + l.product
 
 	root, err := os.MkdirTemp("/var/tmp", l.product+"-")
@@ -466,4 +474,38 @@ func dscl(args ...string) (string, error) {
 		Argv: append([]string{"/usr/bin/dscl", "."}, args...), Timeout: 30 * time.Second, CaptureOutput: true,
 	})
 	return out.Stdout, err
+}
+
+// Another installation of the product, under a root of its own, as a tree
+// under --root beside the machine's is, keeps the labels launchd holds for the
+// first: its Up is refused naming the first's tree, a job loaded from the
+// first's directory says so in its path, and its Down leaves the first's jobs
+// running (#857).
+func TestLaunchdAnInstallationLeavesAnothersJobsAlone(t *testing.T) {
+	ctx := context.Background()
+	first := newLane(t)
+	first.up(t)
+	app, worker := first.pid(t, "app"), first.pid(t, "worker")
+	props, loaded, err := lctl.New(infraexec.New(), lctl.Path).Print(ctx, first.label("worker"))
+	require.NoError(t, err)
+	require.True(t, loaded)
+	loadedFrom, err := os.Stat(props["path"])
+	require.NoError(t, err, "launchd does not say which plist a job was loaded from")
+	written, err := os.Stat(filepath.Join(first.paths.VarDir, "launchd", first.label("worker")+".plist"))
+	require.NoError(t, err)
+	assert.True(t, os.SameFile(loadedFrom, written), "launchd says worker was loaded from %s", props["path"])
+
+	second := laneOf(t, first.product)
+	err = second.rt.Up(ctx, second.cfg, ports.UpOptions{Wait: true, WaitTimeout: time.Minute})
+	require.Error(t, err)
+	assert.Equal(t, "launchd holds "+first.label("app")+" for the installation of "+first.product+" under "+
+		first.paths.Root()+", and this installation would replace it", domain.AsError(err).Message)
+	require.NoError(t, second.rt.Down(ctx, second.cfg, ports.DownOptions{}))
+	assert.Equal(t, app, first.pid(t, "app"), "the second installation's removal touched the first's app")
+	assert.Equal(t, worker, first.pid(t, "worker"), "the second installation's removal touched the first's worker")
+	assert.FileExists(t, filepath.Join(launchd.DaemonDir, first.label("app")+".plist"))
+
+	// The second's cleanup releases the product's users, which the first's
+	// services run as: take the first down before it.
+	require.NoError(t, first.rt.Down(ctx, first.cfg, ports.DownOptions{}))
 }

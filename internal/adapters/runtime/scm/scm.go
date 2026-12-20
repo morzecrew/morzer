@@ -326,12 +326,15 @@ func (r *Runtime) Up(ctx context.Context, cfg ports.RuntimeConfig, opts ports.Up
 	if err != nil {
 		return err
 	}
+	m := r.manager(cfg)
+	if err := m.refuseHeld(p); err != nil {
+		return err
+	}
 	// `morzer start` is an apply: what its stop disabled is brought back,
 	// once nothing Converge refuses is left to refuse.
 	if _, err := p.Refusals(cfg, r.locate(cfg), opts.Services); err != nil {
 		return err
 	}
-	m := r.manager(cfg)
 	if err := m.enableStopped(p.Scope(opts.Services)); err != nil {
 		return err
 	}
@@ -538,9 +541,14 @@ func (r *Runtime) SecretReaders(_ context.Context, product string, services []st
 }
 
 // ReleaseHost deletes the installation's group, once its services are down
-// (p6#3).
+// (p6#3), and leaves it while SCM holds a service of the product: another
+// installation's, as a tree under --root and the machine's share the names,
+// whose accounts are in it (#857).
 func (r *Runtime) ReleaseHost(_ context.Context, product string) error {
 	if err := r.onWindows(); err != nil {
+		return err
+	}
+	if names, err := r.host.Services(prefix(product)); err != nil || len(names) > 0 {
 		return err
 	}
 	return r.host.DeleteGroup(groupName(product))

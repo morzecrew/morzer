@@ -71,6 +71,14 @@ well. Either way, the runtime is fixed for the life of the installation.
 Ask SCM about any of them with `sc.exe qc Morzer.<installation>.<service>` or
 `Get-Service Morzer.<installation>.*`.
 
+A service's name, and its group's, name the installation alone, so a tree
+under `--root` and the machine's own installation of the same product share
+them, and only one of the two can run its services under SCM. `apply`, and
+every command that starts a service or runs a task, refuses, exit 3, a service
+SCM runs for the other one, naming its tree, before it registers anything.
+`installation remove` leaves the other one's services as they are, and the
+group while any of them is there.
+
 ## Stop, start and restart
 
 - **`morzer stop` disables each service, then stops it**, dependants first, so

@@ -829,3 +829,73 @@ func TestARegistrationWrittenAgainKeepsMorzersMark(t *testing.T) {
 	assert.Equal(t, startDisabled, app.st.Config.Start)
 	assert.True(t, app.st.Config.Stopped, "the rewrite took the stop's mark away")
 }
+
+// otherTree is another installation of "demo", under a root of its own, on
+// the same SCM: as a tree under --root and the machine's installation of one
+// product are.
+func (h *rig) otherTree(t *testing.T) *rig {
+	t.Helper()
+	o := newRig(t)
+	o.r.host, o.f = h.f, h.f
+	return o
+}
+
+// refusedFor asserts err refuses a service SCM runs for the installation
+// under root.
+func refusedFor(t *testing.T, err error, name, root string) {
+	t.Helper()
+	require.Error(t, err)
+	assert.Equal(t, domain.CodePreflight, domain.AsError(err).Code)
+	assert.Equal(t, "SCM holds "+name+" for the installation of demo under "+root+
+		", and this installation would replace it", domain.AsError(err).Message)
+}
+
+// A tree under --root keeps the names the machine's installation of the
+// product uses, so neither installation replaces the other's services: an Up
+// or a task refuses a service SCM runs for another tree, naming it, before it
+// writes anything, and a Down, a stop or the group's release leaves the
+// other's services and their group as they are (#857).
+func TestAnInstallationLeavesAnothersServicesAlone(t *testing.T) {
+	h := newRig(t)
+	h.up(t)
+	other := h.otherTree(t)
+	registered := h.f.services["Morzer.demo.app"].st
+
+	refusedFor(t, other.r.Up(ctx, other.cfg, ports.UpOptions{}), "Morzer.demo.app", h.paths.Root())
+	_, err := other.r.RunOneShot(ctx, other.cfg, "migrate", ports.RunOptions{})
+	refusedFor(t, err, "Morzer.demo.app", h.paths.Root())
+	assert.Empty(t, h.f.took(), "a refusal registered, started or stopped a service")
+	assert.NoDirExists(t, filepath.Join(other.paths.VarDir, "scm"))
+
+	installed, err := other.r.manager(other.cfg).Installed(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, installed, "the other tree's services read as this one's")
+	require.NoError(t, other.r.Stop(ctx, other.cfg, nil, 0))
+	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
+	require.NoError(t, other.r.ReleaseHost(ctx, "demo"))
+	assert.Empty(t, h.f.took(), "a stop, a removal or a release touched the other tree's services or group")
+	assert.Equal(t, registered, h.f.services["Morzer.demo.app"].st)
+	assert.Contains(t, h.f.groups, "Morzer.demo")
+	assert.Empty(t, h.up(t), "the first tree's services are not as it left them")
+
+	// Once it is gone the other tree may run, and then the first refuses.
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
+	other.up(t)
+	refusedFor(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}), "Morzer.demo.app", other.paths.Root())
+}
+
+// A task's run another tree registered is not this tree's to delete, as a run
+// a manager that stopped mid-run left is, at the run or at a removal (#857).
+func TestATaskLeavesAnotherTreesRunAlone(t *testing.T) {
+	h := newRig(t)
+	other := h.otherTree(t)
+	run := "Morzer.demo.migrate.run"
+	path, _ := h.r.manager(h.cfg).runFiles("migrate")
+	h.f.services[run] = &fakeService{st: status{State: stateRunning, Config: config{Command: command("x", path)}}, deleted: -1}
+
+	_, err := other.r.RunOneShot(ctx, other.cfg, "migrate", ports.RunOptions{})
+	refusedFor(t, err, run, h.paths.Root())
+	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
+	assert.Empty(t, h.f.took())
+	assert.Equal(t, stateRunning, h.f.services[run].st.State)
+}

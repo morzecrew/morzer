@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -139,6 +140,9 @@ func (m *manager) units() ([]unit, error) {
 		if !ok {
 			continue // deleted since it was listed
 		}
+		if _, held := m.holder(st); held {
+			continue // another installation's (#857)
+		}
 		r := m.read(service)
 		i := nativeplan.Installed{
 			Service: service, Digest: r.Digest, DependsOn: r.DependsOn,
@@ -158,6 +162,37 @@ func (m *manager) units() ([]unit, error) {
 		out = append(out, unit{Installed: i, st: st})
 	}
 	return out, nil
+}
+
+// holder is the root of another installation's tree whose definition SCM runs
+// by the registration st, and false where none is: a tree under --root keeps
+// the names the machine's installation uses (#857), and a command line names
+// the definition its runner reads, last.
+func (m *manager) holder(st status) (string, bool) {
+	cmd := strings.TrimSuffix(st.Config.Command, `"`)
+	return nativehost.Elsewhere(cmd[strings.LastIndex(cmd, `"`)+1:], filepath.Dir(m.dir), m.product)
+}
+
+// refuseHeld refuses, before anything is written, a service of p, or the run
+// of each of runs, that SCM runs for another installation (#857).
+func (m *manager) refuseHeld(p nativeplan.Plan, runs ...string) error {
+	names := make([]string, 0, len(p.Services)+len(runs))
+	for _, service := range slices.Sorted(maps.Keys(p.Services)) {
+		names = append(names, m.name(service))
+	}
+	for _, service := range runs {
+		names = append(names, runName(m.product, service))
+	}
+	for _, name := range names {
+		st, ok, err := m.host.Query(name)
+		if err != nil {
+			return err
+		}
+		if root, held := m.holder(st); ok && held {
+			return nativehost.Held("SCM", name, root, m.product, "delete it with `sc.exe delete "+name+"`")
+		}
+	}
+	return nil
 }
 
 // registeredAs says SCM runs the service as its record says Write registered
@@ -615,6 +650,11 @@ func (m *manager) dropRuns(ctx context.Context) error {
 		service, ok := strings.CutSuffix(name[len(prefix(m.product)):], ".run")
 		if !ok || service == "" || strings.Contains(service, ".") {
 			continue
+		}
+		if st, ok, err := m.host.Query(name); err != nil {
+			return err
+		} else if _, held := m.holder(st); ok && held {
+			continue // another installation's (#857)
 		}
 		path, files := m.runFiles(service)
 		if err := m.drop(ctx, name, m.read(service).StopTimeout, path, files.Stdout, files.Stderr, files.Log); err != nil {

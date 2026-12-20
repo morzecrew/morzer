@@ -207,6 +207,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   since they carry the machine's names, and `installation remove` names
   them: where the machine holds an installation of the same product,
   `morzer init --repair --install-units` writes its own back.
+- Under launchd on a Mac and under scm on Windows, a tree under `--root`
+  registered its services under the machine's own names,
+  `dev.morzer.<installation>.<service>` and `Morzer.<installation>.<service>`
+  (#857). `init --root /srv/test acme` replaced the services of the machine's
+  own `acme` installation, and `installation remove --root /srv/test acme`
+  deleted them and, on Windows, their group `Morzer.acme`. The names stay,
+  and an installation now leaves another's alone: `apply`, and every command
+  that starts a service or runs a task, refuses, exit 3, a service the host's
+  service manager holds for an installation in another tree, naming that
+  tree, before it writes anything; a removal, a stop and `status` read none
+  of the other's services as their own; and on Windows the group stays while
+  a service of the product is left. The machine's installation refuses a
+  tree's services the same way, which that tree's removal takes away.
 - For a tree under `--root`, a release's boot steps were reported as not
   installed, by `apply` and by `doctor`'s `system.boot-steps`, with
   `morzer init --repair --install-units` as the remedy, which installs nothing

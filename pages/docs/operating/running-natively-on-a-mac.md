@@ -70,6 +70,13 @@ A service launchd loads at boot is one that depends on nothing, reads no
 rendered secret and is not a task. Ask launchd about any of them with
 `sudo launchctl print system/dev.morzer.<installation>.<service>`.
 
+A label names the installation alone, so a tree under `--root` and the Mac's
+own installation of the same product share their labels, and only one of the
+two can run its services under launchd. `apply`, and every command that
+starts a service or runs a task, refuses, exit 3, a label launchd holds or
+loads at boot for the other one, naming its tree, before it writes anything.
+`installation remove` leaves the other one's jobs as they are.
+
 ## Stop, start and reboot
 
 - **`sudo morzer stop` disables each service, then stops it**, dependants
