@@ -16,7 +16,14 @@ import (
 // InstallationEntry is one installation as `ls` reports it.
 type InstallationEntry struct {
 	Product string `json:"product"`
-	Path    string `json:"path"`
+
+	// InstallationID is the id `restore --confirm` asks for, as `status`
+	// gives it (#861). Absent on a row whose state was not read far enough
+	// to find it: one skipped, and one whose state will not load, which
+	// carries nothing this manager could not read.
+	InstallationID string `json:"installation_id,omitempty"`
+
+	Path string `json:"path"`
 
 	// Layout is "user" for the installations of the user running the
 	// command, in their own tree, and "system" otherwise (RFC 0023 row 31;
@@ -181,6 +188,7 @@ func (d *Deps) installationEntry(ctx context.Context, product string, opts ListO
 		entry.Problem = domain.AsError(err).Message
 		return entry
 	}
+	entry.InstallationID = inst.ID
 	entry.SchemaVersion = inst.SchemaVersion
 	entry.Mode = inst.Mode
 	entry.Stopped = inst.Stopped
@@ -297,9 +305,14 @@ func (d *Deps) fillServiceCounts(
 // otherwise. Nil is the fail-safe reading -- a later caller that reaches for
 // one gets a panic in a test rather than a silently misdirected operation.
 //
-// What survives is what is genuinely per-machine or per-call: the runtime
-// (which takes its project in every call), the supervisor (which takes its
-// product), and the clocks and registries.
+// What survives is what is per-machine or per-call, or what a caller points at
+// the other installation itself: the clocks and registries; the runtime, which
+// takes its project in every call, and which a caller that asks it about the
+// installation points at that installation's own first, with selectRuntimeFor,
+// as the listing does; and the supervisor, which takes its product. On Windows
+// the supervisor also reads the stamps and writes the logs of the installation
+// it was opened for, so a caller that drives another installation's units
+// opens that installation's with SupervisorFor, as self-update's catch-up does.
 func (d *Deps) forInstallation(product string) *Deps {
 	scoped := *d
 	scoped.Paths = d.Paths.For(product)

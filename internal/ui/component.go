@@ -236,6 +236,10 @@ type Column struct {
 	// name of the thing each row is about would leave rows nothing
 	// identifies.
 	Essential bool
+	// Whole columns are never cut short either: a value somebody copies,
+	// like an id a command asks to be typed, is worth nothing cut. A table
+	// that cannot fit one overflows.
+	Whole bool
 	// Right aligns the column's cells to the right, for counts and sizes.
 	Right bool
 }
@@ -270,7 +274,7 @@ func (d *Doc) Table(indent int, tbl Table) {
 
 	widths := d.widths(tbl)
 	shown, dropped := d.fit(tbl.Columns, widths, indent)
-	d.shrink(shown, widths, indent)
+	d.shrink(tbl.Columns, shown, widths, indent)
 
 	prefix := strings.Repeat(" ", indent)
 	gutter := strings.Repeat(" ", Gutter)
@@ -342,7 +346,7 @@ func (d *Doc) widths(tbl Table) []int {
 				continue
 			}
 			if n := Width(cell); n > widths[i] {
-				if d.screen.Known {
+				if d.screen.Known && !tbl.Columns[i].Whole {
 					n = min(n, d.width)
 				}
 				widths[i] = n
@@ -421,7 +425,7 @@ const minColumnWidth = 12
 // target's error -- makes a two-column table wider than any screen, and every
 // other column then loses its place to a paragraph. The widest column is the
 // one that stopped being a column, so it is the one that gives way.
-func (d *Doc) shrink(shown []int, widths []int, indent int) {
+func (d *Doc) shrink(columns []Column, shown []int, widths []int, indent int) {
 	if !d.screen.Known {
 		return
 	}
@@ -438,7 +442,7 @@ func (d *Doc) shrink(shown []int, widths []int, indent int) {
 	for total() > room {
 		widest, at := 0, -1
 		for _, i := range shown {
-			if widths[i] > widest {
+			if widths[i] > widest && !columns[i].Whole {
 				widest, at = widths[i], i
 			}
 		}

@@ -18,14 +18,19 @@ Lists the installations on this machine. The two spellings are one command:
 `installation list` is where the noun hierarchy puts it.
 
 ```text
-PRODUCT  RELEASE     MODE  UNITS  PATH
-demo     1.4.0                 5  /etc/demo
-sandbox  1.5.0-rc1   dev       0  /etc/sandbox
+PRODUCT  RELEASE    MODE  UNITS  ID                               PATH
+demo     1.4.0                5  inst_01K2Z9QW8ERT6YH3VXNBM5CDFG  /etc/demo
+sandbox  1.5.0-rc1  dev       0  inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE  /etc/sandbox
 ```
 
 Read from the state files alone — no Docker call, no lock, no network — so it
 answers on a machine whose daemon is down. It exits 0 on a machine with no
 installations and says so.
+
+`ID` is the installation's id, whole, which `restore` and `rollback --restore`
+ask for with `--confirm`. A narrow terminal never drops it or cuts it short:
+the path, then the units and the mode, go first, and a terminal too narrow
+for the id beside the product and the release gets a row that runs long.
 
 `--status` adds a `SERVICES` column by asking each installation's runtime what
 is running. One query per row, each bounded at five seconds on its own, so an
@@ -34,7 +39,8 @@ taking the deployment lock, so a row may be a moment stale; the output says so.
 
 An installation whose state will not load is listed as `unreadable` with the
 reason beneath the table, never dropped — and its row carries no field this
-manager could not read. A directory in `/etc` this process cannot open is listed
+manager could not read, its id included. One whose state loads and whose
+release pointer does not is `unreadable` too, and keeps its id. A directory in `/etc` this process cannot open is listed
 as `not counted` and marked `"skipped": true` in `--json`: on a real host most of
 those belong to somebody else, so it is neither a deployment nor a fault — but a
 listing that omitted it silently would be reporting a smaller machine than the
@@ -46,6 +52,7 @@ way:
 ```json
 {
   "product": "demo",
+  "installation_id": "inst_01K2Z9QW8ERT6YH3VXNBM5CDFG",
   "path": "/etc/demo",
   "layout": "system",
   "schema_version": 5,
@@ -58,8 +65,8 @@ way:
 `layout` is `user` when the installations are those of the user running the
 command, in their own tree, and `system` otherwise; the table then says so
 beneath it (see [Running as your own user](../operating/running-as-your-own-user.md)).
-`schema_version` is JSON-only; `mode`, `release`, `problem`, `services` and
-`services_problem` are present only when they apply. `units` is always present
+`schema_version` is JSON-only; `installation_id`, `mode`, `release`, `problem`,
+`services` and `services_problem` are present only when they apply. `units` is always present
 and is `null` when the supervisor could not be read — `0` is a real answer,
 produced by `init --install-units=false`.
 

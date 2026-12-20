@@ -1,9 +1,10 @@
-PRODUCT    RELEASE      MODE    UNITS  PATH
-demo       1.4.0                    5  /etc/demo
-sandbox    none         dev         0  /etc/sandbox
-staging    1.3.0              unknown  /etc/staging
-legacy     unreadable               5  /etc/legacy
-credstore  not counted        unknown  /etc/credstore
+PRODUCT    RELEASE      MODE    UNITS  ID
+demo       1.4.0                    5  inst_01K2Z9QW8ERT6YH3VXNBM5CDFG
+sandbox    none         dev         0  inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE
+staging    1.3.0              unknown  inst_01K2ZB0C3RFY5N7KQWMT9VJ2DA
+legacy     unreadable               5
+credstore  not counted        unknown
+(path hidden: the terminal is too narrow)
 
 ✗ legacy
   installation state at /var/lib/legacy/manager/installation.json is invalid:
