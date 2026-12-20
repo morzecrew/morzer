@@ -13,7 +13,8 @@ import (
 )
 
 // ManagerCheck compares the running manager with the newest published one
-// (RFC 0046 §5.1). `version --check --json` carries it, so the shape is stable.
+// that carries an archive for this platform (RFC 0046 §5.1). `version --check
+// --json` carries it, so the shape is stable.
 type ManagerCheck struct {
 	Running string `json:"running"`
 	Newest  string `json:"newest"`
@@ -39,14 +40,16 @@ type ManagerCheck struct {
 	Upgrade string `json:"upgrade,omitempty"`
 }
 
-// CheckManager asks the release feed for the newest manager and compares it
-// with this one. It needs no installation and no consent: callers that run
-// unprompted check `manager.check` first.
+// CheckManager asks the release feed for the newest manager this platform has
+// an archive for and compares it with this one: a newer release without one is
+// an upgrade the installer refuses. It needs no installation and no consent:
+// callers that run unprompted check `manager.check` first.
 func CheckManager(ctx context.Context, d *Deps) (ManagerCheck, error) {
 	if d.ManagerFeed == nil {
 		return ManagerCheck{}, domain.Internal(nil, "this build has no release feed to ask")
 	}
-	newest, err := d.ManagerFeed.Newest(ctx)
+	host := d.host()
+	newest, err := d.ManagerFeed.Newest(ctx, host.Platform, host.Architecture)
 	if err != nil {
 		return ManagerCheck{}, err
 	}

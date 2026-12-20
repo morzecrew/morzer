@@ -13,8 +13,10 @@ import (
 // come from the vendor's ReleaseSource.
 type ManagerFeed interface {
 	// Newest is the highest published release that is neither a draft nor
-	// a prerelease.
-	Newest(ctx context.Context) (ManagerRelease, error)
+	// a prerelease and publishes an archive for goos/goarch, as
+	// ManagerArchiveFor names it. A release built without that platform's
+	// acceptance record carries none, so a higher one may be skipped.
+	Newest(ctx context.Context, goos, goarch string) (ManagerRelease, error)
 
 	// Download writes the three files of release v that a self-update
 	// reads into dir: this platform's archive, SumsFileName and

@@ -25,7 +25,8 @@ const managerReleasePage = "https://github.com/morzecrew/morzer/releases/tag/v"
 
 // SelfUpdateOptions is `morzer self-update`.
 type SelfUpdateOptions struct {
-	// To names the release; empty asks the feed for the newest.
+	// To names the release; empty asks the feed for the newest that
+	// publishes an archive for this platform.
 	To string
 
 	// From is a directory holding a release's archive for this platform,
@@ -470,7 +471,7 @@ func (s *selfUpdateSteps) plan(from bool) {
 }
 
 // selfUpdateTarget is the release to install: the one --from carries, the one
-// --to names, or the newest published.
+// --to names, or the newest published with an archive for this platform.
 func (d *Deps) selfUpdateTarget(ctx context.Context, opts SelfUpdateOptions, out *ManagerUpdate) (domain.Version, error) {
 	var target domain.Version
 	if opts.To != "" {
@@ -495,7 +496,10 @@ func (d *Deps) selfUpdateTarget(ctx context.Context, opts SelfUpdateOptions, out
 		if d.ManagerFeed == nil {
 			return target, domain.Internal(nil, "this build has no release feed to ask")
 		}
-		newest, err := d.ManagerFeed.Newest(ctx)
+		// The newest this platform has an archive for, which Download
+		// can fetch: a newer one without it is refused there.
+		host := d.host()
+		newest, err := d.ManagerFeed.Newest(ctx, host.Platform, host.Architecture)
 		if err != nil {
 			return target, err
 		}

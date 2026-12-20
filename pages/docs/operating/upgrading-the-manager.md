@@ -33,8 +33,11 @@ morzer 0.11.0
       --dir /usr/local/bin
 ```
 
-It asks GitHub for the newest published release, skipping drafts and
-prereleases. Asking is the consent, so no setting gates it. It needs no
+It asks GitHub for the newest published release, skipping drafts,
+prereleases and any release that publishes no archive for this platform: a
+release ships its macOS archive only once it has run on a Mac, and its Windows
+one only once it has run on Windows, so the newest for a Mac can be an older
+release than the newest for Linux. Asking is the consent, so no setting gates it. It needs no
 installation. Under `--json` the answer is `data.check`, and its `outdated`
 says whether to act on it.
 
@@ -70,7 +73,7 @@ morzer 0.12.0 -> 0.13.0
   locked  demo, wiki
 ```
 
-It downloads the newest release, checks its signature against the key compiled
+It downloads the newest release for this platform, checks its signature against the key compiled
 into this binary, and its post-quantum signatures, when it carries them, against
 the [post-quantum root](../get-started/installation.md#checking-the-post-quantum-root)
 compiled in beside it. Then it runs the new binary once, and swaps it in while

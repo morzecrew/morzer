@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,14 +13,20 @@ import (
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
-type newestFeed struct{ ports.ManagerFeed }
+// newestFeed answers 1.3.0, and keeps the platform it was asked for.
+type newestFeed struct {
+	ports.ManagerFeed
+	asked *string
+}
 
-func (newestFeed) Newest(context.Context) (ports.ManagerRelease, error) {
+func (f newestFeed) Newest(_ context.Context, goos, goarch string) (ports.ManagerRelease, error) {
+	*f.asked = goos + "/" + goarch
 	return ports.ManagerRelease{Version: domain.MustParseVersion("1.3.0")}, nil
 }
 
 // An outdated manager is told to run the installer its platform has:
-// install.ps1 on Windows, install.sh elsewhere, into the folder it runs from.
+// install.ps1 on Windows, install.sh elsewhere, into the folder it runs from,
+// to the newest release that platform has an archive for.
 func TestTheUpgradeNamesThePlatformsInstaller(t *testing.T) {
 	// The folder is read with this host's separators, so one path serves both.
 	// PowerShell writes the apostrophe twice inside single quotes.
@@ -34,10 +41,12 @@ func TestTheUpgradeNamesThePlatformsInstaller(t *testing.T) {
 		{"linux", filepath.Join(dir, "morzer"),
 			"install.sh --version 1.3.0 --require-signature --dir " + domain.ShellQuote(dir)},
 	} {
-		d := &Deps{Platform: c.platform, ManagerFeed: newestFeed{}, ManagerVersion: domain.MustParseVersion("1.2.0"),
+		var asked string
+		d := &Deps{Platform: c.platform, ManagerFeed: newestFeed{asked: &asked}, ManagerVersion: domain.MustParseVersion("1.2.0"),
 			ManagerPath: c.path}
 		got, err := CheckManager(context.Background(), d)
 		require.NoError(t, err)
 		assert.Equal(t, c.want, got.Upgrade, c.path)
+		assert.Equal(t, c.platform+"/"+runtime.GOARCH, asked, "the feed is asked for the platform the upgrade is for")
 	}
 }
