@@ -315,9 +315,11 @@ jobs:
       # makes), the PATH a task running as SYSTEM searches, and a hook loaded
       # with no executable bit, and the log a scheduled task's run writes. And
       # the sops command line that encrypts the secret state, which has no
-      # /dev/stdin to read on Windows.
+      # /dev/stdin to read on Windows. And what the acceptance run lets a
+      # purge leave.
       - run: >-
           go test -run "Windows|TaskLog"
+          ./tools/winacceptance/
           ./internal/adapters/secrets/sopsage/
           ./internal/lifecycle/preflight/
           ./internal/adapters/verify/minisign/

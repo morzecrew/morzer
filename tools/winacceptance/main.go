@@ -27,6 +27,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -752,7 +753,8 @@ func (r *run) registered() []string {
 // keeps of itself and names: the removal's journal,
 // manager\operations-removed-<op>.jsonl.zst, and its attestation,
 // attestations\<op>.*. And the locks the removal held while it ran, which
-// stay as empty files under manager\locks.
+// stay as empty files under manager\locks. No other folder may stay, empty
+// or not.
 func (r *run) kept() []string {
 	state := filepath.Join(r.tree, "var", "lib", product)
 	journals, _ := filepath.Glob(filepath.Join(state, "manager", "operations-removed-*.jsonl.zst"))
@@ -765,7 +767,12 @@ func (r *run) kept() []string {
 		switch {
 		case err != nil:
 			left = append(left, path+": "+err.Error())
-		case e.IsDir(), path == journals[0]:
+		case e.IsDir():
+			if rel, _ := filepath.Rel(state, path); !slices.Contains([]string{".", "attestations", "manager", filepath.Join("manager", "locks")}, rel) {
+				left = append(left, path)
+				return fs.SkipDir
+			}
+		case path == journals[0]:
 		case filepath.Base(filepath.Dir(path)) == "attestations" && strings.HasPrefix(e.Name(), op+"."):
 		case filepath.Base(filepath.Dir(path)) == "locks" && empty(e):
 		default:
