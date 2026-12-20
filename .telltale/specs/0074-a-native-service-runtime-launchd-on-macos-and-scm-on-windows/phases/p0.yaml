@@ -236,3 +236,17 @@ entries:
   - |-
     order scm alone: scm keeps arrival order, launchd keeps stdout then stderr, and the port says runtimes differ
   lean: change the contract
+- n: 25
+  decision: 141
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    built in #846: volumes_kept is false under a runtime that can neither inspect nor capture a volume (hasVolumes, shared with refuseDataItCannotKeep), and without --purge the report lists the services' logs folder when it exists; no port method added
+  evidence: internal/lifecycle/ops/remove.go:187
+  action: decided
+- n: 26
+  at: "2026-12-20T17:56:35Z"
+  note: |-
+    Decision 141 (from p8#5) is built in #846; spec 74's Status line still says it is not built yet.
