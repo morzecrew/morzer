@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -310,6 +311,208 @@ func TestWgetStopsWhenTheSignatureCannotBeDownloaded(t *testing.T) {
 		}
 		assertNothingInstalled(t, into)
 	})
+
+	// The signature is downloaded apart from the other files, and through
+	// wget it is held to https as they are (#853).
+	t.Run("redirected off https", func(t *testing.T) {
+		rel := newRelease(t, fixtureOptions{})
+		plain := plainServer(t, rel)
+		rel.answer("SHA256SUMS.minisig", redirectTo(plain.URL+"/SHA256SUMS.minisig"))
+		into := filepath.Join(t.TempDir(), "bin")
+		sigURL := rel.url + "/releases/download/" + fixtureTag + "/SHA256SUMS.minisig"
+
+		run(t, script(t, rel),
+			env{home: newHome(t), shell: "/bin/bash", release: rel,
+				pathOnly: toolsExcept(t, []string{"curl"}, "wget"), stubs: minisignThat(t, true)},
+			"--version", fixtureVersion, "--dir", into, "--no-completions",
+		).requireFailed(t, "the signature left https").
+			requireSays(t, sigURL+" was redirected to "+plain.URL+"/SHA256SUMS.minisig, which is not https").
+			requireNotSays(t, "signature verifies")
+
+		if argv := rel.argvLog(t); argv != "" {
+			t.Errorf("the downloaded binary ran before the install stopped:\n%s", argv)
+		}
+		assertNothingInstalled(t, into)
+	})
+}
+
+// downloaders are the two machines install.sh downloads on: one with curl,
+// which it prefers, and one with wget and no curl.
+func downloaders(t *testing.T) map[string]string {
+	t.Helper()
+	return map[string]string{
+		"curl": toolsExcept(t, nil),
+		"wget": toolsExcept(t, []string{"curl"}, "wget"),
+	}
+}
+
+// plainServer serves the release's files over plain http, as whatever a
+// redirect off https lands on would.
+func plainServer(t *testing.T, rel *release) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.FileServer(http.Dir(rel.dir)))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func redirectTo(url string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, url, http.StatusFound)
+	}
+}
+
+// A download redirected off https stops the install before the binary runs,
+// through either downloader: SHA256SUMS served beside the archive vouches for
+// nothing once either can come from anywhere (#853). curl refuses the hop
+// itself. wget follows it, so the script reads every Location wget was given
+// and throws the download away -- which also catches a chain that leaves
+// https and comes back, where the hop off it is where the download could have
+// been sent anywhere.
+func TestARedirectOffHttpsStopsTheInstall(t *testing.T) {
+	for downloader, path := range downloaders(t) {
+		for name, back := range map[string]bool{"to http": false, "through http and back": true} {
+			t.Run(downloader+"/"+name, func(t *testing.T) {
+				rel := newRelease(t, fixtureOptions{})
+				hop := plainServer(t, rel).URL + "/" + rel.archive
+				if back {
+					moved := "moved-" + rel.archive
+					copyFile(t, filepath.Join(rel.dir, rel.archive), filepath.Join(rel.dir, moved))
+					plain := httptest.NewServer(redirectTo(rel.url + "/releases/download/" + fixtureTag + "/" + moved))
+					t.Cleanup(plain.Close)
+					hop = plain.URL + "/back"
+				}
+				rel.answer(rel.archive, redirectTo(hop))
+				into := filepath.Join(t.TempDir(), "bin")
+				archiveURL := rel.url + "/releases/download/" + fixtureTag + "/" + rel.archive
+
+				out := run(t, script(t, rel),
+					env{home: newHome(t), shell: "/bin/bash", release: rel, pathOnly: path},
+					"--version", fixtureVersion, "--dir", into,
+					"--no-verify-signature", "--no-completions",
+				).requireFailed(t, "the archive left https")
+				if downloader == "curl" {
+					out.requireSays(t, "cannot download "+archiveURL)
+				} else {
+					out.requireSays(t, archiveURL+" was redirected to "+hop+", which is not https")
+				}
+
+				if argv := rel.argvLog(t); argv != "" {
+					t.Errorf("the downloaded binary ran before the install stopped:\n%s", argv)
+				}
+				assertNothingInstalled(t, into)
+			})
+		}
+	}
+}
+
+// A release download redirects before it is served, as GitHub's goes from
+// github.com to another https host, so a chain that stays on https installs
+// through either downloader: here a Location naming a path on the same
+// server, then one naming another server.
+func TestARedirectThatStaysOnHttpsInstalls(t *testing.T) {
+	for downloader, path := range downloaders(t) {
+		t.Run(downloader, func(t *testing.T) {
+			rel := newRelease(t, fixtureOptions{})
+			// httptest gives every TLS server the same certificate, so
+			// the one the harness trusts covers this one too.
+			other := httptest.NewTLSServer(http.FileServer(http.Dir(rel.dir)))
+			t.Cleanup(other.Close)
+			hop := "/releases/download/" + fixtureTag + "/hop"
+			rel.answer(rel.archive, redirectTo(hop))
+			rel.answer("hop", redirectTo(other.URL+"/"+rel.archive))
+			into := filepath.Join(t.TempDir(), "bin")
+
+			run(t, script(t, rel),
+				env{home: newHome(t), shell: "/bin/bash", release: rel, pathOnly: path},
+				"--version", fixtureVersion, "--dir", into,
+				"--no-verify-signature", "--no-completions",
+			).requireOK(t)
+			assertInstalled(t, into)
+			if !slices.Contains(rel.hits.paths, hop) {
+				t.Errorf("the download did not go through %s, so this proves no redirect: %v", hop, rel.hits.paths)
+			}
+		})
+	}
+}
+
+// A wget whose responses cannot be read, as wget2's cannot under -q, cannot
+// show that a download stayed on https, so the install stops at the first
+// download, the lookup of the newest release, names curl rather than trusting
+// it, and leaves nothing of what it downloaded behind.
+func TestAWgetThatHidesItsResponsesIsNotTrusted(t *testing.T) {
+	wget, err := exec.LookPath("wget")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel := newRelease(t, fixtureOptions{})
+	into := filepath.Join(t.TempDir(), "bin")
+	tmp := t.TempDir()
+
+	run(t, script(t, rel),
+		env{home: newHome(t), shell: "/bin/bash", release: rel,
+			pathOnly: toolsExcept(t, []string{"curl"}),
+			stubs:    stubDir(t, map[string]string{"wget": "#!/bin/sh\nexec " + wget + " \"$@\" 2>/dev/null\n"}),
+			extra:    []string{"TMPDIR=" + tmp}},
+		"--dir", into, "--no-verify-signature", "--no-completions",
+	).requireFailed(t, "nothing shows the download stayed on https").
+		requireSays(t, "wget printed no response headers for "+rel.url+"/repos/morzecrew/morzer/releases/latest", "Install curl")
+
+	if !slices.Equal(rel.hits.paths, []string{"/repos/morzecrew/morzer/releases/latest"}) {
+		t.Errorf("the install went on past the lookup: %v", rel.hits.paths)
+	}
+	assertEmptyDir(t, tmp)
+	assertNothingInstalled(t, into)
+}
+
+// The lookup of the newest release is held to https through wget too: the
+// version it names is what every download after it fetches. What the lookup
+// downloaded is not left behind.
+func TestWgetRefusesALookupRedirectedOffHttps(t *testing.T) {
+	rel := newRelease(t, fixtureOptions{})
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"tag_name": "` + fixtureTag + `"}`))
+	}))
+	t.Cleanup(plain.Close)
+	rel.answer("latest", redirectTo(plain.URL+"/latest"))
+	into := filepath.Join(t.TempDir(), "bin")
+	tmp := t.TempDir()
+
+	run(t, script(t, rel),
+		env{home: newHome(t), shell: "/bin/bash", release: rel,
+			pathOnly: toolsExcept(t, []string{"curl"}, "wget"),
+			extra:    []string{"TMPDIR=" + tmp}},
+		"--dir", into, "--no-verify-signature", "--no-completions",
+	).requireFailed(t, "the lookup left https").
+		requireSays(t, rel.url+"/repos/morzecrew/morzer/releases/latest was redirected to "+plain.URL+"/latest, which is not https")
+
+	if !slices.Equal(rel.hits.paths, []string{"/repos/morzecrew/morzer/releases/latest"}) {
+		t.Errorf("the install went on past the lookup: %v", rel.hits.paths)
+	}
+	assertEmptyDir(t, tmp)
+	assertNothingInstalled(t, into)
+}
+
+// assertEmptyDir fails when dir, the TMPDIR a run was given, holds anything.
+func assertEmptyDir(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		t.Errorf("the run left %s behind", filepath.Join(dir, e.Name()))
+	}
+}
+
+func copyFile(t *testing.T, from, to string) {
+	t.Helper()
+	body, err := os.ReadFile(from) //nolint:gosec // the fixture's own file
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(to, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAnUnreachableReleaseAPISaysWhichFlagFixesIt(t *testing.T) {

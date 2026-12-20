@@ -4,6 +4,8 @@ package installer
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os/exec"
 	"strings"
 	"testing"
@@ -175,4 +177,50 @@ func TestTheCompletionCallReachesTheBinaryInAContainer(t *testing.T) {
 		t.Errorf("the binary was not asked to install a completion.\nargv log:\n%s\n"+
 			"output:\n%s", argv, out)
 	}
+}
+
+func TestBusyboxWgetStaysOnHttps(t *testing.T) {
+	// The machine the wget check exists for: busybox wget follows a redirect
+	// to plain http and has no flag that stops it, so the script reads each
+	// Location from -S and throws the download away (#853). No curl here,
+	// and the fixture's certificate is trusted where busybox looks for it.
+	dockerlab.Require(t)
+	dockerlab.Pull(t, alpine)
+
+	const install = "apk add --no-cache zstd >/dev/null 2>&1 && " +
+		"cat /ca.pem >>/etc/ssl/certs/ca-certificates.crt && " +
+		"sh /install.sh --version " + fixtureVersion +
+		" --dir /usr/local/bin --no-verify-signature --no-completions"
+
+	t.Run("a redirect to http is refused", func(t *testing.T) {
+		rel := newRelease(t, fixtureOptions{})
+		hop := plainServer(t, rel).URL + "/" + rel.archive
+		rel.answer(rel.archive, redirectTo(hop))
+
+		out, err := inAlpine(t, rel, script(t, rel), install)
+		if err == nil {
+			t.Fatalf("an archive redirected to http was installed:\n%s", out)
+		}
+		if want := "was redirected to " + hop + ", which is not https"; !strings.Contains(out, want) {
+			t.Errorf("the refusal does not say %q:\n%s", want, out)
+		}
+		if argv := rel.argvLog(t); argv != "" {
+			t.Errorf("the downloaded binary ran before the install stopped:\n%s", argv)
+		}
+	})
+
+	t.Run("a redirect within https installs", func(t *testing.T) {
+		rel := newRelease(t, fixtureOptions{})
+		other := httptest.NewTLSServer(http.FileServer(http.Dir(rel.dir)))
+		t.Cleanup(other.Close)
+		rel.answer(rel.archive, redirectTo(other.URL+"/"+rel.archive))
+
+		out, err := inAlpine(t, rel, script(t, rel), install+" && /usr/local/bin/morzer version")
+		if err != nil {
+			t.Fatalf("busybox wget did not install through an https redirect: %v\n%s", err, out)
+		}
+		if !strings.Contains(out, "morzer "+fixtureVersion) {
+			t.Errorf("the installed binary did not answer:\n%s", out)
+		}
+	})
 }

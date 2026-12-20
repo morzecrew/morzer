@@ -455,3 +455,18 @@ func TestALongDescriptionIsCutAndTheCommandKept(t *testing.T) {
 	assert.Contains(t, view, "…")
 	assertFits(t, m)
 }
+
+// A restore point is named as what it keeps, never as a backup: a rollback
+// takes none (#855). A pre-update backup is still the backup taken first.
+func TestTheReviewNamesARestorePointAsWhatItKeeps(t *testing.T) {
+	m := newTestConsole(t, 120, 40, nil)
+	m.acting = &acting{product: "demo"}
+	keep := ReviewStep{ID: "restore-point", Description: "keep 1.3.0 to bring back on failure", WillRun: true}
+	lines := stripped(strings.Join(m.reviewSafety(ConsoleReview{Steps: []ReviewStep{keep}}), "\n"))
+	assert.Contains(t, lines, "keep 1.3.0 to bring back on failure")
+	assert.NotContains(t, lines, "backup", "a rollback was said to take a backup")
+
+	backup := ReviewStep{ID: "pre-update-backup", Description: "back up before updating", WillRun: true}
+	lines = stripped(strings.Join(m.reviewSafety(ConsoleReview{Steps: []ReviewStep{backup, keep}}), "\n"))
+	assert.Contains(t, lines, "a backup is taken first: back up before updating")
+}
