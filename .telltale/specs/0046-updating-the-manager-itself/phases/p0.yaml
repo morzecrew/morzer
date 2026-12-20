@@ -7,3 +7,19 @@ entries:
 - n: 1
   at: "2026-12-13T00:54:33Z"
   audit: "1 LOCKED row: 1 holds, 0 not built, 0 superseded, 0 contradict"
+- n: 2
+  decision: 17
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    the newest release overall may publish no archive for this platform, so upgrade offered one it could not install (#825, fixed in #843)
+  evidence: internal/adapters/managerfeed/github/github.go:228
+  action: departed
+  proposal: |-
+    ASSUMED: the feed answers both the newest release overall and the newest installable for goos/goarch, by release asset name; upgrade reads the installable one, and the support check reads the newest overall.
+- n: 3
+  at: "2026-12-20T17:56:30Z"
+  note: |-
+    #843: a supported line lapsing with no installable newer release reports OK, with the summary 'no newer release publishes an archive for this platform yet' (internal/lifecycle/ops/manager_version.go:98). Rows 3 and 16 still hold.
