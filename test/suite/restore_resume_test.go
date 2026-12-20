@@ -816,6 +816,8 @@ func TestAnInterruptionPastThePointOfNoReturnHoldsTheNextConverge(t *testing.T) 
 					require.Len(t, status.NeedsAttention, 1, "status does not list what holds the converge back")
 					assert.Contains(t, status.NeedsAttention[0].Remedy,
 						"morzer restore --resume --force --confirm "+inst.ID)
+					assert.Contains(t, status.NeedsAttention[0].Remedy,
+						"`morzer status --clear-intervention="+status.NeedsAttention[0].ID+"`")
 				} else {
 					assert.Empty(t, status.NeedsAttention, "status lists what holds nothing back")
 				}

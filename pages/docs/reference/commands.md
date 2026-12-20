@@ -523,10 +523,11 @@ to stop an operator proceeding as though nothing happened.
 `status` lists, as needing attention, every operation that holds back the next
 `apply`, `start` and `update` and the start at boot: one that ended in exit 12,
 one left running by a process that died, and one interrupted past its point of
-no return. Each says what clears it: its resume, or
-`morzer status --clear-intervention=<id>` naming it. An operation still running
-is not listed, a resume included: the deployment lock names the operation a
-resume continues, as `resumes` in `lock_held_by`.
+no return. Each says what clears it: its resume where it has one, which
+continues the newest operation of its type, and, unless only a resume may end
+it, `morzer status --clear-intervention=<id>` naming it. An operation still
+running is not listed, a resume included: the deployment lock names the
+operation a resume continues, as `resumes` in `lock_held_by`.
 `--json` carries them as `needs_attention`, each with `remedy`. The metrics
 export's `morzer_operations_needing_attention` and the fleet row's
 `health.attention` count the same operations.

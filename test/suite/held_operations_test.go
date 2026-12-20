@@ -165,6 +165,9 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 			if want == 1 {
 				assert.Equal(t, rec.ID, status.NeedsAttention[0].ID)
 				assert.Contains(t, status.NeedsAttention[0].Remedy, tc.remedy)
+				// And one that reaches this record whatever else is
+				// held: --resume continues the newest of its type.
+				assert.Contains(t, status.NeedsAttention[0].Remedy, "`morzer status --clear-intervention="+rec.ID+"`")
 				assert.False(t, status.Healthy(), "a machine whose next converge is held reads as healthy")
 			}
 
