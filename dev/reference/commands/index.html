@@ -5322,7 +5322,9 @@ anything.</p>
 when the installed release declares no <code>restore</code> operation to put them back.
 <code>--component volumes</code> restores the volumes alone, and a backup with no volumes
 is refused under such a release whatever <code>--component</code> names. Refused before
-stopping anything too: another installation's backup without
+stopping anything too: a <code>--component</code> that puts back nothing of the backup,
+such as <code>volumes</code> out of a backup with none or <code>config</code> alone, naming what the
+backup holds; another installation's backup without
 <code>--allow-cross-installation</code>, and a key, the one <code>--identity</code> names or this
 machine's own, that is not a recipient of what the restore reads.</p>
 <p><code>--resume</code> finishes an interrupted restore from the step that was cut off, with

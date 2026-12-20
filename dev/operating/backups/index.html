@@ -3375,6 +3375,10 @@ Restore under a release that declares one, or name the components:
 <code>--component volumes</code> puts back the volumes alone. Without that operation the
 volumes are all a restore puts back, so a backup with none is refused before
 anything stops too, whatever <code>--component</code> names.</p>
+<p>A restore whose <code>--component</code> puts back nothing of the backup is refused before
+anything stops as well, naming what the backup holds and the <code>--component</code>
+that puts it back: <code>--component volumes</code> out of a backup that holds no volumes,
+or <code>--component config</code> alone, which no restore puts back.</p>
 <div class="admonition warning">
 <p class="admonition-title">A failed restore needs a human</p>
 <p>Restore declares that it requires manual intervention on failure. A
