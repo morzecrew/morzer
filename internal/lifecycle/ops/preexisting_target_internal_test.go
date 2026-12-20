@@ -83,7 +83,7 @@ func TestTheRestorePointLeavesWhatTheRenderUndid(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "demo.conf")
 	require.NoError(t, os.WriteFile(target, []byte("rendered"), 0o600))
 	require.NoError(t, d.keepUndo(ctx, "op_1", map[string]configBackup{
-		target: {Content: []byte("before"), Mode: 0o600, Wrote: digestOf([]byte("rendered"))},
+		target: configBackup{Content: []byte("before"), Mode: 0o600}.writing([]byte("rendered")),
 	}))
 
 	ran := &engine.State{}
@@ -113,7 +113,7 @@ func TestCopiesUndoOnlyUnderTheRecordTheyWereKeptUnder(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "demo.conf")
 	require.NoError(t, os.WriteFile(target, []byte("rendered"), 0o600))
 	require.NoError(t, d.keepUndo(ctx, "op_1", map[string]configBackup{
-		target: {Created: true, Wrote: digestOf([]byte("rendered"))},
+		target: configBackup{Created: true}.writing([]byte("rendered")),
 	}))
 
 	again := was
@@ -127,6 +127,30 @@ func TestCopiesUndoOnlyUnderTheRecordTheyWereKeptUnder(t *testing.T) {
 	kept, err = d.keptUndo(ctx, "op_1")
 	require.NoError(t, err)
 	assert.Len(t, kept, 1)
+}
+
+// A resume may render other bytes than the run before it, as a one-run
+// --profile not given again makes it, and keeps their digest before it writes
+// them. A crash between the two leaves the earlier run's bytes in the file,
+// and the copy of what that run replaced is still the undo.
+func TestACopyOutlivesAResumeThatRendersOtherBytes(t *testing.T) {
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	d := &Deps{Paths: paths, State: state.New(paths)}
+	ctx := context.Background()
+	target := filepath.Join(t.TempDir(), "demo.conf")
+	first := configBackup{Content: []byte("before"), Mode: 0o600}.writing([]byte("first render"))
+	require.NoError(t, d.keepUndo(ctx, "op_1", map[string]configBackup{target: first}))
+	require.NoError(t, os.WriteFile(target, []byte("first render"), 0o600))
+
+	kept, err := d.keptUndo(ctx, "op_1")
+	require.NoError(t, err)
+	require.Contains(t, kept, target)
+	kept[target] = kept[target].writing([]byte("second render"))
+	require.NoError(t, d.keepUndo(ctx, "op_1", kept))
+
+	kept, err = d.keptUndo(ctx, "op_1")
+	require.NoError(t, err)
+	assert.Equal(t, "before", string(kept[target].Content), "the copy of what the first run replaced was lost")
 }
 
 // An operation that keeps no copies removes nobody else's: an apply records

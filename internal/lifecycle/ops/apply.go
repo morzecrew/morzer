@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -802,9 +803,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 				}
 				// With what is about to be written over it, so a later run
 				// can tell whether the write landed (keptUndo).
-				backup := backups[target]
-				backup.Wrote = digestOf(rendered[target])
-				backups[target] = backup
+				backups[target] = backups[target].writing(rendered[target])
 				if err := d.keepUndo(ctx, opts.undo, backups); err != nil {
 					return err
 				}
@@ -916,9 +915,18 @@ type configBackup struct {
 	// Created is a file the render wrote where there was none.
 	Created bool `json:"created,omitempty"`
 
-	// Wrote is the digest of what the render writes over the file, kept
-	// with the copy before the write.
-	Wrote []byte `json:"wrote,omitempty"`
+	// Wrote is the digests of what the operation's renders write over the
+	// file, each kept with the copy before its write.
+	Wrote []string `json:"wrote,omitempty"`
+}
+
+// writing is the copy with the digest of content, which the render is about
+// to write over the file, beside those of earlier runs: a resume may render
+// other bytes than the run before it, as a one-run --profile not given again
+// makes it, and a crash before its write leaves that run's in the file.
+func (b configBackup) writing(content []byte) configBackup {
+	b.Wrote = append(slices.Clip(b.Wrote), digestOf(content))
+	return b
 }
 
 // stepValidateRuntime parses and checks the Compose configuration.
@@ -2050,7 +2058,7 @@ func (d *Deps) keptUndo(ctx context.Context, opID string) (map[string]configBack
 	}
 	files := make(map[string]configBackup, len(kept.Files))
 	for target, backup := range kept.Files {
-		if got, err := os.ReadFile(target); err == nil && bytes.Equal(digestOf(got), backup.Wrote) {
+		if got, err := os.ReadFile(target); err == nil && slices.Contains(backup.Wrote, digestOf(got)) {
 			files[target] = backup
 		}
 	}
@@ -2058,9 +2066,9 @@ func (d *Deps) keptUndo(ctx context.Context, opID string) (map[string]configBack
 }
 
 // digestOf is what keptUndo compares a file's bytes by.
-func digestOf(content []byte) []byte {
+func digestOf(content []byte) string {
 	sum := sha256.Sum256(content)
-	return sum[:]
+	return hex.EncodeToString(sum[:])
 }
 
 // putBackKept puts back what an earlier run of the operation replaced, when
