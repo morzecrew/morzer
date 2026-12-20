@@ -400,7 +400,7 @@ restore from instead.
 | --- | --- |
 | `--to` | Roll back to this installed version rather than the immediate previous one. |
 | `--restore[=<backup-id>]` | Return with a backup taken on the release returned to: the newest such when bare, which after an update is its pre-update backup. |
-| `--confirm` | The installation id, typed to confirm `--restore`. |
+| `--confirm` | The installation id, typed to confirm `--restore`; `morzer ls` shows it. |
 | `--identity` | An age identity that can decrypt the backup `--restore` uses, as `restore --identity` takes one; this machine's own key by default. A key that is not a recipient of the backup is refused before anything stops. |
 
 Each rollback promotes the release it displaced to *previous*, so a second
@@ -1183,7 +1183,7 @@ waiting to destroy a production database.
 | --- | --- |
 | `--backup` | Backup id. The most recent when omitted. |
 | `--component` | Limit the restore to these components: `database`, `files`, `config`, `manifest`, `volumes`. `secrets`, a retired component, is still accepted for older backups. |
-| `--confirm` | The installation id, typed to confirm a destructive restore. |
+| `--confirm` | The installation id, typed to confirm a destructive restore; `morzer ls` shows it. |
 | `--identity` | An age identity that can decrypt the backup; this machine's own key by default. |
 | `--allow-cross-installation` | Restore a backup that belongs to a different installation. |
 

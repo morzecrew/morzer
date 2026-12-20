@@ -34,9 +34,9 @@ morzer ls
 ```
 
 ```text
-PRODUCT  RELEASE     MODE  UNITS  PATH
-demo     1.4.0                 5  /etc/demo
-sandbox  1.5.0-rc1   dev       0  /etc/sandbox
+PRODUCT  RELEASE    MODE  UNITS  ID                               PATH
+demo     1.4.0                5  inst_01K2Z9QW8ERT6YH3VXNBM5CDFG  /etc/demo
+sandbox  1.5.0-rc1  dev       0  inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE  /etc/sandbox
 ```
 
 Read from the state files alone: no Docker call, no lock, no network. That is
@@ -52,10 +52,12 @@ unavailable exactly then.
 | `RELEASE` | The version the state records as current, or `none` |
 | `MODE` | `dev` for a sandbox; blank for a production installation |
 | `UNITS` | How many systemd units this installation manages; `0` after `init --install-units=false`, and `unknown` when the supervisor could not be read |
+| `ID` | The installation's id, whole, which `restore --confirm` asks for; never dropped on a narrow terminal |
 | `PATH` | Where its configuration lives |
 
-`morzer ls --json` adds `schema_version` per row. It is absent from the table on
-purpose: it matters on one day in a hundred, and a terminal's width is scarcer.
+`morzer ls --json` gives the id as `installation_id`, and adds `schema_version`
+per row. The schema version is absent from the table on purpose: it matters on
+one day in a hundred, and a terminal's width is scarcer.
 `units` is `null` there when the count could not be read — zero is a real answer
 and a supervisor nobody could ask is not one.
 
@@ -65,9 +67,9 @@ A row whose state will not load says `unreadable` and the reason is printed
 underneath:
 
 ```text
-PRODUCT  RELEASE     MODE  UNITS  PATH
-demo     1.4.0                 5  /etc/demo
-legacy   unreadable            5  /etc/legacy
+PRODUCT  RELEASE     MODE  UNITS  ID                               PATH
+demo     1.4.0                 5  inst_01K2Z9QW8ERT6YH3VXNBM5CDFG  /etc/demo
+legacy   unreadable            5                                   /etc/legacy
 
 ✗ legacy
   installation state at /var/lib/legacy/manager/installation.json is invalid:
@@ -78,7 +80,7 @@ A directory in `/etc` that this process cannot open at all is a different case
 again. It is listed as `not counted`, with a warning rather than a failure:
 
 ```text
-credstore  not counted        unknown  /etc/credstore
+credstore  not counted        unknown                                   /etc/credstore
 
 ! credstore
   cannot be read by this process, so it is not counted as an installation;
@@ -114,9 +116,9 @@ query per installation. Each query is bounded at five seconds on its own, so one
 unresponsive daemon costs that row and no other:
 
 ```text
-PRODUCT  RELEASE  MODE  UNITS  SERVICES  PATH
-demo     1.4.0            5    3/3       /etc/demo
-sandbox  1.5.0-rc1  dev   0    unknown   /etc/sandbox
+PRODUCT  RELEASE    MODE  UNITS  SERVICES  ID                               PATH
+demo     1.4.0                5  3/3       inst_01K2Z9QW8ERT6YH3VXNBM5CDFG  /etc/demo
+sandbox  1.5.0-rc1  dev       0  unknown   inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE  /etc/sandbox
 
 ! sandbox
   services: timed out after 5s

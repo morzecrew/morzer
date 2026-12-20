@@ -528,19 +528,19 @@ func MachineReports() []Report {
 
 	entries := []ops.InstallationEntry{
 		{
-			Product: "demo", Path: "/etc/demo", SchemaVersion: 5,
-			Release: version("1.4.0"), Units: &five,
+			Product: "demo", InstallationID: "inst_01K2Z9QW8ERT6YH3VXNBM5CDFG", Path: "/etc/demo",
+			SchemaVersion: 5, Release: version("1.4.0"), Units: &five,
 		},
 		{
-			Product: "sandbox", Path: "/etc/sandbox", SchemaVersion: 5,
-			Mode: domain.ModeDev, Units: &none,
+			Product: "sandbox", InstallationID: "inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE", Path: "/etc/sandbox",
+			SchemaVersion: 5, Mode: domain.ModeDev, Units: &none,
 		},
 		{
 			// A unit count nobody could read, beside a state that
 			// loaded fine: the two failures are independent, and
 			// the table has to be able to say so on one row.
-			Product: "staging", Path: "/etc/staging", SchemaVersion: 5,
-			Release: version("1.3.0"),
+			Product: "staging", InstallationID: "inst_01K2ZB0C3RFY5N7KQWMT9VJ2DA", Path: "/etc/staging",
+			SchemaVersion: 5, Release: version("1.3.0"),
 		},
 		{
 			Product: "legacy", Path: "/etc/legacy", Units: &five,
@@ -574,7 +574,7 @@ func MachineReports() []Report {
 			Name:  "installations",
 			Value: entries,
 			Fields: []string{
-				"demo", "1.4.0", "sandbox", "dev", "staging", "unknown",
+				"demo", "1.4.0", "inst_01K2Z9QW8ERT6YH3VXNBM5CDFG", "sandbox", "dev", "staging", "unknown",
 				"legacy", "unreadable", "newer manager",
 				"credstore", "not counted",
 			},

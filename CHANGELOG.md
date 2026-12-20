@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `morzer ls` shows each installation's id, whole, in an `ID` column never
+  dropped on a narrow terminal, and `morzer ls --json` gives it as
+  `installation_id`, as `status --json` does (#861). It is the id `restore`
+  and `rollback --restore` ask for with `--confirm`, which an operator had to
+  run `status` once per installation to find. A row whose state will not
+  load, or a directory not counted, has none. The id is wide, so on an
+  80-column terminal the table now leaves out the path.
 - `windows` is a platform a release may name in `requirements.platforms`,
   with `compatibility.min_manager_version` of at least `0.27.0`. On Windows,
   morzer keeps its tree in `%ProgramData%\morzer`, made by `morzer init` with

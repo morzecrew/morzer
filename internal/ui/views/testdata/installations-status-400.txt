@@ -1,9 +1,9 @@
-PRODUCT    RELEASE      MODE    UNITS  SERVICES  PATH
-demo       1.4.0                    5  3/3       /etc/demo
-sandbox    none         dev         0  1/4       /etc/sandbox
-staging    1.3.0              unknown  unknown   /etc/staging
-legacy     unreadable               5  unknown   /etc/legacy
-credstore  not counted        unknown  unknown   /etc/credstore
+PRODUCT    RELEASE      MODE    UNITS  SERVICES  ID                               PATH
+demo       1.4.0                    5  3/3       inst_01K2Z9QW8ERT6YH3VXNBM5CDFG  /etc/demo
+sandbox    none         dev         0  1/4       inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE  /etc/sandbox
+staging    1.3.0              unknown  unknown   inst_01K2ZB0C3RFY5N7KQWMT9VJ2DA  /etc/staging
+legacy     unreadable               5  unknown                                    /etc/legacy
+credstore  not counted        unknown  unknown                                    /etc/credstore
 
 ! staging
   services: timed out after 5s

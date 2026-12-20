@@ -221,6 +221,17 @@ func TestAnUnreadableRowCarriesNothingItCouldNotRead(t *testing.T) {
 	}, got)
 }
 
+// `ls --json` names the id under the key `status --json` does, so a script
+// driving several installations reads it from one listing (#861).
+func TestAListedInstallationCarriesItsIDUnderStatussKey(t *testing.T) {
+	const id = "inst_01K2Z9QW8ERT6YH3VXNBM5CDFG"
+	listed := marshal(t, ops.InstallationEntry{Product: "demo", InstallationID: id, Path: "/etc/demo"})
+	status := marshal(t, ops.Status{Product: "demo", InstallationID: id})
+
+	require.Equal(t, id, listed["installation_id"])
+	require.Equal(t, status["installation_id"], listed["installation_id"])
+}
+
 // TestAUnitCountNobodyReadIsNullRatherThanZero.
 //
 // Zero units is a real and supported answer -- `init --install-units=false`
