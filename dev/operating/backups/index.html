@@ -3335,12 +3335,14 @@ morzer<span class="w"> </span>restore<span class="w"> </span>--force<span class=
 <li><code>--identity</code>, when the backup was taken by a machine that no longer exists.
   A rebuilt machine has a new key that was never a recipient of the old
   machine's backups; the offline recovery key is what opens them. See
-  <a href="../recovering-a-lost-machine/">recovering a lost machine</a>.</li>
+  <a href="../recovering-a-lost-machine/">recovering a lost machine</a>. A restore whose
+  key, the one <code>--identity</code> names or this machine's own, is not a recipient of
+  what it reads is refused before anything stops, naming <code>--identity</code>.</li>
 <li><code>--confirm &lt;installation-id&gt;</code>, typed out. A y/n prompt can be answered by
   reflex; an identifier you have to go and look up cannot.</li>
 </ul>
-<p>What it does, in order: verify the backup, check there is room to stage it,
-<strong>stop the services</strong> so nothing is writing, put back the volumes, run the release's restore hook, re-apply the
+<p>What it does, in order: verify the backup, check there is room to stage it and
+that its key opens it, <strong>stop the services</strong> so nothing is writing, put back the volumes, run the release's restore hook, re-apply the
 release over the restored data, its migrations and then its services, and run
 the smoke test. The migrations bring a backup taken at an older schema forward
 to the installed release's, which is why a backup from an older release is
@@ -3370,7 +3372,9 @@ the installed release declares no <code>restore</code> operation, after a rollba
 older release say: only the release's restore hook puts them back, and a
 restore that put back the volumes alone would leave the database as it was.
 Restore under a release that declares one, or name the components:
-<code>--component volumes</code> puts back the volumes alone.</p>
+<code>--component volumes</code> puts back the volumes alone. Without that operation the
+volumes are all a restore puts back, so a backup with none is refused before
+anything stops too, whatever <code>--component</code> names.</p>
 <div class="admonition warning">
 <p class="admonition-title">A failed restore needs a human</p>
 <p>Restore declares that it requires manual intervention on failure. A
@@ -3442,8 +3446,9 @@ continues from the step that failed. A failed restore hook is restored again
 from the start, unless the release declares it restartable, and the failure
 names the command.</p>
 <h3 id="restoring-another-machines-backup">Restoring another machine's backup<a class="headerlink" href="#restoring-another-machines-backup" title="Permanent link">&para;</a></h3>
-<p>Refused by default. Backups are stamped with the installation they came from,
-and restoring one deployment's data over another is almost always a mistake.</p>
+<p>Refused by default, before anything stops. Backups are stamped with the
+installation they came from, and restoring one deployment's data over another
+is almost always a mistake.</p>
 <p>If the machine is a rebuild of the one the backup came from, the right answer is
 <a href="../../reference/installation-commands/"><code>installation import</code></a>, which restores
 the original installation id so the guard never fires.</p>

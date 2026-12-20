@@ -4200,7 +4200,7 @@ restore from instead.</p>
 </tr>
 <tr>
 <td><code>--identity</code></td>
-<td>An age identity that can decrypt the backup <code>--restore</code> uses, as <code>restore --identity</code> takes one; this machine's own key by default.</td>
+<td>An age identity that can decrypt the backup <code>--restore</code> uses, as <code>restore --identity</code> takes one; this machine's own key by default. A key that is not a recipient of the backup is refused before anything stops.</td>
 </tr>
 </tbody>
 </table>
@@ -5287,6 +5287,10 @@ waiting to destroy a production database.</p>
 <td>The installation id, typed to confirm a destructive restore.</td>
 </tr>
 <tr>
+<td><code>--identity</code></td>
+<td>An age identity that can decrypt the backup; this machine's own key by default.</td>
+</tr>
+<tr>
 <td><code>--allow-cross-installation</code></td>
 <td>Restore a backup that belongs to a different installation.</td>
 </tr>
@@ -5309,7 +5313,11 @@ restored: the command says it holds no product data and exits 0 before stopping
 anything.</p>
 <p>A backup holding a <code>database</code> or <code>files</code> is refused, before stopping anything,
 when the installed release declares no <code>restore</code> operation to put them back.
-<code>--component volumes</code> restores the volumes alone.</p>
+<code>--component volumes</code> restores the volumes alone, and a backup with no volumes
+is refused under such a release whatever <code>--component</code> names. Refused before
+stopping anything too: another installation's backup without
+<code>--allow-cross-installation</code>, and a key, the one <code>--identity</code> names or this
+machine's own, that is not a recipient of what the restore reads.</p>
 <p><code>--resume</code> finishes an interrupted restore from the step that was cut off, with
 the backup and the components it was started with: <code>--backup</code>, <code>--component</code>
 and <code>--allow-cross-installation</code> are refused beside it, and <code>--force</code> and
