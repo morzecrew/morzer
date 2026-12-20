@@ -2675,7 +2675,12 @@ copy, it says so and leaves them on it, so run the copy the units name.</p>
 administrator</strong>. Windows will not replace a running <code>morzer.exe</code>, so the
 update moves it aside to <code>morzer.exe.old</code>, which the next <code>morzer</code> to start
 removes. A manager started before the update can still be running the old
-file; until it ends, the next <code>self-update</code> is refused, exit 4, and says so.</p>
+file; until it ends, the next <code>self-update</code> is refused, exit 4, and says so.
+A scheduled task whose trigger fires between those two renames finds no
+<code>morzer.exe</code> and does not start, so once the swap is done <code>self-update</code> runs
+each installation's catch-up, as the start at boot does: a backup, update,
+fleet publish or <code>doctor</code> that came due meanwhile starts once, and the command
+waits for it to end.</p>
 <p>The <a href="../the-console/#updating-morzer-itself">console</a> runs the same command:
 once a check found a newer morzer, <code>↑ Update morzer</code> in its Releases reviews
 <code>self-update --to &lt;version&gt;</code>, runs it, and offers to restart the console into
@@ -2700,6 +2705,13 @@ the new binary.</p>
 administrator</strong>, naming the folder the tasks run <code>morzer.exe</code> from,
 <code>%ProgramFiles%\morzer</code> unless it was installed elsewhere:</p>
 <div class="highlight"><pre><span></span><code><span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">Bypass</span> <span class="o">-File</span> <span class="n">install</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-Version</span> <span class="p">&lt;</span><span class="n">version</span><span class="p">&gt;</span> <span class="n">-RequireSignature</span> <span class="n">-Dir</span> <span class="s2">"$env:ProgramFiles\morzer"</span>
+</code></pre></div>
+<p><code>install.ps1</code> replaces a <code>morzer.exe</code> already in place with the same two
+renames, and runs no catch-up after them: a scheduled task whose trigger fires
+in between does not start, and waits for its next trigger. To start each one
+that came due meanwhile, run the start at boot for each installation from the
+same terminal; it converges the installation, then runs the catch-up:</p>
+<div class="highlight"><pre><span></span><code><span class="n">morzer</span> <span class="p">-</span><span class="n">-product</span> <span class="p">&lt;</span><span class="n">product</span><span class="p">&gt;</span> <span class="n">apply</span> <span class="p">-</span><span class="n">-startup</span>
 </code></pre></div>
 <p><code>--dir</code> matters. Left to itself, the script picks <code>/usr/local/bin</code> or
 <code>~/.local/bin</code>. A manager installed anywhere else would get a second copy, and
