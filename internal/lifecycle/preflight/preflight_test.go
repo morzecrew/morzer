@@ -711,7 +711,7 @@ func TestNoUnfinishedOperation(t *testing.T) {
 	t.Run("one that did not finish", func(t *testing.T) {
 		check := preflight.NoUnfinishedOperation([]domain.OperationRecord{
 			{ID: "op-123", Type: domain.OpTypeUpdate, Status: domain.StatusRunning},
-		}, map[domain.OperationType]string{domain.OpTypeUpdate: "op-123"})
+		}, map[domain.OperationType]domain.OperationRecord{domain.OpTypeUpdate: {ID: "op-123"}})
 		if !check.Fatal {
 			t.Error("layering changes on an unconfirmed state is how a " +
 				"recoverable failure becomes an unrecoverable one")
@@ -730,31 +730,50 @@ func TestNoUnfinishedOperation(t *testing.T) {
 
 	// --resume continues the newest of its type, and no other (#875).
 	t.Run("one a resume does not continue", func(t *testing.T) {
-		for name, resumes := range map[string]map[domain.OperationType]string{
-			"a newer one of its type": {domain.OpTypeUpdate: "op-newer"},
-			"none of its type":        {domain.OpTypeUpdate: ""},
+		for name, resumes := range map[string]map[domain.OperationType]domain.OperationRecord{
+			"a newer one of its type": {domain.OpTypeUpdate: {ID: "op-newer"}},
+			"none of its type":        {domain.OpTypeUpdate: {}},
 			"its type not asked":      nil,
 		} {
-			res := preflight.NoUnfinishedOperation([]domain.OperationRecord{
-				{ID: "op-123", Type: domain.OpTypeUpdate, Status: domain.StatusRunning},
-			}, resumes).Run(context.Background())
-			if strings.Contains(res.Remedy, "--resume") {
-				t.Errorf("%s: remedy %q offers a resume that does not continue it", name, res.Remedy)
-			}
-			if !strings.Contains(res.Remedy, "`morzer status --clear-intervention=op-123`") ||
-				!strings.Contains(res.Remedy, "morzer doctor") {
-				t.Errorf("%s: remedy %q does not offer doctor and the named clear", name, res.Remedy)
-			}
-			if !strings.Contains(res.Message, "op-123 (update)") {
-				t.Errorf("%s: message %q does not name the operation and its type", name, res.Message)
-			}
+			t.Run(name, func(t *testing.T) {
+				res := preflight.NoUnfinishedOperation([]domain.OperationRecord{
+					{ID: "op-123", Type: domain.OpTypeUpdate, Status: domain.StatusRunning},
+				}, resumes).Run(context.Background())
+				if strings.Contains(res.Remedy, "--resume") {
+					t.Errorf("remedy %q offers a resume that does not continue it", res.Remedy)
+				}
+				if !strings.Contains(res.Remedy, "`morzer status --clear-intervention=op-123`") ||
+					!strings.Contains(res.Remedy, "morzer doctor") {
+					t.Errorf("remedy %q does not offer doctor and the named clear", res.Remedy)
+				}
+				if !strings.Contains(res.Message, "op-123 (update)") {
+					t.Errorf("message %q does not name the operation and its type", res.Message)
+				}
+			})
 		}
 		// Nor does an empty id match a record that has none.
+		t.Run("a record with no id", func(t *testing.T) {
+			res := preflight.NoUnfinishedOperation([]domain.OperationRecord{
+				{Type: domain.OpTypeUpdate, Status: domain.StatusRunning},
+			}, map[domain.OperationType]domain.OperationRecord{domain.OpTypeUpdate: {}}).Run(context.Background())
+			if strings.Contains(res.Remedy, "--resume") {
+				t.Errorf("remedy %q offers a resume to a record with no id", res.Remedy)
+			}
+		})
+	})
+
+	// --abandon ends the rotation an abandonment that did not finish names;
+	// --resume refuses the abandonment, and the clear would close the
+	// rotation with the keys not put in place.
+	t.Run("a rotation the newest abandonment names", func(t *testing.T) {
 		res := preflight.NoUnfinishedOperation([]domain.OperationRecord{
-			{Type: domain.OpTypeUpdate, Status: domain.StatusRunning},
-		}, map[domain.OperationType]string{domain.OpTypeUpdate: ""}).Run(context.Background())
-		if strings.Contains(res.Remedy, "--resume") {
-			t.Errorf("remedy %q offers a resume to a record with no id", res.Remedy)
+			{ID: "op-123", Type: domain.OpTypeRotateSigningKey, Status: domain.StatusRunning},
+		}, map[domain.OperationType]domain.OperationRecord{domain.OpTypeRotateSigningKey: {
+			ID: "op-789", Flags: map[string]string{"abandons": "op-123"},
+		}}).Run(context.Background())
+		if !strings.Contains(res.Remedy, "rotate-signing-key --abandon") ||
+			strings.Contains(res.Remedy, "--resume") || strings.Contains(res.Remedy, "--clear-intervention") {
+			t.Errorf("remedy %q does not send it to --abandon alone", res.Remedy)
 		}
 	})
 
@@ -762,7 +781,7 @@ func TestNoUnfinishedOperation(t *testing.T) {
 		res := preflight.NoUnfinishedOperation([]domain.OperationRecord{
 			{ID: "op-789", Type: domain.OpTypeRotateSigningKey, Status: domain.StatusRunning,
 				Flags: map[string]string{"abandons": "op-123"}},
-		}, map[domain.OperationType]string{domain.OpTypeRotateSigningKey: "op-789"}).Run(context.Background())
+		}, map[domain.OperationType]domain.OperationRecord{domain.OpTypeRotateSigningKey: {ID: "op-789"}}).Run(context.Background())
 		if strings.Contains(res.Remedy, "--resume") {
 			t.Errorf("remedy %q offers --resume, which refuses an abandonment", res.Remedy)
 		}
@@ -774,7 +793,7 @@ func TestNoUnfinishedOperation(t *testing.T) {
 	t.Run("one that needs a human", func(t *testing.T) {
 		res := preflight.NoUnfinishedOperation([]domain.OperationRecord{
 			{ID: "op-456", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention},
-		}, map[domain.OperationType]string{domain.OpTypeUpdate: "op-456"}).Run(context.Background())
+		}, map[domain.OperationType]domain.OperationRecord{domain.OpTypeUpdate: {ID: "op-456"}}).Run(context.Background())
 
 		if res.Status != events.CheckFail {
 			t.Fatalf("an operation needing intervention passed: %s", res.Message)

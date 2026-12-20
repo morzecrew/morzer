@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -235,4 +236,41 @@ func TestAKilledAbandonmentIsFinishedByAbandoningAgain(t *testing.T) {
 	assert.Equal(t, inst.Signing, after.Signing)
 	_, err = ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
 	require.NoError(t, err, "the killed abandonment still holds back the next operation")
+}
+
+// A rotation an abandonment names, beside that abandonment left running by a
+// killed process, is ended by --abandon, which reads the abandonment and the
+// rotation it names, and not by --resume, which refuses an abandonment, nor
+// by the clear, which would close it with the keys not put in place. Status
+// sends both to --abandon (#875).
+func TestARotationBesideItsStoppedAbandonmentIsSentToAbandon(t *testing.T) {
+	ctx := context.Background()
+	h := verifyHarness(t)
+	initialized(t, h)
+	interruptedRotation(t, h)
+	recs, err := h.Deps.State.Operations(ctx, ports.Filter{Type: domain.OpTypeRotateSigningKey})
+	require.NoError(t, err)
+	rotation := recs[0]
+	rotation.Status = domain.StatusRunning
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, rotation))
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		SchemaVersion: domain.OperationSchemaVersion, ID: "op_abandoning", Type: domain.OpTypeRotateSigningKey,
+		Status: domain.StatusRunning, StartedAt: domain.NewTime(rotation.StartedAt.Add(time.Minute)),
+		Flags: map[string]string{"abandons": rotation.ID},
+	}))
+
+	status, err := ops.GetStatus(ctx, h.Deps)
+	require.NoError(t, err)
+	require.Len(t, status.NeedsAttention, 2)
+	for _, held := range status.NeedsAttention {
+		assert.Contains(t, held.Remedy, "rotate-signing-key --abandon", "%s", held.ID)
+		assert.NotContains(t, held.Remedy, "--resume", "%s", held.ID)
+		assert.NotContains(t, held.Remedy, "--clear-intervention", "%s", held.ID)
+	}
+
+	res, err := ops.AbandonRotation(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	report, ok := res.Data.(ops.AbandonReport)
+	require.True(t, ok)
+	assert.Equal(t, rotation.ID, report.Abandoned)
 }

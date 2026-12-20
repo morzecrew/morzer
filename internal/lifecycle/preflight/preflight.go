@@ -690,11 +690,12 @@ func RequiredParameters(declared map[string]domain.ParameterSpec, set map[string
 // nobody has confirmed, which is exactly how a recoverable failure becomes an
 // unrecoverable one.
 //
-// resumes names, for each operation type, the record its --resume continues:
-// the newest of its type, when that one is unfinished. A record it does not
-// name is offered no resume, which would continue another record or be refused
-// (#875), only `morzer doctor` and its named clear.
-func NoUnfinishedOperation(records []domain.OperationRecord, resumes map[domain.OperationType]string) Check {
+// resumes holds, for each operation type, the record its --resume continues:
+// the newest of its type, when that one is unfinished. A record it is not is
+// offered no resume, which would continue another record or be refused
+// (#875), only `morzer doctor` and its named clear; but a rotation the newest,
+// an abandonment that did not finish, names, which --abandon ends.
+func NoUnfinishedOperation(records []domain.OperationRecord, resumes map[domain.OperationType]domain.OperationRecord) Check {
 	return Check{
 		ID:          "config.unfinished-operation",
 		Category:    CategoryConfig,
@@ -723,8 +724,13 @@ func NoUnfinishedOperation(records []domain.OperationRecord, resumes map[domain.
 			// exist.
 			investigate := "investigate with `morzer doctor`, then acknowledge the record with " + clear
 			remedy := investigate
+			next := resumes[rec.Type]
+			// --abandon reads the abandonment and the rotation it names
+			// (ops' stoppedRotation), and --resume refuses an abandonment;
+			// only a rotation's abandonment journals the flag.
+			abandoned := next.ID != "" && next.Flags["abandons"] == rec.ID
 			resumed := rec.Type
-			if id := resumes[rec.Type]; id == "" || id != rec.ID {
+			if next.ID == "" || next.ID != rec.ID && !abandoned {
 				resumed = "" // no resume continues it
 			}
 			switch resumed {
@@ -750,8 +756,9 @@ func NoUnfinishedOperation(records []domain.OperationRecord, resumes map[domain.
 				remedy = "finish it with `morzer installation rotate-signing-key --resume`, " +
 					"or end it with the keys in place with `--abandon`"
 				// An abandonment (ops' "abandons" flag), which --resume
-				// refuses and --abandon finishes.
-				if rec.Flags["abandons"] != "" {
+				// refuses and --abandon finishes, and the rotation it
+				// names, which --abandon ends.
+				if rec.Flags["abandons"] != "" || abandoned {
 					remedy = "finish abandoning the rotation with `morzer installation rotate-signing-key --abandon`"
 				}
 			case domain.OpTypeSecretMigrate:

@@ -1778,7 +1778,7 @@ func (d *Deps) needingAttention(ctx context.Context, recs []domain.OperationReco
 	return out
 }
 
-// resumes names, for each type among held, the record its --resume continues
+// resumes holds, for each type among held, the record its --resume continues
 // (latestResumable). It is the record NoUnfinishedOperation offers a resume
 // to: one rule for the gate, status and doctor, so none offers a resume to a
 // record it does not continue (#875).
@@ -1789,13 +1789,13 @@ func (d *Deps) needingAttention(ctx context.Context, recs []domain.OperationReco
 // resume reads, but for two that started in the same second, which the
 // journal orders by which reached it first and recs does not keep: a clear
 // writes the older last. Only then, or without recs, is the journal read.
-func (d *Deps) resumes(ctx context.Context, recs, held []domain.OperationRecord) map[domain.OperationType]string {
-	out := map[domain.OperationType]string{}
+func (d *Deps) resumes(ctx context.Context, recs, held []domain.OperationRecord) map[domain.OperationType]domain.OperationRecord {
+	out := map[domain.OperationType]domain.OperationRecord{}
 	for _, rec := range held {
 		if _, asked := out[rec.Type]; asked {
 			continue
 		}
-		out[rec.Type] = ""
+		out[rec.Type] = domain.OperationRecord{}
 		// The newest may be one a resume refuses, as it stopped short of
 		// nothing: finished, it is held by nothing, and flagged for a
 		// person, it is offered no resume (NoUnfinishedOperation).
@@ -1806,7 +1806,7 @@ func (d *Deps) resumes(ctx context.Context, recs, held []domain.OperationRecord)
 			next, _ = d.latestResumable(ctx, rec.Type)
 		}
 		if next != nil {
-			out[rec.Type] = next.ID
+			out[rec.Type] = *next
 		}
 	}
 	return out
