@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
@@ -80,9 +81,16 @@ func TestARemovalLeavesTheUsersAnotherTreesJobsRunAs(t *testing.T) {
 	other := h.otherTree(t)
 	h.f.wrote = nil
 
+	// Its loaded jobs keep them, with no plist at boot among them.
+	boot := filepath.Join(h.r.daemonDir, Label("demo", "killswitch")+".plist")
+	plist, err := os.ReadFile(boot)
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(boot))
 	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
 	require.NoError(t, other.r.ReleaseHost(ctx, "demo"))
 	assert.Empty(t, h.f.wrote, "a removal took the users of the other tree's running jobs")
+	require.NoError(t, os.WriteFile(boot, plist, 0o644))
+	// And so does its plist at boot, with none of its jobs loaded.
 	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
 	require.NoError(t, other.r.ReleaseHost(ctx, "demo"))
 	assert.Empty(t, h.f.wrote, "a removal took the users of the other tree's job at boot")
