@@ -239,6 +239,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   terminal, and draws in the palette's own colours when the terminal says it
   takes them.
 
+- `install.sh` and `install.ps1` take the lock `self-update` takes on the
+  binary's folder before they change anything in it, and hold it through the
+  `PATH` edit (#824). Two installs into one folder, or an install and a
+  `self-update`, could overlap: on Windows one could remove the other's way
+  back to the old `morzer.exe`. A run that finds the lock held refuses,
+  naming the binary, and `self-update` says an install may be the holder.
+  `install.sh` takes it with `flock`, or with `perl` on a Mac, which has no
+  `flock` command, and refuses on a machine with neither.
+
 ## [0.26.0] - 2026-12-14
 
 Bare `morzer` at a terminal opens a redesigned console: six views of the

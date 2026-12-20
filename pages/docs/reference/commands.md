@@ -1310,7 +1310,8 @@ order:
 4. It unpacks the new binary beside this one and runs it with
    `version --json`. The binary has to report the release it was fetched as.
 5. It locks the binary's directory, so two `self-update` runs never race,
-   and takes every installation's deployment lock and notification-outbox
+   nor a `self-update` and `install.sh` or `install.ps1`, which take the same
+   lock, and takes every installation's deployment lock and notification-outbox
    lock, all without waiting. A held lock refuses the update and names what
    holds it.
    Under the locks it asks the binary at the path for its version again, in

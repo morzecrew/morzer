@@ -227,11 +227,11 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 	st.begin(stepLock)
 	// Two self-updates must not both pass the check below before either
 	// renames, and with no installation on the machine no other lock
-	// stands between them.
+	// stands between them. install.sh and install.ps1 take this lock too.
 	releaseDir, err := lock.Directory(dir)
 	if err != nil {
 		if errors.Is(err, domain.ErrLocked) {
-			return out, domain.Locked("another self-update is replacing %s", d.ManagerPath).
+			return out, domain.Locked("another self-update or install is replacing %s", d.ManagerPath).
 				WithHint("wait for it to finish, then run `%s version`", d.ManagerPath)
 		}
 		return out, err
