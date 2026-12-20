@@ -60,6 +60,7 @@ func Summarize(ctx context.Context, d *Deps) (Summary, error) {
 		out.Staged = &candidate
 	}
 
+	lock := d.deploymentLock(ctx) // before the journal, as needingAttention asks
 	recs, err := d.State.Operations(ctx, ports.Filter{LastRun: true})
 	if err != nil {
 		out.Problems = append(out.Problems, "cannot read the journal: "+domain.AsError(err).Message)
@@ -67,7 +68,7 @@ func Summarize(ctx context.Context, d *Deps) (Summary, error) {
 	}
 	// What `status` lists (#856): one a process that died left running is
 	// held, not running.
-	out.NeedsAttention = d.needingAttention(ctx, recs)
+	out.NeedsAttention = d.needingAttention(ctx, recs, lock)
 	for i, rec := range recs {
 		if i == 0 {
 			out.LastOperation = &recs[i]

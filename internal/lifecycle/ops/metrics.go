@@ -113,6 +113,7 @@ func (d *Deps) statusMetrics(ctx context.Context) (string, bool) {
 	// costs what the journal holds, and this runs every minute where its
 	// timer is installed (#573, #719). In the order operations last ran, so a type's last
 	// outcome is that of a resume that finished after a newer start (#604).
+	lock := d.deploymentLock(ctx) // before the journal, as needingAttention asks
 	records, journalErr := d.State.Operations(ctx, ports.Filter{LastRun: true})
 	if journalErr != nil {
 		records = nil
@@ -129,7 +130,7 @@ func (d *Deps) statusMetrics(ctx context.Context) (string, bool) {
 		m.family("morzer_operations_needing_attention",
 			"Operations holding the next one back, as `morzer status` lists them; "+
 				"each one's resume or `morzer status --clear-intervention` clears it.").
-			sample(float64(len(d.needingAttention(ctx, records))))
+			sample(float64(len(d.needingAttention(ctx, records, lock))))
 		lastOperationMetrics(m, records)
 	}
 

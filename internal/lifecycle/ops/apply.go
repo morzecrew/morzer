@@ -1682,7 +1682,7 @@ func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) err
 	if err != nil {
 		return err
 	}
-	owner, held := d.deploymentLock(ctx)
+	lock := d.deploymentLock(ctx)
 	others := make([]domain.OperationRecord, 0, len(unfinished))
 	for _, rec := range unfinished {
 		// Only a non-empty ID excludes: a corrupt record that
@@ -1691,7 +1691,7 @@ func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) err
 		if exclude != "" && rec.ID == exclude {
 			continue
 		}
-		if !holdsBack(rec, owner, held) {
+		if !holdsBack(rec, lock) {
 			continue
 		}
 		others = append(others, rec)
@@ -1706,27 +1706,51 @@ func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) err
 	return domain.Preflight(errUnfinishedOperation, "%s", res.Message).WithHint("%s", res.Remedy)
 }
 
-// deploymentLock is the deployment lock as Owner reads it, zero and not held
-// when it cannot be read.
-func (d *Deps) deploymentLock(ctx context.Context) (owner ports.LockOwner, held bool) {
+// lockRead is the deployment lock as one read of it found it.
+type lockRead struct {
+	owner ports.LockOwner
+	held  bool
+}
+
+// deploymentLock reads the deployment lock: zero and not held when it cannot
+// be read.
+func (d *Deps) deploymentLock(ctx context.Context) lockRead {
 	if d.Locker == nil {
-		return ports.LockOwner{}, false
+		return lockRead{}
 	}
 	owner, held, err := d.Locker.Owner(ctx, "deployment")
 	if err != nil {
-		return ports.LockOwner{}, false
+		return lockRead{}
 	}
-	return owner, held
+	return lockRead{owner: owner, held: held}
+}
+
+// running is the id of the record in recs the lock's holder is running, recs
+// newest first as Filter.LastRun reads them: the newest running record of the
+// holder's type, which withLock locks under. Not the one under the lock's id:
+// a resume keeps the record's id and locks under a new one. Once the holder
+// has journaled, its record is the newest, so an older one of its type left
+// running is a crash's. Empty when nobody holds the lock.
+func (l lockRead) running(recs []domain.OperationRecord) string {
+	if !l.held {
+		return ""
+	}
+	for _, rec := range recs {
+		if rec.Status == domain.StatusRunning && string(rec.Type) == l.owner.Type {
+			return rec.ID
+		}
+	}
+	return ""
 }
 
 // holdsBack reports whether gateUnfinished holds the next operation back over
 // rec, given the deployment lock: an unfinished record, but not a task the
 // lock proves abandoned, which is journaled interrupted once the lock is taken
 // (withLock) and holds back nothing before then.
-func holdsBack(rec domain.OperationRecord, owner ports.LockOwner, held bool) bool {
+func holdsBack(rec domain.OperationRecord, lock lockRead) bool {
 	var gone ports.LockOwner
-	if !held {
-		gone = owner
+	if !lock.held {
+		gone = lock.owner
 	}
 	return rec.Unfinished() && !abandonedTask(rec, gone)
 }
@@ -1738,16 +1762,17 @@ func holdsBack(rec domain.OperationRecord, owner ports.LockOwner, held bool) boo
 // point of no return, each stays until its resume or
 // `morzer status --clear-intervention` clears it.
 //
-// Running now is a running record while an operation of its type holds the
-// deployment lock, which withLock takes under the record's type. Its type and
-// not its id: a resume keeps the record's id and locks under a new one. A
-// record left running while nobody holds the lock is a crash's.
-func (d *Deps) needingAttention(ctx context.Context, recs []domain.OperationRecord) []domain.OperationRecord {
-	owner, held := d.deploymentLock(ctx)
+// recs is the journal newest first, as Filter.LastRun reads it, and before the
+// lock as read before it was. The lock is read again here: an operation that
+// finished, or started, between the two reads was running in one of them, and
+// a record left running while nobody held the lock in either is a crash's.
+func (d *Deps) needingAttention(ctx context.Context, recs []domain.OperationRecord, before lockRead) []domain.OperationRecord {
+	after := d.deploymentLock(ctx)
+	then, now := before.running(recs), after.running(recs)
 	var out []domain.OperationRecord
 	for _, rec := range recs {
-		running := held && rec.Status == domain.StatusRunning && string(rec.Type) == owner.Type
-		if holdsBack(rec, owner, held) && !running {
+		live := rec.ID != "" && (rec.ID == then || rec.ID == now)
+		if holdsBack(rec, after) && !live {
 			out = append(out, rec)
 		}
 	}

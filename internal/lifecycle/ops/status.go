@@ -255,7 +255,10 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 			"the update channel offered something that was refused: "+candidate.Refused)
 	}
 
-	if owner, held, err := d.Locker.Owner(ctx, "deployment"); err == nil && held {
+	// Read before the journal, as needingAttention asks.
+	lock := d.deploymentLock(ctx)
+	if lock.held {
+		owner := lock.owner
 		out.LockHeldBy = &owner
 	}
 
@@ -272,7 +275,7 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 		last := recs[0]
 		out.LastOperation = &last
 	}
-	for _, rec := range d.needingAttention(ctx, recs) {
+	for _, rec := range d.needingAttention(ctx, recs, lock) {
 		remedy := preflight.NoUnfinishedOperation([]domain.OperationRecord{rec}).Run(ctx).Remedy
 		out.NeedsAttention = append(out.NeedsAttention, Attention{OperationRecord: rec, Remedy: remedy})
 	}

@@ -75,9 +75,10 @@ func (d *Deps) fleetRow(ctx context.Context, inst domain.Installation, planning 
 	// operation: each read costs what the journal holds, which grows with
 	// every operation but the facts runs a trim drops (#573, #719). In the order operations last ran,
 	// since a resume keeps its first run's start time (#604).
+	lock := d.deploymentLock(ctx) // before the journal, as needingAttention asks
 	journal, journalErr := d.State.Operations(ctx, ports.Filter{LastRun: true})
 
-	in.Health = d.fleetHealth(ctx, inst, current, currentErr, journal, journalErr)
+	in.Health = d.fleetHealth(ctx, inst, current, currentErr, journal, journalErr, lock)
 	in.Drift = d.fleetDrift(ctx, inst, current, currentErr, rel, relErr)
 	in.LastOperation = fleetLastOperation(journal, journalErr)
 	in.AgeRecipient = d.machineRecipient(ctx)
@@ -247,8 +248,9 @@ func (d *Deps) fleetHealth(
 	currentErr error,
 	journal []domain.OperationRecord,
 	journalErr error,
+	lock lockRead,
 ) domain.FleetHealth {
-	attention, counted := d.fleetAttention(ctx, journal, journalErr)
+	attention, counted := d.fleetAttention(ctx, journal, journalErr, lock)
 	out := domain.FleetHealth{Attention: attention}
 
 	if currentErr != nil {
@@ -292,11 +294,13 @@ func (d *Deps) fleetHealth(
 // down -- which is the machine most likely to have one. The bool is what stops
 // a failed read from publishing as a confident zero; see fleetHealth for where
 // it goes and why it does not always get said.
-func (d *Deps) fleetAttention(ctx context.Context, journal []domain.OperationRecord, journalErr error) (count int, taken bool) {
+func (d *Deps) fleetAttention(
+	ctx context.Context, journal []domain.OperationRecord, journalErr error, lock lockRead,
+) (count int, taken bool) {
 	if journalErr != nil {
 		return 0, false
 	}
-	return len(d.needingAttention(ctx, journal)), true
+	return len(d.needingAttention(ctx, journal, lock)), true
 }
 
 // fleetDrift counts the configuration targets that differ from what the release

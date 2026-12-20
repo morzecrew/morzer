@@ -52,6 +52,9 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 
 	for name, tc := range map[string]struct {
 		rec domain.OperationRecord
+		// alive is the record of the operation holding the lock, when it
+		// has journaled one.
+		alive domain.OperationRecord
 		// held is the deployment lock's live holder, gone a dead one's.
 		held, gone *ports.LockOwner
 		// remedy is what status says clears it; empty when it is not listed.
@@ -89,6 +92,14 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 			rec:  running("op_crashed", domain.OpTypeApply),
 			held: &ports.LockOwner{OperationID: "op_resuming", Type: string(domain.OpTypeApply)},
 		},
+		// A backup runs over another's wreck, which no gate holds it back
+		// from: the wreck is still one.
+		"left running while another of its type runs": {
+			rec:    running("op_crashed", domain.OpTypeBackup),
+			alive:  running("op_backup", domain.OpTypeBackup),
+			held:   &ports.LockOwner{OperationID: "op_backup", Type: string(domain.OpTypeBackup)},
+			remedy: "`morzer status --clear-intervention`",
+		},
 		// The next lock journals it interrupted, so the gate holds nothing
 		// back over it.
 		"a facts run a dead holder left": {
@@ -103,6 +114,11 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 			rec := tc.rec
 			rec.StartedAt = domain.NewTime(time.Now().Add(time.Minute))
 			require.NoError(t, h.Deps.State.AppendOperation(ctx, rec))
+			if tc.alive.ID != "" {
+				alive := tc.alive
+				alive.StartedAt = domain.NewTime(time.Now().Add(2 * time.Minute))
+				require.NoError(t, h.Deps.State.AppendOperation(ctx, alive))
+			}
 			if tc.held != nil {
 				release, err := h.Locker.Acquire(ctx, "deployment", ports.LockOptions{Owner: *tc.held})
 				require.NoError(t, err)
@@ -141,8 +157,8 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 			summary, err := ops.Summarize(ctx, h.Deps)
 			require.NoError(t, err)
 			assert.Len(t, summary.NeedsAttention, want, "the console")
-			if want == 1 {
-				assert.Nil(t, summary.Running, "the console drew a held operation as running")
+			if want == 1 && summary.Running != nil {
+				assert.NotEqual(t, rec.ID, summary.Running.ID, "the console drew a held operation as running")
 			}
 
 			// What is listed is what the gate holds, by its own refusal.
@@ -152,6 +168,65 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 				assert.Contains(t, err.Error(), rec.ID)
 				assert.Contains(t, domain.AsError(err).Hint, tc.remedy)
 			}
+		})
+	}
+}
+
+// lockFlips is a journal across whose read the deployment lock changes hands:
+// the operation it names finishes, or starts, between the journal's read and
+// the lock's.
+type lockFlips struct {
+	ports.StateStore
+	flip func()
+}
+
+func (s lockFlips) Operations(ctx context.Context, f ports.Filter) ([]domain.OperationRecord, error) {
+	recs, err := s.StateStore.Operations(ctx, f)
+	s.flip()
+	return recs, err
+}
+
+// An operation that finishes, or starts, while status reads the journal was
+// running all along, and is not one a crash left: read once, the lock says
+// nobody holds it beside a record that says it runs (#856).
+func TestAnOperationThatEndsWhileTheJournalIsReadWasNotACrash(t *testing.T) {
+	for name, finishes := range map[string]bool{"finishes": true, "starts": false} {
+		t.Run(name, func(t *testing.T) {
+			h := fleetHarness(t)
+			h.withFleetTarget(t)
+			ctx := context.Background()
+			owner := ports.LockOwner{OperationID: "op_live", Type: string(domain.OpTypeApply)}
+			require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+				SchemaVersion: domain.OperationSchemaVersion, ID: "op_live", Type: domain.OpTypeApply,
+				Status: domain.StatusRunning, StartedAt: domain.NewTime(time.Now()),
+			}))
+			var release func() error
+			take := func() {
+				var err error
+				release, err = h.Locker.Acquire(ctx, "deployment", ports.LockOptions{Owner: owner})
+				require.NoError(t, err)
+			}
+			if finishes {
+				take()
+			}
+			state := h.Deps.State
+			flipped := false
+			h.Deps.State = lockFlips{StateStore: state, flip: func() {
+				if flipped {
+					return
+				}
+				flipped = true
+				if finishes {
+					require.NoError(t, release())
+				} else {
+					take()
+				}
+			}}
+
+			status, err := ops.GetStatus(ctx, h.Deps)
+			require.NoError(t, err)
+			require.True(t, flipped)
+			assert.Empty(t, status.NeedsAttention, "an operation in flight was listed as a crash's")
 		})
 	}
 }
