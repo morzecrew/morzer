@@ -1699,7 +1699,7 @@ func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) err
 	if len(others) == 0 {
 		return nil
 	}
-	res := preflight.NoUnfinishedOperation(others).Run(ctx)
+	res := preflight.NoUnfinishedOperation(others, d.resumesOf(ctx, others)).Run(ctx)
 	if res.Status != events.CheckFail {
 		return nil
 	}
@@ -1776,6 +1776,31 @@ func (d *Deps) needingAttention(ctx context.Context, recs []domain.OperationReco
 		}
 	}
 	return out
+}
+
+// resumes names, for each type among held, the record its --resume continues
+// among recs, the journal newest first (newestResumable). It is the record
+// NoUnfinishedOperation offers a resume to: one rule for the gate, status and
+// doctor, so none offers a resume to a record it does not continue (#875).
+func resumes(recs, held []domain.OperationRecord) map[domain.OperationType]string {
+	out := map[domain.OperationType]string{}
+	for _, rec := range held {
+		if next := newestResumable(recs, rec.Type); next != nil {
+			out[rec.Type] = next.ID
+		}
+	}
+	return out
+}
+
+// resumesOf is resumes over the journal as read now, for a caller that holds
+// only the unfinished records. One that cannot be read names nothing, so no
+// resume is offered, and the clear still is.
+func (d *Deps) resumesOf(ctx context.Context, held []domain.OperationRecord) map[domain.OperationType]string {
+	all, err := d.State.Operations(ctx, ports.Filter{})
+	if err != nil {
+		return nil
+	}
+	return resumes(all, held)
 }
 
 // errUnfinishedOperation is the cause of gateUnfinished's refusal, for a caller
@@ -2010,17 +2035,31 @@ func (d *Deps) latestResumable(ctx context.Context, opType domain.OperationType)
 	if err != nil {
 		return nil, err
 	}
-	for _, rec := range all {
-		if rec.Type != opType {
-			continue
+	return newestResumable(all, opType), nil
+}
+
+// newestResumable is the record --resume of opType continues among recs, the
+// journal newest first: the newest of the type, by start time, when it stopped
+// short; nil when it finished otherwise. By start time, which a resume keeps,
+// so it decides in the journal's order and in the order operations last ran
+// alike, which status reads; the earlier in recs wins a tie, as the journal's
+// order has the later one first.
+func newestResumable(recs []domain.OperationRecord, opType domain.OperationType) *domain.OperationRecord {
+	var newest *domain.OperationRecord
+	for i := range recs {
+		if recs[i].Type == opType && (newest == nil || recs[i].StartedAt.After(newest.StartedAt.Time)) {
+			newest = &recs[i]
 		}
-		switch rec.Status {
-		case domain.StatusRunning, domain.StatusInterrupted, domain.StatusFailed:
-			return &rec, nil
-		}
-		break
 	}
-	return nil, nil
+	if newest == nil {
+		return nil
+	}
+	switch newest.Status {
+	case domain.StatusRunning, domain.StatusInterrupted, domain.StatusFailed:
+		rec := *newest
+		return &rec
+	}
+	return nil
 }
 
 // replacedFlag prefixes the journal flag that records a kept copy, keyed by

@@ -568,6 +568,11 @@ release would run over half-restored data. Their refusal names the same
 earlier, while it checked the backup or stopped the services, it left the data
 as it was and holds nothing back.
 
+`--resume` continues the newest restore, and no other. When an older restore
+is held beside it, or a newer restore finished after it, `status` and the
+refusal offer the older one no resume: only `morzer doctor` and
+`morzer status --clear-intervention=<id>` naming it.
+
 `apply` abandons the restore for good: a resume is refused once anything but a
 backup has run since the restore began. An `apply` may have written to the
 volumes the restore already put back, an `update` or a `rollback` would run

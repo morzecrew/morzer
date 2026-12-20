@@ -134,7 +134,8 @@ type Attention struct {
 	domain.OperationRecord
 
 	// Remedy is what clears it, as the refusal of the operation it holds
-	// back says: its resume, or `morzer status --clear-intervention`.
+	// back says: its resume, where that continues it rather than a newer
+	// record of its type (#875), or `morzer status --clear-intervention=<id>`.
 	Remedy string `json:"remedy"`
 }
 
@@ -275,8 +276,11 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 		last := recs[0]
 		out.LastOperation = &last
 	}
-	for _, rec := range d.needingAttention(ctx, recs, lock) {
-		remedy := preflight.NoUnfinishedOperation([]domain.OperationRecord{rec}).Run(ctx).Remedy
+	held := d.needingAttention(ctx, recs, lock)
+	// From the read above, which serves every field (#573).
+	next := resumes(recs, held)
+	for _, rec := range held {
+		remedy := preflight.NoUnfinishedOperation([]domain.OperationRecord{rec}, next).Run(ctx).Remedy
 		out.NeedsAttention = append(out.NeedsAttention, Attention{OperationRecord: rec, Remedy: remedy})
 	}
 

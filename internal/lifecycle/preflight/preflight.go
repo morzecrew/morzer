@@ -689,7 +689,12 @@ func RequiredParameters(declared map[string]domain.ParameterSpec, set map[string
 // Proceeding over an unfinished operation would layer new changes on a state
 // nobody has confirmed, which is exactly how a recoverable failure becomes an
 // unrecoverable one.
-func NoUnfinishedOperation(records []domain.OperationRecord) Check {
+//
+// resumes names, for each operation type, the record its --resume continues:
+// the newest of its type, when that one is unfinished. A record it does not
+// name is offered no resume, which would continue another record or be refused
+// (#875), only `morzer doctor` and its named clear.
+func NoUnfinishedOperation(records []domain.OperationRecord, resumes map[domain.OperationType]string) Check {
 	return Check{
 		ID:          "config.unfinished-operation",
 		Category:    CategoryConfig,
@@ -712,15 +717,17 @@ func NoUnfinishedOperation(records []domain.OperationRecord) Check {
 					"operation %s (%s) requires manual intervention", rec.ID, rec.Type)
 			}
 			// --resume is advertised only for the operations named
-			// below; advertising it for a crashed backup would send
-			// the operator down a road that does not exist.
-			//
-			// Where --resume is, the clear is said beside it: --resume
-			// continues the newest record of its type, which beside a
-			// newer one is not this one, and the clear names it.
+			// below, and only for the record it continues; advertising
+			// it for a crashed backup, or beside a newer record of its
+			// type, would send the operator down a road that does not
+			// exist.
 			investigate := "investigate with `morzer doctor`, then acknowledge the record with " + clear
 			remedy := investigate
-			switch rec.Type {
+			resumed := rec.Type
+			if id := resumes[rec.Type]; id == "" || id != rec.ID {
+				resumed = "" // no resume continues it
+			}
+			switch resumed {
 			case domain.OpTypeApply, domain.OpTypeUpdate, domain.OpTypeStop, domain.OpTypeStart:
 				remedy = fmt.Sprintf("resume it with `morzer %s --resume`, or %s", rec.Type, investigate)
 			case domain.OpTypeRestore:

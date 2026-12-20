@@ -596,47 +596,49 @@ func (d *Deps) checkUnfinishedOperations() preflight.Check {
 		Description: "no operation is unfinished or awaiting intervention",
 		Fatal:       true,
 		Run: func(ctx context.Context) events.CheckResult {
+			lock := d.deploymentLock(ctx) // before the journal, as needingAttention asks
 			unfinished, err := d.State.UnfinishedOperations(ctx)
 			if err != nil {
 				return preflight.Warn("", "cannot read the operation journal: %v",
 					domain.AsError(err).Message)
 			}
-			// The operation holding the deployment lock is running now,
-			// not left behind: a backup the scheduled doctor runs beside
-			// is not unfinished (RFC 0043 decision 12). Only while it is
+			// What status lists (#876). The operation holding the
+			// deployment lock is running now, not left behind: a backup
+			// the scheduled doctor runs beside is not unfinished (RFC 0043
+			// decision 12), and neither is the record a resume continues,
+			// which the lock names as it resumes. Only while it is
 			// running; one that needs attention is reported whoever holds
 			// the lock.
-			if d.Locker != nil {
-				if owner, held, err := d.Locker.Owner(ctx, "deployment"); err == nil && held {
-					unfinished = slices.DeleteFunc(unfinished, func(rec domain.OperationRecord) bool {
-						return rec.ID == owner.OperationID && rec.Status == domain.StatusRunning
-					})
-				}
-			}
+			unfinished = d.needingAttention(ctx, unfinished, lock)
 			if len(unfinished) == 0 {
 				return preflight.OK("no unfinished operations")
 			}
 
-			var needsAttention, incomplete []string
+			var needsAttention, incomplete []domain.OperationRecord
 			for _, rec := range unfinished {
-				label := fmt.Sprintf("%s (%s)", rec.ID, rec.Type)
 				if rec.Status.NeedsAttention() {
-					needsAttention = append(needsAttention, label)
+					needsAttention = append(needsAttention, rec)
 				} else {
-					incomplete = append(incomplete, label)
+					incomplete = append(incomplete, rec)
 				}
 			}
-
-			if len(needsAttention) > 0 {
-				return preflight.Fail(
-					"investigate, repair the system, then run "+
-						"`morzer status --clear-intervention` to acknowledge",
-					"operation(s) require manual intervention: %s",
-					strings.Join(needsAttention, ", "))
+			listed, what := needsAttention, "require manual intervention"
+			if len(listed) == 0 {
+				listed, what = incomplete, "did not finish"
 			}
-			return preflight.Fail(
-				"resume with `morzer <command> --resume`, or start a fresh operation",
-				"operation(s) did not finish: %s", strings.Join(incomplete, ", "))
+			labels := make([]string, len(listed))
+			for i, rec := range listed {
+				labels[i] = fmt.Sprintf("%s (%s)", rec.ID, rec.Type)
+			}
+			// What status says clears the first, by its id (#877): the
+			// bare clear acknowledges the first record held, and a resume
+			// continues the newest of its type, neither necessarily this
+			// one (#875).
+			remedy := preflight.NoUnfinishedOperation(listed, d.resumesOf(ctx, listed)).Run(ctx).Remedy
+			if len(listed) > 1 {
+				remedy += "; `morzer status` says what clears each of the others"
+			}
+			return preflight.Fail(remedy, "operation(s) %s: %s", what, strings.Join(labels, ", "))
 		},
 	}
 }
