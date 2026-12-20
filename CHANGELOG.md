@@ -244,6 +244,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   terminal, and draws in the palette's own colours when the terminal says it
   takes them.
 
+- `version --check`, doctor's `manager.version`, the console's update and
+  `self-update` without `--to` take the newest release that publishes an
+  archive for this platform (#825). A release ships its macOS archive only
+  once it has run on a Mac, and its Windows one only once it has run on
+  Windows, so they named an upgrade the installer then refused, and
+  `self-update` stopped at the download. Whether the running manager is
+  still supported is still read against the newest release whatever it
+  carries. A feed where no release carries this platform's archive now says
+  so.
+
 ## [0.26.0] - 2026-12-14
 
 Bare `morzer` at a terminal opens a redesigned console: six views of the
