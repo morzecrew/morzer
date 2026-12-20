@@ -20,6 +20,17 @@ Two installations of one release read its variables under the release's name,
 `DEMO_DATA_DIR` in both, each with its own paths in them, so the bundle needs no
 change to run twice.
 
+A machine runs a product from one tree only. The Compose project, the Quadlet
+unit directory, a launchd label and a Windows service are named by the product
+alone, so a tree under the hidden `--root` flag and the machine's installation
+of the same product would act on each other's containers, units or services,
+and read each other's secrets. `init`, `apply`, `start`, `update`, `rollback`,
+`restore` and `task run` refuse, exit 3, while the runtime holds the product's
+containers, stopped ones included, or its units or services, for an
+installation in another tree, naming that tree; so does every render of the
+secrets. `stop`, `restart`, `status` and `installation remove` do not, so
+removing one of the two is the way out.
+
 The daemon's image store is shared too. Two installations of one product, or
 two products built on one base image, hold the same images under the same
 names. `release prune` in one installation removes a pruned release's images

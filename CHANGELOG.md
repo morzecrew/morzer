@@ -261,6 +261,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and that group, while another tree still has a service of the installation.
   The machine's installation refuses a tree's services the same way, which
   that tree's removal takes away.
+- A tree under `--root` and the machine's installation of the same product
+  could both run it, each keeping only the other's services as they were
+  (#857). Under scm on Windows they shared the group `Morzer.<installation>`
+  and the services' accounts, so each read the secrets the other gave them
+  (#871), and a removal of one kept its own files while the other had a
+  service (#874). Under launchd on a Mac they shared each label's disable, so
+  an operator's hold on one held the other (#872). Under Compose and Quadlet,
+  which name the project and the unit directory after the product alone, they
+  shared the containers, networks and volumes, and the units (#873). A
+  machine now runs a product from one tree only: `init`, `apply`, `start`,
+  `update`, `rollback`, `restore` and `task run` refuse, exit 3, while the
+  runtime holds the product's containers, units or services for an
+  installation in another tree, naming that tree, before they create or
+  journal anything, a plan included; so does every render of the secrets.
+  `stop`, `restart`, `status` and `installation remove` do not, so removing
+  one of the two is the way out, and a removal under scm now takes its own
+  files whatever services the other tree holds.
 - For a tree under `--root`, a release's boot steps were reported as not
   installed, by `apply` and by `doctor`'s `system.boot-steps`, with
   `morzer init --repair --install-units` as the remedy, which installs nothing

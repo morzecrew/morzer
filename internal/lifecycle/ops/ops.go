@@ -469,6 +469,14 @@ func bitLockerSteps(vol, system string) string {
 // RenderSecrets renders the release's secrets into the secrets directory,
 // RunDir prepared first. Every render goes through here.
 func (d *Deps) RenderSecrets(ctx context.Context, schema domain.SecretSchema) ([]ports.RenderedFile, error) {
+	// Another tree's services would read them: they share the group, or
+	// the users, that the files are given to (#871). Asked once an
+	// operation that brings the product up has not asked already.
+	if ctx.Value(treesProbed{}) == nil {
+		if err := d.refuseAnotherTree(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if err := d.PrepareRunDir(ctx); err != nil {
 		return nil, err
 	}
@@ -1004,6 +1012,14 @@ func (d *Deps) withLock(ctx context.Context, opID string, opType domain.Operatio
 // lock names the record it resumes, which keeps its id while the lock takes a
 // new one, so status can tell that record from a crash's (#856).
 func (d *Deps) withResumeLock(ctx context.Context, opID string, prior *domain.OperationRecord, opType domain.OperationType, opts Options, fn func(context.Context) error) error {
+	// Before the lock, which another tree's commands do not take, and before
+	// a plan, which would plan what the run refuses.
+	if bringsUp[opType] {
+		if err := d.refuseAnotherTree(ctx); err != nil {
+			return err
+		}
+		ctx = context.WithValue(ctx, treesProbed{}, true)
+	}
 	if opts.DryRun {
 		return fn(ctx)
 	}

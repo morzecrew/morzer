@@ -574,6 +574,15 @@ func (r *Runtime) ProbeFileSharing(ctx context.Context, read, write []string) er
 // ProbeEngineScope is the user-layout probe; Fail decides whose the engine is.
 func (r *Runtime) ProbeEngineScope(context.Context) error { return r.record("ProbeEngineScope") }
 
+// ProbeTrees is whether another tree runs the product; Fail decides. It is
+// not in Calls: every command that brings the product up asks it first, and
+// the sequences tests assert on are what the runtime was asked to change.
+func (r *Runtime) ProbeTrees(context.Context, domain.Paths) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.Fail["ProbeTrees"]
+}
+
 func (r *Runtime) HelperImage() string { return "busybox@sha256:" + strings.Repeat("f", 64) }
 
 // CaptureVolume writes the simulated contents out, recording who was running

@@ -58,6 +58,7 @@ var (
 	_ ports.SecretAccounts    = (*Runtime)(nil)
 	_ ports.HostReleaser      = (*Runtime)(nil)
 	_ ports.ImageIngester     = (*Runtime)(nil)
+	_ ports.TreeProber        = (*Runtime)(nil)
 )
 
 // Runtime is the scm adapter.
@@ -552,6 +553,34 @@ func (r *Runtime) ReleaseHost(_ context.Context, product string) error {
 		return err
 	}
 	return r.host.DeleteGroup(groupName(product))
+}
+
+// ProbeTrees refuses a tree whose product SCM holds a service of, stopped or
+// not, for an installation in another tree: a service's name, its virtual
+// account, and the group every one joins, name the product alone, so the two
+// trees would read each other's secrets (#871). A service whose definition is
+// in no tree, as one an operator registered, is no other tree's.
+func (r *Runtime) ProbeTrees(_ context.Context, paths domain.Paths) error {
+	if r.host == nil {
+		return nil
+	}
+	m := r.manager(ports.RuntimeConfig{Product: paths.Product})
+	names, err := m.host.Services(prefix(m.product))
+	if err != nil {
+		return err
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		// One gone since it was listed reads as a status in no tree.
+		st, _, err := m.host.Query(name)
+		if err != nil {
+			return err
+		}
+		if root, held := m.holder(st); held {
+			return nativehost.Runs("SCM", name, root, m.product, "delete it with `sc.exe delete "+name+"`")
+		}
+	}
+	return nil
 }
 
 // store is the installation's payloads and program copies.

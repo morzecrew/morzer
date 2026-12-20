@@ -572,7 +572,14 @@ func TestSCMAnInstallationLeavesAnothersServicesAlone(t *testing.T) {
 	app, worker := first.pid(t, "app"), first.pid(t, "worker")
 
 	second := laneOf(t, first.product, filepath.Join(base, first.product+"-other"))
-	err := second.rt.Up(ctx, second.cfg, ports.UpOptions{Wait: true, WaitTimeout: time.Minute})
+	// A machine runs a product from one tree only, so the second is refused
+	// before it is created (#871); its own services refuse the first nothing.
+	err := second.rt.ProbeTrees(ctx, second.paths)
+	require.ErrorIs(t, err, domain.ErrPreflight)
+	assert.Equal(t, "SCM runs "+first.name("app")+" for the installation of "+first.product+" under "+
+		first.paths.Root()+", and a host runs "+first.product+" from one tree only", domain.AsError(err).Message)
+	require.NoError(t, first.rt.ProbeTrees(ctx, first.paths))
+	err = second.rt.Up(ctx, second.cfg, ports.UpOptions{Wait: true, WaitTimeout: time.Minute})
 	require.Error(t, err)
 	assert.Equal(t, "SCM holds "+first.name("app")+" for the installation of "+first.product+" under "+
 		first.paths.Root()+", and this installation would replace it", domain.AsError(err).Message)

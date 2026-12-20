@@ -287,6 +287,9 @@ func Init(ctx context.Context, d *Deps, opts InitOptions) (Result, error) {
 		if err := d.refuseUnfitRuntime(ctx); err != nil {
 			return Result{}, err
 		}
+		if err := d.refuseAnotherTree(ctx); err != nil {
+			return Result{}, err
+		}
 	}
 
 	// The schedule too, and for the same reason: systemd refusing it would
@@ -1041,6 +1044,9 @@ func (d *Deps) buildInstallation(ctx context.Context, st *engine.State, opts Ini
 	}
 	if !runtimeKnownUpFront(opts) {
 		if err := d.refuseUnfitRuntime(ctx); err != nil {
+			return domain.Installation{}, err
+		}
+		if err := d.refuseAnotherTree(ctx); err != nil {
 			return domain.Installation{}, err
 		}
 	}

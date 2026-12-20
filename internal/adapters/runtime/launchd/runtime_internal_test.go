@@ -461,6 +461,48 @@ func TestAnInstallationLeavesAnothersJobsAlone(t *testing.T) {
 	refusedFor(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}), "dev.morzer.demo.app", other.paths.Root())
 }
 
+// runsFor asserts err refuses a tree whose product launchd runs, by label,
+// for the installation under root.
+func runsFor(t *testing.T, err error, label, root string) {
+	t.Helper()
+	require.Error(t, err)
+	assert.Equal(t, domain.CodePreflight, domain.AsError(err).Code)
+	assert.Equal(t, "launchd runs "+label+" for the installation of demo under "+root+
+		", and a host runs demo from one tree only", domain.AsError(err).Message)
+}
+
+// A host runs a product from one tree only: while launchd runs a job of the
+// product for another tree, or loads one at boot, a tree is refused, naming
+// that tree, so the two never share a label or its disable (#872). Its own
+// jobs, and one in no tree, refuse nothing; asking changes nothing; and once
+// the other is gone, the refusal turns round.
+func TestATreeIsRefusedWhileAnotherRunsItsProduct(t *testing.T) {
+	h := newHost(t)
+	other := h.otherTree(t)
+	require.NoError(t, other.r.ProbeTrees(ctx, other.paths), "nothing runs the product yet")
+	h.up(t)
+	h.f.jobs["dev.morzer.demo.extra"] = &fakeJob{path: filepath.Join(t.TempDir(), "extra.plist"), running: true, leaving: -1}
+	require.NoError(t, h.r.ProbeTrees(ctx, h.paths), "a tree's own jobs, and one in no tree")
+	runsFor(t, other.r.ProbeTrees(ctx, other.paths), Label("demo", "app"), h.paths.Root())
+
+	// Stopped, its labels disabled, its job at boot still names it.
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	h.f.took()
+	runsFor(t, other.r.ProbeTrees(ctx, other.paths), Label("demo", "killswitch"), h.paths.Root())
+	assert.Empty(t, h.f.took(), "asking changed launchd")
+
+	h.f.refuse["list"] = 1
+	err := other.r.ProbeTrees(ctx, other.paths)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, domain.ErrPreflight, "a probe that could not ask launchd refused")
+	delete(h.f.refuse, "list")
+
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
+	require.NoError(t, other.r.ProbeTrees(ctx, other.paths))
+	other.up(t)
+	runsFor(t, h.r.ProbeTrees(ctx, h.paths), Label("demo", "app"), other.paths.Root())
+}
+
 // A job loaded from this tree's plist under a label another tree's plist at
 // boot names reads as the other's, as no Up of either leaves it: a removal
 // deletes the plist at boot of each job it lists, which is the other tree's

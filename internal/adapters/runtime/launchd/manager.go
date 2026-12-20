@@ -18,6 +18,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // labelPrefix begins every label morzer writes, its own jobs' and a release's
@@ -172,6 +173,59 @@ func (m *manager) refuseHeld(ctx context.Context, p nativeplan.Plan, extra ...st
 		}
 	}
 	return nil
+}
+
+// ProbeTrees refuses a tree whose product launchd runs, or loads at boot, for
+// an installation in another tree: a label names the product alone, and so
+// does the disable launchctl keeps for it, so the two trees would share both
+// (#872). A job whose plist is in no tree, as one an operator loaded, is no
+// other tree's.
+func (r *Runtime) ProbeTrees(ctx context.Context, paths domain.Paths) error {
+	if r.runner == nil {
+		return nil
+	}
+	m := r.manager(ports.RuntimeConfig{Product: paths.Product})
+	labels, err := r.productLabels(ctx, m.product)
+	if err != nil {
+		return err
+	}
+	for _, label := range labels {
+		props, _, err := m.ctl.Print(ctx, label)
+		if err != nil {
+			return err
+		}
+		root, held, err := m.holder(label, props)
+		if err != nil {
+			return err
+		}
+		if held {
+			return nativehost.Runs("launchd", label, root, m.product,
+				"boot it out with `sudo launchctl bootout system/"+label+"` and delete its plist")
+		}
+	}
+	return nil
+}
+
+// productLabels is each label of product's that launchd holds, or loads at
+// boot from the directory every installation shares, sorted and once each.
+func (r *Runtime) productLabels(ctx context.Context, product string) ([]string, error) {
+	prefix := labelPrefix + product + "."
+	entries, err := os.ReadDir(r.daemonDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, domain.Internal(err, "cannot list %s", r.daemonDir)
+	}
+	labels, err := launchctl.New(r.runner, launchctl.Path).Labels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		if label, ok := strings.CutSuffix(e.Name(), ".plist"); ok {
+			labels = append(labels, label)
+		}
+	}
+	labels = slices.DeleteFunc(labels, func(l string) bool { return !strings.HasPrefix(l, prefix) })
+	slices.Sort(labels)
+	return slices.Compact(labels), nil
 }
 
 func (m *manager) read(service string) record {

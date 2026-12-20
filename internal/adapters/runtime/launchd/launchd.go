@@ -48,6 +48,7 @@ var (
 	_ ports.BundleReader      = (*Runtime)(nil)
 	_ ports.PlatformNamer     = (*Runtime)(nil)
 	_ ports.OptionlessRuntime = (*Runtime)(nil)
+	_ ports.TreeProber        = (*Runtime)(nil)
 )
 
 // DaemonDir is where launchd reads the plists it loads at boot.

@@ -48,3 +48,26 @@ func TestElsewhereIsAnotherInstallationsTree(t *testing.T) {
 	_, ok = nativehost.Elsewhere("", under.VarDir, "demo")
 	assert.False(t, ok)
 }
+
+// A release is another installation's when it is in another tree's OptDir,
+// and a refusal of a tree whose product another runs names that tree, or the
+// machine's installation (#873).
+func TestElsewhereOptIsAnotherInstallationsReleases(t *testing.T) {
+	machine, under := domain.DefaultPaths("demo"), domain.PathsUnder(filepath.Join(t.TempDir(), "srv"), "demo")
+
+	root, ok := nativehost.ElsewhereOpt(machine.ReleaseDir("1.2.0"), under.OptDir, "demo")
+	assert.True(t, ok)
+	assert.Equal(t, "Compose runs project demo for the machine's installation of demo, and a host runs demo "+
+		"from one tree only", domain.AsError(nativehost.Runs("Compose", "project demo", root, "demo", "")).Message)
+	root, ok = nativehost.ElsewhereOpt(under.ReleaseDir("1.2.0"), machine.OptDir, "demo")
+	assert.True(t, ok)
+	assert.Equal(t, under.Root(), root)
+	assert.Equal(t, domain.CodePreflight, domain.AsError(nativehost.Runs("Compose", "x", root, "demo", "")).Code)
+
+	_, ok = nativehost.ElsewhereOpt(under.ReleaseDir("1.2.0"), under.OptDir, "demo")
+	assert.False(t, ok, "this tree's own release")
+	_, ok = nativehost.ElsewhereOpt(machine.LogsDir(), under.OptDir, "demo")
+	assert.False(t, ok, "a file in a tree's VarDir is in no OptDir")
+	_, ok = nativehost.ElsewhereOpt(domain.PathsUnder(under.Root(), "other").ReleaseDir("1"), under.OptDir, "demo")
+	assert.False(t, ok, "another product's release")
+}

@@ -886,6 +886,57 @@ func TestAnInstallationLeavesAnothersServicesAlone(t *testing.T) {
 	refusedFor(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}), "Morzer.demo.app", other.paths.Root())
 }
 
+// runsFor asserts err refuses a tree whose product SCM runs, by name, for the
+// installation under root.
+func runsFor(t *testing.T, err error, name, root string) {
+	t.Helper()
+	require.Error(t, err)
+	assert.Equal(t, domain.CodePreflight, domain.AsError(err).Code)
+	assert.Equal(t, "SCM runs "+name+" for the installation of demo under "+root+
+		", and a host runs demo from one tree only", domain.AsError(err).Message)
+}
+
+// A host runs a product from one tree only: while SCM holds a service of the
+// product for another tree, stopped or not, a tree is refused, naming that
+// tree, so it never gives a secret to the group, or the accounts, the other's
+// services run as (#871). Its own services, and one in no tree, refuse
+// nothing; asking changes nothing; and once the other is gone, the refusal
+// turns round.
+func TestATreeIsRefusedWhileAnotherRunsItsProduct(t *testing.T) {
+	h := newRig(t)
+	other := h.otherTree(t)
+	require.NoError(t, other.r.ProbeTrees(ctx, other.paths), "nothing runs the product yet")
+	h.up(t)
+	h.f.services["Morzer.demo.extra"] = &fakeService{st: status{Config: config{Command: `C:\elsewhere.exe`}}, deleted: -1}
+	require.NoError(t, h.r.ProbeTrees(ctx, h.paths), "a tree's own services, and one in no tree")
+	runsFor(t, other.r.ProbeTrees(ctx, other.paths), "Morzer.demo.app", h.paths.Root())
+	// What the refusal keeps it from: its secrets for the group would be
+	// given to the first tree's.
+	group, err := h.r.SecretReaders(ctx, "demo", nil)
+	require.NoError(t, err)
+	theirs, err := other.r.SecretReaders(ctx, "demo", nil)
+	require.NoError(t, err)
+	assert.Equal(t, group, theirs)
+
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	h.f.took()
+	runsFor(t, other.r.ProbeTrees(ctx, other.paths), "Morzer.demo.app", h.paths.Root())
+	assert.Empty(t, h.f.took(), "asking changed SCM")
+
+	for _, call := range []string{"Services", "Query Morzer.demo.app"} {
+		h.f.refuse[call] = errors.New("access denied")
+		err = other.r.ProbeTrees(ctx, other.paths)
+		require.Error(t, err, call)
+		assert.NotErrorIs(t, err, domain.ErrPreflight, "a probe that could not ask SCM refused: %s", call)
+		delete(h.f.refuse, call)
+	}
+
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
+	require.NoError(t, other.r.ProbeTrees(ctx, other.paths))
+	other.up(t)
+	runsFor(t, h.r.ProbeTrees(ctx, h.paths), "Morzer.demo.app", other.paths.Root())
+}
+
 // A removal sweeps its own definitions, records and runner copies once SCM
 // holds none of its services, whatever another tree's of the product it
 // holds, as on a host where both ran before one tree per product was the

@@ -1149,6 +1149,56 @@ func TestProbeEngineScopeAcceptsOnlyTheUsersOwnDaemon(t *testing.T) {
 	}
 }
 
+// A project is named by the product, and its containers, networks and volumes
+// by the project, so a tree under --root and the machine's installation of one
+// product would act on each other's: a tree is refused while the engine holds
+// a container another tree's release ran, naming that tree, and not for its
+// own, nor one in no tree (#873). A daemon that cannot be asked refuses
+// nothing.
+func TestProbeTreesRefusesAProjectAnotherTreeRuns(t *testing.T) {
+	ctx := context.Background()
+	mine := domain.PathsUnder(t.TempDir(), "demo")
+	theirs := domain.PathsUnder(t.TempDir(), "demo")
+	ps := func(dirs ...string) string {
+		var b strings.Builder
+		for _, dir := range dirs {
+			b.WriteString("demo\t" + dir + "\n")
+		}
+		return b.String()
+	}
+
+	r, runner := newRuntime()
+	runner.OnOutput("ps --all", ps(mine.ReleaseDir("1.2.0"), "/home/someone/compose", ""))
+	if err := r.ProbeTrees(ctx, mine); err != nil {
+		t.Errorf("a tree's own project, or one in no tree, refused it: %v", err)
+	}
+	want := []string{"docker", "ps", "--all", "--filter", "label=com.docker.compose.project.working_dir", "--format",
+		`{{.Label "com.docker.compose.project"}}` + "\t" + `{{.Label "com.docker.compose.project.working_dir"}}`}
+	if got := runner.Calls()[0].Argv; !slices.Equal(got, want) {
+		t.Errorf("ran %q", got)
+	}
+
+	r, runner = newRuntime()
+	runner.OnOutput("ps --all", ps(mine.ReleaseDir("1.2.0"), theirs.ReleaseDir("1.3.0")))
+	err := r.ProbeTrees(ctx, mine)
+	if !errors.Is(err, domain.ErrPreflight) {
+		t.Fatalf("another tree's project came back as %v", err)
+	}
+	if got, want := domain.AsError(err).Message, "Compose runs project demo for the installation of demo under "+
+		theirs.Root()+", and a host runs demo from one tree only"; got != want {
+		t.Errorf("refused with %q, not %q", got, want)
+	}
+	if hint := domain.AsError(err).Hint; !strings.Contains(hint, "docker compose -p demo down") {
+		t.Errorf("the hint %q does not say how to take a tree's project down", hint)
+	}
+
+	r, runner = newRuntime()
+	runner.OnError("ps --all", &exec.ExitError{ExitCode: 1, Stderr: "Cannot connect to the Docker daemon"})
+	if err := r.ProbeTrees(ctx, mine); err == nil || errors.Is(err, domain.ErrPreflight) {
+		t.Errorf("a daemon that cannot be asked came back as %v, not a probe that did not run", err)
+	}
+}
+
 // TestValidateReportsEachServicesEnvironmentAsDigests: what the merged
 // configuration hands each container, by name and digest, and a delivered
 // secret's value nowhere in what Validate returns (RFC 0067 decisions 1, 4).
