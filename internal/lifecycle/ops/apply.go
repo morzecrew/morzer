@@ -2058,7 +2058,17 @@ func (d *Deps) keptUndo(ctx context.Context, opID string) (map[string]configBack
 	}
 	files := make(map[string]configBackup, len(kept.Files))
 	for target, backup := range kept.Files {
-		if got, err := os.ReadFile(target); err == nil && slices.Contains(backup.Wrote, digestOf(got)) {
+		// Gone is what a first run finds too. Unreadable cannot be told
+		// written or not, and is refused: passed over, the undo would
+		// report success and its copy go with it.
+		got, err := os.ReadFile(target)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			return nil, domain.InstallationError(err,
+				"cannot read %s to tell whether this operation wrote it", target).
+				WithHint("the copy of what was there before is kept under %s; run `morzer doctor`", d.undoDir(opID))
+		case slices.Contains(backup.Wrote, digestOf(got)):
 			files[target] = backup
 		}
 	}

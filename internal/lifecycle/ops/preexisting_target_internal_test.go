@@ -153,6 +153,26 @@ func TestACopyOutlivesAResumeThatRendersOtherBytes(t *testing.T) {
 	assert.Equal(t, "before", string(kept[target].Content), "the copy of what the first run replaced was lost")
 }
 
+// A target that cannot be read cannot be told written or not, and is refused
+// rather than taken for one the render never replaced: dropped, its copy goes
+// with an undo that reports success.
+func TestACopyWhoseTargetCannotBeReadIsRefused(t *testing.T) {
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	d := &Deps{Paths: paths, State: state.New(paths)}
+	ctx := context.Background()
+	target := filepath.Join(t.TempDir(), "demo.conf")
+	require.NoError(t, d.keepUndo(ctx, "op_1", map[string]configBackup{
+		target: configBackup{Created: true}.writing([]byte("rendered")),
+	}))
+	require.NoError(t, os.Mkdir(target, 0o700))
+
+	_, err := d.keptUndo(ctx, "op_1")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), target)
+	require.Error(t, d.putBackKept(ctx, &engine.State{}, "op_1"), "the undo passed over a copy it could not check")
+	assert.FileExists(t, d.undoFile("op_1"))
+}
+
 // An operation that keeps no copies removes nobody else's: an apply records
 // its release, and may be rolled back, beside an update's copies that a resume
 // still needs.
