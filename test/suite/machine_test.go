@@ -230,6 +230,12 @@ func (r *perProjectRuntime) Status(ctx context.Context, cfg ports.RuntimeConfig)
 
 func TestAListingNamesEveryInstallationTheMachineHolds(t *testing.T) {
 	m := newHost(t, "demo", "sandbox")
+	// An id as `init` mints one, which nothing else on the row derives from.
+	sandbox := state.New(domain.PathsUnder(m.Root, "sandbox"))
+	inst, err := sandbox.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	inst.ID = "inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE"
+	require.NoError(t, sandbox.SaveInstallation(context.Background(), inst))
 
 	entries := m.list(t, ops.ListOptions{})
 	require.Len(t, entries, 2)
@@ -244,7 +250,7 @@ func TestAListingNamesEveryInstallationTheMachineHolds(t *testing.T) {
 	// Each row's own id, which `restore --confirm` asks for (#861): two
 	// rows, so one installation's id on every row would not pass.
 	assert.Equal(t, "inst_demo", entries[0].InstallationID)
-	assert.Equal(t, "inst_sandbox", entries[1].InstallationID)
+	assert.Equal(t, "inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE", entries[1].InstallationID)
 }
 
 // TestTheUnitsColumnCountsWhatIsActuallyInstalled.
