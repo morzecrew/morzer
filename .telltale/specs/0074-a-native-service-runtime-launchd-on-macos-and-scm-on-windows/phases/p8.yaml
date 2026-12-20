@@ -127,3 +127,24 @@ entries:
   at: "2026-12-20T00:05:19Z"
   note: |-
     Evidence after the review, 2026-12-20, same VM: just windows-acceptance-build 0.27.0 at afa7aca0 in a clean worktree; --clean refused the machine before the run (no %ProgramData%\morzer-acceptance); phase 1 passed (doctor 57 ok, 3 warnings, storage.directories now comparing access lists on the real tree); after the restart phase 2 passed, removed with --purge, and the VM held no Morzer.* service or group, %ProgramData%\morzer, %ProgramFiles%\morzer or the run's folder. windows-acceptance-record kept the 495-line record and refused one whose third line was Windows 10. On the VM: TestWindowsDirectoriesAreJudgedByTheirAccessList red with the access-list comparison taken out, green with it; TestWindowsEncryptsThroughStandardInput red with --encrypt, green with encrypt; the ops Remedies|Identity and sopsage Windows tests green. On Linux, four breaks of the identity and folder checks each failed their tests.
+- n: 14
+  at: "2026-12-20T00:05:19Z"
+  review: |-
+    21 findings: 13 fixed, 5 logged (p8#9-p8#12), 3 already logged (p8 plan, p8#4, p8#6)
+- n: 15
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T00:23:21Z"
+  attempt: 1
+  claim: |-
+    installation remove --purge leaves the lock files it held under var\lib\<installation>\manager\locks (attestations, deployment, facts, release-store), empty, and does not list them; Windows cannot delete a file the removal still has open (VM, 2026-12-20)
+  evidence: tools/winacceptance/main.go:716-740
+  action: decided
+  proposal: |-
+    ASSUMED: a purge leaves the empty lock files it held under manager\locks, unlisted, beside the journal and attestation it keeps of itself; the Windows acceptance run accepts them and nothing else there
+  options:
+  - |-
+    take them away after the locks are released, at the process's end: a second removal could be holding them
+  - list them among what the removal kept
+  lean: leave them, unlisted

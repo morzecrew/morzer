@@ -751,7 +751,8 @@ func (r *run) registered() []string {
 // kept is what a purge left under var\lib\<installation> beyond the record it
 // keeps of itself and names: the removal's journal,
 // manager\operations-removed-<op>.jsonl.zst, and its attestation,
-// attestations\<op>.*.
+// attestations\<op>.*. And the locks the removal held while it ran, which
+// stay as empty files under manager\locks.
 func (r *run) kept() []string {
 	state := filepath.Join(r.tree, "var", "lib", product)
 	journals, _ := filepath.Glob(filepath.Join(state, "manager", "operations-removed-*.jsonl.zst"))
@@ -766,12 +767,18 @@ func (r *run) kept() []string {
 			left = append(left, path+": "+err.Error())
 		case e.IsDir(), path == journals[0]:
 		case filepath.Base(filepath.Dir(path)) == "attestations" && strings.HasPrefix(e.Name(), op+"."):
+		case filepath.Base(filepath.Dir(path)) == "locks" && empty(e):
 		default:
 			left = append(left, path)
 		}
 		return nil
 	})
 	return left
+}
+
+func empty(e fs.DirEntry) bool {
+	info, err := e.Info()
+	return err == nil && info.Size() == 0
 }
 
 // others is every installation in the machine tree but this run's.
