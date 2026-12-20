@@ -329,10 +329,13 @@ func ExitCode(err error) int {
 	switch {
 	case err == nil:
 		return ExitSuccess
-	case errors.Is(err, ErrInterrupted):
-		return ExitInterrupted
+	// Before an interruption: one whose rollback did not complete left
+	// what a person has to look at, which a script reading 130 as a
+	// clean cancellation would miss.
 	case errors.Is(err, ErrManualIntervention):
 		return ExitManualIntervention
+	case errors.Is(err, ErrInterrupted):
+		return ExitInterrupted
 	case errors.Is(err, ErrCompensated):
 		return ExitCompensated
 	case errors.Is(err, ErrBackup):

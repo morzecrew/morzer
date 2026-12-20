@@ -27,7 +27,7 @@ type cannot quietly acquire a new exit code by being handled somewhere else.
 | 10 | `backup` | A backup or restore failed. |
 | 11 | `compensated` | The operation failed and compensation succeeded. The system is back where it started. |
 | 12 | `manual-intervention` | The operation mutated something it could not undo. A human has to look. |
-| 130 | `interrupted` | Interrupted by a signal. |
+| 130 | `interrupted` | Interrupted by a signal. An operation whose rollback after the signal did not complete exits 12 instead. |
 
 ## 12 is the one that matters
 

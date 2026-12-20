@@ -233,6 +233,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   replaced. Its render used to find the files already written and skip,
   leaving nothing to put back.
 
+- An operation stopped by ctrl-C, a SIGTERM or `--timeout` whose rollback
+  then does not complete, an `installation import` among them, now exits 12
+  rather than 130 (#813). What it left needs a person, and a script reading
+  130 as a clean cancellation would not look.
+
 - `Ctrl+P`, `?` and the mouse work on the console's setup screen, which now
   opens beside the installations (#790).
 

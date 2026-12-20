@@ -229,3 +229,25 @@ func TestAnUpdateInterruptedPastThePointKeepsItsCopies(t *testing.T) {
 	assert.Equal(t, domain.StatusManualIntervention, result.Record.Status)
 	assert.Len(t, undoCopies(t, h), 1, "the copies went while the update still needs a person")
 }
+
+// A rollback that does not complete after an interruption exits 12, not 130:
+// what it left needs a person, which a script reading 130 as a clean
+// cancellation would not look at.
+func TestAnInterruptedUpdateWhoseRollbackFailsNeedsAPerson(t *testing.T) {
+	h := convergedHarness(t)
+	src := stageRecoverableUpgradeSource(t, h)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// Every Up fails, the undo's bringing 1.2.0 back included.
+	h.Runtime.OnCall = func(method string) {
+		if method == "Up" {
+			cancel()
+		}
+	}
+	h.Runtime.Fail["Up"] = context.Canceled
+
+	result, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
+	require.Error(t, err)
+	assert.Equal(t, domain.StatusManualIntervention, result.Record.Status, "%v", err)
+	assert.Equal(t, domain.ExitManualIntervention, domain.ExitCode(err))
+}
