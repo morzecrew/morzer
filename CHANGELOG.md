@@ -179,6 +179,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - One service's log in the console drops the `name | ` prefix every line of it
   carried; a service with several replicas keeps theirs.
 
+- A release builds its macOS or Windows archive only when the tag's tree is
+  the one the acceptance run tested, apart from the records: a change merged
+  after the run fails the release, naming the files that differ, instead of
+  shipping in an archive whose record describes other code (#839).
+
 ### Removed
 
 - The console's `a` key. `Ctrl+P` lists the same commands, and the buttons'
