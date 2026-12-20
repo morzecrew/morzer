@@ -743,6 +743,26 @@ func TestARollbackInterruptedBeforeItRecordsPutsTheNewerReleaseBack(t *testing.T
 	}
 }
 
+// A rollback that cannot decrypt the secrets stops before it moves the
+// pointer, as before anything is rendered: the newer release stays on record
+// over its own files, with nothing to undo.
+func TestARollbackWhoseSecretsCannotBeLoadedLeavesTheNewerReleaseOnRecord(t *testing.T) {
+	h := updatedHarness(t)
+	setSchema(t, h, 12)
+	before := readConfig(t, h)
+	h.Secrets.Fail["Load"] = domain.SecretsError(nil, "injected: the secret state cannot be decrypted")
+
+	result, err := ops.Rollback(context.Background(), h.Deps, ops.RollbackOptions{})
+	require.Error(t, err)
+	assert.Equal(t, domain.StatusFailed, result.Record.Status, "%v", err)
+	assert.Equal(t, "load-secrets", result.Record.Error.StepID, "failed somewhere else")
+	assert.Equal(t, "1.3.0", h.current(), "the pointer was left on 1.2.0, which nothing installed")
+	link, err := os.Readlink(h.Paths.CurrentLink())
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(h.Paths.ReleasesDir(), "1.3.0"), link)
+	assert.Equal(t, before, readConfig(t, h))
+}
+
 // Once it has recorded the older release, a rollback stopped is not undone:
 // putting the pointer back would leave it naming a release that no longer
 // runs. The older release stays, with its files.

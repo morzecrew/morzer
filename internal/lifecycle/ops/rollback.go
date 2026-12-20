@@ -472,19 +472,19 @@ func rollbackSteps(
 	converge.Leaving = current
 	apply := applySteps(d, inst, previousRel, converge)
 
-	// Preflight, apply's first step, runs before the pointer moves. It aborts
-	// rather than compensates, because it is meant to run before anything
-	// mutates; behind the move, a refusal left the pointer on the previous
-	// release while the current one's containers kept running.
+	// Preflight and load-secrets, the steps before the render, run before the
+	// pointer moves. They abort rather than compensate, because they are meant
+	// to run before anything mutates; behind the move, a refusal left the
+	// pointer on the previous release while the current one's containers kept
+	// running.
 	//
 	// The restore point before the move, so it is undone after it: the newer
 	// release comes back up with the pointer already on it.
-	steps := []engine.Step{
-		apply[0],
+	render := stepIndex(apply, "render-secrets")
+	steps := append(apply[:render:render],
 		stepRestorePoint(d, d.State.LoadInstallation, current, false, ""),
-		stepPointToPrevious(d, current, previous, previousRel),
-	}
-	steps = append(steps, apply[1:]...)
+		stepPointToPrevious(d, current, previous, previousRel))
+	steps = append(steps, apply[render:]...)
 	return append(steps, stepRetireParameters(d, previousRel))
 }
 
