@@ -420,6 +420,29 @@ func TestAReturnDecryptsWithTheKeyItIsGiven(t *testing.T) {
 	assert.Equal(t, domain.ExitUsage, domain.ExitCode(err), "--identity without --restore decrypts nothing")
 }
 
+// A return given a key the backup is not encrypted to stopped the release it
+// leaves and failed as it decrypted the backup, past the point of no return.
+// The key is tried on the backup at check-space, while that release still
+// serves, and the refusal names --identity (#815).
+func TestAReturnWhoseKeyCannotDecryptTheBackupIsRefusedBeforeTheStop(t *testing.T) {
+	h, inst, _ := returnHarness(t)
+	ctx := context.Background()
+	h.Runtime.Calls = nil
+
+	result, err := ops.Rollback(ctx, h.Deps, ops.RollbackOptions{
+		Options: ops.Options{Force: true}, Restore: true, ConfirmedInstallationID: inst.ID, IdentityFile: otherKey(t),
+	})
+
+	require.Error(t, err, "a return whose key cannot decrypt the backup went ahead")
+	assert.Contains(t, domain.AsError(err).Hint, "--identity")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the release being left was stopped first")
+	steps := stepStatuses(result.Record)
+	assert.Equal(t, domain.StepFailed, steps["check-space"], "the refusal did not come from check-space")
+	assert.Equal(t, domain.StepPending, steps["stop-services"], "the release being left was stopped first")
+	assert.Equal(t, "1.3.0", installedVersion(ctx, t, h))
+	assert.Equal(t, "14", readSchemaMarker(t, h), "the backup was put back")
+}
+
 // interruptReturnAt cuts a return off as it makes a runtime call, past the
 // point of no return, and hands back a fresh engine as the next command would
 // have.
@@ -477,11 +500,15 @@ func TestAReturnIsResumedOnlyWhereItLeftOff(t *testing.T) {
 	})
 	// Back on the older release, a fresh return to it would be refused as a
 	// rollback to the installed release: the backup is restored under it.
+	// Past the point of no return, the apply runs once the return is
+	// cleared (#810).
 	t.Run("after an apply, once back on the release returned to", func(t *testing.T) {
 		h, inst, rebind := returnHarness(t)
 		interruptReturnAt(t, h, inst, rebind, "Up")
 		require.Equal(t, "1.2.0", installedVersion(context.Background(), t, h))
-		_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+		_, err := ops.ClearIntervention(context.Background(), h.Deps, "")
+		require.NoError(t, err)
+		_, err = ops.Apply(context.Background(), h.Deps, ops.Options{})
 		require.NoError(t, err)
 		h.Runtime.Calls = nil
 

@@ -58,7 +58,8 @@ type RemoveReport struct {
 	Kept []string `json:"kept"`
 
 	// VolumesKept says the runtime's named volumes were left, which no path
-	// in Kept can say.
+	// in Kept can say. False under a runtime with none (RFC 0074 decision
+	// 141).
 	VolumesKept bool `json:"volumes_kept"`
 
 	// Journal is where the installation's journal is now. Empty on a plan,
@@ -183,7 +184,7 @@ func Remove(ctx context.Context, d *Deps, opts RemoveOptions) (Result, error) {
 		InstallationID: inst.ID,
 		DryRun:         opts.DryRun,
 		Purged:         opts.Purge,
-		VolumesKept:    !opts.Purge,
+		VolumesKept:    !opts.Purge && hasVolumes(d.Runtime),
 		Images:         ImagesPrune{Removed: []string{}, Kept: []KeptImage{}},
 	}
 
@@ -1007,6 +1008,15 @@ func compressJournal(path string) (string, error) {
 	return out, nil
 }
 
+// hasVolumes says the runtime keeps data in named volumes: it can inspect or
+// capture one, the capability deciding and naming no runtime (RFC 0074 row
+// 5). Compose and Quadlet do; a native runtime has none.
+func hasVolumes(rt ports.Runtime) bool {
+	_, inspects := rt.(ports.VolumeInspector)
+	_, captures := rt.(ports.VolumeCapturer)
+	return inspects || captures
+}
+
 // keptAfterRemoval lists the paths a removal leaves, or would leave, that are
 // on disk now.
 func (d *Deps) keptAfterRemoval(purge, dryRun bool, journal string) []string {
@@ -1018,7 +1028,8 @@ func (d *Deps) keptAfterRemoval(purge, dryRun bool, journal string) []string {
 	}
 	if !purge {
 		candidates = append(candidates,
-			d.Paths.DataDir(), d.Paths.BackupsDir(), d.Paths.SecretsFile(), d.Paths.AgeDir())
+			d.Paths.DataDir(), d.Paths.BackupsDir(), d.Paths.SecretsFile(), d.Paths.AgeDir(),
+			d.Paths.LogsDir())
 	}
 	if journal != "" {
 		// Plain, compressed, or both where the compression stopped, and the

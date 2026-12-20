@@ -115,9 +115,10 @@ these for scm:
 `morzer installation remove --force --confirm <installation id>` deletes every
 service, the group, the definitions and the copies of `morzer.exe`, the
 releases and the scheduled tasks. It keeps the data, the backups, the
-attestations, the journal and the machine key, which it lists, and the
-services' logs. `--purge` takes those too, all but the removal's own
-attestation and journal, which it lists.
+attestations, the journal, the machine key and the logs, the services' and the
+scheduled tasks', and lists them; scm has no named volumes, so it names none.
+`--purge` takes those too, all but the removal's own attestation and journal,
+which it lists.
 
 ## Next
 

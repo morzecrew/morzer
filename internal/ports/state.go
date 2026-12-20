@@ -58,8 +58,9 @@ type StateStore interface {
 	// journal is empty.
 	LastOperation(ctx context.Context) (domain.OperationRecord, bool, error)
 
-	// UnfinishedOperations returns records left non-terminal, which is what
-	// --resume acts on and what doctor reports.
+	// UnfinishedOperations returns the records that hold the next operation
+	// back (domain.OperationRecord.Unfinished), which is what --resume acts
+	// on and what doctor reports.
 	UnfinishedOperations(ctx context.Context) ([]domain.OperationRecord, error)
 }
 

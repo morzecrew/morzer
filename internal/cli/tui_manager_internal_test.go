@@ -4,14 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	managerfeed "github.com/morzecrew/morzer/internal/adapters/managerfeed/github"
 	"github.com/morzecrew/morzer/internal/cli/restart"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/state"
@@ -42,12 +46,13 @@ type feed struct {
 	asked  int
 }
 
-func (f *feed) Newest(context.Context) (ports.ManagerRelease, error) {
+func (f *feed) Newest(context.Context, string, string) (newest, installable ports.ManagerRelease, err error) {
 	f.asked++
 	if f.err != nil {
-		return ports.ManagerRelease{}, f.err
+		return newest, installable, f.err
 	}
-	return ports.ManagerRelease{Version: domain.MustParseVersion(f.newest)}, nil
+	r := ports.ManagerRelease{Version: domain.MustParseVersion(f.newest)}
+	return r, r, nil
 }
 
 func (f *feed) Download(context.Context, domain.Version, string) error { return errors.New("not here") }
@@ -106,6 +111,27 @@ func TestTheConsoleAsksForANewerMorzerOnlyWithConsent(t *testing.T) {
 	found, err = c.checkManager(ctx, false)
 	require.NoError(t, err)
 	assert.Empty(t, found.Newer, "up to date")
+}
+
+// The console's check offers morzer's update to the newest release this
+// platform has an archive for, past a newer one built without it (#825): its
+// review would refuse that one.
+func TestTheConsoleOffersTheNewestReleaseForThisPlatform(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, `[{"tag_name":"v0.28.0","assets":[{"name":%q}]},{"tag_name":"v0.27.0","assets":[{"name":%q}]}]`,
+			ports.ManagerArchiveFor(domain.MustParseVersion("0.28.0"), runtime.GOOS, "nonesuch"),
+			ports.ManagerArchive(domain.MustParseVersion("0.27.0")))
+	}))
+	t.Cleanup(srv.Close)
+	ctx := context.Background()
+	c := managerScopes(t, false, nil)
+	c.machine.ManagerFeed = managerfeed.At(srv.URL, srv.URL, srv.Client())
+	asRoot(t)
+
+	found, err := c.checkManager(ctx, true)
+	require.NoError(t, err)
+	assert.Equal(t, "0.27.0", found.Newer)
+	assert.Equal(t, []string{"self-update", "--to=0.27.0"}, c.managerActions(ctx)[0].Args)
 }
 
 // Rows 32, 34 and 39: self-update is offered only once a check found a newer

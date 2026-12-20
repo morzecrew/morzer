@@ -963,9 +963,7 @@ func stepValidateRuntime(d *Deps, inst domain.Installation, rel domain.Release, 
 // the capability decides, naming no runtime (RFC 0074 row 5; .telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md,
 // U6). Compose and Quadlet have both.
 func refuseDataItCannotKeep(rt ports.Runtime, rel domain.Release) error {
-	_, inspects := rt.(ports.VolumeInspector)
-	_, captures := rt.(ports.VolumeCapturer)
-	if inspects || captures || rel.Manifest.KeepsNoData(rt.Name()) {
+	if hasVolumes(rt) || rel.Manifest.KeepsNoData(rt.Name()) {
 		return nil
 	}
 	return domain.ValidationError(nil, "%s keeps no data a backup can capture, and release %s does not declare "+

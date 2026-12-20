@@ -41,6 +41,12 @@ type BackupEngine interface {
 	// restore left staged, so it is called under the deployment lock.
 	CheckStagingSpace(ctx context.Context, ref BackupRef, opts RestoreOptions) error
 
+	// CheckIdentity refuses a restore of opts.Part whose identity --
+	// opts.IdentityFile, or this machine's key -- cannot open a component
+	// it stages. It reads each one's header and none of its content, so a
+	// caller can ask it before it stops the services (#815).
+	CheckIdentity(ctx context.Context, ref BackupRef, opts RestoreOptions) error
+
 	// Prune removes backups beyond the retention policy, never the most
 	// recent one regardless of policy.
 	Prune(ctx context.Context, policy RetentionPolicy) ([]BackupRef, error)
@@ -360,29 +366,42 @@ func SelectsHookData(selected []Component) bool {
 // release, say -- a restore put back the volumes, left the database as it was,
 // and reported success. declared is whether the release has the hook, and
 // version is the release's, for the refusal to name.
+//
+// Without one, the volumes are all a restore puts back, so a backup that holds
+// none is refused too, whatever is selected: the backup engine refused it
+// only as it began to restore, with the services already stopped (#814). The
+// remedy names `--component volumes` only for a backup that holds some.
 func (m BackupManifest) CheckRestoreHook(selected []Component, version domain.Version, declared bool) error {
-	if declared || !SelectsHookData(selected) {
+	if declared {
 		return nil
+	}
+	volumes := slices.ContainsFunc(m.Components, func(c ComponentRecord) bool { return c.Component == ComponentVolumes })
+	hint := "restore under a release that declares a `restore` operation"
+	if volumes {
+		hint += ", or name what to restore with `--component`: `--component volumes` puts back the volumes alone"
 	}
 	var held []string
 	for _, c := range m.Components {
-		if (c.Component == ComponentDatabase || c.Component == ComponentFiles) &&
+		if SelectsHookData(selected) && (c.Component == ComponentDatabase || c.Component == ComponentFiles) &&
 			!slices.Contains(held, string(c.Component)) {
 			held = append(held, string(c.Component))
 		}
 	}
-	if len(held) == 0 {
-		return nil
+	switch {
+	case len(held) > 0:
+		noun := "component"
+		if len(held) > 1 {
+			noun = "components"
+		}
+		return domain.BackupError(domain.ErrUnsupported,
+			"backup %s holds the %s %s, which only a restore hook puts back, and release %s declares no restore operation",
+			m.ID, strings.Join(held, " and "), noun, version).WithHint("%s", hint)
+	case !volumes:
+		return domain.BackupError(domain.ErrUnsupported,
+			"backup %s holds no volumes, and release %s declares no restore operation to put back the rest",
+			m.ID, version).WithHint("%s", hint)
 	}
-	noun := "component"
-	if len(held) > 1 {
-		noun = "components"
-	}
-	return domain.BackupError(domain.ErrUnsupported,
-		"backup %s holds the %s %s, which only a restore hook puts back, and release %s declares no restore operation",
-		m.ID, strings.Join(held, " and "), noun, version).
-		WithHint("restore under a release that declares a `restore` operation, or name what to " +
-			"restore with `--component`: `--component volumes` puts back the volumes alone")
+	return nil
 }
 
 // CheckHookCapture refuses a restore that would run the restore hook over a

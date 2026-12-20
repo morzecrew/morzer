@@ -218,3 +218,21 @@ entries:
   at: "2026-12-19T22:31:46Z"
   note: |-
     Review of #836 (CI): p7#6's proposal and the narrowing it describes name the scm runtime; built instead by runs_on, as RFC 0079's p0 entry for its row 81 now proposes: a data hook is left off the Windows refusal when every runtime the release runs on windows by its own word keeps no data. A release that declares compose without runs_on keeps the refusal.
+- n: 24
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T01:58:08Z"
+  attempt: 1
+  claim: |-
+    ExitResult.Output was documented as both streams' last lines in arrival order, but launchd and scm write each stream to a file of its own and nativehost.ReadOutput gives stdout's last lines, then stderr's, since the files keep no order between them (#833)
+  evidence: internal/adapters/nativehost/output.go:22-45
+  action: decided
+  proposal: |-
+    ASSUMED: ExitResult.Output is both streams' last lines in the order they arrived where the runtime reads them as they are written (Compose, Quadlet), and stdout's last lines, then stderr's, under a native runtime, whose process writes each stream to its own file; the port's contract says so, and no runtime records the order (#833)
+  options:
+  - |-
+    keep arrival order on both native runtimes: the scm runner records an ordered copy, and launchd's one-shot runs go through a morzer wrapper that does the same; a phase-sized change
+  - |-
+    order scm alone: scm keeps arrival order, launchd keeps stdout then stderr, and the port says runtimes differ
+  lean: change the contract

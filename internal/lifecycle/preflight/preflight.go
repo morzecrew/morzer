@@ -749,6 +749,12 @@ func NoUnfinishedOperation(records []domain.OperationRecord) Check {
 				// and files already removed are not there to remove.
 				remedy = "finish it with `morzer secret recipients migrate --finish --resume`"
 			}
+			// Said, since an interruption is otherwise final: the operator
+			// would read it as nothing left to finish (#810).
+			if reason := rec.PointOfNoReturn(); rec.Status == domain.StatusInterrupted && reason != "" {
+				return Fail(remedy, "operation %s (%s) did not finish: it was interrupted past its "+
+					"point of no return, as %s", rec.ID, rec.Type, reason)
+			}
 			return Fail(remedy,
 				"operation %s (%s) did not finish", rec.ID, rec.Type)
 		},

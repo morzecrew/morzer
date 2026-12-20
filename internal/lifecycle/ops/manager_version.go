@@ -13,10 +13,14 @@ import (
 )
 
 // ManagerCheck compares the running manager with the newest published one
-// (RFC 0046 §5.1). `version --check --json` carries it, so the shape is stable.
+// that carries an archive for this platform (RFC 0046 §5.1). `version --check
+// --json` carries it, so the shape is stable.
 type ManagerCheck struct {
 	Running string `json:"running"`
-	Newest  string `json:"newest"`
+
+	// Newest is the newest release that publishes an archive for this
+	// platform: the one this manager can update to.
+	Newest string `json:"newest"`
 
 	// URL is the newest release's page, where its notes are.
 	URL string `json:"url"`
@@ -29,8 +33,9 @@ type ManagerCheck struct {
 	// (decision 3).
 	Outdated bool `json:"outdated"`
 
-	// Supported is the running manager on the newest release's minor line,
-	// at or past its first release, which is what SECURITY.md supports. A
+	// Supported is the running manager on the newest published release's
+	// minor line, at or past its first release, which is what SECURITY.md
+	// supports, whatever platforms that release carries an archive for. A
 	// build ahead of that line is not a supported release.
 	Supported bool `json:"supported"`
 
@@ -39,14 +44,16 @@ type ManagerCheck struct {
 	Upgrade string `json:"upgrade,omitempty"`
 }
 
-// CheckManager asks the release feed for the newest manager and compares it
-// with this one. It needs no installation and no consent: callers that run
-// unprompted check `manager.check` first.
+// CheckManager asks the release feed for the newest manager this platform has
+// an archive for and compares it with this one: a newer release without one is
+// an upgrade the installer refuses. It needs no installation and no consent:
+// callers that run unprompted check `manager.check` first.
 func CheckManager(ctx context.Context, d *Deps) (ManagerCheck, error) {
 	if d.ManagerFeed == nil {
 		return ManagerCheck{}, domain.Internal(nil, "this build has no release feed to ask")
 	}
-	newest, err := d.ManagerFeed.Newest(ctx)
+	host := d.host()
+	latest, newest, err := d.ManagerFeed.Newest(ctx, host.Platform, host.Architecture)
 	if err != nil {
 		return ManagerCheck{}, err
 	}
@@ -64,7 +71,9 @@ func CheckManager(ctx context.Context, d *Deps) (ManagerCheck, error) {
 		return out, nil
 	}
 	out.Outdated = newest.Version.GreaterThan(running)
-	line := newest.Version.MinorLine()
+	// Against the newest release whatever it carries: one with no archive
+	// for this platform still ships the fixes an older one lacks.
+	line := latest.Version.MinorLine()
 	out.Supported = running.MinorLine().Equal(line) && !running.LessThan(line)
 	if out.Outdated {
 		script, version, signed, dir, quote := "install.sh", " --version ", " --require-signature", " --dir ", domain.ShellQuote
@@ -90,6 +99,8 @@ func (c ManagerCheck) Summary() string {
 	switch {
 	case c.DevBuild:
 		return fmt.Sprintf("a dev build, with no version to compare; %s is the newest release", c.Newest)
+	case c.Running == c.Newest && !c.Supported:
+		return fmt.Sprintf("%s is running and no longer supported; no newer release publishes an archive for this platform yet", c.Running)
 	case c.Running == c.Newest:
 		return fmt.Sprintf("%s is the newest release", c.Running)
 	case !c.Outdated:
