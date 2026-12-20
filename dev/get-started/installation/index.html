@@ -2820,6 +2820,11 @@ environment variables than get that incantation right.</p>
 </tr>
 </tbody>
 </table>
+<p>With <code>minisign</code> installed, a release that publishes no signature installs with
+a warning. A signature the server has and the download cannot fetch — a server
+error, a dropped connection, a redirect off https — stops the install, since the
+checksum alone comes from the same place as the archive. <code>wget</code> cannot tell the
+two apart, so on a machine without <code>curl</code> either one stops it.</p>
 <p>What it never does: run <code>sudo</code> on its own initiative — if the prefix needs root
 it prints the command to re-run and exits non-zero — install anything but
 <code>&lt;dir&gt;/morzer</code>, or leave a partial download behind.</p>
