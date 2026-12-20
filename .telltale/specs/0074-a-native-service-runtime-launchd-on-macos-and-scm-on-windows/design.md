@@ -1,6 +1,6 @@
 # RFC 0074 — A native service runtime: launchd on macOS and SCM on Windows
 
-- **Status:** 🚧 In progress — proposed 2026-12-04. Decisions 1–6 were agreed by
+- **Status:** ✅ Implemented — proposed 2026-12-04. Decisions 1–6 were agreed by
   the author the same day, in the discussion on #529. On 2026-12-05 the
   prose was brought in line with the phase issues as the author updated them
   (#528, #529, #532–#535), and decisions 7–15 and 17 were ruled as the
@@ -15,7 +15,7 @@
   author in #640. P3 shipped in #641. Decisions 61 to 84 record what its
   plan, build and review added, from the same log, accepted by the author in
   #645. The contract lane (decision 83) and the authoring page (decision 58)
-  are still to come~~, and decision 84 is open~~. Decision 85 records what
+  are still to come<del>, and decision 84 is open</del>. Decision 85 records what
   #747 changed for #737, from [.telltale/logs/issue-737.md](../../logs/issue-737.md),
   and decisions 86 and 87 the author's ruling of decision 84 on 2026-12-13
   and what #749 built from it, from
@@ -32,10 +32,9 @@
   was amended, accepted by the author on 2026-12-20. P8 shipped in #838:
   the acceptance run on Windows 11, its record's recipes, the operating page,
   and the five Windows fixes the run found; decisions 137 to 142 record what
-  it added, accepted by the author on 2026-12-20. Every phase has shipped;
-  decision 141, the removal report under a native runtime, is not built
-  yet, and #833 (the order of a task's output lines) and #839 (a release's
-  records checked against its tag) stay open.
+  it added, accepted by the author on 2026-12-20. Every phase has shipped.
+  Decision 141 was built in #846; #833 was closed by #841, which changed the
+  contract, and #839 by #842.
 - **Scope:** Runs a release's services natively, under the host's own service
   manager and with no container engine: `launchd` on macOS and `scm`, the
   Windows Service Control Manager. They are two runtimes chosen at `init`

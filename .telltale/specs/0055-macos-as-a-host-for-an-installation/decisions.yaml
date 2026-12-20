@@ -188,6 +188,16 @@ decisions:
   grade: ASSUMED
   text: |-
     A calendar time a clock change repeats counts at either instant, and one it skips did not happen; a leap day's schedule is looked for eight years back. Proposed by P2's execution and ruled by the author 2026-11-18 at the close-out; see .telltale/logs/macos-host.md (UNLISTED, 2026-11-18T08:58:32Z).
+- id: 47
+  grade: ASSUMED
+  text: |-
+    a release builds its macOS or Windows archive only when the tag's tree is the recorded commit's, apart from .github/macos-acceptance and .github/windows-acceptance; otherwise the release fails, naming the files that differ. The recorded commit is fetched from origin by id, which GitHub serves from refs/pull/<n>/head after the branch is deleted.
+  from: p0#6
+- id: 48
+  grade: ASSUMED
+  text: |-
+    the Mac acceptance run's restart phase installs demo on the Mac's own tree, refuses a Mac already holding a demo installation, and needs Docker Desktop to share /opt. It records the installation id once init succeeds; phase two checks demo is that installation before reading any evidence. The cleanup removes demo only by installation remove --purge --confirm <recorded id> while status names that id, deletes by hand only what the purge kept of that removal (its journal, statement and empty lock files) and empty directories, leaves anything it cannot prove is the run's, and keeps the run directory while a second run could still remove the installation.
+  from: p0#7
 declined:
 - from: p0#1
   at: "2026-12-13T01:36:54Z"

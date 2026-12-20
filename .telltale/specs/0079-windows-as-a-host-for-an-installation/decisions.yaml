@@ -605,8 +605,16 @@ decisions:
 - id: 113
   grade: ASSUMED
   text: |-
-    install.ps1 refuses a download that a redirect took off https, naming where it went, and installs nothing
+    install.ps1 refuses a download, or its lookup of the newest release, that a redirect took off https, naming where it went, and installs nothing.
   from: p5#9
+  history:
+  - at: "2026-12-20T20:17:36Z"
+    field: text
+    was: |-
+      install.ps1 refuses a download that a redirect took off https, naming where it went, and installs nothing
+    why: |-
+      #844 extended the refusal to the newest-release lookup; accepted by the author 2026-12-20
+    from: p0#34
 - id: 114
   grade: ASSUMED
   text: |-
@@ -635,7 +643,7 @@ decisions:
 - id: 119
   grade: ASSUMED
   text: |-
-    install.ps1 -PrintOnly runs unelevated and changes nothing. install.ps1 refuses a root that is a link or junction. It also refuses a morzer.exe that is a link or a folder, and a downloaded binary whose version output does not name the release, as install.sh does. It stops when SHA256SUMS.minisig is published but cannot be downloaded (any failure but a 404, which it reports as no signature published), where install.sh still installs on the checksum alone (#827)
+    install.ps1 -PrintOnly runs unelevated and changes nothing. install.ps1 refuses a root that is a link or junction. It also refuses a morzer.exe that is a link or a folder, and a downloaded binary whose version output does not name the release, as install.sh does. It stops when SHA256SUMS.minisig is published but cannot be downloaded (any failure but a 404, which it reports as no signature published), as install.sh does through curl; through wget install.sh stops on any failure, one redirected off https with the redirect's message.
   from: p5#17
   history:
   - at: "2026-12-18T19:21:18Z"
@@ -644,6 +652,13 @@ decisions:
       install.ps1 -PrintOnly runs unelevated and changes nothing. install.ps1 refuses a root that is a link or junction, a morzer.exe that is a link or a folder, and a downloaded binary whose version output does not name the release, as install.sh does. It stops when SHA256SUMS.minisig is published but cannot be downloaded (any failure but a 404, which it reports as no signature published), where install.sh still installs on the checksum alone (#827)
     why: |-
       the owner, 2026-12-18, on review of #828: install.sh has no check on its folder; the rule is unchanged
+  - at: "2026-12-20T20:17:36Z"
+    field: text
+    was: |-
+      install.ps1 -PrintOnly runs unelevated and changes nothing. install.ps1 refuses a root that is a link or junction. It also refuses a morzer.exe that is a link or a folder, and a downloaded binary whose version output does not name the release, as install.sh does. It stops when SHA256SUMS.minisig is published but cannot be downloaded (any failure but a 404, which it reports as no signature published), where install.sh still installs on the checksum alone (#827)
+    why: |-
+      #844 made install.sh stop as install.ps1 does, and #864 gave a redirect off https its own message; accepted by the author 2026-12-20
+    from: p0#33
 - id: 120
   grade: ASSUMED
   text: |-
@@ -656,6 +671,31 @@ decisions:
       the manager searches its own executable's directory, then the machine's PATH, and never the current directory: it sets NoDefaultCurrentDirectoryInExePath for itself and what it starts, so a sops.exe in the folder a command is typed in neither hides nor replaces the one beside morzer.exe
     why: |-
       the author, on #840's review: record what #838 built; filtered children do not get the variable, and PowerShell does not search the current folder anyway
+- id: 121
+  grade: ASSUMED
+  text: |-
+    install.ps1 takes self-update's lock (FileStream.Lock of byte 0x7FFFFFFFFFFFFFFE of .lock in its folder, opened with delete sharing) after AssertInstallDir and before staging, holds it through the PATH edit, reads the PATH again under it, and refuses while it is held, naming morzer.exe.
+  from: p0#35
+- id: 122
+  grade: ASSUMED
+  text: |-
+    after a Windows swap, self-update catches up each installation through its supervisor, once the locks are released and the run is closed, not bounded by --timeout, reporting failures as warnings. install.ps1 runs no catch-up and documents running morzer --product <product> apply --startup after an install over a running manager.
+  from: p0#36
+- id: 123
+  grade: ASSUMED
+  text: |-
+    on Linux and a Mac, as on Windows (row 104), a tree under --root gets no units: the systemd and launchd supervisors take UnderRoot, which newSupervisor gives a tree that is neither the system nor the user layout. The supervisor reports itself unavailable, answers every per-unit query (Available, InstalledUnits, Status, UnitsManagerPaths, BootStepUnits, CatchUp) as if the tree had none, and refuses to install. doctor's system.units says a tree under --root gets no systemd units (Linux) or launchd jobs (a Mac), since they would run as root and only the machine's tree is protected for that.
+  from: p0#37
+- id: 124
+  grade: ASSUMED
+  text: |-
+    doctor's system.units for a tree under --root passes and is stated on every OS, so it shows without --verbose.
+  from: p0#39
+- id: 125
+  grade: ASSUMED
+  text: |-
+    installation remove for a tree under --root names, and never removes, a machine unit or job that names the tree's installation file, as human output on stderr only; --json and data.kept are unchanged.
+  from: p0#40
 declined:
 - from: p1#13
   at: "2026-12-17T01:10:49Z"

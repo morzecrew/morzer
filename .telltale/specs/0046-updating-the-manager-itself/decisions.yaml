@@ -124,3 +124,13 @@ decisions:
   grade: ASSUMED
   text: |-
     *(2026-11-03, from the review; accepted 2026-11-03)* The release page that `version --check` and `self-update` show is `https://github.com/morzecrew/morzer/releases/tag/<tag>`. It is built from the feed's tag only once that tag parses as a version, and the feed's `html_url` is not read. See [.telltale/logs/manager-self-update.md](../../logs/manager-self-update.md) (unlisted, attempt 3, 07:43, which supersedes attempt 2's entry citing decision 17).
+- id: 31
+  grade: ASSUMED
+  text: |-
+    the feed answers both the newest release overall and the newest installable for goos/goarch, by release asset name; upgrade reads the installable one, and the support check reads the newest overall.
+  from: p0#2
+- id: 32
+  grade: ASSUMED
+  text: |-
+    doctor's manager.version warns about a newer release only when this platform has an archive for it; a newer release without one counts toward whether the running line is still supported (row 16), and the summary names it.
+  from: p0#4

@@ -3,4 +3,14 @@
 # never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
 # asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
 spec: 22
-decisions: []
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    with minisign present, install.sh counts only a 404 for SHA256SUMS.minisig as no signature published; any other status or a curl failure stops the install before the binary runs; through wget, a signature redirected off https stops with the redirect's message, and any other failure stops the install and names curl
+  from: p0#1
+- id: 2
+  grade: ASSUMED
+  text: |-
+    install.sh takes flock(2) on its --dir (through flock(1), or perl where there is none, as on a Mac) before staging, holds it until it exits, and refuses while it is held; a machine with neither refuses. self-update's refusal names an install as a possible holder.
+  from: p0#2
