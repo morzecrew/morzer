@@ -225,7 +225,7 @@ func TestSelfUpdateRefusesWhatItCannotTrust(t *testing.T) {
 			release, err := lock.Directory(s.binDir)
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = release() })
-		}, want: "another self-update is replacing"},
+		}, want: "another self-update or install is replacing"},
 		"an archive whose version carries build metadata": {setup: func(t *testing.T, s *selfUpdateHost, opts *ops.SelfUpdateOptions) {
 			opts.From = publishManager(t, s.sk, "0.13.0+rebuild", "0.13.0")
 		}, want: "names no morzer archive"},

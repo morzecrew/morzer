@@ -613,6 +613,28 @@ if [ ! -w "$dir" ]; then
          --dir \$HOME/.local/bin"
 fi
 
+# The lock self-update takes on the folder it replaces the binary in, so two
+# installs, or an install and a self-update, never stage and rename here at
+# once. flock(2) on the folder itself, as self-update takes it, through fd 9,
+# which holds it until this script exits, past the PATH edit. flock(1) takes
+# it where there is one; a Mac has none and ships perl, which takes the same
+# lock.
+exec 9<"$dir"
+lock_rc=0
+if command -v flock >/dev/null 2>&1; then
+	flock -n 9 || lock_rc=$?
+elif command -v perl >/dev/null 2>&1; then
+	# shellcheck disable=SC2016 # perl's own variables, not the shell's.
+	perl -MFcntl=:flock -e 'open(my $d, "<&=", 9) or exit 2;
+		flock($d, LOCK_EX | LOCK_NB) or exit($!{EWOULDBLOCK} ? 1 : 2)' || lock_rc=$?
+else
+	die "cannot lock ${dir}: neither flock nor perl is on PATH
+       install flock (util-linux) and run this again"
+fi
+[ "$lock_rc" != 1 ] || die "another install or self-update is replacing ${target}
+       wait for it to finish, then run this again"
+[ "$lock_rc" = 0 ] || die "cannot lock ${dir}"
+
 # Written beside the target and renamed onto it: a rename within one directory
 # is atomic, and copying over a binary that is currently running fails with
 # ETXTBSY where replacing it does not.

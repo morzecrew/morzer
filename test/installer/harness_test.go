@@ -303,6 +303,18 @@ type env struct {
 
 func run(t *testing.T, scriptPath string, e env, args ...string) result {
 	t.Helper()
+	return start(t, scriptPath, e, args...).wait(t)
+}
+
+// started is a run of the script that has not been waited for.
+type started struct {
+	cmd         *exec.Cmd
+	out, errOut strings.Builder
+}
+
+// start runs the script as run does, without waiting for it.
+func start(t *testing.T, scriptPath string, e env, args ...string) *started {
+	t.Helper()
 
 	path := os.Getenv("PATH")
 	if e.pathOnly != "" {
@@ -335,11 +347,20 @@ func run(t *testing.T, scriptPath string, e env, args ...string) result {
 		"NO_PROXY=*",
 	}, e.extra...)
 
-	var out, errOut strings.Builder
-	cmd.Stdout = &out
-	cmd.Stderr = &errOut
-	err := cmd.Run()
+	s := &started{cmd: cmd}
+	cmd.Stdout = &s.out
+	cmd.Stderr = &s.errOut
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("cannot run the script: %v", err)
+	}
+	return s
+}
 
+// wait waits for the run to end and returns everything a caller can observe.
+func (s *started) wait(t *testing.T) result {
+	t.Helper()
+
+	err := s.cmd.Wait()
 	code := 0
 	var exitErr *exec.ExitError
 	if err != nil {
@@ -348,7 +369,7 @@ func run(t *testing.T, scriptPath string, e env, args ...string) result {
 		}
 		code = exitErr.ExitCode()
 	}
-	return result{stdout: out.String(), stderr: errOut.String(), code: code}
+	return result{stdout: s.out.String(), stderr: s.errOut.String(), code: code}
 }
 
 // wgetrc points wget at the fixture server's certificate.
@@ -442,7 +463,7 @@ func stubDir(t *testing.T, scripts map[string]string) string {
 // tar's --zstd runs the zstd binary as a filter, so a machine without it
 // cannot extract the archive whatever its tar accepts.
 var installScriptTools = []string{
-	"awk", "basename", "cat", "chmod", "cp", "curl", "dirname", "grep",
+	"awk", "basename", "cat", "chmod", "cp", "curl", "dirname", "flock", "grep",
 	"head", "mkdir", "mktemp", "mv", "readlink", "rm", "sed", "sha256sum",
 	"tar", "uname", "zstd",
 }
