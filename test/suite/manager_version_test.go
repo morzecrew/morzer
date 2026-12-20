@@ -29,15 +29,16 @@ type fakeManagerFeed struct {
 	dir    string
 }
 
-func (f *fakeManagerFeed) Newest(context.Context, string, string) (ports.ManagerRelease, error) {
+func (f *fakeManagerFeed) Newest(context.Context, string, string) (newest, installable ports.ManagerRelease, err error) {
 	f.asked++
 	if f.err != nil {
-		return ports.ManagerRelease{}, f.err
+		return newest, installable, f.err
 	}
-	return ports.ManagerRelease{
+	r := ports.ManagerRelease{
 		Version: domain.MustParseVersion(f.newest),
 		URL:     "https://github.com/morzecrew/morzer/releases/tag/v" + f.newest,
-	}, nil
+	}
+	return r, r, nil
 }
 
 func (f *fakeManagerFeed) Download(_ context.Context, v domain.Version, dir string) error {
@@ -119,6 +120,18 @@ func TestTheManagerCheckNamesTheNewestReleaseForThisPlatform(t *testing.T) {
 	check := findCheck(t, report, "manager.version")
 	assert.Equal(t, "0.11.0 is running and no longer supported; 0.12.0 is the newest release", check.Message)
 	assert.Equal(t, "upgrade with install.sh --version 0.12.0 --require-signature --dir /opt/morzer/bin", check.Remedy)
+
+	// SECURITY.md supports the newest release whatever it carries, so a
+	// manager on the newest this platform has is behind, with nowhere to go.
+	h.Deps.ManagerVersion = domain.MustParseVersion("0.12.0")
+	got, err = ops.CheckManager(ctx, h.Deps)
+	require.NoError(t, err)
+	assert.Equal(t, "0.12.0", got.Newest)
+	assert.False(t, got.Outdated)
+	assert.False(t, got.Supported, "0.13.0 is the release SECURITY.md supports")
+	assert.Empty(t, got.Upgrade)
+	assert.Equal(t, "0.12.0 is running and no longer supported; no newer release publishes an archive for this platform yet",
+		got.Summary())
 
 	h.Deps.ManagerFeed = githubFeed(t, map[string][]string{"0.13.0": {elsewhere("0.13.0")}}, nil)
 	_, err = ops.CheckManager(ctx, h.Deps)

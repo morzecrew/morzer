@@ -46,12 +46,13 @@ type feed struct {
 	asked  int
 }
 
-func (f *feed) Newest(context.Context, string, string) (ports.ManagerRelease, error) {
+func (f *feed) Newest(context.Context, string, string) (newest, installable ports.ManagerRelease, err error) {
 	f.asked++
 	if f.err != nil {
-		return ports.ManagerRelease{}, f.err
+		return newest, installable, f.err
 	}
-	return ports.ManagerRelease{Version: domain.MustParseVersion(f.newest)}, nil
+	r := ports.ManagerRelease{Version: domain.MustParseVersion(f.newest)}
+	return r, r, nil
 }
 
 func (f *feed) Download(context.Context, domain.Version, string) error { return errors.New("not here") }

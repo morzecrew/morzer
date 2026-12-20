@@ -90,20 +90,20 @@ type asset struct {
 const Pages = "https://github.com/morzecrew/morzer/releases/tag/"
 
 // Newest implements ports.ManagerFeed.
-func (f *Feed) Newest(ctx context.Context, goos, goarch string) (ports.ManagerRelease, error) {
+func (f *Feed) Newest(ctx context.Context, goos, goarch string) (newest, installable ports.ManagerRelease, err error) {
 	listCtx, cancel := context.WithTimeout(ctx, DefaultTimeout)
 	defer cancel()
 	body, err := f.get(listCtx, f.url, "the release feed")
 	if err != nil {
-		return ports.ManagerRelease{}, err
+		return newest, installable, err
 	}
 	defer func() { _ = body.Close() }()
 
 	var list []release
 	if err := json.NewDecoder(io.LimitReader(body, maxBody)).Decode(&list); err != nil {
-		return ports.ManagerRelease{}, domain.ValidationError(err, "the release feed answered with something that is not a release list")
+		return newest, installable, domain.ValidationError(err, "the release feed answered with something that is not a release list")
 	}
-	return newest(list, goos, goarch)
+	return newestOf(list, goos, goarch)
 }
 
 // Download implements ports.ManagerFeed.
@@ -219,15 +219,13 @@ func (f *Feed) get(ctx context.Context, url, what string) (io.ReadCloser, error)
 	return resp.Body, nil
 }
 
-// newest is the highest version that is published, not a prerelease, and
+// newestOf is the highest version that is published, not a prerelease, and
 // parses as a version with no build metadata; a tag that does not is not a
 // release of this project. Metadata would compare equal to the release it
-// decorates, leaving which URL wins to the list's order. Of those, only one
-// whose assets carry goos/goarch's archive counts: on that platform, the
-// installer and Download refuse a higher one without it.
-func newest(list []release, goos, goarch string) (ports.ManagerRelease, error) {
-	var out ports.ManagerRelease
-	published := false
+// decorates, leaving which URL wins to the list's order. installable is the
+// highest of those whose assets carry goos/goarch's archive: on that platform,
+// the installer and Download refuse a higher one without it.
+func newestOf(list []release, goos, goarch string) (newest, installable ports.ManagerRelease, err error) {
 	for _, r := range list {
 		if r.Draft || r.Prerelease {
 			continue
@@ -236,24 +234,24 @@ func newest(list []release, goos, goarch string) (ports.ManagerRelease, error) {
 		if err != nil || v.Prerelease() != "" || v.Metadata() != "" {
 			continue
 		}
-		published = true
-		if !slices.Contains(r.Assets, asset{Name: ports.ManagerArchiveFor(v, goos, goarch)}) {
-			continue
+		// Trimmed as ParseVersion trims, so what is left is what
+		// parsed: a carriage return around a tag is not a version.
+		this := ports.ManagerRelease{Version: v, URL: Pages + strings.TrimSpace(r.Tag)}
+		if v.GreaterThan(newest.Version) {
+			newest = this
 		}
-		if v.GreaterThan(out.Version) {
-			// Trimmed as ParseVersion trims, so what is left is what
-			// parsed: a carriage return around a tag is not a version.
-			out = ports.ManagerRelease{Version: v, URL: Pages + strings.TrimSpace(r.Tag)}
+		if v.GreaterThan(installable.Version) && slices.Contains(r.Assets, asset{Name: ports.ManagerArchiveFor(v, goos, goarch)}) {
+			installable = this
 		}
 	}
 	switch {
-	case out.Version.IsZero() && published:
-		return out, domain.ValidationError(nil, "no published release carries an archive for %s/%s", goos, goarch).
+	case newest.Version.IsZero():
+		return newest, installable, domain.ValidationError(nil, "the release feed lists no published release")
+	case installable.Version.IsZero():
+		return newest, installable, domain.ValidationError(nil, "no published release carries an archive for %s/%s", goos, goarch).
 			WithHint("the releases are listed at https://github.com/morzecrew/morzer/releases")
-	case out.Version.IsZero():
-		return out, domain.ValidationError(nil, "the release feed lists no published release")
 	}
-	return out, nil
+	return newest, installable, nil
 }
 
 var _ ports.ManagerFeed = (*Feed)(nil)

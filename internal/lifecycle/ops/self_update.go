@@ -499,7 +499,7 @@ func (d *Deps) selfUpdateTarget(ctx context.Context, opts SelfUpdateOptions, out
 		// The newest this platform has an archive for, which Download
 		// can fetch: a newer one without it is refused there.
 		host := d.host()
-		newest, err := d.ManagerFeed.Newest(ctx, host.Platform, host.Architecture)
+		_, newest, err := d.ManagerFeed.Newest(ctx, host.Platform, host.Architecture)
 		if err != nil {
 			return target, err
 		}

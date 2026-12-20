@@ -19,9 +19,10 @@ type newestFeed struct {
 	asked *string
 }
 
-func (f newestFeed) Newest(_ context.Context, goos, goarch string) (ports.ManagerRelease, error) {
+func (f newestFeed) Newest(_ context.Context, goos, goarch string) (newest, installable ports.ManagerRelease, err error) {
 	*f.asked = goos + "/" + goarch
-	return ports.ManagerRelease{Version: domain.MustParseVersion("1.3.0")}, nil
+	r := ports.ManagerRelease{Version: domain.MustParseVersion("1.3.0")}
+	return r, r, nil
 }
 
 // An outdated manager is told to run the installer its platform has:
