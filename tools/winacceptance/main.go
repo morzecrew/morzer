@@ -348,7 +348,7 @@ func (r *run) second() error {
 	if left := r.leftovers(); len(left) > 0 {
 		return fmt.Errorf("installation remove left %s", strings.Join(left, "; "))
 	}
-	r.info("no service, group, scheduled task or folder of it is left")
+	r.info("no service, group, scheduled task or folder of it is left, but the removal's own record")
 
 	fmt.Fprintf(r.out, "\n%s\n", passed)
 	record := filepath.Join(r.here, "acceptance-v"+version+".txt")
@@ -666,10 +666,19 @@ func (r *run) leftovers() []string {
 		strings.Contains(strings.ToLower(string(out)), strings.ToLower(`\Morzer\`+product+`\`)) {
 		left = append(left, `scheduled tasks under \Morzer\`+product)
 	}
-	for _, dir := range []string{"opt", "run", "etc", filepath.Join("var", "lib")} {
+	for _, dir := range []string{"opt", "run", "etc"} {
 		path := filepath.Join(r.tree, dir, product)
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 			left = append(left, path)
+		}
+	}
+	// A purge keeps the removal's own record, and names it: its attestation,
+	// and the journal under manager. Nothing else of the installation stays.
+	state := filepath.Join(r.tree, "var", "lib", product)
+	entries, _ := os.ReadDir(state)
+	for _, e := range entries {
+		if e.Name() != "attestations" && e.Name() != "manager" {
+			left = append(left, filepath.Join(state, e.Name()))
 		}
 	}
 	return left

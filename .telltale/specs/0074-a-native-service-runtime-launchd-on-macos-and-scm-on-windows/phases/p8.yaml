@@ -119,3 +119,7 @@ entries:
   at: "2026-12-19T23:59:16Z"
   note: |-
     From the review, left as they are: p8#5 (the removal report under a native runtime) is not built in P8: it changes RemoveReport's volumes_kept for launchd too, and waits for the owner. Morzer's stop mark is not carried across the run's restart: the restart covers a service held by hand, whose disabled start type SCM keeps in the same registry entry as the display name the mark is. The run's release is synthetic, with no image payload, secret or hook, and is copied in place of install.ps1, as decision 134 narrows RFC 0079 section 6's list. NoDefaultCurrentDirectoryInExePath (RFC 0079 p0#32) is set in the manager's environment, so what it starts, sops, PowerShell and schtasks, never searches the current folder either; SCM starts the services, so they do not inherit it. The record is written beside acceptance.exe, and phase 1's output kept in %ProgramData%\morzer-acceptance\phase1.txt.
+- n: 12
+  at: "2026-12-20T00:02:53Z"
+  note: |-
+    Correcting p8#10: --purge keeps the removal's own record, its attestation and its journal, and lists both (remove.go keptAfterRemoval), so the run checks that nothing of the installation is left under opt, run and etc, and nothing under var\lib\<installation> but attestations and manager. Measured on the VM: the first purge left exactly those.
