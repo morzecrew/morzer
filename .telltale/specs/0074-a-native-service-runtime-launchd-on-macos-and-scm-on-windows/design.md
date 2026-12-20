@@ -15,7 +15,7 @@
   author in #640. P3 shipped in #641. Decisions 61 to 84 record what its
   plan, build and review added, from the same log, accepted by the author in
   #645. The contract lane (decision 83) and the authoring page (decision 58)
-  are still to come~~, and decision 84 is open~~. Decision 85 records what
+  are still to come<del>, and decision 84 is open</del>. Decision 85 records what
   #747 changed for #737, from [.telltale/logs/issue-737.md](../../logs/issue-737.md),
   and decisions 86 and 87 the author's ruling of decision 84 on 2026-12-13
   and what #749 built from it, from
