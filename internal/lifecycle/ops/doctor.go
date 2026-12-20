@@ -659,7 +659,7 @@ func (d *Deps) checkIdentity() preflight.Check {
 			// On Windows the access list is what is compared, as init writes
 			// and verifies it: there is no mode, Go reporting 0444 for it.
 			if runtime.GOOS == "windows" {
-				const remedy = "make SYSTEM and Administrators its only readers, as morzer wrote it"
+				const remedy = "give it back the access list morzer wrote it with, as the message compares"
 				ok, detail, err := atomicfs.CheckMode(path, 0o400)
 				if err != nil {
 					return preflight.Warn(remedy, "cannot read the age identity's access list: %v", err)
@@ -1999,9 +1999,9 @@ var sopsFloor = domain.MustParseVersion("3.13.3")
 // a warning below sopsFloor. Never a refusal on the version: X25519 state
 // works on any sops this manager has used, and stopping init for a key suite
 // the installation may never hold would refuse a machine that works. On
-// Windows the state is written through `sops encrypt`, which sops 3.9 added:
-// a sops older than that is below the floor, warned of here, and fails the
-// first write of the state.
+// Windows the state is written through `sops encrypt` reading standard input,
+// which sops 3.10 added: a sops older than that is below the floor, warned of
+// here, and fails the first write of the state.
 func (d *Deps) sopsToolCheck() preflight.Check {
 	check := preflight.Tool(d.Tools, tools.SOPS, domain.Constraint{})
 	present := check.Run
