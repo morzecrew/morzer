@@ -472,6 +472,13 @@ list as `data.kept`. `data.volumes_kept` says it kept the named volumes, which
 no path can say. Under launchd or scm, which have none, it is `false`, and the
 list names the logs instead.
 
+A tree under the hidden `--root` flag has no units or jobs of its own. Those an
+earlier version wrote for one, in the machine's directory under the names the
+machine's installation of the product uses, are left in place, and the removal
+names them, though not in `--json`. Remove them by hand, or, where the machine
+holds an installation of the product, run `morzer init --repair
+--install-units` for it, which writes its own back.
+
 #### The record it leaves
 
 Like other operations, the removal journals its steps and files a signed

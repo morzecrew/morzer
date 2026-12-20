@@ -41,3 +41,19 @@ func supervisedProducts(root string, user bool) []string {
 	}
 	return unitProducts(systemd.UnitDir, root)
 }
+
+// machineUnitDir is where the machine's units are, and where an earlier
+// version wrote a tree under --root's.
+const machineUnitDir = systemd.UnitDir
+
+// unitsWrittenForTree is the service unit in dir an earlier version wrote for
+// a tree under --root, which the tree claims no longer (#821), or "" where
+// there is none, or the tree is the machine's or the user's: recognised by the
+// installation file it names, as the completion recognises it.
+func unitsWrittenForTree(dir string, paths domain.Paths) string {
+	unit := filepath.Join(dir, paths.Product+".service")
+	if paths.SystemLayout() || paths.UserLayout() || !startsTheManager(unit, paths) {
+		return ""
+	}
+	return unit
+}

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"path/filepath"
+	"slices"
 
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/launchd"
 	"github.com/morzecrew/morzer/internal/domain"
@@ -26,4 +28,19 @@ func initrdNetwork(exec.Runner) func(context.Context) string { return nil }
 // completion that cannot read the installations themselves.
 func supervisedProducts(root string, _ bool) []string {
 	return launchd.BootJobProducts(launchd.DaemonDir, root)
+}
+
+// machineUnitDir is where the machine's jobs are, and where an earlier version
+// wrote a tree under --root's.
+const machineUnitDir = launchd.DaemonDir
+
+// unitsWrittenForTree is the boot job in dir an earlier version wrote for a
+// tree under --root, which the tree claims no longer (#821), or "" where there
+// is none, or the tree is the machine's: recognised by the installation file it
+// names, as the completion recognises it.
+func unitsWrittenForTree(dir string, paths domain.Paths) string {
+	if paths.SystemLayout() || !slices.Contains(launchd.BootJobProducts(dir, paths.Root()), paths.Product) {
+		return ""
+	}
+	return filepath.Join(dir, launchd.Label(paths.Product)+".plist")
 }
