@@ -71,6 +71,12 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 			rec:    running("op_crashed", domain.OpTypeApply),
 			remedy: "`morzer apply --resume`",
 		},
+		// A kill leaves the lock's owner record naming what it ran.
+		"left running by a process that died, its lock record left behind": {
+			rec:    running("op_crashed", domain.OpTypeApply),
+			gone:   &ports.LockOwner{OperationID: "op_crashed", Type: string(domain.OpTypeApply)},
+			remedy: "`morzer apply --resume`",
+		},
 		"left running while another operation holds the lock": {
 			rec:    running("op_crashed", domain.OpTypeApply),
 			held:   &ports.LockOwner{OperationID: "op_backup", Type: string(domain.OpTypeBackup)},
