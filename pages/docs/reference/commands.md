@@ -1331,6 +1331,14 @@ order:
    start removes `morzer.exe.old`.
 7. It records a `manager-update` operation, with the old and new versions, in
    each installation's journal, then releases the locks.
+8. On Windows, a scheduled task whose trigger fired between the two renames
+   found no `morzer.exe` and did not start, and Task Scheduler leaves it to
+   its next trigger. So once the locks are released, it runs each
+   installation's catch-up, as the start at boot does: each scheduled
+   backup, update, fleet publish and `doctor` that came due since its last
+   run starts once, one at a time, and the command waits for each to end.
+   `--timeout` does not bound it. One it cannot start is a warning, since
+   the swap succeeded.
 
 It only moves forward. A release older than this one, named with `--to` or
 carried by `--from`, is refused at exit 2. Moving back is a re-run of

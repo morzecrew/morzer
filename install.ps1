@@ -15,6 +15,15 @@ checks the signature over SHA256SUMS when minisign is on PATH, runs the binary
 once, and installs it as %ProgramFiles%\morzer\morzer.exe. RFC 0079 is the
 design; install.sh is the same script for Linux and macOS.
 
+A morzer.exe already in place is moved aside to morzer.exe.old and the new one
+renamed in. A scheduled task whose trigger fires between the two renames finds
+no morzer.exe and does not start, and this script does not catch it up, as
+morzer self-update does: it waits for its next trigger. To start each task
+that came due meanwhile, run this for each installation from the same
+terminal, which converges it and then runs the catch-up:
+
+    morzer --product <product> apply --startup
+
 .PARAMETER Version
 Release to install. Default: the latest published release. MORZER_VERSION is
 read when this is absent.

@@ -82,12 +82,54 @@ type ManagerUpdate struct {
 // a run opened and closed as every operation is, and a dry run publishes the
 // plan of them, so a console running it in place draws them as it draws an
 // update's.
+//
+// On Windows a swap ends with each installation's catch-up, once the locks
+// are released and the run is closed: see catchUpAfterSwap.
 func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUpdate, error) {
 	st := &selfUpdateSteps{d: d, opID: d.newOpID(), dryRun: opts.DryRun}
 	out, err := selfUpdate(ctx, d, opts, st)
 	st.end(err)
 	st.close(err)
+	if err == nil && out.Updated {
+		out.Warnings = append(out.Warnings, d.catchUpAfterSwap(ctx, out.Installations)...)
+	}
 	return out, err
+}
+
+// catchUpAfterSwap has each installation's supervisor start, once, each
+// scheduled job that came due since its last run, as the start at boot does
+// once it converges (#826). On Windows the swap is two renames, and a task
+// whose trigger fires between them finds no morzer.exe and fails to start;
+// no task sets StartWhenAvailable, so Task Scheduler leaves it to its next
+// trigger. It runs after the swap's locks are released, since each job takes
+// them, and is not bounded by --timeout, as the start at boot's is not. What
+// it cannot do is a warning: the swap succeeded.
+func (d *Deps) catchUpAfterSwap(ctx context.Context, products []string) []string {
+	if d.platform() != "windows" || d.SupervisorFor == nil || d.StateFor == nil {
+		return nil
+	}
+	var warnings []string
+	for _, product := range products {
+		scoped := d.forInstallation(product)
+		scoped.Supervisor = d.SupervisorFor(scoped.Paths)
+		c, ok := scoped.Supervisor.(ports.CatchUp)
+		if !ok {
+			continue
+		}
+		inst, err := scoped.State.LoadInstallation(ctx)
+		if err == nil {
+			var ran []string
+			ran, err = c.CatchUp(ctx, scoped.unitParams(ctx, inst))
+			if len(ran) > 0 && d.Bus != nil {
+				d.Bus.Publish(events.Message(events.LevelInfo, "caught up %s's %s", product, strings.Join(ran, ", ")))
+			}
+		}
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("cannot start %s's scheduled tasks that came due during the swap: %s; "+
+				"`morzer --product %s apply --startup` starts them", product, domain.AsError(err).Message, product))
+		}
+	}
+	return warnings
 }
 
 func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUpdateSteps) (ManagerUpdate, error) {
