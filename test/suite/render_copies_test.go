@@ -225,8 +225,10 @@ func TestAnUpdateInterruptedPastThePointKeepsItsCopies(t *testing.T) {
 	assert.Len(t, undoCopies(t, h), 1)
 
 	h.Health.FailingWaits = 1
+	notHeld := notHeldWhileResumed(t, h, result.Record.ID)
 	result, err = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Options: ops.Options{Resume: true}, Ref: src})
 	require.Error(t, err)
+	notHeld()
 	assert.Equal(t, domain.StatusManualIntervention, result.Record.Status)
 	assert.Len(t, undoCopies(t, h), 1, "the copies went while the update still needs a person")
 }

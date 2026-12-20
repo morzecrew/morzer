@@ -997,6 +997,13 @@ func (d *Deps) engineOptions(opts Options, installationID string, prior *domain.
 // planning mutates nothing, and making `--dry-run` wait on a running update would
 // defeat the point of being able to inspect a plan while one is in flight.
 func (d *Deps) withLock(ctx context.Context, opID string, opType domain.OperationType, opts Options, fn func(context.Context) error) error {
+	return d.withResumeLock(ctx, opID, nil, opType, opts, fn)
+}
+
+// withResumeLock is withLock for an operation that may continue prior: its
+// lock names the record it resumes, which keeps its id while the lock takes a
+// new one, so status can tell that record from a crash's (#856).
+func (d *Deps) withResumeLock(ctx context.Context, opID string, prior *domain.OperationRecord, opType domain.OperationType, opts Options, fn func(context.Context) error) error {
 	if opts.DryRun {
 		return fn(ctx)
 	}
@@ -1009,6 +1016,7 @@ func (d *Deps) withLock(ctx context.Context, opID string, opType domain.Operatio
 			OperationID: opID,
 			Type:        string(opType),
 			StartedAt:   domain.NewTime(d.now()),
+			Resumes:     excludeID(prior),
 		},
 		Abandoned: &abandoned,
 	})

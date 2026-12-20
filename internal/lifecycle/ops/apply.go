@@ -141,7 +141,7 @@ func apply(ctx context.Context, d *Deps, opts Options, opType domain.OperationTy
 		result  engine.Result
 		stopped *domain.Stop
 	)
-	runErr := d.withLock(ctx, opID, opType, opts, func(ctx context.Context) error {
+	runErr := d.withResumeLock(ctx, opID, prior, opType, opts, func(ctx context.Context) error {
 		// Again under the lock: a `stop` can land while this waits for it.
 		if opType == domain.OpTypeApply {
 			now, err := d.State.LoadInstallation(ctx)
@@ -1725,22 +1725,21 @@ func (d *Deps) deploymentLock(ctx context.Context) lockRead {
 	return lockRead{owner: owner, held: held}
 }
 
-// running is the id of the record in recs the lock's holder is running, recs
-// newest first as Filter.LastRun reads them: the newest running record of the
-// holder's type, which withLock locks under. Not the one under the lock's id:
-// a resume keeps the record's id and locks under a new one. Once the holder
-// has journaled, its record is the newest, so an older one of its type left
-// running is a crash's. Empty when nobody holds the lock.
-func (l lockRead) running(recs []domain.OperationRecord) string {
-	if !l.held {
+// live is the id of the record the lock's holder runs: the one it resumes,
+// which keeps its id under a lock taken with a new one, or else the id it
+// locked with, which a fresh operation journals under. Named, not guessed from
+// the type: a holder that journals nothing, as `backup push`, or has not
+// journaled yet runs no record of its type left running before it (#856).
+// Empty when nobody holds the lock.
+func (l lockRead) live() string {
+	switch {
+	case !l.held:
 		return ""
+	case l.owner.Resumes != "":
+		return l.owner.Resumes
+	default:
+		return l.owner.OperationID
 	}
-	for _, rec := range recs {
-		if rec.Status == domain.StatusRunning && string(rec.Type) == l.owner.Type {
-			return rec.ID
-		}
-	}
-	return ""
 }
 
 // holdsBack reports whether gateUnfinished holds the next operation back over
@@ -1762,16 +1761,16 @@ func holdsBack(rec domain.OperationRecord, lock lockRead) bool {
 // point of no return, each stays until its resume or
 // `morzer status --clear-intervention` clears it.
 //
-// recs is the journal newest first, as Filter.LastRun reads it, and before the
-// lock as read before it was. The lock is read again here: an operation that
-// finished, or started, between the two reads was running in one of them, and
-// a record left running while nobody held the lock in either is a crash's.
+// recs is the journal, and before the lock as read before it was. The lock is
+// read again here: an operation that finished, or started, between the two
+// reads was running in one of them, and a record left running while nobody
+// held the lock in either is a crash's.
 func (d *Deps) needingAttention(ctx context.Context, recs []domain.OperationRecord, before lockRead) []domain.OperationRecord {
 	after := d.deploymentLock(ctx)
-	then, now := before.running(recs), after.running(recs)
+	then, now := before.live(), after.live()
 	var out []domain.OperationRecord
 	for _, rec := range recs {
-		live := rec.ID != "" && (rec.ID == then || rec.ID == now)
+		live := rec.Status == domain.StatusRunning && rec.ID != "" && (rec.ID == then || rec.ID == now)
 		if holdsBack(rec, after) && !live {
 			out = append(out, rec)
 		}

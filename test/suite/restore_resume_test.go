@@ -144,9 +144,11 @@ func TestAResumeAfterTheDataWentBackDoesNotRestoreItAgain(t *testing.T) {
 	h.Backup.Fail["Verify"] = domain.BackupError(domain.ErrNotFound, "injected: pruned")
 	h.Backup.Fail["Inspect"] = domain.BackupError(domain.ErrNotFound, "injected: pruned")
 	h.Backup.Fail["CheckStagingSpace"] = domain.BackupError(domain.ErrNotFound, "injected: pruned")
+	notHeld := notHeldWhileResumed(t, h, interrupted.Record.ID)
 	resumed, err := resumeRestore(h, inst)
 
 	require.NoError(t, err)
+	notHeld()
 	assert.Equal(t, domain.StatusSucceeded, resumed.Record.Status)
 	assert.Equal(t, interrupted.Record.ID, resumed.Record.ID, "the resume started a record of its own")
 	assert.Equal(t, []ports.RestorePart{ports.RestoreVolumes, ports.RestoreHook}, h.Backup.Restores,

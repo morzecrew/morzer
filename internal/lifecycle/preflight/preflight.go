@@ -701,17 +701,20 @@ func NoUnfinishedOperation(records []domain.OperationRecord) Check {
 			}
 
 			rec := records[0]
+			// Named, as the bare flag is not: it clears the first record
+			// that holds anything back, which beside a second is not
+			// necessarily this one (#856).
+			clear := fmt.Sprintf("`morzer status --clear-intervention=%s`", rec.ID)
 			if rec.Status.NeedsAttention() {
 				return Fail(
 					"run `morzer doctor` to see what happened, repair the system, "+
-						"then clear the flag with `morzer status --clear-intervention`",
+						"then clear the flag with "+clear,
 					"operation %s (%s) requires manual intervention", rec.ID, rec.Type)
 			}
 			// --resume is advertised only for the operations named
 			// below; advertising it for a crashed backup would send
 			// the operator down a road that does not exist.
-			remedy := "investigate with `morzer doctor`, then acknowledge the record " +
-				"with `morzer status --clear-intervention`"
+			remedy := "investigate with `morzer doctor`, then acknowledge the record with " + clear
 			switch rec.Type {
 			case domain.OpTypeApply, domain.OpTypeUpdate, domain.OpTypeStop, domain.OpTypeStart:
 				remedy = fmt.Sprintf("resume it with `morzer %s --resume`, "+

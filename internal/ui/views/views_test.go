@@ -497,9 +497,9 @@ func TestPlainIsLineOrientedNotRichWithoutColour(t *testing.T) {
 }
 
 // An operation held but not flagged, one a dead process left running, carries
-// no hint that says what clears it, so the callout says it; so does a flagged
-// one whose hint only sends the operator to doctor, as a failed rollback's
-// does. One whose own hint names the clear is not told twice (#856).
+// no hint that says what clears it, so the callout says it. So does a flagged
+// one, whatever its own hint says: a hint's bare `--clear-intervention`
+// clears the first record held, and the remedy names this one (#856).
 func TestTheAttentionCalloutSaysWhatClearsAHeldOperation(t *testing.T) {
 	t.Setenv("COLUMNS", "200")
 	status := ops.Status{
@@ -514,28 +514,23 @@ func TestTheAttentionCalloutSaysWhatClearsAHeldOperation(t *testing.T) {
 					ID: "op_flagged", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention,
 					Error: &domain.Error{Message: "it failed", Hint: "clear it with `morzer status --clear-intervention`"},
 				},
-				Remedy: "then clear the flag with `morzer status --clear-intervention`",
+				Remedy: "then clear the flag with `morzer status --clear-intervention=op_flagged`",
+			},
+			{
+				OperationRecord: domain.OperationRecord{
+					ID: "op_rollback", Type: domain.OpTypeApply, Status: domain.StatusManualIntervention,
+					Error: &domain.Error{Message: "the rollback failed", Hint: "run `morzer doctor` to see what state the system is in"},
+				},
+				Remedy: "then clear the flag with `morzer status --clear-intervention=op_rollback`",
 			},
 		},
-	}
-	rolledBackBadly := ops.Attention{
-		OperationRecord: domain.OperationRecord{
-			ID: "op_rollback", Type: domain.OpTypeApply, Status: domain.StatusManualIntervention,
-			Error: &domain.Error{Message: "the rollback failed", Hint: "run `morzer doctor` to see what state the system is in"},
-		},
-		Remedy: "then clear the flag with `morzer status --clear-intervention`",
 	}
 
 	var out bytes.Buffer
 	require.NoError(t, ui.Render(&out, ui.ModePlain, nil, status))
-	require.Contains(t, out.String(), "resume it with `morzer apply --resume`")
-	require.Equal(t, 1, strings.Count(out.String(), "--clear-intervention"), "a flagged record was told twice:\n%s", out.String())
-
-	out.Reset()
-	status.NeedsAttention = []ops.Attention{rolledBackBadly}
-	require.NoError(t, ui.Render(&out, ui.ModePlain, nil, status))
-	require.Contains(t, out.String(), "`morzer status --clear-intervention`",
-		"a flagged record whose hint does not name the clear was not told it")
+	for _, held := range status.NeedsAttention {
+		require.Contains(t, out.String(), held.Remedy, "%s was not told what clears it:\n%s", held.ID, out.String())
+	}
 }
 
 func configReport() ops.ConfigReport {

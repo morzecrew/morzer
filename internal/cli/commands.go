@@ -910,7 +910,7 @@ func newStatusCommand(app *App) *cobra.Command {
 				// The bare form arrives as NoOptDefVal, a single
 				// space (pflag treats "" as "value required").
 				// Trimming maps it onto the documented "empty
-				// selects the only one" contract.
+				// acknowledges the first one held" contract.
 				id := strings.TrimSpace(clearIntervention)
 				result, err := ops.ClearIntervention(cmd.Context(), app.Deps, id)
 				app.finish(result)
@@ -936,7 +936,7 @@ func newStatusCommand(app *App) *cobra.Command {
 
 	f := cmd.Flags()
 	f.StringVar(&clearIntervention, "clear-intervention", "",
-		"acknowledge a requires-manual-intervention operation (empty selects the only one)")
+		"acknowledge an operation that holds the next one back, named as =<id> (empty: the first one the journal holds)")
 	f.Lookup("clear-intervention").NoOptDefVal = " "
 	f.BoolVar(&watch, "watch", false,
 		"refresh the status until interrupted; requires a terminal")

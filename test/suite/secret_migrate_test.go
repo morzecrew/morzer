@@ -339,13 +339,15 @@ func TestAResumedSecretMigrationDoesNotCommitTwice(t *testing.T) {
 	opts := ops.SecretMigrateOptions{Recovery: []string{rec.public}}
 	opts.RecoveryAnswers = answers(t, h, opts, rec)
 	h.Secrets.StopSettleAfterRemoving(domain.SecretsError(domain.ErrInterrupted, "stopped after settling"))
-	_, err := migrate(t, h, opts)
+	first, err := migrate(t, h, opts)
 	require.Error(t, err)
 	machine, err := h.Secrets.IdentityPublicKey(context.Background())
 	require.NoError(t, err)
 
+	notHeld := notHeldWhileResumed(t, h, first.Record.ID)
 	result, err := migrate(t, h, ops.SecretMigrateOptions{Options: ops.Options{Resume: true}})
 	require.NoError(t, err)
+	notHeld()
 	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
 	again, err := h.Secrets.IdentityPublicKey(context.Background())
 	require.NoError(t, err)
@@ -691,8 +693,10 @@ func TestAKilledFinishIsFinishedByResume(t *testing.T) {
 	require.Error(t, err, "a plain --finish ran beside a killed one")
 	assert.Contains(t, domain.AsError(err).Hint, "--finish --resume")
 
+	notHeld := notHeldWhileResumed(t, h, killed.ID)
 	result, err := finishResume(t, h)
 	require.NoError(t, err)
+	notHeld()
 	assert.Equal(t, killed.ID, result.Record.ID)
 	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
 	assert.Empty(t, previousLeft(t, h))

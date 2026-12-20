@@ -497,7 +497,7 @@ operation, and anything needing attention.
 
 | Flag | Meaning |
 | --- | --- |
-| `--clear-intervention` | Acknowledge an operation that holds the next one back: one flagged `requires-manual-intervention`, one left running by a process that died, or one interrupted past its point of no return. An empty value selects the only one. |
+| `--clear-intervention` | Acknowledge an operation that holds the next one back: one flagged `requires-manual-intervention`, one left running by a process that died, or one interrupted past its point of no return. Give it the operation's id, as `--clear-intervention=<id>`; an empty value acknowledges the first one the journal holds. |
 | `--watch` | Refresh until interrupted. Needs a terminal. |
 | `--interval` | How often `--watch` refreshes. Default `2s`. |
 
@@ -524,7 +524,9 @@ to stop an operator proceeding as though nothing happened.
 `apply`, `start` and `update` and the start at boot: one that ended in exit 12,
 one left running by a process that died, and one interrupted past its point of
 no return. Each says what clears it: its resume, or
-`morzer status --clear-intervention`. An operation still running is not listed.
+`morzer status --clear-intervention=<id>` naming it. An operation still running
+is not listed, a resume included: the deployment lock names the operation a
+resume continues, as `resumes` in `lock_held_by`.
 `--json` carries them as `needs_attention`, each with `remedy`. The metrics
 export's `morzer_operations_needing_attention` and the fleet row's
 `health.attention` count the same operations.

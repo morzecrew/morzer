@@ -97,7 +97,7 @@ func Stop(ctx context.Context, d *Deps, opts StopOptions) (Result, error) {
 	}
 
 	var result engine.Result
-	runErr := d.withLock(ctx, opID, domain.OpTypeStop, opts.Options, func(ctx context.Context) error {
+	runErr := d.withResumeLock(ctx, opID, prior, domain.OpTypeStop, opts.Options, func(ctx context.Context) error {
 		var err error
 		if opts.Resume {
 			if prior, err = d.refreshResumable(ctx, domain.OpTypeStop, prior); err != nil {

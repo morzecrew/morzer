@@ -213,10 +213,10 @@ func statusAttention(d *ui.Doc, s ops.Status) {
 				body = append(body, rec.Error.Hint)
 			}
 		}
-		// What clears it (#856), unless its own hint already names the
-		// clear, as most flagged records' do: said twice, it reads as two
-		// things to do.
-		if rec.Remedy != "" && (rec.Error == nil || !strings.Contains(rec.Error.Hint, "--clear-intervention")) {
+		// What clears it (#856), even where its own hint says to clear
+		// it: the hint's bare `--clear-intervention` clears the first
+		// record held, and the remedy names this one.
+		if rec.Remedy != "" {
 			body = append(body, rec.Remedy)
 		}
 		d.Callout(2, ui.Callout{Title: "attention", Body: body})

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 )
@@ -65,7 +66,7 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 				SchemaVersion: domain.OperationSchemaVersion, ID: "op_flagged", Type: domain.OpTypeUpdate,
 				Status: domain.StatusManualIntervention,
 			},
-			remedy: "`morzer status --clear-intervention`",
+			remedy: "`morzer status --clear-intervention=op_flagged`",
 		},
 		"left running by a process that died": {
 			rec:    running("op_crashed", domain.OpTypeApply),
@@ -86,6 +87,13 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 			rec:    interrupted("op_cut", "the data is half written"),
 			remedy: "`morzer apply --resume`",
 		},
+		// Until the resume journals it running, it is what the crash left:
+		// a resume refused before then leaves it so.
+		"interrupted past its point of no return, its resume not yet begun": {
+			rec:    interrupted("op_cut", "the data is half written"),
+			held:   &ports.LockOwner{OperationID: "op_resuming", Type: string(domain.OpTypeApply), Resumes: "op_cut"},
+			remedy: "`morzer apply --resume`",
+		},
 		"interrupted before its point of no return": {
 			rec: interrupted("op_cut", ""),
 		},
@@ -93,10 +101,23 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 			rec:  running("op_live", domain.OpTypeApply),
 			held: &ports.LockOwner{OperationID: "op_live", Type: string(domain.OpTypeApply)},
 		},
-		// A resume keeps the record's id and locks under a new one.
+		// A resume keeps the record's id and locks under a new one, naming
+		// the record.
 		"resumed now": {
 			rec:  running("op_crashed", domain.OpTypeApply),
-			held: &ports.LockOwner{OperationID: "op_resuming", Type: string(domain.OpTypeApply)},
+			held: &ports.LockOwner{OperationID: "op_resuming", Type: string(domain.OpTypeApply), Resumes: "op_crashed"},
+		},
+		"left running while another of its type is resumed": {
+			rec:    running("op_crashed", domain.OpTypeApply),
+			held:   &ports.LockOwner{OperationID: "op_resuming", Type: string(domain.OpTypeApply), Resumes: "op_other"},
+			remedy: "`morzer apply --resume`",
+		},
+		// `backup push` locks as a backup and journals nothing; a backup
+		// that has the lock and has not journaled yet is the same.
+		"left running while a holder of its type journals nothing": {
+			rec:    running("op_crashed", domain.OpTypeBackup),
+			held:   &ports.LockOwner{OperationID: "op_push", Type: string(domain.OpTypeBackup)},
+			remedy: "`morzer status --clear-intervention=op_crashed`",
 		},
 		// A backup runs over another's wreck, which no gate holds it back
 		// from: the wreck is still one.
@@ -104,7 +125,7 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 			rec:    running("op_crashed", domain.OpTypeBackup),
 			alive:  running("op_backup", domain.OpTypeBackup),
 			held:   &ports.LockOwner{OperationID: "op_backup", Type: string(domain.OpTypeBackup)},
-			remedy: "`morzer status --clear-intervention`",
+			remedy: "`morzer status --clear-intervention=op_crashed`",
 		},
 		// The next lock journals it interrupted, so the gate holds nothing
 		// back over it.
@@ -175,6 +196,49 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 				assert.Contains(t, domain.AsError(err).Hint, tc.remedy)
 			}
 		})
+	}
+}
+
+// statusMidResume reads status the moment a resume first journals the record
+// it continues: what a reader outside the lock sees while the resume runs it.
+type statusMidResume struct {
+	ports.StateStore
+	d    *ops.Deps
+	id   string
+	read bool
+	held []ops.Attention
+	err  error
+}
+
+func (s *statusMidResume) AppendOperation(ctx context.Context, rec domain.OperationRecord) error {
+	if err := s.StateStore.AppendOperation(ctx, rec); err != nil {
+		return err
+	}
+	if rec.ID == s.id && !s.read {
+		s.read = true
+		var status ops.Status
+		status, s.err = ops.GetStatus(ctx, s.d)
+		s.held = status.NeedsAttention
+	}
+	return nil
+}
+
+// notHeldWhileResumed has status read while a resume runs the record id, and
+// returns the check that it did not list it: the lock names what a resume
+// runs, so status can tell it from a crash's (#856).
+func notHeldWhileResumed(t *testing.T, h *harness, id string) func() {
+	t.Helper()
+	watch := &statusMidResume{StateStore: h.Deps.State, d: h.Deps, id: id}
+	state, eng := h.Deps.State, h.Deps.Engine
+	h.Deps.State, h.Deps.Engine = watch, engine.New(watch, h.Deps.Bus)
+	return func() {
+		t.Helper()
+		h.Deps.State, h.Deps.Engine = state, eng
+		require.True(t, watch.read, "the resume never journaled %s", id)
+		require.NoError(t, watch.err)
+		for _, held := range watch.held {
+			assert.NotEqual(t, id, held.ID, "status listed the record a resume was running as held")
+		}
 	}
 }
 

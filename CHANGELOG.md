@@ -202,8 +202,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   operator watching any of them saw nothing while every unattended `apply`
   was refused. `needs_attention` in `status --json` now lists these too, and
   each entry carries `remedy`, what clears it: its resume, or
-  `morzer status --clear-intervention`. An operation still running is not
-  listed.
+  `morzer status --clear-intervention=<id>` naming it, which the refusal of
+  the next `apply` now names too, since the bare flag acknowledges the first
+  record held rather than that one. An operation still running is not listed,
+  a resume included: `lock_held_by` in `status --json` gains `resumes`, the
+  operation a resume continues.
 - A `morzer restore` whose `--component` put back nothing of the backup
   stopped the services, started them again and exited 0: `--component
   volumes` out of a backup that holds no volumes, under a release that
