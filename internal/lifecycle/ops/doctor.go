@@ -650,19 +650,27 @@ func (d *Deps) checkIdentity() preflight.Check {
 		Run: func(ctx context.Context) events.CheckResult {
 			path := d.Paths.AgeIdentityFile()
 
-			if _, err := os.Stat(path); err != nil {
+			info, err := os.Stat(path)
+			if err != nil {
 				return preflight.Fail(
 					"restore it from your backup; without it the secret state cannot be read",
 					"the age identity at %s is missing", path)
 			}
 			// On Windows the access list is what is compared, as init writes
 			// and verifies it: there is no mode, Go reporting 0444 for it.
-			if ok, detail, err := atomicfs.CheckMode(path, 0o400); err == nil && !ok {
-				remedy := fmt.Sprintf("run `chmod 400 %s`", path)
-				if runtime.GOOS == "windows" {
-					remedy = "make SYSTEM and Administrators its only readers, as morzer wrote it"
+			if runtime.GOOS == "windows" {
+				const remedy = "make SYSTEM and Administrators its only readers, as morzer wrote it"
+				ok, detail, err := atomicfs.CheckMode(path, 0o400)
+				if err != nil {
+					return preflight.Warn(remedy, "cannot read the age identity's access list: %v", err)
 				}
-				return preflight.Warn(remedy, "the age identity is not 0400: %s", detail)
+				if !ok {
+					return preflight.Warn(remedy, "the age identity's access list is not as morzer wrote it: %s", detail)
+				}
+			} else if mode := info.Mode().Perm(); mode != 0o400 {
+				return preflight.Warn(
+					fmt.Sprintf("run `chmod 400 %s`", path),
+					"the age identity is mode %04o, expected 0400", mode)
 			}
 
 			pub, err := d.Secrets.IdentityPublicKey(ctx)
@@ -1990,7 +1998,10 @@ var sopsFloor = domain.MustParseVersion("3.13.3")
 // sopsToolCheck is sops present, the secret state being written with it, and
 // a warning below sopsFloor. Never a refusal on the version: X25519 state
 // works on any sops this manager has used, and stopping init for a key suite
-// the installation may never hold would refuse a machine that works.
+// the installation may never hold would refuse a machine that works. On
+// Windows the state is written through `sops encrypt`, which sops 3.9 added:
+// a sops older than that is below the floor, warned of here, and fails the
+// first write of the state.
 func (d *Deps) sopsToolCheck() preflight.Check {
 	check := preflight.Tool(d.Tools, tools.SOPS, domain.Constraint{})
 	present := check.Run

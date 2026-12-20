@@ -32,8 +32,10 @@ func TestTheIdentityCheckRemediesWhatItCompares(t *testing.T) {
 	assert.Equal(t, events.CheckWarn, wide.Status, wide.Message)
 	if runtime.GOOS == "windows" {
 		assert.NotContains(t, wide.Remedy, "chmod")
+		assert.Contains(t, wide.Message, "access list is not as morzer wrote it")
 	} else {
 		assert.Contains(t, wide.Remedy, "chmod 400")
+		assert.Equal(t, "the age identity is mode 0644, expected 0400", wide.Message)
 	}
 
 	require.NoError(t, os.Remove(paths.AgeIdentityFile()))
