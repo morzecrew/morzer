@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -47,6 +48,7 @@ const (
 	group   = "Morzer." + product
 	marked  = " (stopped by morzer)"
 	passed  = "the acceptance run passed"
+	owner   = "the morzer on this machine was installed by acceptance.exe, for the installation " + product + "\n"
 )
 
 // The services of the release: app starts at boot by SCM's own hand, worker
@@ -159,9 +161,9 @@ func (r *run) first() error {
 		}
 	}
 	r.info("no morzer on this machine")
-	// The run's own folder marks the machine as this run's: --clean takes
-	// away nothing on a machine that does not have it.
-	if err := os.MkdirAll(r.work, 0o755); err != nil {
+	// The run's own mark says the machine's morzer is this run's: --clean
+	// takes away nothing on a machine that does not have it.
+	if err := writeFile(r.ownerFile(), []byte(owner)); err != nil {
 		return err
 	}
 
@@ -178,12 +180,11 @@ func (r *run) first() error {
 	if err := r.command(filepath.Join(r.bin, "sops.exe"), "--version", "--disable-version-check"); err != nil {
 		return err
 	}
-	out, err := r.manager("version")
-	if err != nil {
+	if _, err := r.manager("version"); err != nil {
 		return err
 	}
-	if !strings.Contains(out, version) {
-		return fmt.Errorf("the morzer.exe beside this program is not %s", version)
+	if err := r.sameBuild(); err != nil {
+		return err
 	}
 
 	r.step("the releases: 1.0.0, and 1.1.0 changing worker alone")
@@ -217,7 +218,7 @@ func (r *run) first() error {
 	}
 
 	r.step("a task, as a service of its own")
-	out, err = r.manager("task", "run", "hello", "--output")
+	out, err := r.manager("task", "run", "hello", "--output")
 	if err != nil {
 		return err
 	}
@@ -301,6 +302,9 @@ func (r *run) first() error {
 	if err := writeFile(r.phaseOne(), r.record.Bytes()); err != nil {
 		return err
 	}
+	if err := writeFile(r.phaseOneEnded(), []byte(time.Now().UTC().Format(time.RFC3339Nano))); err != nil {
+		return err
+	}
 	r.step("the first phase passed")
 	r.info("restart Windows, log in, then run: acceptance.exe --after-reboot")
 	return nil
@@ -322,10 +326,35 @@ func (r *run) second() error {
 	r.record.Write(phase1)
 	fmt.Fprintln(r.out, "\n== after the restart ==")
 
+	r.step("Windows restarted since the first phase")
+	ended, err := os.ReadFile(r.phaseOneEnded())
+	if err != nil {
+		return err
+	}
+	end, err := time.Parse(time.RFC3339Nano, string(ended))
+	if err != nil {
+		return err
+	}
+	booted := time.Now().UTC().Add(-upTime())
+	if !booted.After(end) {
+		return fmt.Errorf("the last start of Windows, at %s, was before the first phase ended at %s: restart it, then run this again",
+			booted.Format(time.RFC3339), end.Format(time.RFC3339))
+	}
+	r.info("Windows started at %s, after the first phase ended at %s", booted.Format(time.RFC3339), end.Format(time.RFC3339))
+
 	r.step("the restart brought back what was running, and kept the hold")
 	if err := r.expect("after the restart", running("app", "worker"), stoppedBy(false, "extra")); err != nil {
 		return err
 	}
+	// SCM starts app at boot, which depends on nothing; worker depends on
+	// it, so only the start at boot can have started it.
+	if u := r.query("app"); u.start != mgr.StartAutomatic {
+		return errors.New("app does not start automatically: SCM did not start it at boot")
+	}
+	if u := r.query("worker"); u.start != mgr.StartManual {
+		return errors.New("worker does not start on demand: something other than the start at boot may have started it")
+	}
+	r.info("SCM started app, and the start at boot started worker, which depends on it")
 
 	r.step("doctor warns for the held service")
 	out, err := r.manager("doctor")
@@ -351,11 +380,12 @@ func (r *run) second() error {
 	r.info("no service, group, scheduled task or folder of it is left, but the removal's own record")
 
 	fmt.Fprintf(r.out, "\n%s\n", passed)
-	record := filepath.Join(r.here, "acceptance-v"+version+".txt")
-	if err := os.WriteFile(record, r.record.Bytes(), 0o644); err != nil { //nolint:gosec // a record for the operator to read
+	result := bytes.Clone(r.record.Bytes())
+	if err := r.clean(); err != nil {
 		return err
 	}
-	if err := r.clean(); err != nil {
+	record := filepath.Join(r.here, "acceptance-v"+version+".txt")
+	if err := os.WriteFile(record, result, 0o644); err != nil { //nolint:gosec // a record for the operator to read
 		return err
 	}
 	fmt.Printf("\nrecorded %s: copy it to the checkout and run just windows-acceptance-record %s <that file>\n", record, version)
@@ -363,6 +393,42 @@ func (r *run) second() error {
 }
 
 func (r *run) phaseOne() string { return filepath.Join(r.work, "phase1.txt") }
+
+// upTime is how long ago Windows started: GetTickCount64, which counts from
+// boot and starts again at each restart. The build is amd64, where the call
+// returns the 64-bit count whole.
+func upTime() time.Duration {
+	ms, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetTickCount64").Call()
+	return time.Duration(ms) * time.Millisecond
+}
+
+func (r *run) phaseOneEnded() string { return filepath.Join(r.work, "phase1-ended.txt") }
+
+func (r *run) ownerFile() string { return filepath.Join(r.work, "owner.txt") }
+
+// sameBuild checks the installed manager is the version and commit this
+// program was built at, which the record names.
+func (r *run) sameBuild() error {
+	out, err := exec.Command(r.morzer, "--json", "version").Output() //nolint:gosec // the manager this run installed
+	if err != nil {
+		return fmt.Errorf("morzer --json version: %w", err)
+	}
+	var doc struct {
+		Data struct {
+			Version string `json:"version"`
+			Commit  string `json:"commit"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(out, &doc); err != nil {
+		return fmt.Errorf("morzer --json version: %w", err)
+	}
+	if doc.Data.Version != version || doc.Data.Commit != commit {
+		return fmt.Errorf("the morzer.exe beside this program is %s at %s, not %s at %s: build both with just windows-acceptance-build",
+			doc.Data.Version, doc.Data.Commit, version, commit)
+	}
+	r.info("morzer %s at %s, as this program", version, commit)
+	return nil
+}
 
 func (r *run) bundlePath(v string) string { return filepath.Join(r.work, "bundle-"+v) }
 
@@ -649,6 +715,19 @@ func (r *run) restarted(before map[string]uint32, when, changed string) error {
 // leftovers is what an installation remove should have taken away and did
 // not.
 func (r *run) leftovers() []string {
+	left := r.registered()
+	for _, dir := range []string{"opt", "run", "etc"} {
+		path := filepath.Join(r.tree, dir, product)
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			left = append(left, path)
+		}
+	}
+	return append(left, r.kept()...)
+}
+
+// registered is what Windows still holds of the installation: a service, its
+// group, a scheduled task.
+func (r *run) registered() []string {
 	var left []string
 	names, err := r.svcs.ListServices()
 	if err != nil {
@@ -666,34 +745,65 @@ func (r *run) leftovers() []string {
 		strings.Contains(strings.ToLower(string(out)), strings.ToLower(`\Morzer\`+product+`\`)) {
 		left = append(left, `scheduled tasks under \Morzer\`+product)
 	}
-	for _, dir := range []string{"opt", "run", "etc"} {
-		path := filepath.Join(r.tree, dir, product)
-		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-			left = append(left, path)
-		}
-	}
-	// A purge keeps the removal's own record, and names it: its attestation,
-	// and the journal under manager. Nothing else of the installation stays.
-	state := filepath.Join(r.tree, "var", "lib", product)
-	entries, _ := os.ReadDir(state)
-	for _, e := range entries {
-		if e.Name() != "attestations" && e.Name() != "manager" {
-			left = append(left, filepath.Join(state, e.Name()))
-		}
-	}
 	return left
 }
 
+// kept is what a purge left under var\lib\<installation> beyond the record it
+// keeps of itself and names: the removal's journal,
+// manager\operations-removed-<op>.jsonl.zst, and its attestation,
+// attestations\<op>.*.
+func (r *run) kept() []string {
+	state := filepath.Join(r.tree, "var", "lib", product)
+	journals, _ := filepath.Glob(filepath.Join(state, "manager", "operations-removed-*.jsonl.zst"))
+	if len(journals) != 1 {
+		return []string{fmt.Sprintf("%d journals of the removal under %s, where a purge keeps one", len(journals), state)}
+	}
+	op := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(journals[0]), "operations-removed-"), ".jsonl.zst")
+	var left []string
+	_ = filepath.WalkDir(state, func(path string, e fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			left = append(left, path+": "+err.Error())
+		case e.IsDir(), path == journals[0]:
+		case filepath.Base(filepath.Dir(path)) == "attestations" && strings.HasPrefix(e.Name(), op+"."):
+		default:
+			left = append(left, path)
+		}
+		return nil
+	})
+	return left
+}
+
+// others is every installation in the machine tree but this run's.
+func (r *run) others() []string {
+	var out []string
+	for _, dir := range []string{"etc", "opt", "run", filepath.Join("var", "lib")} {
+		entries, _ := os.ReadDir(filepath.Join(r.tree, dir))
+		for _, e := range entries {
+			if e.IsDir() && e.Name() != product {
+				out = append(out, filepath.Join(r.tree, dir, e.Name()))
+			}
+		}
+	}
+	return out
+}
+
 // clean takes away what a run left: the installation, whatever of it a
-// failed removal kept, the manager it installed and its own folder. Each part
-// was made by this run, which refused a machine that had any of them, and made
-// its own folder before anything else: without that folder, clean refuses.
+// failed removal kept, the manager it installed and its own folder. The run
+// refused a machine that had any of them, and marked the machine its own
+// before it made anything: without that mark, or with another installation in
+// the tree, clean takes nothing. The mark goes last, once nothing else is
+// left, so a clean that fails can be run again.
 func (r *run) clean() error {
-	if _, err := os.Stat(r.work); err != nil {
-		return fmt.Errorf("%s is not there, so nothing here is an acceptance run's: clean takes nothing away", r.work)
+	if mark, err := os.ReadFile(r.ownerFile()); err != nil || string(mark) != owner {
+		return fmt.Errorf("%s does not say this machine's morzer is an acceptance run's: clean takes nothing away", r.ownerFile())
+	}
+	if others := r.others(); len(others) > 0 {
+		return fmt.Errorf("%s also holds %s, which this run did not make: clean takes nothing away",
+			r.tree, strings.Join(others, ", "))
 	}
 	if id, err := r.installationID(); err == nil {
-		_, _ = r.manager("installation", "remove", "--force", "--confirm", id)
+		_, _ = r.manager("installation", "remove", "--purge", "--force", "--confirm", id)
 	}
 	if names, err := r.svcs.ListServices(); err == nil {
 		for _, name := range names {
@@ -705,12 +815,17 @@ func (r *run) clean() error {
 	}
 	_ = exec.Command("net", "localgroup", group, "/delete").Run()                       //nolint:gosec // a constant name
 	_ = exec.Command("schtasks", "/delete", "/f", "/tn", `\Morzer\`+product+`\*`).Run() //nolint:gosec // a constant name
-	for _, dir := range []string{r.tree, r.bin, r.work} {
+	left := r.registered()
+	for _, dir := range []string{r.tree, r.bin} {
 		if err := os.RemoveAll(dir); err != nil {
-			fmt.Fprintf(os.Stderr, "remove %s: %v\n", dir, err)
+			left = append(left, err.Error())
 		}
 	}
-	return nil
+	if len(left) > 0 {
+		return fmt.Errorf("clean left %s; %s stays, so acceptance.exe --clean can try again",
+			strings.Join(left, "; "), r.ownerFile())
+	}
+	return os.RemoveAll(r.work)
 }
 
 func writeFile(path string, data []byte) error {
