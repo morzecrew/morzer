@@ -307,6 +307,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Ctrl+P`, `?` and the mouse work on the console's setup screen, which now
   opens beside the installations (#790).
 
+- In the console, a review whose plan keeps the running release to bring
+  back on failure and takes no backup, as an update set to skip its backup
+  does, said a backup is taken first. It now says what it keeps, as it does
+  for a `rollback`.
+
 - In the console, with a service's log open, moving to another service in the
   Services list shows that service's log, where it went on showing the first.
 
