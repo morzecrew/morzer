@@ -3018,6 +3018,20 @@ rendered back for it, including any the new release no longer declares. That is
 again. The database is not rolled back: if migrations ran, it stays at the
 schema they left, which is allowed only when the old release declares it can
 read it (see below).</p>
+<p>An update stopped by ctrl-C, a SIGTERM or <code>--timeout</code> is rolled back the same
+way, and exits <a href="../../reference/exit-codes/">130</a>: run it again. If the rollback
+does not complete, it exits 12, as a failed update does. It is left for
+<code>morzer update --resume</code> instead, as one whose process died is, when it was
+stopped past the point described below, once it had recorded the new release as
+installed, or while it was itself a resume. Until it ends, the update keeps a
+copy of each configuration file it replaces under
+<code>/var/lib/&lt;product&gt;/manager/undo/&lt;operation-id&gt;/</code>, mode 0600, so a resumed run
+that fails puts back the files the first run replaced, and brings the previous
+release back up with its secrets. A file that no longer
+holds what the first run wrote there is one it never replaced, and the resume
+keeps it as a first run would. The copies go once the update records the new
+release as installed, or is rolled back; left beside the recorded release by a
+crash, they put nothing back under it.</p>
 <p>If bringing it back fails as well, the deployment matches neither release —
 some services may be the new release's and some the old one's — and the update
 stops at exit 12 with both failures in the error. So does a failure to render

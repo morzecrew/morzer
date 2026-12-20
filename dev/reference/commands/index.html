@@ -4149,6 +4149,11 @@ digest of each, never the value, so a run that stopped before recording them
 needs the same <code>--set</code> again. A value that differs, or one the run was not
 given, is refused by name; change it after the update with
 <a href="../parameters/#changing-one-after-install"><code>config set</code></a>.</p>
+<p>An update stopped by ctrl-C, a SIGTERM or <code>--timeout</code> is rolled back as a
+failed one is, and exits 130, or 12 if the rollback does not complete. So
+<code>--resume</code> continues one whose process died, one stopped past the point it can
+no longer be rolled back over or once it recorded the new release, and a resume
+that was itself stopped.</p>
 <p>A <code>--resume</code> also starts behind the point its run could no longer be rolled back
 over, such as migrations the release it replaced cannot read. The journal
 records it on the step that passed it, so a failure in the resumed run is not
@@ -4216,7 +4221,9 @@ the older release up over it, recording the schema the backup holds. A backup
 taken on a newer release than the one returned to is refused. Destructive, as
 <code>restore</code> is: it requires <code>--force</code> and <code>--confirm &lt;installation-id&gt;</code>, and runs
 as a <code>restore</code> in the journal, with the release it returned to in its
-<code>return_to</code> flag. An interrupted one is finished with
+<code>return_to</code> flag. Interrupted before the backup goes back, it puts the newer
+release's files back and leaves it serving, exiting 130, or 12 if that does
+not complete; once the backup is going back, it is finished with
 <code>morzer restore --resume --force --confirm &lt;installation-id&gt;</code>.
 <a href="../../operating/rolling-back/#when-rollback-is-not-the-answer">Rolling back</a>
 has the order of its steps.</p>
