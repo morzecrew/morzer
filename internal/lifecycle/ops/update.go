@@ -233,8 +233,10 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		// what it changed, as a failed one does: left interrupted, the
 		// release still serving would run over the new one's rendered
 		// files until somebody resumed it (#813). Past the point it is
-		// resumed.
-		CompensateInterrupted: true,
+		// resumed. So is a resume, as the crash before it left it: its
+		// steps before the restore point have nothing that puts back
+		// what the first run rendered.
+		CompensateInterrupted: prior == nil,
 	}
 	switch {
 	case opts.named != nil:
@@ -896,7 +898,7 @@ func updateSteps(
 	// `config set` of a value only the running release declares may have
 	// changed meanwhile.
 	if !from.IsZero() {
-		steps = append(steps, stepRestorePoint(d, d.State.LoadInstallation, from, false))
+		steps = append(steps, stepRestorePoint(d, d.State.LoadInstallation, from, false, opts.undo))
 	}
 	steps = append(steps, stepStageUpdate(d, from, source, staged, opts))
 
@@ -1532,8 +1534,11 @@ func stepStageUpdate(d *Deps, from domain.ReleaseRecord, source, staged domain.R
 //
 // installation is what the release comes back with, asked for when the
 // restore runs.
+//
+// undo names the operation whose render keeps its copies on disk, for a resume
+// whose own render never ran (putBackKept).
 func stepRestorePoint(d *Deps, installation func(context.Context) (domain.Installation, error),
-	from domain.ReleaseRecord, force bool) engine.Step {
+	from domain.ReleaseRecord, force bool, undo string) engine.Step {
 	return engine.Step{
 		ID:          "restore-point",
 		Description: "keep " + from.Version.String() + " to bring back on failure",
@@ -1541,6 +1546,9 @@ func stepRestorePoint(d *Deps, installation func(context.Context) (domain.Instal
 		OnFailure:   engine.Abort,
 		Execute:     func(context.Context, *engine.State) error { return nil },
 		Compensate: func(ctx context.Context, st *engine.State) error {
+			if err := d.putBackKept(st, undo); err != nil {
+				return err
+			}
 			inst, err := installation(ctx)
 			if err != nil {
 				return err

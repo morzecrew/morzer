@@ -153,8 +153,9 @@ func returnWithBackup(
 		Flags: restoreFlags(ref.ID, opts),
 		Steps: returnSteps(d, inst, leaving, target, leavingRel, targetRel, ref, opts),
 		// As an update's: before the data, an interruption puts the newer
-		// release's files back and leaves it serving (#813).
-		CompensateInterrupted: true,
+		// release's files back and leaves it serving (#813), unless it
+		// interrupts a resume.
+		CompensateInterrupted: prior == nil,
 	}
 
 	var result engine.Result
@@ -361,7 +362,7 @@ func returnSteps(
 		stepCheckRestoreCompatibility(d, inst, targetRel, ref, opts.Components),
 		stepCheckStagingSpace(d, inst, targetRel, ref, opts),
 	}
-	steps = append(steps, stepRestorePoint(d, d.State.LoadInstallation, leaving, false))
+	steps = append(steps, stepRestorePoint(d, d.State.LoadInstallation, leaving, false, opts.undo))
 	steps = append(steps, apply[1:migrate]...)
 	steps = append(steps, stepStopLeaving(d, leavingInst, leavingRel))
 

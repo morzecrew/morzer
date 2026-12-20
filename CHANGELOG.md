@@ -226,12 +226,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed one is, and exits 130: run it again (#813). Before, it stayed
   interrupted, and until somebody resumed it the release still serving ran
   over the configuration and secrets rendered for the other one. Past the
-  point it is left for `--resume`, as before. The update keeps a copy of each
-  configuration file it replaces under the manager's `undo` directory,
-  mode 0600, until it succeeds or is rolled back, so a run
-  resumed after a crash that then fails puts back what the first run
-  replaced. Its render used to find the files already written and skip,
-  leaving nothing to put back.
+  point, once it has recorded the new release, or when it was itself a
+  resume, it is left for `--resume`, as before. The update keeps a copy of
+  each configuration file it replaces under the manager's `undo` directory,
+  mode 0600, until it succeeds or is rolled back, so a run resumed after a
+  crash that then fails puts back what the first run replaced. Its render
+  used to find the files already written and skip, leaving nothing to put
+  back.
 
 - An operation stopped by ctrl-C, a SIGTERM or `--timeout` whose rollback
   then does not complete, an `installation import` among them, now exits 12

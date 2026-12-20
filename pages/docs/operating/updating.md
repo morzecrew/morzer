@@ -181,12 +181,15 @@ schema they left, which is allowed only when the old release declares it can
 read it (see below).
 
 An update stopped by ctrl-C, a SIGTERM or `--timeout` is rolled back the same
-way, and exits [130](../reference/exit-codes.md): run it again. Past the point
-described below it is left for `morzer update --resume`, as one whose process
-died is. Until it ends, the update keeps a copy of each configuration file it
-replaces under `/var/lib/<product>/manager/undo/<operation-id>/`, mode 0600,
-so a resumed run that fails puts back the files the first run
-replaced. The copies go once the update succeeds or is rolled back.
+way, and exits [130](../reference/exit-codes.md): run it again. If the rollback
+does not complete, it exits 12, as a failed update does. It is left for
+`morzer update --resume` instead, as one whose process died is, when it was
+stopped past the point described below, once it had recorded the new release as
+installed, or while it was itself a resume. Until it ends, the update keeps a
+copy of each configuration file it replaces under
+`/var/lib/<product>/manager/undo/<operation-id>/`, mode 0600, so a resumed run
+that fails puts back the files the first run replaced. The copies go once the
+update succeeds or is rolled back.
 
 If bringing it back fails as well, the deployment matches neither release —
 some services may be the new release's and some the old one's — and the update

@@ -354,8 +354,10 @@ given, is refused by name; change it after the update with
 [`config set`](parameters.md#changing-one-after-install).
 
 An update stopped by ctrl-C, a SIGTERM or `--timeout` is rolled back as a
-failed one is, and exits 130, so `--resume` continues one whose process died, or
-one stopped past the point it can no longer be rolled back over.
+failed one is, and exits 130, or 12 if the rollback does not complete. So
+`--resume` continues one whose process died, one stopped past the point it can
+no longer be rolled back over or once it recorded the new release, and a resume
+that was itself stopped.
 
 A `--resume` also starts behind the point its run could no longer be rolled back
 over, such as migrations the release it replaced cannot read. The journal

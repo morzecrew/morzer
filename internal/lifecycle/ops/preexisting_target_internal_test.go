@@ -69,3 +69,26 @@ func TestTheSummaryNamesACopyWhosePathSaysMode(t *testing.T) {
 	note := replacedNote(map[string]string{replacedFlag + "/srv/dark mode /app.conf": kept + " mode 0644"})
 	assert.Contains(t, note, "is kept at "+kept)
 }
+
+// The restore point puts back an earlier run's copies only when this run's
+// render did not run: when it did, its own undo has decided what stays, such
+// as the files a first start's render created where its containers could not
+// be taken down.
+func TestTheRestorePointLeavesWhatTheRenderUndid(t *testing.T) {
+	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo")}
+	target := filepath.Join(t.TempDir(), "demo.conf")
+	require.NoError(t, os.WriteFile(target, []byte("rendered"), 0o600))
+	require.NoError(t, d.keepUndo("op_1", map[string]configBackup{target: {Content: []byte("before"), Mode: 0o600}}))
+
+	ran := &engine.State{}
+	ran.Set(keyConfigBackups, map[string]configBackup{target: {Created: true}})
+	require.NoError(t, d.putBackKept(ran, "op_1"))
+	got, err := os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, "rendered", string(got), "the copies overrode what the render's own undo left")
+
+	require.NoError(t, d.putBackKept(&engine.State{}, "op_1"))
+	got, err = os.ReadFile(target)
+	require.NoError(t, err)
+	assert.Equal(t, "before", string(got))
+}

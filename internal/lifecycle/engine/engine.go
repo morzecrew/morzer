@@ -34,8 +34,8 @@ type Operation struct {
 	// Compensate step is, for an operation whose interruption must not leave
 	// what it changed in place: one no --resume continues, whose steps keep
 	// what undoes them only in this process, and one whose changes the
-	// release still serving would run over. Past a point of no return it
-	// stays interrupted, for --resume.
+	// release still serving would run over. Past a point of no return, or
+	// once a step that Commits has run, it stays interrupted, for --resume.
 	CompensateInterrupted bool
 }
 
@@ -423,7 +423,11 @@ func (e *Engine) handleFailure(
 		noReturnIdx = failedIdx
 		rec.Steps[failedIdx].NoReturn = st.pointOfNoReturn()
 	}
-	if interrupted && op.CompensateInterrupted && noReturnIdx < 0 {
+	committed := false
+	for i := 0; i < failedIdx && i < len(op.Steps); i++ {
+		committed = committed || op.Steps[i].Commits
+	}
+	if interrupted && op.CompensateInterrupted && noReturnIdx < 0 && !committed {
 		interrupted, policy = false, Compensate
 	}
 

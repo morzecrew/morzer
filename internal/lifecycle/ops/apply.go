@@ -1488,6 +1488,9 @@ func stepRecordState(d *Deps, inst domain.Installation, rel domain.Release, opts
 		Idempotent:  true,
 		OnFailure:   engine.Abort,
 		Timeout:     time.Minute,
+		// The pointer has no undo: an update interrupted after it is
+		// finished by --resume, not rolled back under it (#813).
+		Commits: true,
 		Execute: func(ctx context.Context, st *engine.State) error {
 			record := domain.ReleaseRecord{
 				SchemaVersion:   domain.InstallationSchemaVersion,
@@ -1998,6 +2001,22 @@ func (d *Deps) keptUndo(opID string) (map[string]configBackup, error) {
 			WithHint("they are what this operation's undo puts back; run `morzer doctor`")
 	}
 	return backups, nil
+}
+
+// putBackKept puts back what an earlier run of the operation replaced, when
+// this run's render did not run to do it: a resume that fails or is rolled
+// back before it gets there (#813). Nothing when the render ran here, whose
+// own undo has put the copies back by now.
+func (d *Deps) putBackKept(st *engine.State, opID string) error {
+	if _, ran := st.Get(keyConfigBackups); ran {
+		return nil
+	}
+	kept, err := d.keptUndo(opID)
+	if err != nil || kept == nil {
+		return err
+	}
+	st.Set(keyConfigBackups, kept)
+	return restoreConfigBackups(st, false)
 }
 
 // dropUndo removes the copies an operation kept once it has succeeded or been

@@ -13,6 +13,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // #813: an update or a return keeps on disk what its render replaced, and
@@ -228,6 +229,129 @@ func TestAnUpdateInterruptedPastThePointKeepsItsCopies(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, domain.StatusManualIntervention, result.Record.Status)
 	assert.Len(t, undoCopies(t, h), 1, "the copies went while the update still needs a person")
+}
+
+// A resume stopped before its render runs again is left as the crash left
+// it, for the next resume, copies and all: rolled back there, nothing in it
+// put back what the first run rendered, and the copies went with it.
+func TestAnInterruptedResumeKeepsWhatItsFirstRunReplaced(t *testing.T) {
+	h := convergedHarness(t)
+	src := stageRecoverableUpgradeSource(t, h)
+	before := readConfig(t, h)
+	crashAt(t, h, "Up", func() {
+		_, _ = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+	})
+
+	var result ops.Result
+	var err error
+	cancelAt(h, "Status", func(ctx context.Context) {
+		result, err = ops.Update(ctx, h.Deps, ops.UpdateOptions{Options: ops.Options{Resume: true}, Ref: src})
+	})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err))
+	require.Equal(t, domain.StatusInterrupted, result.Record.Status, "%v", err)
+	require.Len(t, undoCopies(t, h), 1, "the copies went with a resume that put nothing back")
+
+	h.Health.FailingWaits = 1
+	result, err = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Options: ops.Options{Resume: true}, Ref: src})
+	require.Error(t, err)
+	assert.Equal(t, domain.StatusCompensated, result.Record.Status, "%v", err)
+	assert.Equal(t, before, readConfig(t, h), "the last resume did not put back what the first run replaced")
+	assert.Empty(t, undoCopies(t, h))
+}
+
+// So is a resumed return stopped before its render runs again.
+func TestAnInterruptedResumedReturnKeepsWhatItsFirstRunReplaced(t *testing.T) {
+	h, inst, rebind := returnHarness(t)
+	crashReturnAt(t, h, inst, rebind, "Down")
+
+	resume := func(ctx context.Context) (ops.Result, error) {
+		return ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+			Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+		})
+	}
+	var result ops.Result
+	var err error
+	cancelAt(h, "Status", func(ctx context.Context) { result, err = resume(ctx) })
+	require.Error(t, err)
+	require.Equal(t, domain.StatusInterrupted, result.Record.Status, "%v", err)
+	require.Len(t, undoCopies(t, h), 1, "the copies went with a resume that put nothing back")
+
+	rebind()
+	result, err = resume(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
+	assert.Empty(t, undoCopies(t, h))
+}
+
+// renderFailsOnce fails the first secret render it is asked for.
+type renderFailsOnce struct {
+	ports.SecretStore
+	failed bool
+}
+
+func (s *renderFailsOnce) Render(ctx context.Context, dir string, schema domain.SecretSchema) ([]ports.RenderedFile, error) {
+	if !s.failed {
+		s.failed = true
+		return nil, domain.SecretsError(nil, "injected: the render failed")
+	}
+	return s.SecretStore.Render(ctx, dir, schema)
+}
+
+// A resume that fails before its own render runs again still puts back what
+// the first run replaced, from the copies: the restore point's undo does,
+// before the files' copies go.
+func TestAResumeRolledBackBeforeItsRenderPutsBackTheFirstRunsFiles(t *testing.T) {
+	h := convergedHarness(t)
+	src := stageRecoverableUpgradeSource(t, h)
+	before := readConfig(t, h)
+	crashAt(t, h, "Up", func() {
+		_, _ = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+	})
+	require.NotEqual(t, before, readConfig(t, h), "the crashed run rendered nothing")
+
+	h.Deps.Secrets = &renderFailsOnce{SecretStore: h.Deps.Secrets}
+	result, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Options: ops.Options{Resume: true}, Ref: src})
+	require.Error(t, err)
+	assert.Equal(t, domain.StatusCompensated, result.Record.Status, "%v", err)
+	assert.Equal(t, "render-secrets", result.Record.Error.StepID, "the resume failed somewhere else")
+	assert.Equal(t, before, readConfig(t, h), "the first run's files were left under 1.2.0")
+	assert.Empty(t, undoCopies(t, h))
+}
+
+// cancelOnRecord stops the operation as the update records its release, so
+// the step after it is the one interrupted.
+type cancelOnRecord struct {
+	ports.StateStore
+	cancel func()
+}
+
+func (s cancelOnRecord) SetCurrentRelease(ctx context.Context, r domain.ReleaseRecord) error {
+	err := s.StateStore.SetCurrentRelease(ctx, r)
+	if r.Version.String() == "1.3.0" {
+		s.cancel()
+	}
+	return err
+}
+
+// Once the update has recorded the new release, an interruption is left for
+// --resume: undoing the rest would leave the record naming a release that no
+// longer runs.
+func TestAnUpdateInterruptedAfterRecordingItsReleaseIsNotRolledBack(t *testing.T) {
+	h := convergedHarness(t)
+	src := stageRecoverableUpgradeSource(t, h)
+	before := readConfig(t, h)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.Deps.State = cancelOnRecord{StateStore: h.Deps.State, cancel: cancel}
+
+	result, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err))
+	require.Equal(t, domain.StatusInterrupted, result.Record.Status, "%v", err)
+	assert.Equal(t, "retire-parameters", result.Record.Error.StepID, "interrupted somewhere else")
+	assert.Equal(t, "1.3.0", h.current())
+	assert.NotEqual(t, before, readConfig(t, h), "1.3.0 is recorded over 1.2.0's configuration")
 }
 
 // A rollback that does not complete after an interruption exits 12, not 130:

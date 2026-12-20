@@ -100,6 +100,13 @@ type Step struct {
 	// supposed to stop them.
 	RequiresInterventionOnFailure bool
 
+	// Commits declares that once the step has run, the operation's outcome
+	// is the one on record, such as a release pointer moved. An interruption
+	// after it is left for --resume even under CompensateInterrupted: the
+	// steps after it have nothing that undoes them, and rolling back the
+	// rest would leave the record naming what no longer runs.
+	Commits bool
+
 	// PlanDetail describes what the step would do, for --dry-run. It may
 	// return a diff for configuration changes.
 	PlanDetail func(context.Context, *State) (detail string, diff string)
