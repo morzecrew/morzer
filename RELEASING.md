@@ -16,7 +16,8 @@ decision 14).
    run on Windows 11. `just windows-acceptance-build <version>` builds
    `morzer.exe` and `acceptance.exe` into `dist/windows-acceptance`. Copy both,
    with the `sops.exe` step 3 of the Windows installation fetches, to one
-   folder on a Windows 11 that holds no morzer, and from a terminal opened with
+   folder on a Windows 11 that holds no morzer and has BitLocker on, as its
+   step 4 turns it on, and from a terminal opened with
    Run as administrator run `acceptance.exe`, restart, log in, and run
    `acceptance.exe --after-reboot`. Copy the record it writes back, and
    `just windows-acceptance-record <version> <record>` checks it ran this

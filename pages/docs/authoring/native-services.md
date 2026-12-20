@@ -173,3 +173,6 @@ CLI passes; the checks that speak for the release are the
 - [Native payloads](native-payloads.md) is how an image carries a program.
 - [Running a release on a Mac](running-on-a-mac.md) is the same release on
   Compose, under Docker Desktop.
+- [Running on Windows](../operating/running-on-windows.md) is an installation
+  of a release that declares `scm`, whose fields are in
+  [`runtimes.scm`](../reference/manifest.md#scm).

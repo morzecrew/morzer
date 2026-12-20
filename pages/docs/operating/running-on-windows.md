@@ -63,6 +63,10 @@ well. Either way, the runtime is fixed for the life of the installation.
 | Programs from images | `%ProgramData%\morzer\opt\<installation>\images` |
 | Programs from the release | `%ProgramData%\morzer\opt\<installation>\programs\`, one copy for each program's bytes |
 | A service's output | `%ProgramData%\morzer\var\lib\<installation>\logs\<service>\<service>.log` |
+| What each scheduled task's run printed | `%ProgramData%\morzer\var\lib\<installation>\logs\<job>.log` |
+| The releases | `%ProgramData%\morzer\opt\<installation>\releases\<version>` |
+| The rendered secrets | `%ProgramData%\morzer\run\<installation>\secrets` |
+| The machine key, which reads the secret state | `%ProgramData%\morzer\etc\<installation>\age\identity` |
 
 Ask SCM about any of them with `sc.exe qc Morzer.<installation>.<service>` or
 `Get-Service Morzer.<installation>.*`.
@@ -102,7 +106,7 @@ these for scm:
 
 | Check | What it means |
 | --- | --- |
-| `scm.accounts` | Fails while the group `Morzer.<installation>` is gone, or a service's account is not in it. `apply` makes the group again and puts each account back. |
+| `scm.accounts` | Fails while the group `Morzer.<installation>` is gone, or a service's account is not in it. `apply` makes the group again and puts each account back. A LocalSystem service joins no group, so an installation of LocalSystem services alone passes without one. |
 | `scm.programs` | Fails while a payload, a program copy or a copy of `morzer.exe` a service runs is gone. `apply` puts a missing one back. |
 | `scm.held` | Warns for a service disabled outside morzer, as above. |
 
