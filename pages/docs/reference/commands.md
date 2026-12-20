@@ -411,6 +411,14 @@ two steps back means naming it.
 incorrect ones, and the failure mode here is quiet data corruption rather than a
 visible break.
 
+A rollback that fails once past its checks and the decryption of the
+secrets, and before it records the older release, puts the newer one back,
+its services too once the older release's had begun to start, and exits 11. Stopped by ctrl-C, a SIGTERM or `--timeout`, it does the same and
+exits 130: run it again. It exits 12 if the newer release cannot be put back.
+See
+[when a rollback fails or is
+stopped](../operating/rolling-back.md#when-a-rollback-fails-or-is-stopped).
+
 `--restore` is the way back where a rollback is refused. It stops the installed
 release, puts the backup back with the older release's restore hook, and brings
 the older release up over it, recording the schema the backup holds. A backup

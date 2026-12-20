@@ -194,6 +194,12 @@ func newRelease(t *testing.T, opts fixtureOptions) *release {
 	mux.HandleFunc("/repos/morzecrew/morzer/releases/latest",
 		func(w http.ResponseWriter, r *http.Request) {
 			hits.add(r.URL.Path)
+			if answer, ok := rel.answers.Load("latest"); ok {
+				if h, ok := answer.(http.HandlerFunc); ok {
+					h(w, r)
+					return
+				}
+			}
 			if rel.apiBroken.Load() {
 				http.Error(w, "not found", http.StatusNotFound)
 				return

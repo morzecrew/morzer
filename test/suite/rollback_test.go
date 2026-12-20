@@ -16,6 +16,7 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/logging"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // updatedHarness brings a harness to a converged 1.3.0 deployment with 1.2.0 as
@@ -209,17 +210,31 @@ func TestRollbackWithNothingToRollBackTo(t *testing.T) {
 	assert.Contains(t, domain.AsError(err).Hint, "restore from a backup")
 }
 
+// A failed rollback leaves the release that was running as it found it: on
+// record, over its own configuration and secrets, and up again (#855). It used
+// to put the pointer and the files back and leave the older release's
+// containers running over them, without a secret only the newer one declares.
 func TestRollbackRestoresThePointerWhenConvergenceFails(t *testing.T) {
-	h := updatedHarness(t)
+	h := rollbackHarnessWithANewSecret(t)
 	ctx := context.Background()
-	setSchema(t, h, 12)
+	before := readConfig(t, h)
 
-	// The previous release comes up but never becomes ready.
-	h.Health.Healthy = false
+	// The previous release comes up but never becomes ready; 1.3.0, brought
+	// back, does.
+	h.Health.FailingWaits = 1
+	// The release on record as each comes up.
+	var upUnder []string
+	h.Runtime.OnCall = func(method string) {
+		if method == "Up" {
+			upUnder = append(upUnder, h.current())
+		}
+	}
 
 	result, err := ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
 	require.Error(t, err)
-	assert.Equal(t, domain.StatusCompensated, result.Record.Status)
+	assert.Equal(t, domain.ExitCompensated, domain.ExitCode(err))
+	require.Equal(t, domain.StatusCompensated, result.Record.Status, "%v", err)
+	assert.Equal(t, "health-checks", result.Record.Error.StepID, "failed somewhere else")
 
 	current, err := h.Deps.State.CurrentRelease(ctx)
 	require.NoError(t, err)
@@ -229,6 +244,28 @@ func TestRollbackRestoresThePointerWhenConvergenceFails(t *testing.T) {
 	link, err := os.Readlink(h.Paths.CurrentLink())
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(h.Paths.ReleasesDir(), "1.3.0"), link)
+	assert.Equal(t, before, readConfig(t, h), "1.3.0 was left over 1.2.0's configuration")
+	assert.FileExists(t, filepath.Join(h.Paths.SecretsRenderDir(), "api_token"),
+		"1.3.0 was left without a secret only it declares")
+	assert.Equal(t, []string{"1.2.0", "1.3.0"}, upUnder,
+		"1.3.0 was not brought back up, or before it was back on record")
+}
+
+// When the release that was running does not come back either, the rollback
+// needs a person, with both failures in the error: neither release is known to
+// be serving.
+func TestARollbackWhoseNewerReleaseDoesNotComeBackNeedsAPerson(t *testing.T) {
+	h := updatedHarness(t)
+	setSchema(t, h, 12)
+	h.Health.Healthy = false
+
+	result, err := ops.Rollback(context.Background(), h.Deps, ops.RollbackOptions{})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitManualIntervention, domain.ExitCode(err))
+	assert.Equal(t, domain.StatusManualIntervention, result.Record.Status, "%v", err)
+	assert.Equal(t, "health-checks", result.Record.Error.StepID, "failed somewhere else")
+	assert.Contains(t, err.Error(), "rollback did not complete (restore-point:")
+	assert.Equal(t, "1.3.0", h.current())
 }
 
 // TestRollbackDoesNotResetTheRecordedSchema is the subtle one. Rolling the
@@ -644,4 +681,161 @@ func TestARollbackRetiresAValueSetBeforeItsLock(t *testing.T) {
 	inst, err := h.Deps.State.LoadInstallation(ctx)
 	require.NoError(t, err)
 	assert.NotContains(t, inst.Parameters, "api_key", "the rollback left a value 1.2.0 does not declare")
+}
+
+// #855: a rollback stopped by ctrl-C, a SIGTERM or --timeout before it records
+// the older release puts the newer one back, as a failed one does: its
+// configuration, its secrets, the pointer, and its services once the older
+// release's had begun to start. Nothing is left over: the operator runs the
+// rollback again.
+func TestARollbackInterruptedBeforeItRecordsPutsTheNewerReleaseBack(t *testing.T) {
+	for _, tc := range []struct {
+		name, step string
+		interrupt  func(h *harness, fn func(ctx context.Context))
+	}{
+		// The pointer has moved and 1.2.0's secrets are rendered, its
+		// configuration not yet.
+		{"before the render", "render-configuration", cancelAsSecretsRender},
+		// The configuration is rendered: as the runtime checks it, and as
+		// 1.2.0's services start.
+		{"after the render", "validate-runtime", func(h *harness, fn func(context.Context)) {
+			cancelAt(h, "Validate", fn)
+		}},
+		{"as the services start", "start-services", func(h *harness, fn func(context.Context)) {
+			cancelAt(h, "Up", fn)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := rollbackHarnessWithANewSecret(t)
+			ctx := context.Background()
+			before := readConfig(t, h)
+			h.Runtime.Calls = nil
+
+			var result ops.Result
+			var err error
+			tc.interrupt(h, func(ctx context.Context) {
+				result, err = ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+			})
+
+			require.Error(t, err)
+			assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err))
+			require.Equal(t, domain.StatusCompensated, result.Record.Status, "%v", err)
+			assert.Equal(t, tc.step, result.Record.Error.StepID, "interrupted somewhere else")
+			assert.Equal(t, before, readConfig(t, h), "1.3.0 was left over 1.2.0's configuration")
+			assert.FileExists(t, filepath.Join(h.Paths.SecretsRenderDir(), "api_token"),
+				"1.3.0 was left without a secret only it declares")
+			assert.Equal(t, "1.3.0", h.current())
+			link, err := os.Readlink(h.Paths.CurrentLink())
+			require.NoError(t, err)
+			assert.Equal(t, filepath.Join(h.Paths.ReleasesDir(), "1.3.0"), link)
+			previous, err := h.Deps.State.PreviousRelease(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, "1.2.0", previous.Version.String())
+			if tc.step == "start-services" {
+				assert.Equal(t, 2, countCalls(h.Runtime.Calls, "Up"), "1.3.0 was not brought back up")
+			}
+			assert.Empty(t, undoCopies(t, h))
+
+			_, err = ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+			require.NoError(t, err, "the rollback could not be run again")
+			assert.Equal(t, "1.2.0", h.current())
+		})
+	}
+}
+
+// A rollback that cannot decrypt the secrets stops before it moves the
+// pointer, as before anything is rendered: the newer release stays on record
+// over its own files, with nothing to undo.
+func TestARollbackWhoseSecretsCannotBeLoadedLeavesTheNewerReleaseOnRecord(t *testing.T) {
+	h := updatedHarness(t)
+	setSchema(t, h, 12)
+	before := readConfig(t, h)
+	h.Secrets.Fail["Load"] = domain.SecretsError(nil, "injected: the secret state cannot be decrypted")
+
+	result, err := ops.Rollback(context.Background(), h.Deps, ops.RollbackOptions{})
+	require.Error(t, err)
+	assert.Equal(t, domain.StatusFailed, result.Record.Status, "%v", err)
+	assert.Equal(t, "load-secrets", result.Record.Error.StepID, "failed somewhere else")
+	assert.Equal(t, "1.3.0", h.current(), "the pointer was left on 1.2.0, which nothing installed")
+	link, err := os.Readlink(h.Paths.CurrentLink())
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(h.Paths.ReleasesDir(), "1.3.0"), link)
+	assert.Equal(t, before, readConfig(t, h))
+}
+
+// Once it has recorded the older release, a rollback stopped is not undone:
+// putting the pointer back would leave it naming a release that no longer
+// runs. The older release stays, with its files.
+func TestARollbackInterruptedOnceItRecordsIsLeftThere(t *testing.T) {
+	h := updatedHarness(t)
+	setSchema(t, h, 12)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// The second record of 1.2.0 is record-state's: point-to-previous
+	// writes the first.
+	h.Deps.State = &cancelOnRecordOf{StateStore: h.Deps.State, version: "1.2.0", at: 2, cancel: cancel}
+
+	result, err := ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
+	require.Error(t, err)
+	assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err))
+	require.Equal(t, domain.StatusInterrupted, result.Record.Status, "%v", err)
+	assert.Equal(t, "retire-parameters", result.Record.Error.StepID, "interrupted somewhere else")
+	assert.Equal(t, "1.2.0", h.current())
+	assert.Contains(t, readConfig(t, h), "version: 1.2.0", "1.2.0 is recorded over 1.3.0's configuration")
+}
+
+// rollbackHarnessWithANewSecret is a converged 1.3.0 with 1.2.0 as previous,
+// the schema within 1.2.0's range, and a secret only 1.3.0 declares, which a
+// rollback's render prunes from under 1.3.0's containers.
+func rollbackHarnessWithANewSecret(t *testing.T) *harness {
+	t.Helper()
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	applyBaseline(t, h)
+	src := stageUpgradeSource(t, h)
+	schema := filepath.Join(src, "secrets.schema.yaml")
+	raw, err := os.ReadFile(schema)
+	require.NoError(t, err)
+	raw = append(raw, "\n  - name: api_token\n    description: Read by 1.3.0 alone\n    required: true\n"+
+		"    generator:\n      kind: hex\n      length: 32\n    services: [app]\n"...)
+	require.NoError(t, os.WriteFile(schema, raw, 0o644))
+	_, err = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+	require.NoError(t, err)
+	require.FileExists(t, filepath.Join(h.Paths.SecretsRenderDir(), "api_token"))
+	setSchema(t, h, 12)
+	return h
+}
+
+// cancelAsSecretsRender runs fn under a context cancelled as the secrets
+// begin to render, a render it lets finish: the step after it is the one
+// interrupted.
+func cancelAsSecretsRender(h *harness, fn func(ctx context.Context)) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.Secrets.RenderGate = func(context.Context) error {
+		cancel()
+		return nil
+	}
+	defer func() { h.Secrets.RenderGate = nil }()
+	fn(ctx)
+}
+
+// cancelOnRecordOf stops the operation as it records a release for the at'th
+// time.
+type cancelOnRecordOf struct {
+	ports.StateStore
+	version string
+	at      int
+	cancel  func()
+}
+
+func (s *cancelOnRecordOf) SetCurrentRelease(ctx context.Context, r domain.ReleaseRecord) error {
+	err := s.StateStore.SetCurrentRelease(ctx, r)
+	if r.Version.String() == s.version {
+		if s.at--; s.at == 0 {
+			s.cancel()
+		}
+	}
+	return err
 }

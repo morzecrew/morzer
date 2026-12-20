@@ -79,6 +79,12 @@ error, a dropped connection, a redirect off https — stops the install, since t
 checksum alone comes from the same place as the archive. `wget` cannot tell the
 two apart, so on a machine without `curl` either one stops it.
 
+Every download stays on https: one that a redirect takes to plain http stops
+the install, through `curl` or `wget`. `wget` follows such a redirect, so the
+script reads back the response headers it prints with `-S`, discards the
+download and names where it was sent. A `wget` that prints none, as wget2
+does, is not trusted, and the script asks for `curl`.
+
 What it never does: run `sudo` on its own initiative — if the prefix needs root
 it prints the command to re-run and exits non-zero — install anything but
 `<dir>/morzer`, or leave a partial download behind.
@@ -182,7 +188,10 @@ describes.
     It creates `%ProgramData%\morzer` with that access list before it
     downloads anything, installs `morzer.exe` into `%ProgramFiles%\morzer`, and
     adds that folder to the machine's `PATH`, refusing while another install
-    or a `self-update` is replacing `morzer.exe` there. `-RequireSignature` needs
+    or a `self-update` is replacing `morzer.exe` there. Installs into
+    different folders take turns at the `PATH` edit; one kept waiting more
+    than 10 seconds stops with `morzer.exe` in place, and running it again
+    adds the folder. `-RequireSignature` needs
     `minisign` on `PATH`. Without the flag, a machine without `minisign` gets
     the checksum checked and a warning that the signature was not.
     `-NoModifyPath` leaves `PATH` alone, `-Dir` installs elsewhere, and
