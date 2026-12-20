@@ -544,6 +544,14 @@ func TestATreeUnderRootHasNoTasks(t *testing.T) {
 	installed, err := r.InstalledUnits(ctx, "demo")
 	require.NoError(t, err)
 	assert.Empty(t, installed, "the machine installation's tasks read as this tree's")
+	bins, err := r.UnitsManagerPaths(ctx, "demo")
+	require.NoError(t, err)
+	assert.Empty(t, bins, "the machine installation's tasks' binaries read as this tree's")
+	for _, u := range us {
+		state, err := r.Status(ctx, u.Name)
+		require.NoError(t, err)
+		assert.Equal(t, ports.UnitState{Name: u.Name}, state, "the machine installation's %s reads as this tree's", u.Name)
+	}
 	ran, err := r.CatchUp(ctx, p)
 	require.NoError(t, err)
 	assert.Empty(t, ran)

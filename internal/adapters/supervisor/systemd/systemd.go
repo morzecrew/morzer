@@ -488,9 +488,15 @@ func (s *Supervisor) run(ctx context.Context, args ...string) error {
 // `systemctl show` is used rather than `status`, because show emits key=value
 // pairs meant for machines while status emits a human-readable block whose
 // format changes between systemd versions.
+//
+// Under --root a unit by the product's name is the machine's, never the
+// tree's, so it reads as not there, as InstalledUnits has it.
 func (s *Supervisor) Status(ctx context.Context, unit string) (ports.UnitState, error) {
 	if err := validateUnitName(unit); err != nil {
 		return ports.UnitState{}, err
+	}
+	if s.underRoot {
+		return ports.UnitState{Name: unit}, nil
 	}
 
 	res, err := s.runner.Run(ctx, exec.Command{

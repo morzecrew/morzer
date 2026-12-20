@@ -707,10 +707,15 @@ func (s *Supervisor) loaded(ctx context.Context, label string) (bool, error) {
 
 // Status reports a job's state in systemd's words, which is what `doctor`
 // reads: loaded means the plist is there, failed means its last run exited
-// non-zero and launchd will not start it again before its schedule.
+// non-zero and launchd will not start it again before its schedule. Under
+// --root a job by the product's name is the machine's, never the tree's, so it
+// reads as not there, as InstalledUnits has it.
 func (s *Supervisor) Status(ctx context.Context, label string) (ports.UnitState, error) {
 	if err := validateLabel(label); err != nil {
 		return ports.UnitState{}, err
+	}
+	if s.underRoot {
+		return ports.UnitState{Name: label}, nil
 	}
 	contents, err := os.ReadFile(s.plistPath(label))
 	switch {

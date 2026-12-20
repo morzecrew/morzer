@@ -542,8 +542,12 @@ func (s *Supervisor) InstalledUnits(_ context.Context, product string) ([]string
 	return out, nil
 }
 
-// UnitsManagerPaths is every manager binary a product's tasks run, each once.
+// UnitsManagerPaths is every manager binary a product's tasks run, each once:
+// none under --root, whose tree has no task of its own.
 func (s *Supervisor) UnitsManagerPaths(_ context.Context, product string) ([]string, error) {
+	if s.underRoot {
+		return nil, nil
+	}
 	var out []string
 	for _, name := range TaskNames(product) {
 		t, _, ok, err := s.stored(name)
@@ -661,10 +665,14 @@ func parseStates(out string) (map[string]taskState, error) {
 
 // Status reports a task's state in systemd's words, which is what `doctor`
 // reads: loaded means the store has it, failed means its last run exited
-// non-zero.
+// non-zero. Under --root a task by the product's name is the machine's, never
+// the tree's, so it reads as not there, as InstalledUnits has it.
 func (s *Supervisor) Status(ctx context.Context, name string) (ports.UnitState, error) {
 	if err := validateName(name); err != nil {
 		return ports.UnitState{}, err
+	}
+	if s.underRoot {
+		return ports.UnitState{Name: name}, nil
 	}
 	t, _, ok, err := s.stored(name)
 	if err != nil {

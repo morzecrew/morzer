@@ -13,6 +13,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/test/fakes"
 )
@@ -475,7 +476,10 @@ func TestATreeUnderRootHasNoUnits(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	runner := fakes.NewScripted()
+	// systemd says each of the machine's units is loaded, enabled and running.
+	runner := fakes.NewScripted().On("show", exec.Result{
+		Stdout: "LoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\nExecMainStatus=0\n",
+	})
 	s := systemd.New(runner, systemd.WithUnitDir(dir), systemd.WithSystemctl("/usr/bin/systemctl"), systemd.UnderRoot())
 
 	if s.Available(ctx) {
@@ -489,6 +493,12 @@ func TestATreeUnderRootHasNoUnits(t *testing.T) {
 	}
 	if got, err := s.UnitsManagerPaths(ctx, "demo"); err != nil || len(got) != 0 {
 		t.Errorf("the machine's units' binaries read as the tree's: %q, %v", got, err)
+	}
+	// An update's summary and the step checks ask a unit's state by name.
+	for _, u := range units {
+		if got, err := s.Status(ctx, u.Name); err != nil || got.Loaded || got.Enabled || got.Active != "" {
+			t.Errorf("the machine's %s reads as the tree's: %+v, %v", u.Name, got, err)
+		}
 	}
 	// The tree's own units name its installation file.
 	p := bootParams()

@@ -593,6 +593,11 @@ func TestATreeUnderRootHasNoJobs(t *testing.T) {
 	bins, err := s.UnitsManagerPaths(ctx, "demo")
 	require.NoError(t, err)
 	assert.Empty(t, bins, "the machine installation's jobs' binaries read as this tree's")
+	for label := range machine {
+		state, err := s.Status(ctx, label)
+		require.NoError(t, err)
+		assert.Equal(t, ports.UnitState{Name: label}, state, "the machine installation's %s reads as this tree's", label)
+	}
 	ran, err := s.CatchUp(ctx, every(t))
 	require.NoError(t, err)
 	assert.Empty(t, ran)
