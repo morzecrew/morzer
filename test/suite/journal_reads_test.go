@@ -50,7 +50,8 @@ func countJournalReads(h *harness) *int {
 // installed, three times (#573).
 //
 // The one read serves every field: the newest record is the last operation,
-// and only a record flagged for a person needs attention, not one running.
+// and a record flagged for a person needs attention, not one running, whose
+// process holds the deployment lock.
 func TestStatusReadsTheJournalOnce(t *testing.T) {
 	h := appliedHarness(t)
 	ctx := context.Background()
@@ -63,6 +64,11 @@ func TestStatusReadsTheJournalOnce(t *testing.T) {
 	} {
 		require.NoError(t, h.Deps.State.AppendOperation(ctx, rec))
 	}
+	release, err := h.Locker.Acquire(ctx, "deployment", ports.LockOptions{
+		Owner: ports.LockOwner{OperationID: "op_running", Type: string(domain.OpTypeBackup)},
+	})
+	require.NoError(t, err)
+	defer func() { _ = release() }()
 	reads := countJournalReads(h)
 
 	status, err := ops.GetStatus(ctx, h.Deps)

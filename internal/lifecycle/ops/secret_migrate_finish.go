@@ -65,7 +65,7 @@ func secretMigrateFinish(ctx context.Context, d *Deps, migrator ports.SecretSuit
 
 	opID := d.newOpID()
 	var result engine.Result
-	runErr := d.withLock(ctx, opID, domain.OpTypeSecretMigrateFinish, opts.Options, func(ctx context.Context) error {
+	runErr := d.withResumeLock(ctx, opID, prior, domain.OpTypeSecretMigrateFinish, opts.Options, func(ctx context.Context) error {
 		if opts.Resume {
 			if prior, err = d.refreshResumable(ctx, domain.OpTypeSecretMigrateFinish, prior); err != nil {
 				return err

@@ -266,8 +266,10 @@ func TestResumeStartsFromTheStepThatDidNotFinish(t *testing.T) {
 
 	// The resume continues that operation rather than refusing or starting
 	// a new one.
+	notHeld := notHeldWhileResumed(t, h, crashed.ID)
 	second, err := ops.Apply(ctx, h.Deps, ops.Options{Resume: true})
 	require.NoError(t, err, "an operation that could be resumed was refused")
+	notHeld()
 	assert.Equal(t, domain.StatusSucceeded, second.Record.Status)
 	assert.Equal(t, crashed.ID, second.Record.ID,
 		"a resumed run continues the same operation rather than starting a new one")

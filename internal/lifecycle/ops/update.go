@@ -280,7 +280,7 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 	}
 
 	var result engine.Result
-	runErr := d.withLock(ctx, opID, domain.OpTypeUpdate, opts.Options, func(ctx context.Context) error {
+	runErr := d.withResumeLock(ctx, opID, prior, domain.OpTypeUpdate, opts.Options, func(ctx context.Context) error {
 		if err := d.refuseIfStoppedNow(ctx, "`morzer update`"); err != nil {
 			return err
 		}

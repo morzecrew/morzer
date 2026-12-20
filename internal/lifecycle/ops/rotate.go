@@ -102,7 +102,7 @@ func RotateSigningKey(ctx context.Context, d *Deps, opts Options) (Result, error
 		successorPQ domain.PublicKey
 		result      engine.Result
 	)
-	runErr := d.withLock(ctx, opID, domain.OpTypeRotateSigningKey, opts, func(ctx context.Context) error {
+	runErr := d.withResumeLock(ctx, opID, prior, domain.OpTypeRotateSigningKey, opts, func(ctx context.Context) error {
 		var err error
 		if opts.Resume {
 			if prior, err = d.refreshResumable(ctx, domain.OpTypeRotateSigningKey, prior); err != nil {

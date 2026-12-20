@@ -881,7 +881,7 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 	}
 
 	var result engine.Result
-	runErr := d.withLock(ctx, opID, domain.OpTypeRestore, opts.Options, func(ctx context.Context) error {
+	runErr := d.withResumeLock(ctx, opID, prior, domain.OpTypeRestore, opts.Options, func(ctx context.Context) error {
 		var err error
 		if opts.Resume {
 			if prior, err = d.refreshResumable(ctx, domain.OpTypeRestore, prior); err != nil {

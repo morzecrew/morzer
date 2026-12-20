@@ -474,10 +474,10 @@ func TestPlainIsLineOrientedNotRichWithoutColour(t *testing.T) {
 
 	status := ops.Status{
 		Product: "demo",
-		NeedsAttention: []domain.OperationRecord{{
+		NeedsAttention: []ops.Attention{{OperationRecord: domain.OperationRecord{
 			ID: "op_01KZPA2222", Type: domain.OpTypeRestore,
 			Error: &domain.Error{Message: "the volume copy did not finish"},
-		}},
+		}}},
 	}
 
 	var rich, plainOut bytes.Buffer
@@ -494,6 +494,43 @@ func TestPlainIsLineOrientedNotRichWithoutColour(t *testing.T) {
 	}
 	require.Contains(t, plainOut.String(), "the volume copy did not finish",
 		"plain lost the callout's content along with its border")
+}
+
+// An operation held but not flagged, one a dead process left running, carries
+// no hint that says what clears it, so the callout says it. So does a flagged
+// one, whatever its own hint says: a hint's bare `--clear-intervention`
+// clears the first record held, and the remedy names this one (#856).
+func TestTheAttentionCalloutSaysWhatClearsAHeldOperation(t *testing.T) {
+	t.Setenv("COLUMNS", "200")
+	status := ops.Status{
+		Product: "demo",
+		NeedsAttention: []ops.Attention{
+			{
+				OperationRecord: domain.OperationRecord{ID: "op_crashed", Type: domain.OpTypeApply, Status: domain.StatusRunning},
+				Remedy:          "resume it with `morzer apply --resume`",
+			},
+			{
+				OperationRecord: domain.OperationRecord{
+					ID: "op_flagged", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention,
+					Error: &domain.Error{Message: "it failed", Hint: "clear it with `morzer status --clear-intervention`"},
+				},
+				Remedy: "then clear the flag with `morzer status --clear-intervention=op_flagged`",
+			},
+			{
+				OperationRecord: domain.OperationRecord{
+					ID: "op_rollback", Type: domain.OpTypeApply, Status: domain.StatusManualIntervention,
+					Error: &domain.Error{Message: "the rollback failed", Hint: "run `morzer doctor` to see what state the system is in"},
+				},
+				Remedy: "then clear the flag with `morzer status --clear-intervention=op_rollback`",
+			},
+		},
+	}
+
+	var out bytes.Buffer
+	require.NoError(t, ui.Render(&out, ui.ModePlain, nil, status))
+	for _, held := range status.NeedsAttention {
+		require.Contains(t, out.String(), held.Remedy, "%s was not told what clears it:\n%s", held.ID, out.String())
+	}
 }
 
 func configReport() ops.ConfigReport {

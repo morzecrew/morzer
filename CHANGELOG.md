@@ -194,6 +194,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `status` did not list two kinds of operation that hold back the next
+  `apply`, `start` and `update` and the start at boot: one left running by a
+  process that died, and one interrupted past its point of no return (#856).
+  The metrics export's `morzer_operations_needing_attention`, the fleet row's
+  `health.attention` and the console did not count them either, so an
+  operator watching any of them saw nothing while every unattended `apply`
+  was refused. `needs_attention` in `status --json` now lists these too, and
+  each entry carries `remedy`, what clears it: its resume where it has one,
+  and, unless only a resume may end it, `morzer status
+  --clear-intervention=<id>` naming it, which the refusal of the next `apply`
+  now names too, since the bare flag acknowledges the first record held and
+  `--resume` the newest of its type, neither necessarily that one. An operation still running is not listed,
+  a resume included: `lock_held_by` in `status --json` gains `resumes`, the
+  operation a resume continues.
 - On Windows, a start at boot given `--timeout` whose time ran out during an
   attempt that then failed in a way it tries again after, such as a refused
   preflight, exited with that failure's code, 3 for the preflight. Had the

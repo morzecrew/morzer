@@ -446,7 +446,7 @@ func TestAReturnWhoseKeyCannotDecryptTheBackupIsRefusedBeforeTheStop(t *testing.
 // interruptReturnAt cuts a return off as it makes a runtime call, past the
 // point of no return, and hands back a fresh engine as the next command would
 // have.
-func interruptReturnAt(t *testing.T, h *harness, inst domain.Installation, rebind func(), call string) {
+func interruptReturnAt(t *testing.T, h *harness, inst domain.Installation, rebind func(), call string) ops.Result {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -462,6 +462,7 @@ func interruptReturnAt(t *testing.T, h *harness, inst domain.Installation, rebin
 	h.Runtime.OnCall = nil
 	delete(h.Runtime.Fail, call)
 	rebind()
+	return result
 }
 
 // crashReturnAt is interruptReturnAt for a process that dies as it makes the
@@ -785,11 +786,13 @@ func TestAResumedReturnKeepsTheSchemaRecordedSinceItMovedThePointer(t *testing.T
 // its Compose files without them.
 func TestAResumedReturnDoesNotStopTheReleaseItLeftAgain(t *testing.T) {
 	h, inst, rebind := returnHarness(t)
-	interruptReturnAt(t, h, inst, rebind, "Up")
+	interrupted := interruptReturnAt(t, h, inst, rebind, "Up")
 	h.Runtime.DownConfigs = nil
 
+	notHeld := notHeldWhileResumed(t, h, interrupted.Record.ID)
 	result, err := resumeReturn(h, inst)
 	require.NoError(t, err)
+	notHeld()
 	assert.Equal(t, domain.StatusSucceeded, result.Record.Status)
 	for _, cfg := range h.Runtime.DownConfigs {
 		assert.NotEqual(t, filepath.Join(h.Paths.ReleasesDir(), "1.3.0"), cfg.WorkingDir,

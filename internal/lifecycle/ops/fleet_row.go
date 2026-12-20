@@ -75,9 +75,10 @@ func (d *Deps) fleetRow(ctx context.Context, inst domain.Installation, planning 
 	// operation: each read costs what the journal holds, which grows with
 	// every operation but the facts runs a trim drops (#573, #719). In the order operations last ran,
 	// since a resume keeps its first run's start time (#604).
+	lock := d.deploymentLock(ctx) // before the journal, as needingAttention asks
 	journal, journalErr := d.State.Operations(ctx, ports.Filter{LastRun: true})
 
-	in.Health = d.fleetHealth(ctx, inst, current, currentErr, journal, journalErr)
+	in.Health = d.fleetHealth(ctx, inst, current, currentErr, journal, journalErr, lock)
 	in.Drift = d.fleetDrift(ctx, inst, current, currentErr, rel, relErr)
 	in.LastOperation = fleetLastOperation(journal, journalErr)
 	in.AgeRecipient = d.machineRecipient(ctx)
@@ -247,8 +248,9 @@ func (d *Deps) fleetHealth(
 	currentErr error,
 	journal []domain.OperationRecord,
 	journalErr error,
+	lock lockRead,
 ) domain.FleetHealth {
-	attention, counted := fleetAttention(journal, journalErr)
+	attention, counted := d.fleetAttention(ctx, journal, journalErr, lock)
 	out := domain.FleetHealth{Attention: attention}
 
 	if currentErr != nil {
@@ -285,25 +287,20 @@ func (d *Deps) fleetHealth(
 	return out
 }
 
-// fleetAttention counts the operations flagged requires-manual-intervention,
-// and reports whether the count was taken at all.
+// fleetAttention counts the operations that hold the next one back, as
+// `status` lists them (#856), and reports whether the count was taken at all.
 //
 // Read from state files, so it is answerable on a machine whose runtime is
 // down -- which is the machine most likely to have one. The bool is what stops
 // a failed read from publishing as a confident zero; see fleetHealth for where
 // it goes and why it does not always get said.
-func fleetAttention(journal []domain.OperationRecord, journalErr error) (count int, taken bool) {
+func (d *Deps) fleetAttention(
+	ctx context.Context, journal []domain.OperationRecord, journalErr error, lock lockRead,
+) (count int, taken bool) {
 	if journalErr != nil {
 		return 0, false
 	}
-
-	var n int
-	for _, rec := range journal {
-		if rec.Status.NeedsAttention() {
-			n++
-		}
-	}
-	return n, true
+	return len(d.needingAttention(ctx, journal, lock)), true
 }
 
 // fleetDrift counts the configuration targets that differ from what the release

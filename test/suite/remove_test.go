@@ -664,16 +664,18 @@ func TestARemovalWithBackupResumesPastItsBackup(t *testing.T) {
 	h, inst := removable(t)
 	ctx := context.Background()
 	h.Supervisor.Fail["RemoveUnits"] = errors.New("systemctl is not answering")
-	_, err := ops.Remove(ctx, h.Deps, ops.RemoveOptions{
+	first, err := ops.Remove(ctx, h.Deps, ops.RemoveOptions{
 		Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID, Backup: true,
 	})
 	require.Error(t, err)
 
 	delete(h.Supervisor.Fail, "RemoveUnits")
 	h.Backup.Fail["Verify"] = errors.New("the backup was verified already; this must not run")
+	notHeld := notHeldWhileResumed(t, h, first.Record.ID)
 	res, _ := removeIt(t, h, ops.RemoveOptions{
 		Options: ops.Options{Resume: true}, ConfirmedInstallationID: inst.ID, Backup: true,
 	})
+	notHeld()
 	assert.Equal(t, domain.StatusSucceeded, res.Record.Status)
 }
 
