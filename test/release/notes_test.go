@@ -23,9 +23,9 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/managerfeed/signed"
 )
 
-func script(t *testing.T) string {
+func script(t *testing.T, name string) string {
 	t.Helper()
-	path, err := filepath.Abs(filepath.Join("..", "..", ".github", "scripts", "release-notes.sh"))
+	path, err := filepath.Abs(filepath.Join("..", "..", ".github", "scripts", name))
 	if err != nil {
 		t.Fatalf("resolving the script: %v", err)
 	}
@@ -45,7 +45,7 @@ func run(t *testing.T, changelog, tag string) (stdout, stderr string, code int) 
 		t.Fatalf("writing the fixture: %v", err)
 	}
 
-	cmd := exec.Command(script(t), tag)
+	cmd := exec.Command(script(t, "release-notes.sh"), tag)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "CHANGELOG_FILE="+file)
 
