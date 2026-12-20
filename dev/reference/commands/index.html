@@ -4301,7 +4301,7 @@ operation, and anything needing attention.</p>
 <tbody>
 <tr>
 <td><code>--clear-intervention</code></td>
-<td>Acknowledge a <code>requires-manual-intervention</code> operation. An empty value selects the only one.</td>
+<td>Acknowledge an operation that holds the next one back: one flagged <code>requires-manual-intervention</code>, one left running by a process that died, or one interrupted past its point of no return. Give it the operation's id, as <code>--clear-intervention=&lt;id&gt;</code>; an empty value acknowledges the first one the journal holds.</td>
 </tr>
 <tr>
 <td><code>--watch</code></td>
@@ -4328,6 +4328,17 @@ as failures, and <code>next</code> names <code>morzer start</code>. <code>--json
 <p>An operation that ended in <a href="../exit-codes/">exit 12</a> keeps surfacing in <code>status</code>
 and <code>doctor</code> until it is cleared explicitly. That is deliberate: the flag exists
 to stop an operator proceeding as though nothing happened.</p>
+<p><code>status</code> lists, as needing attention, every operation that holds back the next
+<code>apply</code>, <code>start</code> and <code>update</code> and the start at boot: one that ended in exit 12,
+one left running by a process that died, and one interrupted past its point of
+no return. Each says what clears it: its resume where it has one, which
+continues the newest operation of its type, and, unless only a resume may end
+it, <code>morzer status --clear-intervention=&lt;id&gt;</code> naming it. An operation still
+running is not listed, a resume included: the deployment lock names the
+operation a resume continues, as <code>resumes</code> in <code>lock_held_by</code>.
+<code>--json</code> carries them as <code>needs_attention</code>, each with <code>remedy</code>. The metrics
+export's <code>morzer_operations_needing_attention</code> and the fleet row's
+<code>health.attention</code> count the same operations.</p>
 <h3 id="watching">Watching<a class="headerlink" href="#watching" title="Permanent link">&para;</a></h3>
 <p><code>--watch</code> redraws the status on a timer until you press <code>q</code>. It takes over the
 screen, as <a href="../../operating/the-console/"><code>morzer tui</code></a> does, and restores what was
