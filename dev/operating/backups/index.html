@@ -3421,6 +3421,13 @@ morzer<span class="w"> </span>apply<span class="w">     </span><span class="c1">
 </code></pre></div>
 <p>(<code>morzer start</code> instead of <code>apply</code> when the product was stopped with
 <code>morzer stop</code>.) <code>morzer status</code> shows where the restore stopped.</p>
+<p>A restore cut off once it began writing the volumes holds back <code>apply</code>,
+<code>start</code>, <code>update</code> and the start at boot, as one that crashed does, since the
+release would run over half-restored data. Their refusal names the same
+<code>--resume</code>; to abandon the restore instead, run <code>morzer status
+--clear-intervention</code> before <code>apply</code>. Cut off earlier, while it checked the
+backup or stopped the services, it left the data as it was and holds nothing
+back.</p>
 <p><code>apply</code> abandons the restore for good: a resume is refused once anything but a
 backup has run since the restore began. An <code>apply</code> may have written to the
 volumes the restore already put back, an <code>update</code> or a <code>rollback</code> would run
