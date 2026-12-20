@@ -43,3 +43,87 @@ entries:
   - |-
     make import resumable: its steps would have to rebuild what they kept from disk, the same copies
   lean: compensate an interrupted import in process
+- n: 4
+  decision: 22
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    an import stopped past the identity move now holds every operation the gate guards until it is finished or acknowledged, as #845 made the gate hold any interruption past its point
+  evidence: internal/lifecycle/preflight/preflight.go:707-714
+  action: departed
+  proposal: |-
+    ASSUMED: an interruption past the move ends interrupted and holds every operation gateUnfinished guards until the same run finishes it or morzer status --clear-intervention acknowledges it.
+- n: 5
+  decision: 60
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T17:56:31Z"
+  attempt: 1
+  claim: |-
+    an interrupted operation that also needs manual intervention exits with the intervention's code, not 130 (#845)
+  evidence: internal/domain/errors.go:319
+  action: departed
+  proposal: |-
+    ASSUMED: manual intervention outranks an interruption in the exit code; a compensated interruption still exits 130.
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:31Z"
+  attempt: 1
+  claim: |-
+    an update or rollback --restore interrupted before its point of no return left the other release's configuration over the serving one's (#813, fixed in #851); row 60's compensation covered only import
+  evidence: internal/lifecycle/ops/update.go:239
+  action: decided
+  proposal: |-
+    ASSUMED: an update or rollback --restore stopped by a signal or --timeout before its point of no return and before it records its release is rolled back and exits 130. Once it has recorded the release, or when it is itself a resume, it stays interrupted for --resume.
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:31Z"
+  attempt: 1
+  claim: |-
+    the copies an update's render replaced lived only in memory, so a crash lost them (#813, fixed in #851)
+  evidence: internal/lifecycle/ops/apply.go:1995-2019
+  action: decided
+  proposal: |-
+    ASSUMED: what an update's or a return's render replaces is copied, owner-only, under the manager's undo directory before each file is replaced, with the operation id of the release record current then and the digest of each write about to land. A copy is put back only while that record is current and its target holds bytes the operation wrote; an unreadable target is refused. The copies are kept until the release is recorded or the operation is rolled back. Secrets are not copied: the restore point re-renders them from the encrypted state.
+  options:
+  - "copies in memory: lost on a crash"
+  - |-
+    tie copies to the release's root and digest: misses a re-record of the same release
+  lean: "copies on disk tied to the record's operation id"
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:31Z"
+  attempt: 1
+  claim: |-
+    a resume rolled back before its render restored the configuration but not the runtime or secrets (#851)
+  evidence: internal/lifecycle/ops/update.go:1646
+  action: decided
+  proposal: |-
+    ASSUMED: copies put back by a resume count as services touched, so the previous release is brought back whole: its secrets re-rendered, its services up, its health checks run.
+  options:
+  - |-
+    persist whether the first run touched the services: new state for one extra up
+  lean: assume touched
+- n: 9
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:31Z"
+  attempt: 1
+  claim: |-
+    the undo file is rewritten whole for each target, O(n^2) bytes in the number of targets a release renders (#851 review)
+  evidence: internal/lifecycle/ops/apply.go:2019
+  action: decided
+  proposal: |-
+    ASSUMED: the undo file is rewritten whole per target (n fsyncs, O(n^2) bytes); one file per copy if releases render hundreds of targets.
+  options:
+  - "one file per copy: more files to clean up for no measured need"
+  lean: one file

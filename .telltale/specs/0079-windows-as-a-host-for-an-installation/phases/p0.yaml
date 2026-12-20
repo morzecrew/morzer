@@ -334,3 +334,109 @@ entries:
   - |-
     keep searching the current directory: a sops.exe downloaded there, as the installation guide downloads it before moving it, fails every command typed in that folder
   lean: never the current directory
+- n: 33
+  decision: 119
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    row 119 says install.sh still installs on the checksum alone (#827); #844 made it stop when the signature is published but cannot be downloaded
+  evidence: install.sh:536
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 -PrintOnly runs unelevated and changes nothing. install.ps1 refuses a root that is a link or junction. It also refuses a morzer.exe that is a link or a folder, and a downloaded binary whose version output does not name the release, as install.sh does. It stops when SHA256SUMS.minisig is published but cannot be downloaded (any failure but a 404, which it reports as no signature published), as install.sh does through curl; through wget install.sh stops on any failure.
+- n: 34
+  decision: 113
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    install.ps1 now also refuses its lookup of the newest release when a redirect takes it off https, not only the download (#844)
+  evidence: install.ps1:116-127
+  action: departed
+  proposal: |-
+    ASSUMED: install.ps1 refuses a download, or its lookup of the newest release, that a redirect took off https, naming where it went, and installs nothing.
+- n: 35
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    install.ps1 took no lock, so it could replace morzer.exe while self-update swapped it (#824, fixed in #848); row 12 covers the manager's locks, not the installer's
+  evidence: install.ps1:262
+  action: decided
+  proposal: |-
+    ASSUMED: install.ps1 takes self-update's lock (FileStream.Lock of byte 0x7FFFFFFFFFFFFFFE of .lock in its folder, opened with delete sharing) after AssertInstallDir and before staging, holds it through the PATH edit, reads the PATH again under it, and refuses while it is held, naming morzer.exe.
+- n: 36
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    on Windows self-update replaces morzer.exe with two renames, and a scheduled task whose trigger lands between them is missed until its next trigger (#826, fixed in #847)
+  evidence: internal/lifecycle/ops/self_update.go:86-99
+  action: decided
+  proposal: |-
+    ASSUMED: after a Windows swap, self-update catches up each installation through its supervisor, once the locks are released and the run is closed, not bounded by --timeout, reporting failures as warnings. install.ps1 runs no catch-up and documents running morzer --product <product> apply --startup after an install over a running manager.
+  options:
+  - |-
+    install.ps1 runs the catch-up too: more for the installer to get right and test
+  lean: document it in install.ps1
+- n: 37
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    on Linux and a Mac a tree under --root got systemd units and launchd jobs in the machine's directories, named by product, run as root, and could replace or remove the machine's own installation's (#821, fixed in #849)
+  evidence: internal/adapters/supervisor/systemd/systemd.go:55-58
+  action: decided
+  proposal: |-
+    ASSUMED: on Linux and a Mac, as on Windows (row 104), a tree under --root gets no units: the systemd and launchd supervisors take UnderRoot, which newSupervisor gives a tree that is neither the system nor the user layout. The supervisor reports itself unavailable, answers every per-unit query (Available, InstalledUnits, Status, UnitsManagerPaths, BootStepUnits, CatchUp) as if the tree had none, and refuses to install. doctor's system.units says a tree under --root gets no systemd units (Linux) or launchd jobs (a Mac), since they would run as root and only the machine's tree is protected for that.
+  options:
+  - "register them anyway: runs as root a tree anyone may change"
+  - "name units after the tree too: a second naming scheme to carry"
+  lean: no units
+- n: 38
+  decision: 104
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    Task Scheduler's UnitsManagerPaths had read the machine's tasks for a tree under --root since #820, against this row (#859); #849 made it return none, as the row says
+  evidence: internal/adapters/supervisor/tasksched/tasksched.go:547-550
+  action: decided
+- n: 39
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    doctor's system.units result for a tree under --root passed unstated, so it was hidden without --verbose (#849)
+  evidence: internal/lifecycle/ops/doctor.go:2447-2461
+  action: decided
+  proposal: |-
+    ASSUMED: doctor's system.units for a tree under --root passes and is stated on every OS, so it shows without --verbose.
+- n: 40
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    a tree under --root installed by an older version may have machine units naming its installation file, which installation remove no longer retires (#849)
+  evidence: internal/cli/installation.go:226-242
+  action: decided
+  proposal: |-
+    ASSUMED: installation remove for a tree under --root names, and never removes, a machine unit or job that names the tree's installation file, as human output on stderr only; --json and data.kept are unchanged.
+  options:
+  - "remove them: deletes units the machine's own installation may use"
+  - "a JSON field: hard to take back"
+  lean: name them on stderr
