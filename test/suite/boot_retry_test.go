@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -56,23 +57,29 @@ func TestOnWindowsNothingWaitsForAnEngine(t *testing.T) {
 
 // --timeout bounds the whole start at boot on Windows, the waits between its
 // attempts included.
+//
+// In a synctest bubble the deadline passes only once every goroutine blocks,
+// which is in the wait: an attempt slowed by the race detector cannot spend
+// the budget before the wait begins (#852).
 func TestAStartAtBootOnWindowsStopsTryingAtItsTimeout(t *testing.T) {
-	h := windowsInstalled(t)
-	waited := 0
-	h.Deps.Sleep = func(ctx context.Context, _ time.Duration) error {
-		waited++
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(10 * time.Second):
-			return errors.New("the wait outlasted --timeout")
+	synctest.Test(t, func(t *testing.T) {
+		h := windowsInstalled(t)
+		waited := 0
+		h.Deps.Sleep = func(ctx context.Context, _ time.Duration) error {
+			waited++
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(10 * time.Second):
+				return errors.New("the wait outlasted --timeout")
+			}
 		}
-	}
-	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{Startup: true, Timeout: 200 * time.Millisecond})
-	require.Error(t, err)
-	assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err), "%v", err)
-	assert.Contains(t, err.Error(), "timed out waiting to try the start at boot again")
-	assert.Equal(t, 1, waited)
+		_, err := ops.Apply(context.Background(), h.Deps, ops.Options{Startup: true, Timeout: 200 * time.Millisecond})
+		require.Error(t, err)
+		assert.Equal(t, domain.ExitInterrupted, domain.ExitCode(err), "%v", err)
+		assert.Contains(t, err.Error(), "timed out waiting to try the start at boot again")
+		assert.Equal(t, 1, waited)
+	})
 }
 
 // A start at boot held by an exit 12 on Windows exits 0 and names the

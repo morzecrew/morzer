@@ -201,6 +201,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On Windows, a start at boot given `--timeout` whose time ran out during an
+  attempt that then failed in a way it tries again after, such as a refused
+  preflight, exited with that failure's code, 3 for the preflight. Had the
+  time run out while it waited to try again, it exited 130, timed out
+  waiting to try the start at boot again: which one depended on how long the
+  attempt took (#852). Such a run now times out as one that ran out while
+  waiting, with the attempt's failure in its log. An attempt cut off by the
+  time itself, or ending needing a human, still exits as it did.
 - A `morzer restore` whose `--component` put back nothing of the backup
   stopped the services, started them again and exited 0: `--component
   volumes` out of a backup that holds no volumes, under a release that
