@@ -433,6 +433,55 @@ func TestCopiesLeftPastTheRecordedReleaseAreNotPutBack(t *testing.T) {
 	}
 }
 
+// A copy is kept before the file is written over, so a crash between the two
+// leaves the copy of a write that never landed: here, of a target that was
+// not there. A file put there since is one the first run never saw, and a
+// resume keeps it as a first run would, whatever the resume ends in.
+func TestAResumeKeepsAFileItsFirstRunNeverWrote(t *testing.T) {
+	const operator = "the operator's own block\n"
+	for name, tc := range map[string]struct {
+		fail func(h *harness)
+		step string
+	}{
+		"a resume that fails before its render": {func(h *harness) {
+			h.Deps.Secrets = &renderFailsOnce{SecretStore: h.Deps.Secrets}
+		}, "render-secrets"},
+		"a resume that fails after its render": {func(h *harness) { h.Health.FailingWaits = 1 }, "health-checks"},
+		"a resume that finishes":               {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := convergedHarness(t)
+			src := stageRecoverableUpgradeSource(t, h)
+			target := addTarget(t, src)
+			crashAt(t, h, "Up", func() {
+				_, _ = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+			})
+			require.Len(t, undoCopies(t, h), 1)
+			writeOperatorFile(t, target, operator)
+
+			if tc.fail != nil {
+				tc.fail(h)
+			}
+			result, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Options: ops.Options{Resume: true}, Ref: src})
+			if tc.fail != nil {
+				require.Error(t, err)
+				assert.Equal(t, domain.StatusCompensated, result.Record.Status, "%v", err)
+				assert.Equal(t, tc.step, result.Record.Error.StepID, "the resume failed somewhere else")
+				require.FileExists(t, target, "the undo removed a file it never wrote")
+				assert.Equal(t, operator, readFile(t, target))
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, proxyRendered, readFile(t, target))
+			copies, err := filepath.Glob(filepath.Join(h.Paths.VarDir, "replaced", "*", target))
+			require.NoError(t, err)
+			require.Len(t, copies, 1, "the file was replaced and not kept")
+			assert.Equal(t, operator, readFile(t, copies[0]))
+			assert.Contains(t, result.Summary, copies[0], "the summary does not say where the file is")
+		})
+	}
+}
+
 // A rollback that does not complete after an interruption exits 12, not 130:
 // what it left needs a person, which a script reading 130 as a clean
 // cancellation would not look at.

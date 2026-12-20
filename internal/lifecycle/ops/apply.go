@@ -3,6 +3,7 @@ package ops
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -720,7 +721,8 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 			}
 
 			// What an earlier run of this operation replaced, which the
-			// files no longer hold: its copies, not what is there now.
+			// files it wrote no longer hold: its copies, not what is there
+			// now.
 			backups, err := d.keptUndo(ctx, opts.undo)
 			if err != nil {
 				return err
@@ -798,6 +800,11 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 				if d.SelectedEngineUser() != nil {
 					mode |= 0o004
 				}
+				// With what is about to be written over it, so a later run
+				// can tell whether the write landed (keptUndo).
+				backup := backups[target]
+				backup.Wrote = digestOf(rendered[target])
+				backups[target] = backup
 				if err := d.keepUndo(ctx, opts.undo, backups); err != nil {
 					return err
 				}
@@ -908,6 +915,10 @@ type configBackup struct {
 
 	// Created is a file the render wrote where there was none.
 	Created bool `json:"created,omitempty"`
+
+	// Wrote is the digest of what the render writes over the file, kept
+	// with the copy before the write.
+	Wrote []byte `json:"wrote,omitempty"`
 }
 
 // stepValidateRuntime parses and checks the Compose configuration.
@@ -2009,7 +2020,10 @@ func (d *Deps) keepUndo(ctx context.Context, opID string, files map[string]confi
 //
 // None once the release is recorded again: record-state has recorded the
 // operation's, past which nothing rolls it back, and a crash before it removed
-// them leaves them beside it (#813).
+// them leaves them beside it (#813). And a copy only where the file holds what
+// was written over it: a copy is kept before the write, which a crash may have
+// cut off, and a file put there since is one the render never replaced, to be
+// treated as a first run treats it.
 func (d *Deps) keptUndo(ctx context.Context, opID string) (map[string]configBackup, error) {
 	if opID == "" {
 		return nil, nil
@@ -2034,7 +2048,19 @@ func (d *Deps) keptUndo(ctx context.Context, opID string) (map[string]configBack
 	if current.OperationID != kept.RecordedBy {
 		return nil, nil
 	}
-	return kept.Files, nil
+	files := make(map[string]configBackup, len(kept.Files))
+	for target, backup := range kept.Files {
+		if got, err := os.ReadFile(target); err == nil && bytes.Equal(digestOf(got), backup.Wrote) {
+			files[target] = backup
+		}
+	}
+	return files, nil
+}
+
+// digestOf is what keptUndo compares a file's bytes by.
+func digestOf(content []byte) []byte {
+	sum := sha256.Sum256(content)
+	return sum[:]
 }
 
 // putBackKept puts back what an earlier run of the operation replaced, when

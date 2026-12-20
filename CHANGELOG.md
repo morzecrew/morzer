@@ -253,8 +253,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each configuration file it replaces under the manager's `undo` directory,
   mode 0600, until it records the new release or is rolled back, so a run
   resumed after a crash that then fails puts back what the first run
-  replaced. Its render used to find the files already written and skip,
-  leaving nothing to put back.
+  replaced, where the file still holds what that run wrote. Its render used
+  to find the files already written and skip, leaving nothing to put back.
 
 - An operation stopped by ctrl-C, a SIGTERM or `--timeout` whose rollback
   then does not complete, an `installation import` among them, now exits 12

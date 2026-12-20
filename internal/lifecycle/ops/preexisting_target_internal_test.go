@@ -83,7 +83,7 @@ func TestTheRestorePointLeavesWhatTheRenderUndid(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "demo.conf")
 	require.NoError(t, os.WriteFile(target, []byte("rendered"), 0o600))
 	require.NoError(t, d.keepUndo(ctx, "op_1", map[string]configBackup{
-		target: {Content: []byte("before"), Mode: 0o600},
+		target: {Content: []byte("before"), Mode: 0o600, Wrote: digestOf([]byte("rendered"))},
 	}))
 
 	ran := &engine.State{}
@@ -113,7 +113,7 @@ func TestCopiesUndoOnlyUnderTheRecordTheyWereKeptUnder(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "demo.conf")
 	require.NoError(t, os.WriteFile(target, []byte("rendered"), 0o600))
 	require.NoError(t, d.keepUndo(ctx, "op_1", map[string]configBackup{
-		target: {Created: true},
+		target: {Created: true, Wrote: digestOf([]byte("rendered"))},
 	}))
 
 	again := was
