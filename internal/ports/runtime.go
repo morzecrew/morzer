@@ -1124,9 +1124,10 @@ type EngineScopeProber interface {
 // Optional like the capabilities around it: an engine reached per user, or a
 // runtime that names nothing on the host, has nothing to probe.
 type TreeProber interface {
-	// ProbeTrees returns an error wrapping domain.ErrPreflight, naming the
-	// tree, when the host runs the product of paths for an installation in
-	// another tree; any other error is a probe that did not run.
+	// ProbeTrees returns a domain.Preflight error, naming the tree, when the
+	// host runs the product of paths for an installation in another tree. Any
+	// other error is a probe that did not run, a preflight it wraps included,
+	// as a Mac's docker CLI that `init` has not settled yet.
 	ProbeTrees(ctx context.Context, paths domain.Paths) error
 }
 

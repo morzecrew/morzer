@@ -51,13 +51,14 @@ func (d *Deps) engineScopeProber() (ports.EngineScopeProber, bool) {
 // task before it journals anything, and by every render of the secrets before
 // a file is written; never by what takes the product down, which is the way
 // out. A probe that cannot run does not refuse, as refuseUnfitRuntime's does
-// not.
+// not, whatever it wraps: on a Mac, the docker CLI is refused as unsettled
+// until `init` creates the directory it is kept in.
 func (d *Deps) refuseAnotherTree(ctx context.Context) error {
 	prober, ok := d.Runtime.(ports.TreeProber)
 	if !ok {
 		return nil
 	}
-	if err := prober.ProbeTrees(ctx, d.Paths); errors.Is(err, domain.ErrPreflight) {
+	if err := prober.ProbeTrees(ctx, d.Paths); err != nil && domain.AsError(err).Code == domain.CodePreflight {
 		return err
 	}
 	return nil

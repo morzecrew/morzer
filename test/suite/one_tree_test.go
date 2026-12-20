@@ -2,6 +2,7 @@ package suite
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -57,7 +58,11 @@ func TestInitIsRefusedWhileAnotherTreeRunsTheProduct(t *testing.T) {
 
 	unasked := newHarness(t)
 	realIdentity(t, unasked)
-	unasked.Runtime.Fail["ProbeTrees"] = domain.RuntimeError(nil, "cannot ask SCM which services it holds")
+	// As a Mac's docker CLI is, until init creates the directory it is kept
+	// in: a preflight refusal, which the probe could not get past.
+	unsettled := domain.Preflight(fmt.Errorf("%w: no such directory", domain.ErrEngineUnsettled),
+		"the docker CLI root runs is kept in %s, which `init` creates", unasked.Paths.ManagerDir())
+	unasked.Runtime.Fail["ProbeTrees"] = domain.RuntimeError(unsettled, "cannot ask the Docker daemon which projects it runs")
 	_, err = ops.Init(ctx, unasked.Deps, opts)
 	require.NoError(t, err, "a probe that could not run refused init")
 }

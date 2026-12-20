@@ -1197,6 +1197,13 @@ func TestProbeTreesRefusesAProjectAnotherTreeRuns(t *testing.T) {
 	if err := r.ProbeTrees(ctx, mine); err == nil || errors.Is(err, domain.ErrPreflight) {
 		t.Errorf("a daemon that cannot be asked came back as %v, not a probe that did not run", err)
 	}
+	// A Mac's docker CLI is refused until init creates the directory it is
+	// kept in, which is no refusal of the tree.
+	r, runner = newRuntime()
+	runner.OnError("ps --all", domain.Preflight(domain.ErrEngineUnsettled, "the docker CLI root runs is not settled"))
+	if err := r.ProbeTrees(ctx, mine); err == nil || domain.AsError(err).Code == domain.CodePreflight {
+		t.Errorf("an unsettled docker CLI came back as %v, not a probe that did not run", err)
+	}
 }
 
 // TestValidateReportsEachServicesEnvironmentAsDigests: what the merged
