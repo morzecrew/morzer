@@ -218,11 +218,17 @@ func TestRollbackRestoresThePointerWhenConvergenceFails(t *testing.T) {
 	h := rollbackHarnessWithANewSecret(t)
 	ctx := context.Background()
 	before := readConfig(t, h)
-	h.Runtime.Calls = nil
 
 	// The previous release comes up but never becomes ready; 1.3.0, brought
 	// back, does.
 	h.Health.FailingWaits = 1
+	// The release on record as each comes up.
+	var upUnder []string
+	h.Runtime.OnCall = func(method string) {
+		if method == "Up" {
+			upUnder = append(upUnder, h.current())
+		}
+	}
 
 	result, err := ops.Rollback(ctx, h.Deps, ops.RollbackOptions{})
 	require.Error(t, err)
@@ -241,7 +247,8 @@ func TestRollbackRestoresThePointerWhenConvergenceFails(t *testing.T) {
 	assert.Equal(t, before, readConfig(t, h), "1.3.0 was left over 1.2.0's configuration")
 	assert.FileExists(t, filepath.Join(h.Paths.SecretsRenderDir(), "api_token"),
 		"1.3.0 was left without a secret only it declares")
-	assert.Equal(t, 2, countCalls(h.Runtime.Calls, "Up"), "1.3.0 was not brought back up")
+	assert.Equal(t, []string{"1.2.0", "1.3.0"}, upUnder,
+		"1.3.0 was not brought back up, or before it was back on record")
 }
 
 // When the release that was running does not come back either, the rollback
