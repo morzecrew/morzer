@@ -2741,9 +2741,9 @@ never costs another installation a rollback target. See
 <h2 id="what-is-on-this-machine">What is on this machine<a class="headerlink" href="#what-is-on-this-machine" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>ls
 </code></pre></div>
-<div class="highlight"><pre><span></span><code>PRODUCT  RELEASE     MODE  UNITS  PATH
-demo     1.4.0                 5  /etc/demo
-sandbox  1.5.0-rc1   dev       0  /etc/sandbox
+<div class="highlight"><pre><span></span><code>PRODUCT  RELEASE    MODE  UNITS  ID                               PATH
+demo     1.4.0                5  inst_01K2Z9QW8ERT6YH3VXNBM5CDFG  /etc/demo
+sandbox  1.5.0-rc1  dev       0  inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE  /etc/sandbox
 </code></pre></div>
 <p>Read from the state files alone: no Docker call, no lock, no network. That is
 deliberate — the moment somebody most needs to know what a machine is running is
@@ -2775,21 +2775,26 @@ unavailable exactly then.</p>
 <td>How many systemd units this installation manages; <code>0</code> after <code>init --install-units=false</code>, and <code>unknown</code> when the supervisor could not be read</td>
 </tr>
 <tr>
+<td><code>ID</code></td>
+<td>The installation's id, whole, which <code>restore --confirm</code> asks for; never dropped or cut short on a narrow terminal</td>
+</tr>
+<tr>
 <td><code>PATH</code></td>
 <td>Where its configuration lives</td>
 </tr>
 </tbody>
 </table>
-<p><code>morzer ls --json</code> adds <code>schema_version</code> per row. It is absent from the table on
-purpose: it matters on one day in a hundred, and a terminal's width is scarcer.
+<p><code>morzer ls --json</code> gives the id as <code>installation_id</code>, and adds <code>schema_version</code>
+per row. The schema version is absent from the table on purpose: it matters on
+one day in a hundred, and a terminal's width is scarcer.
 <code>units</code> is <code>null</code> there when the count could not be read — zero is a real answer
 and a supervisor nobody could ask is not one.</p>
 <h3 id="an-installation-it-cannot-read">An installation it cannot read<a class="headerlink" href="#an-installation-it-cannot-read" title="Permanent link">&para;</a></h3>
 <p>A row whose state will not load says <code>unreadable</code> and the reason is printed
 underneath:</p>
-<div class="highlight"><pre><span></span><code>PRODUCT  RELEASE     MODE  UNITS  PATH
-demo     1.4.0                 5  /etc/demo
-legacy   unreadable            5  /etc/legacy
+<div class="highlight"><pre><span></span><code>PRODUCT  RELEASE     MODE  UNITS  ID                               PATH
+demo     1.4.0                 5  inst_01K2Z9QW8ERT6YH3VXNBM5CDFG  /etc/demo
+legacy   unreadable            5                                   /etc/legacy
 
 ✗ legacy
   installation state at /var/lib/legacy/manager/installation.json is invalid:
@@ -2797,7 +2802,7 @@ legacy   unreadable            5  /etc/legacy
 </code></pre></div>
 <p>A directory in <code>/etc</code> that this process cannot open at all is a different case
 again. It is listed as <code>not counted</code>, with a warning rather than a failure:</p>
-<div class="highlight"><pre><span></span><code>credstore  not counted        unknown  /etc/credstore
+<div class="highlight"><pre><span></span><code>credstore  not counted        unknown                                   /etc/credstore
 
 ! credstore
   cannot be read by this process, so it is not counted as an installation;
@@ -2824,9 +2829,9 @@ presented as a fact.</p>
 <p>Adds a <code>SERVICES</code> column of running-out-of-total, at the cost of one runtime
 query per installation. Each query is bounded at five seconds on its own, so one
 unresponsive daemon costs that row and no other:</p>
-<div class="highlight"><pre><span></span><code>PRODUCT  RELEASE  MODE  UNITS  SERVICES  PATH
-demo     1.4.0            5    3/3       /etc/demo
-sandbox  1.5.0-rc1  dev   0    unknown   /etc/sandbox
+<div class="highlight"><pre><span></span><code>PRODUCT  RELEASE    MODE  UNITS  SERVICES  ID                               PATH
+demo     1.4.0                5  3/3       inst_01K2Z9QW8ERT6YH3VXNBM5CDFG  /etc/demo
+sandbox  1.5.0-rc1  dev       0  unknown   inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE  /etc/sandbox
 
 ! sandbox
   services: timed out after 5s

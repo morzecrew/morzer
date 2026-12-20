@@ -3064,20 +3064,25 @@ morzer<span class="w"> </span>ls<span class="w"> </span><span class="o">[</span>
 <p>Lists the installations on this machine. The two spellings are one command:
 <code>morzer ls</code> is what somebody types on a host they have just logged into, and
 <code>installation list</code> is where the noun hierarchy puts it.</p>
-<div class="highlight"><pre><span></span><code>PRODUCT  RELEASE     MODE  UNITS  PATH
-demo     1.4.0                 5  /etc/demo
-sandbox  1.5.0-rc1   dev       0  /etc/sandbox
+<div class="highlight"><pre><span></span><code>PRODUCT  RELEASE    MODE  UNITS  ID                               PATH
+demo     1.4.0                5  inst_01K2Z9QW8ERT6YH3VXNBM5CDFG  /etc/demo
+sandbox  1.5.0-rc1  dev       0  inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE  /etc/sandbox
 </code></pre></div>
 <p>Read from the state files alone — no Docker call, no lock, no network — so it
 answers on a machine whose daemon is down. It exits 0 on a machine with no
 installations and says so.</p>
+<p><code>ID</code> is the installation's id, whole, which <code>restore</code> and <code>rollback --restore</code>
+ask for with <code>--confirm</code>. A narrow terminal never drops it or cuts it short:
+the path, then the units and the mode, go first, and a terminal too narrow
+for the id beside the product and the release gets a row that runs long.</p>
 <p><code>--status</code> adds a <code>SERVICES</code> column by asking each installation's runtime what
 is running. One query per row, each bounded at five seconds on its own, so an
 unresponsive daemon costs that row and no other. The counts are read without
 taking the deployment lock, so a row may be a moment stale; the output says so.</p>
 <p>An installation whose state will not load is listed as <code>unreadable</code> with the
 reason beneath the table, never dropped — and its row carries no field this
-manager could not read. A directory in <code>/etc</code> this process cannot open is listed
+manager could not read, its id included. One whose state loads and whose
+release pointer does not is <code>unreadable</code> too, and keeps its id. A directory in <code>/etc</code> this process cannot open is listed
 as <code>not counted</code> and marked <code>"skipped": true</code> in <code>--json</code>: on a real host most of
 those belong to somebody else, so it is neither a deployment nor a fault — but a
 listing that omitted it silently would be reporting a smaller machine than the
@@ -3086,6 +3091,7 @@ one that is there. An <code>/etc</code> that cannot be read at all is an error.<
 way:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"product"</span><span class="p">:</span><span class="w"> </span><span class="s2">"demo"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"installation_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"inst_01K2Z9QW8ERT6YH3VXNBM5CDFG"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"path"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/etc/demo"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"layout"</span><span class="p">:</span><span class="w"> </span><span class="s2">"system"</span><span class="p">,</span>
 <span class="w">  </span><span class="nt">"schema_version"</span><span class="p">:</span><span class="w"> </span><span class="mi">5</span><span class="p">,</span>
@@ -3097,8 +3103,8 @@ way:</p>
 <p><code>layout</code> is <code>user</code> when the installations are those of the user running the
 command, in their own tree, and <code>system</code> otherwise; the table then says so
 beneath it (see <a href="../../operating/running-as-your-own-user/">Running as your own user</a>).
-<code>schema_version</code> is <abbr title="JavaScript Object Notation">JSON</abbr>-only; <code>mode</code>, <code>release</code>, <code>problem</code>, <code>services</code> and
-<code>services_problem</code> are present only when they apply. <code>units</code> is always present
+<code>schema_version</code> is <abbr title="JavaScript Object Notation">JSON</abbr>-only; <code>installation_id</code>, <code>mode</code>, <code>release</code>, <code>problem</code>,
+<code>services</code> and <code>services_problem</code> are present only when they apply. <code>units</code> is always present
 and is <code>null</code> when the supervisor could not be read — <code>0</code> is a real answer,
 produced by <code>init --install-units=false</code>.</p>
 <p>Selecting <em>which</em> installation every other command means is described in
