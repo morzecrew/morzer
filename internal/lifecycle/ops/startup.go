@@ -45,11 +45,16 @@ func (d *Deps) startsAgain() string {
 
 // retryStartup runs a start at boot until it succeeds, ends needing a human
 // (exit 12), or is interrupted, waiting startupRetry after each other failure.
+//
+// An attempt that fails once --timeout has run out goes to the wait like any
+// other, which ends at once: the start at boot times out the same way whether
+// the deadline fell in the wait or in the attempt. Returned as it was, the
+// attempt's own failure was the exit whenever the attempt took long (#852).
 func retryStartup(ctx context.Context, d *Deps, run func() (Result, error)) (Result, error) {
 	for {
 		res, err := run()
 		code := domain.ExitCode(err)
-		if err == nil || code == domain.ExitManualIntervention || code == domain.ExitInterrupted || ctx.Err() != nil {
+		if err == nil || code == domain.ExitManualIntervention || code == domain.ExitInterrupted {
 			return res, err
 		}
 		d.warnf("%s; trying again in %s", domain.AsError(err).Message, startupRetry)
