@@ -493,7 +493,7 @@ func TestInstallPs1RefusesWhileTheFolderIsLocked(t *testing.T) {
 // While the script replaces morzer.exe and edits the PATH it holds the
 // folder's lock, so a self-update, which takes it before its swap, refuses,
 // and so does a second install. The copy of the script waits, holding it,
-// until the test lets go.
+// until the test lets go, and the PATH it then edits is the one it finds.
 func TestInstallPs1HoldsTheLockThroughThePathEdit(t *testing.T) {
 	for _, shell := range shells(t) {
 		t.Run(shell, func(t *testing.T) {
@@ -523,11 +523,15 @@ func TestInstallPs1HoldsTheLockThroughThePathEdit(t *testing.T) {
 			res := run(t, shell, script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir)
 			require.Equal(t, 1, res.code, res.all())
 			assert.Contains(t, res.stderr, "another install or self-update is replacing "+m.target())
+			// As an install into this folder that ended while this one
+			// downloaded leaves it: the PATH is read again under the lock.
+			before := `C:\Tools;` + m.dir
+			writeMachinePath(t, m, before)
 
 			require.NoError(t, os.WriteFile(proceed, nil, 0o600))
 			require.NoError(t, first.Wait(), "%s%s", &stdout, &stderr)
 			assert.Equal(t, "morzer "+version, reports(t, m.target(), version))
-			assert.Equal(t, m.dir, readMachinePath(t, m))
+			assert.Equal(t, before, readMachinePath(t, m), "the folder was added to the PATH twice")
 		})
 	}
 }
