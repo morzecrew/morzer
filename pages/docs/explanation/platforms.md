@@ -265,6 +265,11 @@ until it succeeds, ends needing a human, or is stopped. The rest is as on a
 Mac, the catch-up and the hold after an exit 12 included, which `morzer apply`
 run as administrator releases.
 
+A tree under `--root` gets none of these, on any platform, and `doctor` says
+so under `system.units`. Root, or SYSTEM on Windows, would run a tree somebody
+else may change, and the jobs are named by the product alone, so a tree's would
+replace those of the machine's installation of the same product.
+
 Four things are weaker than under systemd, on a Mac and on Windows:
 
 - **A schedule runs at the time it names.** systemd delays each run, by a

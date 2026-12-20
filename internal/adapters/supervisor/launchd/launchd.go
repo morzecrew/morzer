@@ -77,6 +77,10 @@ type Supervisor struct {
 
 	isRoot func() bool
 
+	// underRoot is a tree under --root, not the machine's, which somebody
+	// other than root may change: none of its jobs runs (UnderRoot).
+	underRoot bool
+
 	// now, poll and startBudget are the catch-up's clock: when it is, how
 	// often it asks launchd whether a job it started has exited, and how
 	// long launchd has to start one.
@@ -91,6 +95,14 @@ type Option func(*Supervisor)
 // is what makes it testable without root.
 func WithDaemonDir(dir string) Option    { return func(s *Supervisor) { s.daemonDir = dir } }
 func WithNewsyslogDir(dir string) Option { return func(s *Supervisor) { s.newsyslogDir = dir } }
+
+// UnderRoot says the installation's tree is not the machine's but one under
+// --root, which somebody other than root may change. launchd runs every job in
+// DaemonDir as root, and the jobs are named by the product alone, so they would
+// replace the machine installation's of the same product: such a tree gets no
+// job, and never reads, starts or replaces the machine's (#821, as RFC 0079
+// decision 104 rules for Windows).
+func UnderRoot() Option { return func(s *Supervisor) { s.underRoot = true } }
 
 func withRoot(isRoot func() bool) Option { return func(s *Supervisor) { s.isRoot = isRoot } }
 
@@ -128,6 +140,9 @@ var (
 // Available is true where launchctl runs and the manager is root, since only
 // root writes /Library/LaunchDaemons and loads a job into the system domain.
 func (s *Supervisor) Available(context.Context) bool {
+	if s.underRoot {
+		return false
+	}
 	if _, err := os.Stat(s.ctl.Path()); err != nil {
 		return false
 	}
@@ -417,6 +432,10 @@ func (s *Supervisor) newsyslog(units []ports.Unit) []byte {
 // loads it from DaemonDir at the next boot, as systemd starts the enabled
 // service then (.telltale/logs/macos-host.md).
 func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope ports.EnableScope) error {
+	if s.underRoot {
+		return domain.Preflight(nil, "a tree under --root gets no launchd jobs: launchd runs every job as root, "+
+			"and only the machine's tree is protected for that")
+	}
 	for _, dir := range []struct {
 		path string
 		mode os.FileMode
@@ -603,6 +622,9 @@ func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 // InstalledUnits reports which of a product's jobs have a plist, read from the
 // directory rather than launchd, which may not have loaded one yet.
 func (s *Supervisor) InstalledUnits(_ context.Context, product string) ([]string, error) {
+	if s.underRoot {
+		return nil, nil
+	}
 	var out []string
 	for _, label := range Labels(product) {
 		switch _, err := os.Stat(s.plistPath(label)); {
@@ -620,6 +642,9 @@ func (s *Supervisor) InstalledUnits(_ context.Context, product string) ([]string
 // plist names, and the one launchd loaded, which is the older until the job is
 // loaded again.
 func (s *Supervisor) UnitsManagerPaths(ctx context.Context, product string) ([]string, error) {
+	if s.underRoot {
+		return nil, nil
+	}
 	var out []string
 	add := func(bin string) {
 		if bin != "" && !slices.Contains(out, bin) {

@@ -558,3 +558,50 @@ func TestAFleetJobOnAnIntervalIsCaughtUpOnceAnIntervalHasPassed(t *testing.T) {
 		})
 	}
 }
+
+// A tree under --root gets no job, and never reads, starts or replaces the
+// machine installation's: launchd runs every job as root, and they are named by
+// the product alone, so they would replace the machine's (#821).
+func TestATreeUnderRootHasNoJobs(t *testing.T) {
+	f := newCatchUpFixture(t, fixedClock)
+	f.stamped(domain.StampBackup, catchUpNow.Add(-31*time.Hour))
+	machine := map[string][]byte{}
+	for _, label := range launchd.Labels("demo") {
+		data, err := os.ReadFile(filepath.Join(f.daemons, label+".plist"))
+		require.NoError(t, err)
+		machine[label] = data
+	}
+	newsyslog := filepath.Join(f.paths.Root(), "etc", "newsyslog.d")
+	s := launchd.New(f.sim, f.paths,
+		launchd.WithDaemonDir(f.daemons),
+		launchd.WithNewsyslogDir(newsyslog),
+		launchd.WithRoot(func() bool { return true }),
+		launchd.WithClock(fixedClock, time.Millisecond, time.Minute),
+		launchd.UnderRoot())
+	ctx := bounded(t)
+
+	assert.False(t, s.Available(ctx))
+	installed, err := s.InstalledUnits(ctx, "demo")
+	require.NoError(t, err)
+	assert.Empty(t, installed, "the machine installation's jobs read as this tree's")
+	bins, err := s.UnitsManagerPaths(ctx, "demo")
+	require.NoError(t, err)
+	assert.Empty(t, bins, "the machine installation's jobs' binaries read as this tree's")
+	ran, err := s.CatchUp(ctx, every(t))
+	require.NoError(t, err)
+	assert.Empty(t, ran)
+
+	units, err := s.Units(every(t))
+	require.NoError(t, err)
+	err = s.InstallUnits(ctx, units, ports.EnableAll)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "a tree under --root gets no launchd jobs: launchd runs every job as root, "+
+		"and only the machine's tree is protected for that")
+	for label, want := range machine {
+		got, err := os.ReadFile(filepath.Join(f.daemons, label+".plist"))
+		require.NoError(t, err)
+		assert.Equal(t, string(want), string(got), "the machine installation's %s was replaced", label)
+	}
+	assert.NoDirExists(t, newsyslog)
+	assert.Empty(t, f.sim.last, "launchctl or plutil was run for a tree under --root")
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/morzecrew/morzer/internal/adapters/supervisor/systemd"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/fakes"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -457,5 +458,56 @@ func TestBootStepUnitReadsTheFileAsInstalled(t *testing.T) {
 	}
 	if _, err := s.BootStepUnit(context.Background(), "../app.boot-x.service"); err == nil {
 		t.Error("a path outside the unit directory was read")
+	}
+}
+
+// A tree under --root gets no unit, and never reads, starts or replaces the
+// machine installation's: systemd would run its units as root, and they are
+// named by the product alone, so they would replace the machine's (#821).
+func TestATreeUnderRootHasNoUnits(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	units := renderedSteps(t, systemd.New(nil))
+	machine := map[string][]byte{}
+	for _, u := range units {
+		machine[u.Name] = u.Contents
+		if err := os.WriteFile(filepath.Join(dir, u.Name), u.Contents, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runner := fakes.NewScripted()
+	s := systemd.New(runner, systemd.WithUnitDir(dir), systemd.WithSystemctl("/usr/bin/systemctl"), systemd.UnderRoot())
+
+	if s.Available(ctx) {
+		t.Error("a tree under --root reads systemd as available")
+	}
+	if got, err := s.InstalledUnits(ctx, "demo"); err != nil || len(got) != 0 {
+		t.Errorf("the machine's units read as the tree's: %q, %v", got, err)
+	}
+	if got, err := s.BootStepUnits(ctx, "demo"); err != nil || len(got) != 0 {
+		t.Errorf("the machine's step units read as the tree's: %q, %v", got, err)
+	}
+	if got, err := s.UnitsManagerPaths(ctx, "demo"); err != nil || len(got) != 0 {
+		t.Errorf("the machine's units' binaries read as the tree's: %q, %v", got, err)
+	}
+	// The tree's own units name its installation file.
+	p := bootParams()
+	p.ConfigPath = "/srv/test/etc/demo/installation.yaml"
+	tree, err := systemd.New(nil).Units(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.InstallUnits(ctx, tree, ports.EnableAll)
+	if err == nil || !strings.Contains(err.Error(), "a tree under --root gets no systemd units: "+
+		"systemd would run them as root, and only the machine's tree is protected for that") {
+		t.Errorf("InstallUnits under --root: %v", err)
+	}
+	for name, want := range machine {
+		if got, err := os.ReadFile(filepath.Join(dir, name)); err != nil || !slices.Equal(got, want) {
+			t.Errorf("the machine's %s was replaced: %v", name, err)
+		}
+	}
+	if len(runner.Calls()) > 0 {
+		t.Errorf("systemctl was run for a tree under --root:\n%s", runner.CommandLines())
 	}
 }

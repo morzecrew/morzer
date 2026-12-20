@@ -51,6 +51,11 @@ type Supervisor struct {
 	// unit carries for it in Environment=.
 	user bool
 	env  []string
+
+	// underRoot is a tree under --root, neither the machine's nor the
+	// user's, which somebody other than root may change: none of its units
+	// runs (UnderRoot).
+	underRoot bool
 }
 
 type Option func(*Supervisor)
@@ -68,6 +73,14 @@ func WithUnitDir(dir string) Option {
 func WithUserScope(unitDir string, env ...string) Option {
 	return func(s *Supervisor) { s.unitDir, s.user, s.env = unitDir, true, env }
 }
+
+// UnderRoot says the installation's tree is neither the machine's nor the
+// user's but one under --root, which somebody other than root may change.
+// systemd would run its units as root, and names them by the product alone,
+// so they would replace the machine installation's of the same product: such
+// a tree gets no unit, and never reads, starts or replaces the machine's (#821,
+// as RFC 0079 decision 104 rules for Windows).
+func UnderRoot() Option { return func(s *Supervisor) { s.underRoot = true } }
 
 func withSystemctl(path string) Option {
 	return func(s *Supervisor) { s.systemctl = path }
@@ -97,6 +110,9 @@ var (
 // A machine without systemd is not an error: `init` skips unit installation
 // and says so. Containers and minimal images are legitimate targets.
 func (s *Supervisor) Available(ctx context.Context) bool {
+	if s.underRoot {
+		return false
+	}
 	if _, err := s.runner.Look(s.systemctl); err != nil {
 		return false
 	}
@@ -128,6 +144,10 @@ func (s *Supervisor) argv(args ...string) []string {
 }
 
 func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope ports.EnableScope) error {
+	if s.underRoot {
+		return domain.Preflight(nil, "a tree under --root gets no systemd units: systemd would run them as root, "+
+			"and only the machine's tree is protected for that")
+	}
 	if err := atomicfs.MkdirAll(s.unitDir, 0o755); err != nil {
 		return err
 	}
@@ -317,6 +337,9 @@ func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 // where the daemon is not running, and the question is what this manager has
 // written rather than what systemd currently knows about.
 func (s *Supervisor) InstalledUnits(ctx context.Context, product string) ([]string, error) {
+	if s.underRoot {
+		return nil, nil
+	}
 	var out []string
 	for _, name := range UnitNames(product) {
 		switch _, err := os.Stat(filepath.Join(s.unitDir, name)); {
@@ -342,6 +365,9 @@ var execKeys = []string{"ExecCondition", "ExecStartPre", "ExecStart", "ExecStart
 // commands systemd itself reports, which every drop-in it loaded has had its
 // say in, from /run, a vendor directory or a type-level one.
 func (s *Supervisor) UnitsManagerPaths(ctx context.Context, product string) ([]string, error) {
+	if s.underRoot {
+		return nil, nil
+	}
 	var out []string
 	add := func(bin string) {
 		if bin != "" && !slices.Contains(out, bin) {
@@ -1542,6 +1568,9 @@ func bootStepPrefix(product string) string { return product + ".boot-" }
 // else (RFC 0075 decision 14), so this answers on a host where the daemon is
 // not running, as InstalledUnits does.
 func (s *Supervisor) BootStepUnits(_ context.Context, product string) ([]string, error) {
+	if s.underRoot {
+		return nil, nil
+	}
 	entries, err := os.ReadDir(s.unitDir)
 	if os.IsNotExist(err) {
 		return nil, nil

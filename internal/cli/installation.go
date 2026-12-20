@@ -422,7 +422,8 @@ func newInstallationImportCommand(app *App) *cobra.Command {
 			"targets. Omitted keeps whatever the export was; a sandbox can never "+
 			"be imported as production")
 	cmd.Flags().BoolVar(&installUnits, "install-units", true,
-		"install the init system's units, systemd's or a Mac's launchd jobs, when it is available")
+		"install the init system's units, systemd's or a Mac's launchd jobs, when it is available; "+
+			"a tree under --root gets none")
 	cmd.Flags().StringVar(&lowerFloor, "lower-floor", "",
 		"secrets lets an export of a lower secrets floor replace the installation here, moving "+
 			"a machine identity of another suite aside; journaled and attested")

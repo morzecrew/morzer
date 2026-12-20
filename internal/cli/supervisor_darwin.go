@@ -10,8 +10,11 @@ import (
 )
 
 // newSupervisor writes a Mac's LaunchDaemons, which log under the
-// installation's VarDir (RFC 0055 §5.6).
+// installation's VarDir (RFC 0055 §5.6). A tree under --root gets none (#821).
 func newSupervisor(runner exec.Runner, paths domain.Paths) ports.Supervisor {
+	if !paths.SystemLayout() {
+		return launchd.New(runner, paths, launchd.UnderRoot())
+	}
 	return launchd.New(runner, paths)
 }
 

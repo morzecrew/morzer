@@ -189,6 +189,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On Linux and a Mac, a tree under `--root` got systemd units or launchd jobs
+  in the machine's directories, named by its product alone and run as root
+  (#821). `init --root /srv/test acme` replaced the units of the machine's
+  own `acme` installation, `installation remove --root /srv/test acme`
+  deleted them, and root ran a tree somebody else may change at boot and on
+  schedule. A tree under `--root` now gets none: `init`, `init --repair`,
+  `installation import` and the reconciliation install none for it, its
+  removal and catch-up read none of the machine's as its own, and `doctor`'s
+  `system.units` says so. Units an earlier version wrote for such a tree are
+  left alone, since they carry the machine's names: where the machine holds
+  an installation of the same product, `morzer init --repair
+  --install-units` writes its own back.
 - On Windows, `init` found no `sops.exe` beside `morzer.exe` when it ran in a
   folder that held another one, as the installation guide's download leaves
   it: Windows searches that folder first. The manager now searches its own
