@@ -89,3 +89,21 @@ entries:
   action: decided
   proposal: |-
     ASSUMED: the gate holds an interrupted record whose journal shows a step that passed the point of no return, and names its resume where that operation has one (apply, update, stop, start, a restore whose journal lets it start again, a signing-key rotation, a secret migration); otherwise it names morzer doctor and morzer status --clear-intervention, which gives it up.
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    a restore whose selected components put back nothing stopped the services, started them again and exited 0 (#860, fixed in #863)
+  evidence: internal/ports/backup.go:433
+  action: decided
+  proposal: |-
+    ASSUMED: a restore whose selected components put back nothing of the backup (no held volumes selected, and no database or files selected that a declared restore operation puts back) is refused before anything stops as a backup error (exit 10), naming what the backup holds and the --component that puts it back; a resume that stopped nothing is refused likewise, naming the fresh restore, or none when nothing is restorable; the engine does not ask it, so a resume past the stop finishes.
+  options:
+  - |-
+    count any run of the restore hook as putting something back: a hook with nothing to read would pass
+  - |-
+    refuse in the engine: a resume past the stop would fail with the services down
+  lean: refuse before the stop, outside the engine

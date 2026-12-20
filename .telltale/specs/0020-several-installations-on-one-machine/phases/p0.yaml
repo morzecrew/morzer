@@ -1,0 +1,19 @@
+# telltale: the log of spec 0020 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 20
+phase: 0
+entries:
+- n: 1
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    morzer ls showed no installation id, which --confirm and fleet commands take (#861, fixed in #868)
+  evidence: internal/ui/views/installations.go:69
+  action: decided
+  proposal: |-
+    ASSUMED: ls --json gives each installation's installation_id, and the table has an id column that is never dropped or shortened; on a terminal too narrow for it the row runs long, and at 80 columns the path is left out.

@@ -250,3 +250,48 @@ entries:
   at: "2026-12-20T17:56:35Z"
   note: |-
     Decision 141 (from p8#5) is built in #846; spec 74's Status line still says it is not built yet.
+- n: 27
+  decision: 110
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    the installation's group is named after the product, which a tree under --root shares, so deleting it at removal could take it from the other tree's services (#857, fixed in #869)
+  evidence: internal/adapters/runtime/scm/scm.go:547-555
+  action: departed
+  proposal: |-
+    ASSUMED: ReleaseHost keeps Morzer.<product> while SCM holds any Morzer.<product>. service.
+- n: 28
+  decision: 19
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    an identity's mark is the product, which a tree under --root shares, so removing one tree deleted the users and groups the other tree's jobs run as (#869 review)
+  evidence: internal/adapters/runtime/launchd/identities.go:279-287
+  action: departed
+  proposal: |-
+    ASSUMED: ReleaseHost keeps marked users and groups while launchd lists a dev.morzer.<product>. job or such a plist is in /Library/LaunchDaemons.
+- n: 29
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-20T21:50:28Z"
+  attempt: 1
+  claim: |-
+    a tree under --root registered its native services under the machine's names, so it could replace or remove the machine's installation's services of the same product (#857, fixed in #869)
+  evidence: internal/adapters/nativehost/held.go:58
+  action: decided
+  proposal: |-
+    ASSUMED: a registration whose definition is a file in another installation's tree is that tree's; Up and task runs refuse it (exit 3, naming the tree), and the listings that Down, Stop, Restart, Status, logs and doctor read omit it; a definition in no installation's tree counts as this one's.
+  options:
+  - "name registrations after the tree too: a second persisted naming scheme"
+  - |-
+    make removal fail on another tree's registration: a test tree could not be removed while the machine's installation runs
+  lean: "refuse the other tree's, and leave it alone"
+- n: 30
+  at: "2026-12-20T21:50:28Z"
+  note: |-
+    What #869 leaves shared between a --root tree and the machine's installation of one product is filed as #871 (the SCM group and its group-readable secrets), #872 (launchd's disable override), #873 (compose and Quadlet, unchecked) and #874 (scm's sweep).
