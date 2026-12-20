@@ -45,8 +45,12 @@ func engineRunner(runner exec.Runner, _ domain.Paths) (
 // administrator's own PATH is found by no command, doctor included, as it is
 // not at boot (§9). Only SYSTEM and Administrators may write that directory:
 // manager.binary walks it. Where the machine's PATH cannot be read, the
-// process's own follows the directory.
+// process's own follows the directory. The current directory, which Windows
+// searches before PATH, is searched by neither: a sops.exe in the folder a
+// command is typed in would come before the one beside morzer.exe, and Go
+// refuses it as not found.
 func searchAsSystemDoes() {
+	_ = os.Setenv("NoDefaultCurrentDirectoryInExePath", "1")
 	exe, err := os.Executable()
 	if err != nil {
 		return

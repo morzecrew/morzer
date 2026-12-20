@@ -472,7 +472,9 @@ func probePort(ctx context.Context, r domain.PortRequirement) error {
 
 // Directories checks that the managed directories exist with the right modes:
 // dirs, as the layout's ManagedDirs gives them and the selected runtime sets
-// the secrets directory's.
+// the secrets directory's. On Windows, where Go reports 0777 for every folder,
+// each folder's access list is compared with the one its mode names, as init
+// writes it (RFC 0079 decision 3).
 func Directories(dirs []domain.ManagedDir) Check {
 	return Check{
 		ID:          "storage.directories",
@@ -491,7 +493,14 @@ func Directories(dirs []domain.ManagedDir) Check {
 					problems = append(problems, dir.Path+": not a directory")
 					continue
 				}
-				if got := uint32(info.Mode().Perm()); got != dir.Mode {
+				if runtime.GOOS == "windows" {
+					ok, detail, err := atomicfs.CheckMode(dir.Path, os.ModeDir|os.FileMode(dir.Mode))
+					if err != nil {
+						problems = append(problems, fmt.Sprintf("%s: %v", dir.Path, err))
+					} else if !ok {
+						problems = append(problems, fmt.Sprintf("%s: %s", dir.Path, detail))
+					}
+				} else if got := uint32(info.Mode().Perm()); got != dir.Mode {
 					problems = append(problems,
 						fmt.Sprintf("%s: mode %04o, expected %04o", dir.Path, got, dir.Mode))
 				}

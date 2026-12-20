@@ -388,8 +388,7 @@ func (s *Store) saveWithRecipients(ctx context.Context, doc document, recipients
 		return err
 	}
 
-	argv := []string{
-		s.sopsBinary, "--encrypt",
+	argv := encryptArgv(s.sopsBinary,
 		"--age", strings.Join(recipients, ","),
 		"--input-type", "json",
 		"--output-type", "yaml",
@@ -397,8 +396,7 @@ func (s *Store) saveWithRecipients(ctx context.Context, doc document, recipients
 		// names and metadata readable. An operator can then see which
 		// secrets exist without holding a key.
 		"--encrypted-regex", "^(values)$",
-		"/dev/stdin",
-	}
+	)
 
 	res, err := s.runner.Run(ctx, exec.Command{
 		Argv:          argv,

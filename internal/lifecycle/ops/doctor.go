@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -655,7 +656,18 @@ func (d *Deps) checkIdentity() preflight.Check {
 					"restore it from your backup; without it the secret state cannot be read",
 					"the age identity at %s is missing", path)
 			}
-			if mode := info.Mode().Perm(); mode != 0o400 {
+			// On Windows the access list is what is compared, as init writes
+			// and verifies it: there is no mode, Go reporting 0444 for it.
+			if runtime.GOOS == "windows" {
+				const remedy = "give it back the access list morzer wrote it with, as the message compares"
+				ok, detail, err := atomicfs.CheckMode(path, 0o400)
+				if err != nil {
+					return preflight.Warn(remedy, "cannot read the age identity's access list: %v", err)
+				}
+				if !ok {
+					return preflight.Warn(remedy, "the age identity's access list is not as morzer wrote it: %s", detail)
+				}
+			} else if mode := info.Mode().Perm(); mode != 0o400 {
 				return preflight.Warn(
 					fmt.Sprintf("run `chmod 400 %s`", path),
 					"the age identity is mode %04o, expected 0400", mode)
@@ -1986,7 +1998,10 @@ var sopsFloor = domain.MustParseVersion("3.13.3")
 // sopsToolCheck is sops present, the secret state being written with it, and
 // a warning below sopsFloor. Never a refusal on the version: X25519 state
 // works on any sops this manager has used, and stopping init for a key suite
-// the installation may never hold would refuse a machine that works.
+// the installation may never hold would refuse a machine that works. On
+// Windows the state is written through `sops encrypt` reading standard input,
+// which sops 3.10 added: a sops older than that is below the floor, warned of
+// here, and fails the first write of the state.
 func (d *Deps) sopsToolCheck() preflight.Check {
 	check := preflight.Tool(d.Tools, tools.SOPS, domain.Constraint{})
 	present := check.Run

@@ -318,3 +318,19 @@ entries:
   - |-
     allowlist scm in runtimecheck's inventory: a new runtime name above the adapters, the count it exists to bring down
   lean: narrow by runs_on
+- n: 32
+  decision: 24
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T23:31:06Z"
+  attempt: 1
+  claim: |-
+    the sops.exe beside morzer.exe was not found by init when the command ran in a folder that also held a sops.exe: Windows searches the current directory before PATH, and Go's LookPath refuses what it finds there with exec.ErrDot, which the runner reports as not found (Windows acceptance run on the VM, RFC 0074 P8)
+  evidence: internal/cli/host_windows.go:41-58
+  action: departed
+  proposal: |-
+    ASSUMED: the manager searches its own executable's directory, then the machine's PATH, and never the current directory: it sets NoDefaultCurrentDirectoryInExePath for itself and what it starts, so a sops.exe in the folder a command is typed in neither hides nor replaces the one beside morzer.exe
+  options:
+  - |-
+    keep searching the current directory: a sops.exe downloaded there, as the installation guide downloads it before moving it, fails every command typed in that folder
+  lean: never the current directory

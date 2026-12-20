@@ -420,6 +420,48 @@ acceptance-record *args:
     cp "$run" "$record"
     echo "recorded ${record}; commit it in the release PR"
 
+# A release ships its Windows archive only beside
+# .github/windows-acceptance/v<version>.txt (RFC 0079 decision 114), the record
+# of the acceptance run on a Windows 11 that held no morzer (RFC 0074 decision
+# 134). Windows has no checkout to run it from, so the run is built here: a
+# morzer.exe of the version, and the driver, carrying this commit. Both go to
+# that machine; the record comes back for windows-acceptance-record.
+
+# Build the Windows acceptance run for a version into dist/windows-acceptance.
+windows-acceptance-build version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -z "$(git status --porcelain)" ] || { echo "commit first: the record names the commit it ran at"; exit 1; }
+    head="$(git rev-parse HEAD)"
+    out=dist/windows-acceptance
+    mkdir -p "$out"
+    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
+        -ldflags "-s -w -X main.version={{version}} -X main.commit=${head} -X main.date={{date}}" \
+        -o "$out/morzer.exe" {{cmd}}
+    GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
+        -ldflags "-s -w -X main.version={{version}} -X main.commit=${head}" \
+        -o "$out/acceptance.exe" ./tools/winacceptance
+    echo "built ${out}: copy morzer.exe and acceptance.exe, with sops.exe, to one folder on a Windows 11"
+    echo "that holds no morzer and has BitLocker on, as step 4 of the Windows installation turns it on;"
+    echo "run acceptance.exe from an elevated prompt, restart, then run acceptance.exe --after-reboot"
+
+# Check the record a Windows acceptance run wrote, and keep it for the release.
+windows-acceptance-record version file:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -z "$(git status --porcelain)" ] || { echo "commit first: the record names the commit it ran at"; exit 1; }
+    [ "$(head -1 "{{file}}")" = "morzer {{version}}, the acceptance run on Windows" ] ||
+        { echo "{{file}} is a run of another version: $(head -1 "{{file}}")"; exit 1; }
+    grep -qx "commit $(git rev-parse HEAD)" "{{file}}" ||
+        { echo "{{file}} ran at another commit: $(grep -m1 '^commit ' "{{file}}")"; exit 1; }
+    sed -n 3p "{{file}}" | grep -q '^Windows 11 ' ||
+        { echo "{{file}} ran on another Windows than Windows 11: $(sed -n 3p "{{file}}")"; exit 1; }
+    [ "$(tail -1 "{{file}}")" = "the acceptance run passed" ] ||
+        { echo "{{file}} is not of a run that passed: $(tail -1 "{{file}}")"; exit 1; }
+    mkdir -p .github/windows-acceptance
+    cp "{{file}}" ".github/windows-acceptance/v{{version}}.txt"
+    echo "recorded .github/windows-acceptance/v{{version}}.txt; commit it in the release PR"
+
 # A bundle author validates against the published schema in their own CI,
 # without running the manager. It is generated from the types that enforce the
 # contract, so it cannot drift -- a test fails when the checked-in copy is stale.

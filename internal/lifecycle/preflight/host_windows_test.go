@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
 
@@ -13,6 +15,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 )
 
 // A port bound on every address is in use for the probe of one address
@@ -126,4 +129,21 @@ func TestWindowsBelow1809IsWarnedAbout(t *testing.T) {
 	assert.Equal(t, "Windows 10 Pro (build 17134) is older than Windows 10 1809 (build 17763), the oldest morzer runs on", old.Message)
 	assert.Equal(t, events.CheckOK, windowsAnswer("Windows Server 2019 Standard", "", "17763").Status)
 	assert.Equal(t, events.CheckWarn, windowsAnswer("Windows 10 Pro", "", "").Status)
+}
+
+// A managed folder is judged by its access list, as init writes it, not by a
+// mode Go reports as 0777 for every folder on Windows.
+func TestWindowsDirectoriesAreJudgedByTheirAccessList(t *testing.T) {
+	made := filepath.Join(t.TempDir(), "made")
+	require.NoError(t, atomicfs.MkdirExact(made, 0o750))
+	res := Directories([]domain.ManagedDir{{Path: made, Mode: 0o750}}).Run(context.Background())
+	assert.Equal(t, events.CheckOK, res.Status, res.Message)
+
+	// A folder that inherits the temporary folder's access list is not one
+	// init made.
+	inherited := filepath.Join(t.TempDir(), "inherited")
+	require.NoError(t, os.Mkdir(inherited, 0o750))
+	res = Directories([]domain.ManagedDir{{Path: inherited, Mode: 0o750}}).Run(context.Background())
+	assert.Equal(t, events.CheckWarn, res.Status, res.Message)
+	assert.Contains(t, res.Message, inherited)
 }

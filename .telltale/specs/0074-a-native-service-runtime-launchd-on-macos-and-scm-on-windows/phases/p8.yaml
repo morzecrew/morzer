@@ -1,0 +1,154 @@
+# telltale: the log of phase 8 of spec 0074: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 74
+phase: 8
+entries:
+- n: 1
+  at: "2026-12-19T23:07:50Z"
+  plan: |-
+    P8 builds decision 134 and RFC 0079 rows 101 and 114. Owner's answers on 2026-12-20: the VM run is proof only, no record committed (the 0.27.0 release PR records, as for macOS); the run installs into the machine tree %ProgramData%\morzer, refusing an installation or Morzer.* service already there; init installs the scheduled tasks. Files: tools/winacceptance/main.go (windows-only driver: phase 1 runs init, apply, status, task run, update restarting only the changed service, rollback, doctor, stop/start, a service held by hand through stop/start, and saves its output; --after-reboot checks app back and worker still held and unmarked, doctor, installation remove, then no Morzer.* service, group, scm folder or \morzer\ task, and prints the whole record; the same binary is the release's service program, by subcommand); justfile: windows-acceptance-build <version> (morzer.exe stamped with the version, and the driver carrying the commit, into dist/windows-acceptance) and windows-acceptance-record <version> <file> (checks the record's version line, commit = HEAD and its closing pass line, then writes .github/windows-acceptance/v<version>.txt); pages/docs/operating/running-on-windows.md (row 101) with nav and links from explanation/platforms.md and authoring/native-services.md; RELEASING.md names the recipes; CHANGELOG. Decided here, logged as built: driver location and names, the driver doubling as the program, the two-file update (worker's args change, app's do not).
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T23:31:07Z"
+  attempt: 1
+  claim: |-
+    the secret state is encrypted by sops reading /dev/stdin, which Windows does not have: every write of the secret state, and doctor's hybrid probe, fails on Windows with "cannot operate on non-existent file C:\\dev\\stdin" (P8 acceptance run; sopsage tests run on the VM)
+  evidence: internal/adapters/secrets/sopsage/stdin_windows.go:1-9
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows the secret state is encrypted through sops encrypt reading standard input, with --filename-override state.json and --input-type json (sops 3.9 or later, the installation guide fetching 3.13.3); elsewhere through /dev/stdin, which every sops reads
+  options:
+  - |-
+    the encrypt form everywhere: refuses sops below 3.9 on Linux, where no minimum is declared
+  - "a temporary file: the plaintext secret state on disk"
+  lean: the encrypt form on Windows alone
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T23:31:07Z"
+  attempt: 1
+  claim: |-
+    two checks compare Unix modes on Windows, where Go reports 0777 for a folder and 0444 for a read-only file: preflight warned on every operation that each managed folder was 0777, naming init --repair, and doctor warned that the age identity was 0444, naming chmod 400 (P8 acceptance run)
+  evidence: internal/lifecycle/preflight/preflight.go:473-500
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows storage.directories checks that each managed folder exists, the machine tree's ACL guarding it (RFC 0079 decisions 2 and 31), and secrets.identity compares the identity's access list as init writes and verifies it, its remedy naming SYSTEM and Administrators as the only readers
+  options:
+  - |-
+    judge each folder's ACL against a template: the tree guard already refuses one anyone else can write
+  lean: existence alone for folders, CheckMode for the identity
+- n: 4
+  decision: 89
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-19T23:31:07Z"
+  attempt: 1
+  claim: |-
+    installation remove deleted the services and their definitions and left the copy of morzer.exe they ran in VarDir\\scm\\bin, 32 MB that no later prune reaches and the removal report does not name (P8 acceptance run)
+  evidence: internal/adapters/runtime/scm/manager.go:627-650
+  action: departed
+  proposal: |-
+    ASSUMED: Down removes the copies of morzer.exe with the definitions once SCM holds no service of the installation, since nothing runs them then
+  options:
+  - "leave them to prune: no prune runs once the installation is removed"
+  lean: Down removes them
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T23:31:07Z"
+  attempt: 1
+  claim: |-
+    installation remove without --purge keeps each service's log folder and the start at boot's log under VarDir\\logs, and its report of what it kept does not name them; it also names "the named volumes of the runtime's project", which an scm installation has none of (P8 acceptance run)
+  evidence: internal/adapters/runtime/scm/scm.go:343-366
+  action: decided
+  proposal: |-
+    ASSUMED: under a native runtime installation remove names the services' logs among what it keeps, and does not name named volumes
+  options:
+  - |-
+    remove the logs with the services: an operator loses what the services printed before the removal
+  lean: keep them and name them
+- n: 6
+  at: "2026-12-19T23:31:13Z"
+  note: |-
+    Found by the acceptance run and left as they are, beside the four entries above: doctor's services.running remedy under scm says 'inspect with docker compose logs' (a Compose remedy, launchd's too); rollback's step list names 'validate compose configuration' on an scm installation; init needs sops.exe beside morzer.exe even for a release that declares no secret, as the installation guide's step 3 has it. The driver installs the sops.exe beside it into %ProgramFiles%\morzer, as that step does.
+- n: 7
+  decision: 134
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-19T23:31:14Z"
+  attempt: 1
+  claim: |-
+    the run needs what an operator's Windows needs: sops.exe beside morzer.exe (installation guide step 3), and a release that declares database: none and rollback_safe: true for rollback to run; the VM has no internet, so sops.exe is fetched where the run is built and checked against its published checksum
+  evidence: tools/winacceptance/main.go:150-175
+  action: departed
+  proposal: |-
+    ASSUMED: the Windows acceptance run takes sops.exe from beside acceptance.exe and installs it into %ProgramFiles%\morzer with morzer.exe, as the installation guide does; it installs into the machine tree, refusing a machine with %ProgramData%\morzer, %ProgramFiles%\morzer or a Morzer.* service, and acceptance.exe --clean takes away what a failed run left; its record ends with 'the acceptance run passed', which windows-acceptance-record requires beside the version line and the commit
+  options:
+  - |-
+    fetch sops.exe in the driver: the run needs the internet, which the VM has not
+  lean: sops.exe beside acceptance.exe
+- n: 8
+  at: "2026-12-19T23:45:12Z"
+  note: |-
+    Evidence, 2026-12-20, Windows 11 Pro 26H2 build 26300.9457 VM with no internet: just windows-acceptance-build 0.27.0 in a clean worktree at 51d3a89b, both phases across a restart passed and wrote a 497-line record ending 'the acceptance run passed'; just windows-acceptance-record 0.27.0 kept it, and refused a record of 0.26.0, one at another commit and one without the pass line. No record is committed: the owner chose proof only, the 0.27.0 release PR records. Sabotage on the VM, phase 1: the stop mark not set (caught: after stop, app named without the mark), an operator's hold not read (caught: morzer start fails at the held service), a task's service kept (caught: the task's service still registered). Each fix was red on the VM before it and green after: TestWindowsSearchesNotTheCurrentDirectory, TestAReencryptThatWaitedRecordsWhenItRan (real sops 3.13.3), TestWindowsDirectoriesAreNotJudgedByAMode, TestTheIdentityCheckRemediesWhatItCompares; TestDownRemovesEverything red on Linux before the fix. The scm lane passed on the VM and left nothing. Not covered: a release with a secret end to end on Windows (the sops fix is proven by the sopsage test against real sops on the VM and by doctor's probe in the run); sopsage's other tests assume Unix modes and are not run on Windows.
+- n: 9
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-19T23:59:16Z"
+  attempt: 1
+  claim: |-
+    the review found p8#3's folder half wrong: a folder judged by existence alone passes one opened to Users, which RFC 0079 row 3's access-list comparison catches, and doctor's identity warning had changed its Linux and macOS text and passed silently when the access list could not be read
+  evidence: internal/lifecycle/preflight/preflight.go:486-506
+  action: decided
+  proposal: |-
+    ASSUMED: on Windows storage.directories compares each managed folder's access list with the template its mode names, as init writes it, and secrets.identity compares the machine key's, warning when it differs or cannot be read; on Linux and macOS both compare modes with their messages as before. Supersedes p8#3
+  options:
+  - "existence alone, as p8#3 proposed: a folder opened to Users passes"
+  lean: compare the access list
+- n: 10
+  at: "2026-12-19T23:59:16Z"
+  note: |-
+    From the review, fixed: the run no longer passes --allow-unencrypted-disk, so a Windows without BitLocker fails at init with its remedy, as an operator's does, and RELEASING and the build's hint name BitLocker (decision 134's 'stock' Windows 11 means one set up as the installation guide's steps 1 to 4 have it); installation remove runs with --purge and the run checks that no folder of the installation is left under opt, run, etc and var\lib, as decision 134 says ('no service, group or folder'); acceptance.exe makes its own folder first and --clean refuses a machine without it, so it never removes an installation the run did not make; windows-acceptance-record refuses a record whose third line is not Windows 11; sopsage's Windows test runs in CI's Windows job; commands.md gives storage.directories' and secrets.identity's Windows answers; the operating page names the layout's releases, rendered secrets, machine key and task logs, and scm.accounts' LocalSystem exception; the authoring page links it; doctor's comment on the sops floor says Windows needs sops 3.9.
+- n: 11
+  at: "2026-12-19T23:59:16Z"
+  note: |-
+    From the review, left as they are: p8#5 (the removal report under a native runtime) is not built in P8: it changes RemoveReport's volumes_kept for launchd too, and waits for the owner. Morzer's stop mark is not carried across the run's restart: the restart covers a service held by hand, whose disabled start type SCM keeps in the same registry entry as the display name the mark is. The run's release is synthetic, with no image payload, secret or hook, and is copied in place of install.ps1, as decision 134 narrows RFC 0079 section 6's list. NoDefaultCurrentDirectoryInExePath (RFC 0079 p0#32) is set in the manager's environment, so what it starts, sops, PowerShell and schtasks, never searches the current folder either; SCM starts the services, so they do not inherit it. The record is written beside acceptance.exe, and phase 1's output kept in %ProgramData%\morzer-acceptance\phase1.txt.
+- n: 12
+  at: "2026-12-20T00:02:53Z"
+  note: |-
+    Correcting p8#10: --purge keeps the removal's own record, its attestation and its journal, and lists both (remove.go keptAfterRemoval), so the run checks that nothing of the installation is left under opt, run and etc, and nothing under var\lib\<installation> but attestations and manager. Measured on the VM: the first purge left exactly those.
+- n: 13
+  at: "2026-12-20T00:05:19Z"
+  note: |-
+    Evidence after the review, 2026-12-20, same VM: just windows-acceptance-build 0.27.0 at afa7aca0 in a clean worktree; --clean refused the machine before the run (no %ProgramData%\morzer-acceptance); phase 1 passed (doctor 57 ok, 3 warnings, storage.directories now comparing access lists on the real tree); after the restart phase 2 passed, removed with --purge, and the VM held no Morzer.* service or group, %ProgramData%\morzer, %ProgramFiles%\morzer or the run's folder. windows-acceptance-record kept the 495-line record and refused one whose third line was Windows 10. On the VM: TestWindowsDirectoriesAreJudgedByTheirAccessList red with the access-list comparison taken out, green with it; TestWindowsEncryptsThroughStandardInput red with --encrypt, green with encrypt; the ops Remedies|Identity and sopsage Windows tests green. On Linux, four breaks of the identity and folder checks each failed their tests.
+- n: 14
+  at: "2026-12-20T00:05:19Z"
+  review: |-
+    21 findings: 13 fixed, 5 logged (p8#9-p8#12), 3 already logged (p8 plan, p8#4, p8#6)
+- n: 15
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T00:23:21Z"
+  attempt: 1
+  claim: |-
+    installation remove --purge leaves the lock files it held under var\lib\<installation>\manager\locks (attestations, deployment, facts, release-store), empty, and does not list them; Windows cannot delete a file the removal still has open (VM, 2026-12-20)
+  evidence: tools/winacceptance/main.go:716-740
+  action: decided
+  proposal: |-
+    ASSUMED: a purge leaves the empty lock files it held under manager\locks, unlisted, beside the journal and attestation it keeps of itself; the Windows acceptance run accepts them and nothing else there
+  options:
+  - |-
+    take them away after the locks are released, at the process's end: a second removal could be holding them
+  - list them among what the removal kept
+  lean: leave them, unlisted
+- n: 16
+  at: "2026-12-20T00:25:10Z"
+  note: |-
+    After #838's first review, VM 2026-12-20 at 3bf2749d: a morzer.exe stamped with another commit is refused before init; --after-reboot run without a restart is refused naming the boot time and the first phase's end; --clean in the middle of a run took away the services, group, tasks, tree and manager; the full run passed across a restart (Windows started 10 s after the first phase ended; app automatic, worker on demand), the record was written after the clean, and windows-acceptance-record kept it. The first purge left four empty lock files under manager\locks, which the run now accepts (p8#15).

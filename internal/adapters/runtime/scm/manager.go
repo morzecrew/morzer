@@ -624,8 +624,8 @@ func (m *manager) dropRuns(ctx context.Context) error {
 	return nil
 }
 
-// sweep removes every definition and record, and each task's run folder,
-// once SCM holds no service of the installation: a removal that deleted a
+// sweep removes every definition and record, the copies of morzer.exe, and
+// each task's run folder, once SCM holds no service of the installation: a removal that deleted a
 // service and could not remove its files leaves them for the next to find.
 func (m *manager) sweep() error {
 	names, err := m.host.Services(prefix(m.product))
@@ -640,6 +640,11 @@ func (m *manager) sweep() error {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return domain.Internal(err, "cannot remove %s", path)
 		}
+	}
+	// The copies of morzer.exe the services ran: with no service left,
+	// nothing runs them, and no prune would come for them.
+	if err := os.RemoveAll(filepath.Join(m.dir, "bin")); err != nil {
+		return domain.Internal(err, "cannot remove the copies of morzer.exe in %s", m.dir)
 	}
 	// And the folder of each task's run, with what it made there: the
 	// run's account may make folders, and links, which RemoveAll removes

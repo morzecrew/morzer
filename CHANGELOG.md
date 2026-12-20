@@ -123,6 +123,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Type `theme` in `Ctrl+P` to choose: it applies at once and is kept in
   `/etc/morzer-console.yaml`, or in `$XDG_DATA_HOME/morzer/etc` for a user's
   own installations.
+- The acceptance run on Windows 11, which a release's Windows archive needs:
+  `just windows-acceptance-build <version>` builds it, and
+  `just windows-acceptance-record <version> <record>` keeps its record.
+  The docs' Running on Windows page is how to run an installation there
+  (RFC 0074 P8).
 
 ### Changed
 
@@ -184,6 +189,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On Windows, `init` found no `sops.exe` beside `morzer.exe` when it ran in a
+  folder that held another one, as the installation guide's download leaves
+  it: Windows searches that folder first. The manager now searches its own
+  folder and the machine's `PATH` alone.
+- On Windows, every write of the secret state, and `doctor`'s probe of sops,
+  failed, since sops was given `/dev/stdin`. It now reads standard input
+  through `sops encrypt`.
+- On Windows, preflight warned on every operation that each managed folder
+  was mode 0777, and `doctor` that the machine key was 0444, naming `chmod`.
+  A folder is checked for being there, the tree's access list guarding it,
+  and the key's access list is compared as `init` writes it.
+- Under `scm`, `installation remove` left the copy of `morzer.exe` the
+  services ran. It is removed with the last service.
 - A release that declares no `database_schema_max` is taken to read no schema
   the manager knows, where the schema check was skipped for it (#789). Once a
   schema is recorded, `morzer rollback` to such a release is refused, naming

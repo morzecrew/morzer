@@ -176,7 +176,8 @@ same holds there: nothing isolates it, and the network is the release's. A
 service runs as an account of its own, which reads only the secrets its
 service takes, or as LocalSystem, which has the whole machine. A secret's
 `owner` is not enforced on Windows; who reads a secret is the services it
-names. Every field is in [`runtimes.scm`](../reference/manifest.md#scm).
+names. Every field is in [`runtimes.scm`](../reference/manifest.md#scm),
+and running one is in [running on Windows](../operating/running-on-windows.md).
 
 ## One release for Linux and a Mac
 
@@ -305,6 +306,17 @@ A schedule takes the forms launchd runs exactly; see
 - **The launchd runtime** is tested on every change against stand-ins for
   `launchctl` and `dscl`, which run nothing. No acceptance run on a Mac has
   covered it yet, so no native installation is verified on Apple silicon.
+- **On Windows**, every change runs the Windows halves of the unit tests, the
+  Task Scheduler adapter and the scm runtime against a hosted Windows runner's
+  real Task Scheduler and Service Control Manager, and `install.ps1`. Every
+  release that ships a Windows archive has passed the acceptance run by hand
+  on a Windows 11 that held no morzer, across a restart: init, apply, status,
+  a task, an update that restarts only the service it changed, rollback,
+  `doctor`, stop and start with a service held by hand, and after the restart,
+  the services back, the hold kept, and a removal that leaves no service,
+  group or scheduled task. Its record, with the Windows edition and build, is
+  committed in the release's pull request. A release without that record
+  ships no Windows archive.
 
 Intel Macs are not supported: the macOS build is `darwin/arm64` only, and
 `install.sh` refuses on one. A shell under Rosetta on Apple silicon gets the
