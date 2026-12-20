@@ -326,6 +326,266 @@ func TestARestoreThatWouldSkipTheDatabaseIsRefusedBeforeAnythingChanges(t *testi
 	assert.Equal(t, "the-quarterly-report.pdf", h.Runtime.VolumeContents["demo_uploads"])
 }
 
+// Under a release with no restore operation a restore puts back the volumes
+// alone, and `--component volumes` out of a backup that holds none puts back
+// nothing. The backup engine refused it only as it began to restore, with the
+// services stopped. It is refused before anything stops, naming what the
+// backup holds, and the refusal is not journaled as a restore (#814).
+func TestARestoreOfVolumesFromABackupWithNoneIsRefusedBeforeAnythingStops(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, withoutRestoreHook)
+	h.Runtime.Storage = ports.ProjectStorage{}
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	manifest, err := h.Deps.Backup.Inspect(ctx, refs[0])
+	require.NoError(t, err)
+	require.Empty(t, manifest.VolumeRecords(), "the backup holds a volume")
+	require.True(t, manifest.HoldsProductData(), "the backup holds nothing to restore at all")
+	h.Runtime.Calls = nil
+
+	result, err := restoreAll(h, inst, ports.ComponentVolumes)
+
+	require.Error(t, err, "a restore that put back nothing went ahead")
+	refusal := domain.AsError(err)
+	assert.Contains(t, refusal.Message, "backup "+refs[0].ID+" holds no volumes, and release "+
+		h.Release.Version().String()+" declares no restore operation to put back the rest")
+	assert.Contains(t, refusal.Hint, "declares a `restore` operation")
+	assert.NotContains(t, refusal.Hint, "--component volumes", "the refusal named a restore that puts back nothing")
+	assert.Empty(t, result.Record.ID, "the refusal was journaled as a restore, so it came from a step")
+	records, err := h.Deps.State.Operations(ctx, ports.Filter{})
+	require.NoError(t, err)
+	for _, rec := range records {
+		assert.NotEqual(t, domain.OpTypeRestore, rec.Type, "the refusal left a restore record")
+	}
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a restore that was refused")
+}
+
+// The same restore journaled before that refusal existed and cut off before it
+// stopped anything is refused on `--resume` as a fresh one is, before the
+// services stop. Its remedy is the refusal's own: only a release with a
+// restore operation puts the backup back, and the fresh restore a resume
+// would name, of the volumes again, puts back nothing (#814).
+func TestAResumeOfVolumesFromABackupWithNoneIsRefusedBeforeAnythingStops(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, withoutRestoreHook)
+	h.Runtime.Storage = ports.ProjectStorage{}
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+		To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID, "components": "volumes"},
+		Steps: []domain.StepRecord{
+			{ID: "verify-backup", Status: domain.StepInterrupted, Restartable: true},
+			{ID: "stop-services", Status: domain.StepPending, Restartable: true},
+		},
+	}))
+	h.Runtime.Calls = nil
+
+	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+
+	require.Error(t, err, "a resume that put back nothing went ahead")
+	assert.Contains(t, err.Error(), "holds no volumes")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that was refused")
+	hint := domain.AsError(err).Hint
+	assert.Contains(t, hint, "declares a `restore` operation")
+	assert.NotContains(t, hint, "volumes alone", "the refusal named a restore that puts back nothing")
+}
+
+// otherKey is an age identity no backup in a test was encrypted to.
+func otherKey(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "other.key")
+	_, err := sopsage.GenerateIdentity(path)
+	require.NoError(t, err)
+	return path
+}
+
+// stepStatuses is a record's steps by id.
+func stepStatuses(rec domain.OperationRecord) map[string]domain.StepStatus {
+	out := map[string]domain.StepStatus{}
+	for _, step := range rec.Steps {
+		out[step.ID] = step.Status
+	}
+	return out
+}
+
+// A restore given a key the backup is not encrypted to, or none on a machine
+// whose own key is not a recipient -- a rebuilt one -- stopped the services and
+// failed as it decrypted the first component, past the point of no return. The
+// key is tried on each component's header at check-space, before anything
+// stops, and the refusal names --identity; the right key then gets through
+// (#815).
+func TestARestoreWhoseKeyCannotDecryptTheBackupIsRefusedBeforeAnythingStops(t *testing.T) {
+	for name, tc := range map[string]struct {
+		// refuse sets the restore up to be refused and returns the key
+		// it passes, and the key that gets through.
+		refuse func(t *testing.T, h *harness) (given, right string)
+	}{
+		"--identity names a key that is not a recipient": {func(t *testing.T, h *harness) (string, string) {
+			return otherKey(t), ""
+		}},
+		"the machine's own key is not a recipient": {func(t *testing.T, h *harness) (string, string) {
+			old := filepath.Join(t.TempDir(), "old.key")
+			raw, err := os.ReadFile(h.Paths.AgeIdentityFile())
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(old, raw, 0o600))
+			_, err = sopsage.GenerateIdentity(h.Paths.AgeIdentityFile())
+			require.NoError(t, err)
+			return "", old
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			h, inst := hookedHarness(t, nil)
+			_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+			require.NoError(t, err)
+			given, right := tc.refuse(t, h)
+			h.Runtime.VolumeContents["demo_uploads"] = "written-since-the-backup"
+			h.Runtime.Calls = nil
+
+			result, err := ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+				Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID, IdentityFile: given,
+			})
+
+			require.Error(t, err, "a restore whose key cannot decrypt the backup went ahead")
+			assert.Contains(t, domain.AsError(err).Hint, "--identity")
+			assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a restore that was refused")
+			steps := stepStatuses(result.Record)
+			assert.Equal(t, domain.StepFailed, steps["check-space"], "the refusal did not come from check-space")
+			assert.Equal(t, domain.StepPending, steps["stop-services"], "the services were stopped first")
+			assert.Equal(t, "written-since-the-backup", h.Runtime.VolumeContents["demo_uploads"], "a volume was written")
+
+			_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+				Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID, IdentityFile: right,
+			})
+			require.NoError(t, err, "the key the backup is encrypted to was refused")
+			assert.Equal(t, "the-quarterly-report.pdf", h.Runtime.VolumeContents["demo_uploads"])
+		})
+	}
+}
+
+// Another installation's backup was refused by the backup engine only as it
+// began to restore, with the services stopped. A restore refuses it before
+// anything stops, as a return does, and before the journal records a
+// restore; --allow-cross-installation still restores it.
+func TestARestoreOfAnotherInstallationsBackupIsRefusedBeforeAnythingStops(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, nil)
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	ownedBy(t, refs[0], "inst_other")
+	h.Runtime.Calls = nil
+
+	result, err := restoreAll(h, inst)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "belongs to installation inst_other")
+	assert.Empty(t, result.Record.ID, "the refusal was journaled as a restore, so it came from a step")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a restore that was refused")
+
+	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID, AllowCrossInstallation: true,
+	})
+	require.NoError(t, err, "--allow-cross-installation did not restore it")
+}
+
+// ownedBy rewrites a backup's manifest on disk to name another installation.
+func ownedBy(t *testing.T, ref ports.BackupRef, installationID string) {
+	t.Helper()
+	path := filepath.Join(ref.Path, ports.BackupManifestFileName)
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var manifest map[string]any
+	require.NoError(t, json.Unmarshal(raw, &manifest))
+	manifest["installation_id"] = installationID
+	raw, err = json.Marshal(manifest)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+}
+
+// A restore of another installation's backup journaled before that refusal
+// existed, and cut off before it stopped anything, is refused on `--resume` as
+// a fresh one is, pointing at the fresh restore that names the choice, since
+// a resume keeps the one it was started with.
+func TestAResumeOfAnotherInstallationsBackupIsRefusedBeforeAnythingStops(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, nil)
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	ownedBy(t, refs[0], "inst_other")
+	steps := []domain.StepRecord{{ID: "verify-backup", Status: domain.StepInterrupted, Restartable: true}}
+	for _, id := range []string{"check-compatibility", "check-space", "stop-services", "restore-volumes",
+		"restore-data", "reapply-release", "smoke-test"} {
+		steps = append(steps, domain.StepRecord{ID: id, Status: domain.StepPending})
+	}
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+		To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID}, Steps: steps,
+	}))
+	h.Runtime.Calls = nil
+
+	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+
+	require.Error(t, err, "a resume of another installation's backup went ahead")
+	assert.Contains(t, err.Error(), "belongs to installation inst_other")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that was refused")
+	assert.Contains(t, domain.AsError(err).Hint,
+		"`morzer restore --backup "+refs[0].ID+" --allow-cross-installation --force --confirm "+inst.ID+"`")
+}
+
+// A restore cut off after its check and before it stopped anything asks about
+// the key again when it resumes: the key's path is not journaled, and the one
+// the resume is given may not be the one the restore was (#815).
+func TestAResumeThatStoppedNothingChecksTheKeyAgain(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, nil)
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	var steps []domain.StepRecord
+	for _, id := range []string{"verify-backup", "check-compatibility", "check-space"} {
+		steps = append(steps, domain.StepRecord{ID: id, Status: domain.StepSucceeded, Restartable: true})
+	}
+	for _, id := range []string{"stop-services", "restore-volumes", "restore-data", "reapply-release", "smoke-test"} {
+		steps = append(steps, domain.StepRecord{ID: id, Status: domain.StepPending})
+	}
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+		To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID}, Steps: steps,
+	}))
+	h.Runtime.Calls = nil
+
+	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID, IdentityFile: otherKey(t),
+	})
+
+	require.Error(t, err, "a resume whose key cannot decrypt the backup went ahead")
+	assert.Contains(t, domain.AsError(err).Hint, "--identity")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that was refused")
+
+	resumed, err := ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+	require.NoError(t, err, "the resume with the machine's key was refused")
+	assert.Equal(t, "op-earlier", resumed.Record.ID)
+}
+
 // backupHookElsewhere narrows the backup hook to a platform this host is not,
 // so a backup taken here holds the volumes and nothing the hook wrote.
 func backupHookElsewhere(t *testing.T, dir string) {

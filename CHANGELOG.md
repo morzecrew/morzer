@@ -243,6 +243,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migrated database. Each step's journal record now carries it as
   `no_return`.
 
+- `morzer restore` and `morzer rollback --restore` refuse a key that cannot
+  decrypt the backup, the one `--identity` names or this machine's own,
+  before anything stops, naming `--identity` (#815). Only the header of each
+  encrypted component the restore reads is read. `morzer restore` refuses
+  before anything stops another installation's backup without
+  `--allow-cross-installation` too, and a backup holding no volumes under a
+  release that declares no `restore` operation (#814). Each was refused only
+  once the services had stopped, and the restore then needed a person.
 - A restore, a `rollback --restore` or an update stopped by ctrl-C, a
   SIGTERM or `--timeout` once past its point of no return now holds back
   `apply`, `start`, the start at boot and every other command a crashed one

@@ -184,9 +184,9 @@ func returnWithBackup(
 			return err
 		}
 		// As a restore's resume asks again: space and the helper can go
-		// while it waits.
+		// while it waits, and the key is the resume's own.
 		if prior != nil && stillServes(*prior) && !opts.DryRun {
-			if err := checkStagingSpace(ctx, d, returning(inst, targetRel), targetRel, ref, opts); err != nil {
+			if err := checkStaging(ctx, d, returning(inst, targetRel), targetRel, ref, opts); err != nil {
 				return err
 			}
 		}

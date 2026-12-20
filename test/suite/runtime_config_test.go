@@ -189,7 +189,7 @@ func restoreWithoutTheHelper(t *testing.T, h *harness, engine ports.BackupEngine
 func TestARestorePullsAMissingVolumeHelper(t *testing.T) {
 	h := newHarness(t)
 	var helperAtSpaceCheck bool
-	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: fakes.NewBackup(), rt: h.Runtime,
+	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: h.Backup, rt: h.Runtime,
 		helperAtSpaceCheck: &helperAtSpaceCheck})
 
 	_, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
@@ -206,7 +206,7 @@ func TestARestorePullsAMissingVolumeHelper(t *testing.T) {
 // intervention, with the pull hint replaced by that one.
 func TestARestoreThatCannotPullTheHelperRefusesBeforeStopping(t *testing.T) {
 	h := newHarness(t)
-	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: fakes.NewBackup(), rt: h.Runtime})
+	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: h.Backup, rt: h.Runtime})
 	h.Runtime.Fail["Pull"] = domain.RuntimeError(nil, "injected: no network")
 	h.Runtime.Calls = nil
 
@@ -227,7 +227,7 @@ func TestARestoreThatCannotPullTheHelperRefusesBeforeStopping(t *testing.T) {
 // resume, before the stop.
 func TestAResumedRestoreAsksForTheHelperAgainBeforeStopping(t *testing.T) {
 	h := newHarness(t)
-	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: fakes.NewBackup(), rt: h.Runtime})
+	inst := restoreWithoutTheHelper(t, h, volumeBackup{Backup: h.Backup, rt: h.Runtime})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	h.Runtime.OnCall = func(method string) {
@@ -261,15 +261,15 @@ func TestAResumedRestoreAsksForTheHelperAgainBeforeStopping(t *testing.T) {
 // operator left them out, sends no machine to a registry for the helper.
 func TestARestoreThatWritesNoVolumePullsNoHelper(t *testing.T) {
 	cases := map[string]struct {
-		engine     func(*fakes.Runtime) ports.BackupEngine
+		engine     func(*harness) ports.BackupEngine
 		components []ports.Component
 	}{
 		"a backup holding no volume": {
-			engine: func(*fakes.Runtime) ports.BackupEngine { return fakes.NewBackup() },
+			engine: func(h *harness) ports.BackupEngine { return h.Backup },
 		},
 		"volumes left out": {
-			engine: func(rt *fakes.Runtime) ports.BackupEngine {
-				return volumeBackup{Backup: fakes.NewBackup(), rt: rt}
+			engine: func(h *harness) ports.BackupEngine {
+				return volumeBackup{Backup: h.Backup, rt: h.Runtime}
 			},
 			components: []ports.Component{ports.ComponentDatabase},
 		},
@@ -277,7 +277,7 @@ func TestARestoreThatWritesNoVolumePullsNoHelper(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
-			inst := restoreWithoutTheHelper(t, h, tc.engine(h.Runtime))
+			inst := restoreWithoutTheHelper(t, h, tc.engine(h))
 
 			_, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
 				Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID,
