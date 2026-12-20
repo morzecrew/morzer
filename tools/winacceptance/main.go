@@ -121,7 +121,10 @@ func start(arg string) int {
 	r.out = io.MultiWriter(os.Stdout, &r.record)
 	switch arg {
 	case "--clean":
-		r.clean()
+		if err := r.clean(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
 		return 0
 	case "--after-reboot":
 		err = r.second()
@@ -156,6 +159,11 @@ func (r *run) first() error {
 		}
 	}
 	r.info("no morzer on this machine")
+	// The run's own folder marks the machine as this run's: --clean takes
+	// away nothing on a machine that does not have it.
+	if err := os.MkdirAll(r.work, 0o755); err != nil {
+		return err
+	}
 
 	r.step("installing the manager, and sops beside it")
 	for _, name := range []string{"morzer.exe", "sops.exe"} {
@@ -193,7 +201,7 @@ func (r *run) first() error {
 	}
 
 	r.step("init and apply")
-	if _, err := r.manager("init", "--release", r.bundlePath("1.0.0"), "--no-recovery-recipient", "--allow-unencrypted-disk"); err != nil {
+	if _, err := r.manager("init", "--release", r.bundlePath("1.0.0"), "--no-recovery-recipient"); err != nil {
 		return err
 	}
 	if _, err := r.manager("apply"); err != nil {
@@ -334,20 +342,22 @@ func (r *run) second() error {
 	if err != nil {
 		return err
 	}
-	if _, err := r.manager("installation", "remove", "--force", "--confirm", id); err != nil {
+	if _, err := r.manager("installation", "remove", "--purge", "--force", "--confirm", id); err != nil {
 		return err
 	}
 	if left := r.leftovers(); len(left) > 0 {
 		return fmt.Errorf("installation remove left %s", strings.Join(left, "; "))
 	}
-	r.info("no service, group, scheduled task, release, definition or copy of morzer.exe of it is left")
+	r.info("no service, group, scheduled task or folder of it is left")
 
 	fmt.Fprintf(r.out, "\n%s\n", passed)
 	record := filepath.Join(r.here, "acceptance-v"+version+".txt")
 	if err := os.WriteFile(record, r.record.Bytes(), 0o644); err != nil { //nolint:gosec // a record for the operator to read
 		return err
 	}
-	r.clean()
+	if err := r.clean(); err != nil {
+		return err
+	}
 	fmt.Printf("\nrecorded %s: copy it to the checkout and run just windows-acceptance-record %s <that file>\n", record, version)
 	return nil
 }
@@ -656,27 +666,10 @@ func (r *run) leftovers() []string {
 		strings.Contains(strings.ToLower(string(out)), strings.ToLower(`\Morzer\`+product+`\`)) {
 		left = append(left, `scheduled tasks under \Morzer\`+product)
 	}
-	// What a removal keeps without --purge, it names: the data, backups,
-	// attestations, journal and machine key, and the services' logs. What
-	// it takes is the releases, the run folder, and the services'
-	// definitions and the copies of morzer.exe they ran.
-	for _, dir := range []string{
-		filepath.Join(r.tree, "opt", product),
-		filepath.Join(r.tree, "run", product),
-	} {
-		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
-			left = append(left, dir)
-		}
-	}
-	// Any other folder of the installation's is left empty: the runtime's
-	// definitions and copies among them.
-	kept := map[string]bool{"attestations": true, "backups": true, "data": true, "logs": true, "manager": true}
-	state := filepath.Join(r.tree, "var", "lib", product)
-	entries, _ := os.ReadDir(state)
-	for _, e := range entries {
-		dir := filepath.Join(state, e.Name())
-		if inner, err := os.ReadDir(dir); !kept[e.Name()] && (err != nil || len(inner) > 0) {
-			left = append(left, dir)
+	for _, dir := range []string{"opt", "run", "etc", filepath.Join("var", "lib")} {
+		path := filepath.Join(r.tree, dir, product)
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			left = append(left, path)
 		}
 	}
 	return left
@@ -684,8 +677,12 @@ func (r *run) leftovers() []string {
 
 // clean takes away what a run left: the installation, whatever of it a
 // failed removal kept, the manager it installed and its own folder. Each part
-// was made by this run, which refused a machine that had any of them.
-func (r *run) clean() {
+// was made by this run, which refused a machine that had any of them, and made
+// its own folder before anything else: without that folder, clean refuses.
+func (r *run) clean() error {
+	if _, err := os.Stat(r.work); err != nil {
+		return fmt.Errorf("%s is not there, so nothing here is an acceptance run's: clean takes nothing away", r.work)
+	}
 	if id, err := r.installationID(); err == nil {
 		_, _ = r.manager("installation", "remove", "--force", "--confirm", id)
 	}
@@ -704,6 +701,7 @@ func (r *run) clean() {
 			fmt.Fprintf(os.Stderr, "remove %s: %v\n", dir, err)
 		}
 	}
+	return nil
 }
 
 func writeFile(path string, data []byte) error {

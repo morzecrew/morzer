@@ -441,7 +441,8 @@ windows-acceptance-build version:
     GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
         -ldflags "-s -w -X main.version={{version}} -X main.commit=${head}" \
         -o "$out/acceptance.exe" ./tools/winacceptance
-    echo "built ${out}: copy morzer.exe and acceptance.exe to one folder on a Windows 11 that holds no morzer,"
+    echo "built ${out}: copy morzer.exe and acceptance.exe, with sops.exe, to one folder on a Windows 11"
+    echo "that holds no morzer and has BitLocker on, as step 4 of the Windows installation turns it on;"
     echo "run acceptance.exe from an elevated prompt, restart, then run acceptance.exe --after-reboot"
 
 # Check the record a Windows acceptance run wrote, and keep it for the release.
@@ -453,6 +454,8 @@ windows-acceptance-record version file:
         { echo "{{file}} is a run of another version: $(head -1 "{{file}}")"; exit 1; }
     grep -qx "commit $(git rev-parse HEAD)" "{{file}}" ||
         { echo "{{file}} ran at another commit: $(grep -m1 '^commit ' "{{file}}")"; exit 1; }
+    sed -n 3p "{{file}}" | grep -q '^Windows 11 ' ||
+        { echo "{{file}} ran on another Windows than Windows 11: $(sed -n 3p "{{file}}")"; exit 1; }
     [ "$(tail -1 "{{file}}")" = "the acceptance run passed" ] ||
         { echo "{{file}} is not of a run that passed: $(tail -1 "{{file}}")"; exit 1; }
     mkdir -p .github/windows-acceptance
