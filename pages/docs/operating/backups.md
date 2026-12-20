@@ -449,12 +449,14 @@ Destructive, and it asks for two things:
 - `--identity`, when the backup was taken by a machine that no longer exists.
   A rebuilt machine has a new key that was never a recipient of the old
   machine's backups; the offline recovery key is what opens them. See
-  [recovering a lost machine](recovering-a-lost-machine.md).
+  [recovering a lost machine](recovering-a-lost-machine.md). A restore whose
+  key, the one `--identity` names or this machine's own, is not a recipient of
+  what it reads is refused before anything stops, naming `--identity`.
 - `--confirm <installation-id>`, typed out. A y/n prompt can be answered by
   reflex; an identifier you have to go and look up cannot.
 
-What it does, in order: verify the backup, check there is room to stage it,
-**stop the services** so nothing is writing, put back the volumes, run the release's restore hook, re-apply the
+What it does, in order: verify the backup, check there is room to stage it and
+that its key opens it, **stop the services** so nothing is writing, put back the volumes, run the release's restore hook, re-apply the
 release over the restored data, its migrations and then its services, and run
 the smoke test. The migrations bring a backup taken at an older schema forward
 to the installed release's, which is why a backup from an older release is
@@ -488,7 +490,9 @@ the installed release declares no `restore` operation, after a rollback to an
 older release say: only the release's restore hook puts them back, and a
 restore that put back the volumes alone would leave the database as it was.
 Restore under a release that declares one, or name the components:
-`--component volumes` puts back the volumes alone.
+`--component volumes` puts back the volumes alone. Without that operation the
+volumes are all a restore puts back, so a backup with none is refused before
+anything stops too, whatever `--component` names.
 
 !!! warning "A failed restore needs a human"
 
@@ -568,8 +572,9 @@ names the command.
 
 ### Restoring another machine's backup
 
-Refused by default. Backups are stamped with the installation they came from,
-and restoring one deployment's data over another is almost always a mistake.
+Refused by default, before anything stops. Backups are stamped with the
+installation they came from, and restoring one deployment's data over another
+is almost always a mistake.
 
 If the machine is a rebuild of the one the backup came from, the right answer is
 [`installation import`](../reference/installation-commands.md), which restores
