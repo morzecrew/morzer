@@ -417,12 +417,14 @@ func TestNoUnitsMeansNoStepUnitsAndAWarning(t *testing.T) {
 	assert.NoDirExists(t, h.Paths.BootDir())
 	assert.Contains(t, bootWarnings(h), "the release's boot steps killswitch, modules are not installed")
 
-	// And a machine with no systemd running, whatever its unit files.
+	// A tree under --root, as the suite's is, gets no units at all, and is
+	// not told to install its steps, which would install none (#858). ops'
+	// own tests read the machine's tree with no systemd running.
 	h = withSteps(t, "demo", twoBootSteps)
 	h.Supervisor.Present = false
 	applyBaseline(t, h)
 	assert.Empty(t, stepUnits(h))
-	assert.Contains(t, bootWarnings(h), "the release's boot steps killswitch, modules are not installed")
+	assert.NotContains(t, bootWarnings(h), "boot steps")
 }
 
 // Enablement is the operator's (decision 33): a step unit they disabled stays

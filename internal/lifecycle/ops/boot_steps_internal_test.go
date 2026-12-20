@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/test/fakes"
@@ -52,4 +54,64 @@ func TestInstallUnitsOutlastsTheStepsItStops(t *testing.T) {
 	}
 	step := stepInstallUnits(&Deps{}, "demo", ports.EnableAll)
 	assert.GreaterOrEqual(t, step.Timeout, 2*time.Minute+stops)
+}
+
+// currentOnly is state that holds a current release and nothing else.
+type currentOnly struct {
+	ports.StateStore
+	record domain.ReleaseRecord
+}
+
+func (s currentOnly) CurrentRelease(context.Context) (domain.ReleaseRecord, error) {
+	return s.record, nil
+}
+
+// A tree under --root gets no units (#821), so apply does not warn that its
+// release's boot steps are not installed, and doctor's system.boot-steps says
+// it runs none, as system.units does, rather than give a remedy that installs
+// nothing (#858). The machine's tree with no systemd is told what it was.
+func TestATreeUnderRootIsNotToldToInstallItsBootSteps(t *testing.T) {
+	ctx := context.Background()
+	rel := diffBundle(t, "steps", func(dir string) {
+		manifest := filepath.Join(dir, "manifest.yaml")
+		raw, err := os.ReadFile(manifest)
+		require.NoError(t, err)
+		raw = []byte(strings.Replace(string(raw), `min_manager_version: "0.0.0"`,
+			`min_manager_version: "`+domain.BootMinManagerVersion+`"`, 1))
+		raw = append(raw, "\nboot:\n  - name: modules\n    stage: before-services\n    command: [hooks/boot-step]\n"...)
+		require.NoError(t, os.WriteFile(manifest, raw, 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "hooks", "boot-step"), []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // a hook
+	})
+	sup := fakes.NewSupervisor()
+	sup.Present = false
+	inst := domain.Installation{Product: "demo"}
+	run := func(paths domain.Paths) (events.CheckResult, []string) {
+		bus := events.NewBus()
+		var warnings []string
+		defer bus.SubscribeFunc(func(e events.Event) {
+			if e.Level == events.LevelWarn {
+				warnings = append(warnings, e.Message)
+			}
+		})()
+		d := &Deps{Platform: "linux", Paths: paths, Supervisor: sup, Bus: bus,
+			State: currentOnly{record: domain.ReleaseRecord{Name: "demo", Root: rel.Root}}}
+		require.NoError(t, d.writeUnits(ctx, inst))
+		return d.checkBootSteps(inst).Run(ctx), warnings
+	}
+
+	under, warned := run(domain.PathsUnder(t.TempDir(), "demo"))
+	assert.Empty(t, warned, "apply told a tree under --root to install its boot steps")
+	assert.Equal(t, events.CheckOK, under.Status, under.Message)
+	assert.Equal(t, "a tree under --root runs none of the release's boot steps, modules: systemd would run them "+
+		"as root, and only the machine's tree is protected for that", under.Message)
+	assert.Empty(t, under.Remedy)
+	assert.True(t, under.Stated, "doctor's folded view hides why the steps do not run")
+
+	machine, warned := run(domain.DefaultPaths("demo"))
+	assert.Equal(t, []string{"the release's boot steps modules are not installed: this machine manages no " +
+		"systemd units; `morzer init --repair --install-units` installs them"}, warned)
+	assert.Equal(t, events.CheckWarn, machine.Status, machine.Message)
+	assert.Equal(t, "the release's boot steps modules are not installed: this machine manages no systemd units",
+		machine.Message)
+	assert.Equal(t, bootRemedyRepair, machine.Remedy)
 }

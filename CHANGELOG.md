@@ -207,6 +207,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   since they carry the machine's names, and `installation remove` names
   them: where the machine holds an installation of the same product,
   `morzer init --repair --install-units` writes its own back.
+- For a tree under `--root`, a release's boot steps were reported as not
+  installed, by `apply` and by `doctor`'s `system.boot-steps`, with
+  `morzer init --repair --install-units` as the remedy, which installs nothing
+  for such a tree (#858). `apply` no longer warns there, and
+  `system.boot-steps` says, without `--verbose`, that a tree under `--root`
+  runs none of the release's boot steps, as `system.units` says it gets no
+  units.
 - `installation remove` under launchd, and under scm on Windows, said it kept
   the named volumes of the runtime's project, which neither has, and did not
   say it kept the services' logs. It now lists the logs folder,
