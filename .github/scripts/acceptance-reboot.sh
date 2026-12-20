@@ -43,38 +43,56 @@ fi
 
 # remove takes the installation, its jobs and its directories away, as the end
 # of the run, whether or not the checks passed: it is the one installation on
-# this Mac whose jobs a test left in /Library/LaunchDaemons.
+# this Mac whose jobs a test left in /Library/LaunchDaemons. Only the run's
+# own: the Mac's installation of demo is the run's while the run's directory
+# holds the mark the first phase left once it had found none, and while demo
+# is the installation the first phase recorded. A first phase from before #821
+# installed under a root of its own, in the run's directory, and that is what
+# goes for it.
 remove() {
 	local status=$?
 	step "removing the restart's installation and its jobs"
-	local id=""
-	[ ! -x "${MORZER}" ] ||
-		id=$("${MORZER}" --product demo --json status 2>/dev/null | jq -r '.data.installation_id // empty' || true)
-	if [ -n "${id}" ]; then
-		"${MORZER}" --product demo installation remove --force --purge --confirm "${id}" >/dev/null 2>&1 ||
-			info "installation remove failed; the jobs below are removed by hand"
+	local tree=() id="" recorded="" ours=""
+	if [ -d "${REBOOT_DIR}/root" ]; then
+		tree=(--root "${REBOOT_DIR}/root") ours=1
+	elif [ -e "${REBOOT_DIR}/machine-tree" ]; then
+		tree=(--product demo) ours=1
 	fi
-	local label
-	for label in "${JOBS[@]}"; do
-		[ -e "/Library/LaunchDaemons/${label}.plist" ] || continue
-		launchctl bootout "system/${label}" >/dev/null 2>&1 || true
-		rm -f -- "/Library/LaunchDaemons/${label}.plist"
-	done
-	rm -f -- /etc/newsyslog.d/"${BOOT_JOB}".conf
-	# What a purge keeps, the removal's own record, and whatever a failed
-	# removal left, are this run's only while its directory is there: the
-	# first phase made it once it had found no installation of demo.
+	[ -z "${ours}" ] || [ ! -x "${MORZER}" ] ||
+		id=$("${MORZER}" "${tree[@]}" --json status 2>/dev/null | jq -r '.data.installation_id // empty' || true)
+	[ ! -f "${REBOOT_DIR}/installation-id" ] || recorded=$(cat "${REBOOT_DIR}/installation-id")
+	if [ -n "${ours}" ] && [ -n "${recorded}" ] && [ -n "${id}" ] && [ "${id}" != "${recorded}" ]; then
+		info "demo is installation ${id}, not the run's ${recorded}, so it is left alone"
+		ours=""
+	fi
+	if [ -n "${ours}" ]; then
+		if [ -n "${id}" ]; then
+			"${MORZER}" "${tree[@]}" installation remove --force --purge --confirm "${id}" >/dev/null 2>&1 ||
+				info "installation remove failed; the jobs below are removed by hand"
+		fi
+		local label
+		for label in "${JOBS[@]}"; do
+			[ -e "/Library/LaunchDaemons/${label}.plist" ] || continue
+			launchctl bootout "system/${label}" >/dev/null 2>&1 || true
+			rm -f -- "/Library/LaunchDaemons/${label}.plist"
+		done
+		rm -f -- /etc/newsyslog.d/"${BOOT_JOB}".conf
+		# What a purge keeps, the removal's own record, and whatever a
+		# failed removal left.
+		[ ! -e "${REBOOT_DIR}/machine-tree" ] || rm -rf -- /etc/demo /var/lib/demo /opt/demo /var/run/demo
+	else
+		info "no installation of demo is marked as this run's in ${REBOOT_DIR}, so none is removed"
+	fi
 	case "${REBOOT_DIR}" in
-	/private/var/morzer-acceptance-reboot*)
-		[ ! -d "${REBOOT_DIR}" ] || rm -rf -- /etc/demo /var/lib/demo /opt/demo /var/run/demo
-		rm -rf -- "${REBOOT_DIR}"
-		;;
+	/private/var/morzer-acceptance-reboot*) rm -rf -- "${REBOOT_DIR}" ;;
 	*) info "left ${REBOOT_DIR}, which is not where the first phase installs" ;;
 	esac
 	return "${status}"
 }
 trap remove EXIT
 [ "${1:-}" != --remove ] || exit 0
+[ -e "${REBOOT_DIR}/machine-tree" ] ||
+	fail "the first phase in ${REBOOT_DIR} installed no jobs on this Mac's own tree, as one from before #821 did under a root of its own: run both phases again"
 
 BOOT=$(sysctl -n kern.boottime | sed -E 's/^\{ sec = ([0-9]+),.*/\1/')
 [ -n "${BOOT}" ] || fail "cannot read when this Mac booted"
