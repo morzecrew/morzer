@@ -62,7 +62,6 @@ func TestReleaseHostDeletesWhatNoInstallationNames(t *testing.T) {
 	// this one's, are no job of the installation's.
 	h.f.jobs["dev.morzer.demo-backup"] = &fakeJob{path: "/x.plist", running: true, leaving: -1}
 	h.f.jobs["dev.morzer.demox.app"] = &fakeJob{path: "/y.plist", running: true, leaving: -1}
-	require.NoError(t, os.WriteFile(filepath.Join(h.r.daemonDir, "dev.morzer.demo.plist"), nil, 0o644))
 	require.NoError(t, h.r.ReleaseHost(ctx, "demo"))
 	assert.Equal(t, "other", h.f.dir[users]["_proxy"][mark])
 	require.NoError(t, h.r.ReleaseHost(ctx, "demo"))

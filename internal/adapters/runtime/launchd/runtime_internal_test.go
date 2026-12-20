@@ -479,6 +479,10 @@ func runsFor(t *testing.T, err error, label, root string) {
 func TestATreeIsRefusedWhileAnotherRunsItsProduct(t *testing.T) {
 	h := newHost(t)
 	other := h.otherTree(t)
+	// The manager's own jobs, which a tree's units would be, are no service of
+	// the product's.
+	h.f.jobs["dev.morzer.demo-backup"] = &fakeJob{path: filepath.Join(h.paths.VarDir, "manager", "backup.plist"),
+		running: true, leaving: -1}
 	require.NoError(t, other.r.ProbeTrees(ctx, other.paths), "nothing runs the product yet")
 	h.up(t)
 	h.f.jobs["dev.morzer.demo.extra"] = &fakeJob{path: filepath.Join(t.TempDir(), "extra.plist"), running: true, leaving: -1}
