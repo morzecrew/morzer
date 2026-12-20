@@ -440,8 +440,10 @@ func TestAnInstallationLeavesAnothersJobsAlone(t *testing.T) {
 		}
 	}
 	require.NoError(t, other.r.Stop(ctx, other.cfg, nil, 0))
+	require.NoError(t, other.r.Restart(ctx, other.cfg, nil))
+	require.NoError(t, other.r.Restart(ctx, other.cfg, []string{"app"}))
 	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
-	assert.Empty(t, h.f.took(), "a stop or a removal touched the other tree's jobs")
+	assert.Empty(t, h.f.took(), "a stop, a restart or a removal touched the other tree's jobs")
 	got, err := os.ReadFile(boot)
 	require.NoError(t, err)
 	assert.Equal(t, string(plist), string(got))
@@ -457,6 +459,32 @@ func TestAnInstallationLeavesAnothersJobsAlone(t *testing.T) {
 	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
 	other.up(t)
 	refusedFor(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}), "dev.morzer.demo.app", other.paths.Root())
+}
+
+// A job loaded from this tree's plist under a label another tree's plist at
+// boot names reads as the other's, as no Up of either leaves it: a removal
+// deletes the plist at boot of each job it lists, which is the other tree's
+// (#857).
+func TestAJobUnderAnotherTreesBootPlistIsLeftWithIt(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	other := h.otherTree(t)
+	label := Label("demo", "killswitch")
+	boot := filepath.Join(h.r.daemonDir, label+".plist")
+	plist, err := os.ReadFile(boot)
+	require.NoError(t, err)
+	own := filepath.Join(other.paths.VarDir, "launchd", label+".plist")
+	require.NoError(t, os.MkdirAll(filepath.Dir(own), 0o755))
+	require.NoError(t, os.WriteFile(own, plist, 0o644))
+	h.f.jobs[label] = &fakeJob{path: own, running: true, leaving: -1}
+	h.f.took()
+
+	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
+	assert.Empty(t, h.f.took(), "a removal booted out a job under the other tree's plist at boot")
+	got, err := os.ReadFile(boot)
+	require.NoError(t, err, "a removal deleted the other tree's plist at boot")
+	assert.Equal(t, string(plist), string(got))
 }
 
 // A task's run another tree has loaded is not this tree's to boot out, as a

@@ -213,12 +213,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#857). `init --root /srv/test acme` replaced the services of the machine's
   own `acme` installation, and `installation remove --root /srv/test acme`
   deleted them and, on Windows, their group `Morzer.acme`. The names stay,
-  and an installation now leaves another's alone: `apply`, and every command
-  that starts a service or runs a task, refuses, exit 3, a service the host's
-  service manager holds for an installation in another tree, naming that
-  tree, before it writes anything; a removal, a stop and `status` read none
-  of the other's services as their own; and on Windows the group stays while
-  a service of the product is left. The machine's installation refuses a
+  and an installation now leaves another's alone: `apply`, `start`, and
+  every other command that registers a service or runs a task, refuse,
+  exit 3, a service the host's service manager holds for an installation in
+  another tree, naming that tree, before they write anything; a removal, a
+  stop, a restart and `status` read none of the other's services as their
+  own; and on Windows the group stays while a service of the product is
+  left. The machine's installation refuses a
   tree's services the same way, which that tree's removal takes away.
 - For a tree under `--root`, a release's boot steps were reported as not
   installed, by `apply` and by `doctor`'s `system.boot-steps`, with

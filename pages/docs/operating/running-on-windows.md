@@ -73,10 +73,11 @@ Ask SCM about any of them with `sc.exe qc Morzer.<installation>.<service>` or
 
 A service's name, and its group's, name the installation alone, so a tree
 under `--root` and the machine's own installation of the same product share
-them, and only one of the two can run its services under SCM. `apply`, and
-every command that starts a service or runs a task, refuses, exit 3, a service
-SCM runs for the other one, naming its tree, before it registers anything.
-`installation remove` leaves the other one's services as they are, and the
+them, and only one of the two can run its services under SCM. `apply`,
+`start`, and every other command that registers a service or runs a task,
+refuse, exit 3, a service SCM runs for the other one, naming its tree, before
+they register anything. `stop`, `restart`, `status` and `installation remove`
+leave the other one's services as they are, and `installation remove` the
 group while any of them is there.
 
 ## Stop, start and restart
