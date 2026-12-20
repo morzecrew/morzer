@@ -685,8 +685,15 @@ func TestProbeTreesRefusesTheUnitsAnotherTreeWrote(t *testing.T) {
 	}
 	write(mine)
 	require.NoError(t, r.ProbeTrees(context.Background(), mine), "its own units")
+	// A parameter may name another tree's data, which makes the units no
+	// less this tree's.
+	data, err := environmentFile(map[string]string{"DEMO_DATA_DIR": mine.DataDir(),
+		"DEMO_PARAM_DATA_DIR": theirs.DataDir(), "DEMO_PARAM_SEED_DATA_DIR": theirs.DataDir()})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, parametersFile), data, 0o600))
+	require.NoError(t, r.ProbeTrees(context.Background(), mine), "a parameter naming another tree's data")
 	write(theirs)
-	err := r.ProbeTrees(context.Background(), mine)
+	err = r.ProbeTrees(context.Background(), mine)
 	require.ErrorIs(t, err, domain.ErrPreflight)
 	assert.Equal(t, "Quadlet runs the units in "+dir+" for the installation of demo under "+theirs.Root()+
 		", and a host runs demo from one tree only", domain.AsError(err).Message)
