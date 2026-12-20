@@ -182,9 +182,10 @@ func (r *Runtime) unitDir(product string) (string, error) {
 // for an installation in another tree: the unit directory, its files, and the
 // containers, networks and volumes they make are named by the product alone,
 // so the two trees would write each other's (#873). The units' parameter file
-// names the data directory of the tree that wrote them, as <RELEASE>_DATA_DIR;
-// a parameter, <RELEASE>_PARAM_<NAME>, may name any directory, another tree's
-// included, and names no tree. A host where the
+// names the data directory of the tree that wrote them, as <RELEASE>_DATA_DIR.
+// Every name in it is the release's prefix and a suffix, so that one is the
+// shortest name ending in _DATA_DIR: a parameter's, <RELEASE>_PARAM_<NAME>,
+// is longer, and may name any directory, another tree's included. A host where the
 // adapter cannot run refuses nothing here; Up refuses it.
 func (r *Runtime) ProbeTrees(_ context.Context, paths domain.Paths) error {
 	dir, err := r.unitDir(paths.Product)
@@ -195,14 +196,15 @@ func (r *Runtime) ProbeTrees(_ context.Context, paths domain.Paths) error {
 	if err != nil {
 		return domain.RuntimeError(err, "cannot read %s", filepath.Join(dir, parametersFile))
 	}
-	for name, value := range env {
-		if !strings.HasSuffix(name, "_DATA_DIR") || strings.Contains(name, "_PARAM_") {
-			continue
+	dataDir := ""
+	for name := range env {
+		if strings.HasSuffix(name, "_DATA_DIR") && (dataDir == "" || len(name) < len(dataDir)) {
+			dataDir = name
 		}
-		if root, ok := nativehost.Elsewhere(value, paths.VarDir, paths.Product); ok {
-			return nativehost.Runs("Quadlet", "the units in "+dir, root, paths.Product,
-				"stop its services with `systemctl --user stop` and delete that directory")
-		}
+	}
+	if root, ok := nativehost.Elsewhere(env[dataDir], paths.VarDir, paths.Product); ok {
+		return nativehost.Runs("Quadlet", "the units in "+dir, root, paths.Product,
+			"stop its services with `systemctl --user stop` and delete that directory")
 	}
 	return nil
 }
