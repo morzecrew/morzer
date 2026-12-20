@@ -1212,6 +1212,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#removing-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Removing it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2571,6 +2582,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#removing-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Removing it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#next" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2794,6 +2816,15 @@ rotates those.</p>
 </table>
 <p><code>doctor</code> runs none of the Docker Desktop checks under launchd, so a Mac where
 root has no docker <abbr title="Command-Line Interface">CLI</abbr> passes.</p>
+<h2 id="removing-it">Removing it<a class="headerlink" href="#removing-it" title="Permanent link">&para;</a></h2>
+<p><code>sudo morzer installation remove --force --confirm &lt;installation id&gt;</code> takes
+every service down and removes it, with the users and groups morzer created
+that no other installation names. It keeps the data, the backups, the
+attestations, the journal, the secret state, the machine key and
+<code>/var/lib/&lt;installation&gt;/logs</code>, the services' logs and its own jobs', and lists
+them; launchd has no named volumes, so it names none. <code>--purge</code> takes those
+too, all but the removal's own attestation and journal, which it lists. See
+<a href="../../reference/installation-commands/#installation-remove"><code>installation remove</code></a>.</p>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../../authoring/native-services/">Native services on a Mac</a> is what a

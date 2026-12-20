@@ -3542,7 +3542,7 @@ says so.</p>
 <td>removed</td>
 </tr>
 <tr>
-<td>named volumes</td>
+<td>named volumes, under Compose or Quadlet</td>
 <td><strong>kept</strong></td>
 <td>removed</td>
 </tr>
@@ -3573,6 +3573,11 @@ says so.</p>
 </tr>
 <tr>
 <td><code>/var/lib/&lt;product&gt;/data</code> and <code>backups</code></td>
+<td><strong>kept</strong></td>
+<td>removed</td>
+</tr>
+<tr>
+<td><code>/var/lib/&lt;product&gt;/logs</code>, the services' logs and the start at boot's under launchd or scm</td>
 <td><strong>kept</strong></td>
 <td>removed</td>
 </tr>
@@ -3610,7 +3615,9 @@ machine for good, pass <code>--purge</code>.</p>
 and attestations are the record that outlives the machine, and the removal adds
 its own statement to them.</p>
 <p>The command ends by saying what it kept and where; <code>--json</code> carries the same
-list as <code>data.kept</code>.</p>
+list as <code>data.kept</code>. <code>data.volumes_kept</code> says it kept the named volumes, which
+no path can say. Under launchd or scm, which have none, it is <code>false</code>, and the
+list names the logs instead.</p>
 <h4 id="the-record-it-leaves">The record it leaves<a class="headerlink" href="#the-record-it-leaves" title="Permanent link">&para;</a></h4>
 <p>Like other operations, the removal journals its steps and files a signed
 <a href="../attestations/">attestation</a>, which it pushes to the configured targets. The

@@ -2824,9 +2824,10 @@ these for scm:</p>
 <p><code>morzer installation remove --force --confirm &lt;installation id&gt;</code> deletes every
 service, the group, the definitions and the copies of <code>morzer.exe</code>, the
 releases and the scheduled tasks. It keeps the data, the backups, the
-attestations, the journal and the machine key, which it lists, and the
-services' logs. <code>--purge</code> takes those too, all but the removal's own
-attestation and journal, which it lists.</p>
+attestations, the journal, the machine key and the logs, the services' and the
+scheduled tasks', and lists them; scm has no named volumes, so it names none.
+<code>--purge</code> takes those too, all but the removal's own attestation and journal,
+which it lists.</p>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
 <ul>
 <li><a href="../../reference/manifest/#scm"><code>runtimes.scm</code></a> has each field, and what the
