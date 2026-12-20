@@ -443,6 +443,20 @@ func (b *Backup) CheckStagingSpace(ctx context.Context, ref ports.BackupRef, opt
 	return nil
 }
 
+// CheckIdentity refuses an unknown backup, and otherwise only what Fail names:
+// the fake encrypts nothing, so any key opens it.
+func (b *Backup) CheckIdentity(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := b.Fail["CheckIdentity"]; err != nil {
+		return err
+	}
+	if _, ok := b.backups[ref.ID]; !ok {
+		return domain.BackupError(domain.ErrNotFound, "no backup with id %q", ref.ID)
+	}
+	return nil
+}
+
 func (b *Backup) Prune(ctx context.Context, policy ports.RetentionPolicy) ([]ports.BackupRef, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

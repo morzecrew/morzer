@@ -41,6 +41,12 @@ type BackupEngine interface {
 	// restore left staged, so it is called under the deployment lock.
 	CheckStagingSpace(ctx context.Context, ref BackupRef, opts RestoreOptions) error
 
+	// CheckIdentity refuses a restore of opts.Part whose identity --
+	// opts.IdentityFile, or this machine's key -- cannot open a component
+	// it stages. It reads each one's header and none of its content, so a
+	// caller can ask it before it stops the services (#815).
+	CheckIdentity(ctx context.Context, ref BackupRef, opts RestoreOptions) error
+
 	// Prune removes backups beyond the retention policy, never the most
 	// recent one regardless of policy.
 	Prune(ctx context.Context, policy RetentionPolicy) ([]BackupRef, error)

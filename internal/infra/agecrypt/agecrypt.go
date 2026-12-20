@@ -105,13 +105,35 @@ func EncryptArmored(plaintext []byte, recipient string) (string, error) {
 // checksum in the backup manifest, and the reason the manifest checksums the
 // stored bytes rather than the plaintext.
 func Decrypt(dst io.Writer, src io.Reader, identityPath string) error {
+	r, err := open(src, identityPath)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(dst, r); err != nil {
+		return domain.SecretsError(err, "cannot decrypt")
+	}
+	return nil
+}
+
+// CheckIdentity refuses what Decrypt would refuse before it decrypts a byte:
+// an identity file it cannot read, or one with no identity src is encrypted
+// to. It reads src's header and no further than the nonce after it, so a
+// caller can ask it of a large file before it commits to decrypting one.
+func CheckIdentity(src io.Reader, identityPath string) error {
+	_, err := open(src, identityPath)
+	return err
+}
+
+// open reads the identities at identityPath and src's header, and returns the
+// reader of its content, which has decrypted nothing yet.
+func open(src io.Reader, identityPath string) (io.Reader, error) {
 	if identityPath == "" {
-		return domain.SecretsError(ErrIdentityUnreadable, "no age identity was given to decrypt with")
+		return nil, domain.SecretsError(ErrIdentityUnreadable, "no age identity was given to decrypt with")
 	}
 
 	f, err := os.Open(identityPath)
 	if err != nil {
-		return domain.SecretsError(fmt.Errorf("%w: %w", ErrIdentityUnreadable, err),
+		return nil, domain.SecretsError(fmt.Errorf("%w: %w", ErrIdentityUnreadable, err),
 			"cannot read the age identity at %s", identityPath).
 			WithHint("restore it from your backup, or pass --identity <key> to use " +
 				"the offline recovery key instead")
@@ -124,20 +146,17 @@ func Decrypt(dst io.Writer, src io.Reader, identityPath string) error {
 		// ("unknown identity type: %q"), and the offending line of an
 		// identity file is a private key. The path is what the operator
 		// needs; the bytes are what a log must never hold.
-		return domain.SecretsError(ErrIdentityUnreadable, "the age identity at %s is not valid", identityPath).
+		return nil, domain.SecretsError(ErrIdentityUnreadable, "the age identity at %s is not valid", identityPath).
 			WithHint("the file should contain a line starting with AGE-SECRET-KEY-")
 	}
 
 	r, err := age.Decrypt(src, identities...)
 	if err != nil {
-		return domain.SecretsError(err, "cannot decrypt: no identity in %s matches", identityPath).
+		return nil, domain.SecretsError(err, "cannot decrypt: no identity in %s matches", identityPath).
 			WithHint("this backup was encrypted for a different set of keys; " +
 				"try the offline recovery key with --identity")
 	}
-	if _, err := io.Copy(dst, r); err != nil {
-		return domain.SecretsError(err, "cannot decrypt")
-	}
-	return nil
+	return r, nil
 }
 
 // ValidateRecipient reports whether a string is a key this package could

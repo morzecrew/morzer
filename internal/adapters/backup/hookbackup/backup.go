@@ -1207,6 +1207,52 @@ func (e *Engine) CheckStagingSpace(ctx context.Context, ref ports.BackupRef, opt
 	return err
 }
 
+// CheckIdentity refuses a restore of opts.Part whose identity cannot open a
+// component it stages, as stage would refuse it once the services are stopped
+// (#815). Only each component's header is read, so the check costs nothing
+// like the decryption, and no component is staged. The export, which stage
+// never decrypts, is not asked about: the machine's own key cannot open it.
+func (e *Engine) CheckIdentity(ctx context.Context, ref ports.BackupRef, opts ports.RestoreOptions) error {
+	if opts.Release != nil {
+		other, opts := e.restoringFor(opts)
+		return other.CheckIdentity(ctx, ref, opts)
+	}
+	dir, err := e.resolve(ref)
+	if err != nil {
+		return err
+	}
+	manifest, err := readManifest(dir)
+	if err != nil {
+		return err
+	}
+	identity := e.identityFile(opts)
+	for _, c := range e.staging(manifest, opts) {
+		if err := checkIdentity(dir, c, identity); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkIdentity opens one stored component and reads its header.
+func checkIdentity(dir string, c ports.ComponentRecord, identity string) error {
+	in, err := os.Open(filepath.Join(dir, c.Path))
+	if err != nil {
+		return domain.BackupError(err, "cannot read %s from the backup", c.Path)
+	}
+	defer func() { _ = in.Close() }()
+	return agecrypt.CheckIdentity(in, identity)
+}
+
+// identityFile is the identity a restore with opts decrypts with: the one it
+// names, or this machine's.
+func (e *Engine) identityFile(opts ports.RestoreOptions) string {
+	if opts.IdentityFile != "" {
+		return opts.IdentityFile
+	}
+	return e.paths.AgeIdentityFile()
+}
+
 // stagingFits returns what a restore with opts stages, refused when it will not
 // fit where it is staged (RFC 0081 decision 10). Nothing staged needs no room,
 // and measures nothing.
@@ -1285,10 +1331,7 @@ func (e *Engine) stage(
 		return dir, func() {}, nil
 	}
 
-	identity := opts.IdentityFile
-	if identity == "" {
-		identity = e.paths.AgeIdentityFile()
-	}
+	identity := e.identityFile(opts)
 
 	// Beside the backup rather than in /tmp: /tmp is frequently a different
 	// filesystem, and a database dump is not something to copy twice.
