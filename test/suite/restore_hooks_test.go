@@ -482,15 +482,7 @@ func TestARestoreOfAnotherInstallationsBackupIsRefusedBeforeAnythingStops(t *tes
 	require.NoError(t, err)
 	refs, err := h.Deps.Backup.List(ctx)
 	require.NoError(t, err)
-	path := filepath.Join(refs[0].Path, ports.BackupManifestFileName)
-	raw, err := os.ReadFile(path)
-	require.NoError(t, err)
-	var manifest map[string]any
-	require.NoError(t, json.Unmarshal(raw, &manifest))
-	manifest["installation_id"] = "inst_other"
-	raw, err = json.Marshal(manifest)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(path, raw, 0o600))
+	ownedBy(t, refs[0], "inst_other")
 	h.Runtime.Calls = nil
 
 	result, err := restoreAll(h, inst)
@@ -504,6 +496,55 @@ func TestARestoreOfAnotherInstallationsBackupIsRefusedBeforeAnythingStops(t *tes
 		Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID, AllowCrossInstallation: true,
 	})
 	require.NoError(t, err, "--allow-cross-installation did not restore it")
+}
+
+// ownedBy rewrites a backup's manifest on disk to name another installation.
+func ownedBy(t *testing.T, ref ports.BackupRef, installationID string) {
+	t.Helper()
+	path := filepath.Join(ref.Path, ports.BackupManifestFileName)
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var manifest map[string]any
+	require.NoError(t, json.Unmarshal(raw, &manifest))
+	manifest["installation_id"] = installationID
+	raw, err = json.Marshal(manifest)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+}
+
+// A restore of another installation's backup journaled before that refusal
+// existed, and cut off before it stopped anything, is refused on `--resume` as
+// a fresh one is, pointing at the fresh restore that names the choice, since
+// a resume keeps the one it was started with.
+func TestAResumeOfAnotherInstallationsBackupIsRefusedBeforeAnythingStops(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, nil)
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	ownedBy(t, refs[0], "inst_other")
+	steps := []domain.StepRecord{{ID: "verify-backup", Status: domain.StepInterrupted, Restartable: true}}
+	for _, id := range []string{"check-compatibility", "check-space", "stop-services", "restore-volumes",
+		"restore-data", "reapply-release", "smoke-test"} {
+		steps = append(steps, domain.StepRecord{ID: id, Status: domain.StepPending})
+	}
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+		To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID}, Steps: steps,
+	}))
+	h.Runtime.Calls = nil
+
+	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+
+	require.Error(t, err, "a resume of another installation's backup went ahead")
+	assert.Contains(t, err.Error(), "belongs to installation inst_other")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that was refused")
+	assert.Contains(t, domain.AsError(err).Hint,
+		"`morzer restore --backup "+refs[0].ID+" --allow-cross-installation --force --confirm "+inst.ID+"`")
 }
 
 // A restore cut off after its check and before it stopped anything asks about

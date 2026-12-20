@@ -788,6 +788,17 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 		// pointed at the fresh one, since a resume keeps its components.
 		if stoppedNothing(*prior) {
 			if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
+				// Another installation's backup likewise, with the choice
+				// the restore was started with.
+				if err := refuseOtherInstallationsBackup(manifest, inst.ID, opts.AllowCrossInstallation); err != nil {
+					allowed := *prior
+					allowed.Flags = maps.Clone(prior.Flags)
+					allowed.Flags[flagCrossInstallation] = "true"
+					return Result{}, domain.AsError(err).WithHint(
+						"if this machine is a rebuild of that one, run `morzer installation import <export> "+
+							"--identity <key>` first; otherwise restore again from the start, allowing it: %s",
+						freshRestoreCommand(allowed, inst.ID))
+				}
 				_, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore, d.platform())
 				if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
 					// With no volumes, only another release restores it,
