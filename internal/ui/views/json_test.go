@@ -221,6 +221,33 @@ func TestAnUnreadableRowCarriesNothingItCouldNotRead(t *testing.T) {
 	}, got)
 }
 
+// `ls --json` names the id under the key `status --json` does, so a script
+// driving several installations reads it from one listing (#861).
+func TestAListedInstallationCarriesItsIDUnderStatussKey(t *testing.T) {
+	const id = "inst_01K2Z9QW8ERT6YH3VXNBM5CDFG"
+	listed := marshal(t, ops.InstallationEntry{Product: "demo", InstallationID: id, Path: "/etc/demo"})
+	status := marshal(t, ops.Status{Product: "demo", InstallationID: id})
+
+	require.Equal(t, id, listed["installation_id"])
+	require.Equal(t, status["installation_id"], listed["installation_id"])
+}
+
+// The table's id is what `restore --confirm` is typed from, so no width cuts
+// it short: a terminal too narrow for it overflows instead (#861).
+func TestTheListingNeverCutsAnIDShort(t *testing.T) {
+	const id = "inst_01K2Z9QW8ERT6YH3VXNBM5CDFG"
+	five := 5
+	entries := []ops.InstallationEntry{{
+		Product: "demo", InstallationID: id, Path: "/etc/demo", Release: domain.MustParseVersion("1.4.0"),
+		Units: &five, Services: &ops.ServiceCounts{Running: 3, Total: 3},
+		Stopped: &domain.Stop{At: domain.NewTime(time.Date(2026, 12, 6, 3, 0, 0, 0, time.UTC))},
+	}}
+	for _, width := range []int{25, 40, 60, 80} {
+		require.Contains(t, render(t, width, views.WithServices(entries)), id, "at %d columns", width)
+		require.Contains(t, render(t, width, entries), id, "at %d columns", width)
+	}
+}
+
 // TestAUnitCountNobodyReadIsNullRatherThanZero.
 //
 // Zero units is a real and supported answer -- `init --install-units=false`

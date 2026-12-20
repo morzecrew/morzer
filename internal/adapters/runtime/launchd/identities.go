@@ -3,12 +3,15 @@ package launchd
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/morzecrew/morzer/internal/adapters/launchctl"
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -279,6 +282,9 @@ func (r *Runtime) ReleaseHost(ctx context.Context, product string) error {
 		return err
 	}
 	defer func() { _ = unlock() }()
+	if left, err := r.jobsLeft(ctx, product); err != nil || left {
+		return err
+	}
 	d, err := r.readDirectory(ctx)
 	if err != nil {
 		return err
@@ -300,4 +306,25 @@ func (r *Runtime) ReleaseHost(ctx context.Context, product string) error {
 		}
 	}
 	return nil
+}
+
+// jobsLeft says launchd holds, or loads at boot, a job of product's after an
+// installation's own are down: another tree's, under --root or the machine's,
+// whose services run as the users and groups the product's mark names (#857).
+func (r *Runtime) jobsLeft(ctx context.Context, product string) (bool, error) {
+	prefix := labelPrefix + product + "."
+	entries, err := os.ReadDir(r.daemonDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, domain.Internal(err, "cannot list %s", r.daemonDir)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), prefix) && strings.HasSuffix(e.Name(), ".plist") {
+			return true, nil
+		}
+	}
+	labels, err := launchctl.New(r.runner, launchctl.Path).Labels(ctx)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(labels, func(l string) bool { return strings.HasPrefix(l, prefix) }), nil
 }

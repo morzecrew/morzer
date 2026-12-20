@@ -141,7 +141,7 @@ func apply(ctx context.Context, d *Deps, opts Options, opType domain.OperationTy
 		result  engine.Result
 		stopped *domain.Stop
 	)
-	runErr := d.withLock(ctx, opID, opType, opts, func(ctx context.Context) error {
+	runErr := d.withResumeLock(ctx, opID, prior, opType, opts, func(ctx context.Context) error {
 		// Again under the lock: a `stop` can land while this waits for it.
 		if opType == domain.OpTypeApply {
 			now, err := d.State.LoadInstallation(ctx)
@@ -1682,12 +1682,7 @@ func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) err
 	if err != nil {
 		return err
 	}
-	// A task the lock proves abandoned is journaled interrupted once the
-	// lock is taken (withLock), so it holds back nothing before then.
-	var gone ports.LockOwner
-	if owner, held, err := d.Locker.Owner(ctx, "deployment"); err == nil && !held {
-		gone = owner
-	}
+	lock := d.deploymentLock(ctx)
 	others := make([]domain.OperationRecord, 0, len(unfinished))
 	for _, rec := range unfinished {
 		// Only a non-empty ID excludes: a corrupt record that
@@ -1696,7 +1691,7 @@ func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) err
 		if exclude != "" && rec.ID == exclude {
 			continue
 		}
-		if abandonedTask(rec, gone) {
+		if !holdsBack(rec, lock) {
 			continue
 		}
 		others = append(others, rec)
@@ -1709,6 +1704,78 @@ func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) err
 		return nil
 	}
 	return domain.Preflight(errUnfinishedOperation, "%s", res.Message).WithHint("%s", res.Remedy)
+}
+
+// lockRead is the deployment lock as one read of it found it.
+type lockRead struct {
+	owner ports.LockOwner
+	held  bool
+}
+
+// deploymentLock reads the deployment lock: zero and not held when it cannot
+// be read.
+func (d *Deps) deploymentLock(ctx context.Context) lockRead {
+	if d.Locker == nil {
+		return lockRead{}
+	}
+	owner, held, err := d.Locker.Owner(ctx, "deployment")
+	if err != nil {
+		return lockRead{}
+	}
+	return lockRead{owner: owner, held: held}
+}
+
+// live is the id of the record the lock's holder runs: the one it resumes,
+// which keeps its id under a lock taken with a new one, or else the id it
+// locked with, which a fresh operation journals under. Named, not guessed from
+// the type: a holder that journals nothing, as `backup push`, or has not
+// journaled yet runs no record of its type left running before it (#856).
+// Empty when nobody holds the lock.
+func (l lockRead) live() string {
+	switch {
+	case !l.held:
+		return ""
+	case l.owner.Resumes != "":
+		return l.owner.Resumes
+	default:
+		return l.owner.OperationID
+	}
+}
+
+// holdsBack reports whether gateUnfinished holds the next operation back over
+// rec, given the deployment lock: an unfinished record, but not a task the
+// lock proves abandoned, which is journaled interrupted once the lock is taken
+// (withLock) and holds back nothing before then.
+func holdsBack(rec domain.OperationRecord, lock lockRead) bool {
+	var gone ports.LockOwner
+	if !lock.held {
+		gone = lock.owner
+	}
+	return rec.Unfinished() && !abandonedTask(rec, gone)
+}
+
+// needingAttention is what status, the metrics export, the fleet row and the
+// console list as needing a person: every record gateUnfinished holds the next
+// operation back over, but the one running now (#856). Flagged for manual
+// intervention, left running by a process that died, or interrupted past its
+// point of no return, each stays until its resume or
+// `morzer status --clear-intervention` clears it.
+//
+// recs is the journal, and before the lock as read before it was. The lock is
+// read again here: an operation that finished, or started, between the two
+// reads was running in one of them, and a record left running while nobody
+// held the lock in either is a crash's.
+func (d *Deps) needingAttention(ctx context.Context, recs []domain.OperationRecord, before lockRead) []domain.OperationRecord {
+	after := d.deploymentLock(ctx)
+	then, now := before.live(), after.live()
+	var out []domain.OperationRecord
+	for _, rec := range recs {
+		live := rec.Status == domain.StatusRunning && rec.ID != "" && (rec.ID == then || rec.ID == now)
+		if holdsBack(rec, after) && !live {
+			out = append(out, rec)
+		}
+	}
+	return out
 }
 
 // errUnfinishedOperation is the cause of gateUnfinished's refusal, for a caller

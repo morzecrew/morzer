@@ -205,7 +205,7 @@ is recovered with.
 | `version` | the release currently installed |
 | `staged` | the release the channel staged and this installation has not installed, absent when none is; a [desired-state document](desired-state.md#names-for-the-staged-release) may give values for the names it manages |
 | `manager_version` | which manager published it |
-| `health` | services and running counts, or why they were not taken |
+| `health` | services and running counts, or why they were not taken, and `attention`, how many operations hold the next `apply` back, as [`status`](commands.md#status) lists them |
 | `drift` | how many configuration targets differ — a count, never a diff |
 | `last_operation` | id, kind, outcome and when |
 | `signing_key` | the public half, for comparing a fingerprint by eye |

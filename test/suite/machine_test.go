@@ -230,6 +230,12 @@ func (r *perProjectRuntime) Status(ctx context.Context, cfg ports.RuntimeConfig)
 
 func TestAListingNamesEveryInstallationTheMachineHolds(t *testing.T) {
 	m := newHost(t, "demo", "sandbox")
+	// An id as `init` mints one, which nothing else on the row derives from.
+	sandbox := state.New(domain.PathsUnder(m.Root, "sandbox"))
+	inst, err := sandbox.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	inst.ID = "inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE"
+	require.NoError(t, sandbox.SaveInstallation(context.Background(), inst))
 
 	entries := m.list(t, ops.ListOptions{})
 	require.Len(t, entries, 2)
@@ -240,6 +246,11 @@ func TestAListingNamesEveryInstallationTheMachineHolds(t *testing.T) {
 	assert.Equal(t, "sandbox", entries[1].Product)
 	assert.Equal(t, filepath.Join(m.Root, "etc", "sandbox"), entries[1].Path)
 	assert.Empty(t, entries[0].Problem)
+
+	// Each row's own id, which `restore --confirm` asks for (#861): two
+	// rows, so one installation's id on every row would not pass.
+	assert.Equal(t, "inst_demo", entries[0].InstallationID)
+	assert.Equal(t, "inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE", entries[1].InstallationID)
 }
 
 // TestTheUnitsColumnCountsWhatIsActuallyInstalled.
@@ -298,6 +309,7 @@ func TestAnInstallationFromTheFutureIsReportedRatherThanInterpreted(t *testing.T
 		"the problem does not name the version, so nobody can tell how far ahead it is")
 	assert.Zero(t, broken.SchemaVersion)
 	assert.Empty(t, string(broken.Mode), "a mode this manager did not validate was reported as fact")
+	assert.Empty(t, broken.InstallationID, "an id from a state this manager refused was reported as fact")
 
 	// And the neighbour is untouched, which is the half a single-installation
 	// fixture cannot check.
@@ -591,6 +603,8 @@ func TestARowKeepsWhatItKnowsWhenTheReleasePointerBreaks(t *testing.T) {
 	assert.Contains(t, broken.Problem, "current release")
 	assert.Equal(t, domain.InstallationSchemaVersion, broken.SchemaVersion,
 		"a release pointer nobody could read cost the row what it did know")
+	assert.Equal(t, "inst_sandbox", broken.InstallationID,
+		"a release pointer nobody could read cost the row the id its state gave")
 	assert.True(t, broken.Release.IsZero())
 }
 

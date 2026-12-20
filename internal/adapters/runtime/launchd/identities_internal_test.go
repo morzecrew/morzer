@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
@@ -56,6 +57,7 @@ func TestReleaseHostDeletesWhatNoInstallationNames(t *testing.T) {
 	assert.Equal(t, "demo,other", h.f.dir[groups]["_proxy"][mark])
 
 	h.f.wrote = nil
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
 	require.NoError(t, h.r.ReleaseHost(ctx, "demo"))
 	assert.Equal(t, "other", h.f.dir[users]["_proxy"][mark])
 	require.NoError(t, h.r.ReleaseHost(ctx, "demo"))
@@ -68,6 +70,36 @@ func TestReleaseHostDeletesWhatNoInstallationNames(t *testing.T) {
 	}, h.f.wrote)
 	assert.Contains(t, h.f.dir[groups], "_spare")
 	assert.Contains(t, h.f.dir[groups], "wheel")
+}
+
+// The mark names the product, which a tree under --root shares with the
+// machine's installation: one's removal leaves the users and groups while
+// launchd holds, or loads at boot, a job of the other's (#857).
+func TestARemovalLeavesTheUsersAnotherTreesJobsRunAs(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	other := h.otherTree(t)
+	h.f.wrote = nil
+
+	// Its loaded jobs keep them, with no plist at boot among them.
+	boot := filepath.Join(h.r.daemonDir, Label("demo", "killswitch")+".plist")
+	plist, err := os.ReadFile(boot)
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(boot))
+	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
+	require.NoError(t, other.r.ReleaseHost(ctx, "demo"))
+	assert.Empty(t, h.f.wrote, "a removal took the users of the other tree's running jobs")
+	require.NoError(t, os.WriteFile(boot, plist, 0o644))
+	// And so does its plist at boot, with none of its jobs loaded.
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	require.NoError(t, other.r.ReleaseHost(ctx, "demo"))
+	assert.Empty(t, h.f.wrote, "a removal took the users of the other tree's job at boot")
+	assert.Equal(t, "demo", h.f.dir[users]["_proxy"][mark])
+
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
+	require.NoError(t, other.r.ReleaseHost(ctx, "demo"))
+	assert.NotContains(t, h.f.dir[users], "_proxy")
+	assert.NotContains(t, h.f.dir[groups], "_proxy")
 }
 
 // A user or group the host has without the mark is used as it is, and a

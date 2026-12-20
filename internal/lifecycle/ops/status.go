@@ -10,6 +10,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/logging"
+	"github.com/morzecrew/morzer/internal/lifecycle/preflight"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -79,10 +80,13 @@ type Status struct {
 	BackupOverdue bool                    `json:"backup_overdue,omitempty"`
 	LastOperation *domain.OperationRecord `json:"last_operation,omitempty"`
 
-	// NeedsAttention lists operations flagged requires-manual-intervention.
-	// They keep surfacing here until an operator clears them explicitly,
-	// which is the whole point of the state existing.
-	NeedsAttention []domain.OperationRecord `json:"needs_attention,omitempty"`
+	// NeedsAttention lists the operations that hold the next one back:
+	// flagged requires-manual-intervention, left running by a process that
+	// died, or interrupted past their point of no return (#856). They keep
+	// surfacing here until their resume or an operator's
+	// `--clear-intervention` clears them, which is the whole point of the
+	// states existing.
+	NeedsAttention []Attention `json:"needs_attention,omitempty"`
 
 	// LockHeldBy is set when another operation is running.
 	LockHeldBy *ports.LockOwner `json:"lock_held_by,omitempty"`
@@ -122,6 +126,16 @@ type Following struct {
 	// Index is the channel's signed index as the last poll recorded it
 	// (RFC 0037 decision 30). Absent when the channel never published one.
 	Index *ChannelIndexView `json:"index,omitempty"`
+}
+
+// Attention is an operation that holds the next one back, with what clears
+// it.
+type Attention struct {
+	domain.OperationRecord
+
+	// Remedy is what clears it, as the refusal of the operation it holds
+	// back says: its resume, or `morzer status --clear-intervention`.
+	Remedy string `json:"remedy"`
 }
 
 type BackupSummary struct {
@@ -241,7 +255,10 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 			"the update channel offered something that was refused: "+candidate.Refused)
 	}
 
-	if owner, held, err := d.Locker.Owner(ctx, "deployment"); err == nil && held {
+	// Read before the journal, as needingAttention asks.
+	lock := d.deploymentLock(ctx)
+	if lock.held {
+		owner := lock.owner
 		out.LockHeldBy = &owner
 	}
 
@@ -258,10 +275,9 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 		last := recs[0]
 		out.LastOperation = &last
 	}
-	for _, rec := range recs {
-		if rec.Status.NeedsAttention() {
-			out.NeedsAttention = append(out.NeedsAttention, rec)
-		}
+	for _, rec := range d.needingAttention(ctx, recs, lock) {
+		remedy := preflight.NoUnfinishedOperation([]domain.OperationRecord{rec}).Run(ctx).Remedy
+		out.NeedsAttention = append(out.NeedsAttention, Attention{OperationRecord: rec, Remedy: remedy})
 	}
 
 	// Service and health state need a release to know what to look at.

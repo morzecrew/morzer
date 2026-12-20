@@ -400,7 +400,7 @@ restore from instead.
 | --- | --- |
 | `--to` | Roll back to this installed version rather than the immediate previous one. |
 | `--restore[=<backup-id>]` | Return with a backup taken on the release returned to: the newest such when bare, which after an update is its pre-update backup. |
-| `--confirm` | The installation id, typed to confirm `--restore`. |
+| `--confirm` | The installation id, typed to confirm `--restore`; `morzer ls` shows it. |
 | `--identity` | An age identity that can decrypt the backup `--restore` uses, as `restore --identity` takes one; this machine's own key by default. A key that is not a recipient of the backup is refused before anything stops. |
 
 Each rollback promotes the release it displaced to *previous*, so a second
@@ -497,7 +497,7 @@ operation, and anything needing attention.
 
 | Flag | Meaning |
 | --- | --- |
-| `--clear-intervention` | Acknowledge a `requires-manual-intervention` operation. An empty value selects the only one. |
+| `--clear-intervention` | Acknowledge an operation that holds the next one back: one flagged `requires-manual-intervention`, one left running by a process that died, or one interrupted past its point of no return. Give it the operation's id, as `--clear-intervention=<id>`; an empty value acknowledges the first one the journal holds. |
 | `--watch` | Refresh until interrupted. Needs a terminal. |
 | `--interval` | How often `--watch` refreshes. Default `2s`. |
 
@@ -519,6 +519,18 @@ as failures, and `next` names `morzer start`. `--json` carries the stop as a
 An operation that ended in [exit 12](exit-codes.md) keeps surfacing in `status`
 and `doctor` until it is cleared explicitly. That is deliberate: the flag exists
 to stop an operator proceeding as though nothing happened.
+
+`status` lists, as needing attention, every operation that holds back the next
+`apply`, `start` and `update` and the start at boot: one that ended in exit 12,
+one left running by a process that died, and one interrupted past its point of
+no return. Each says what clears it: its resume where it has one, which
+continues the newest operation of its type, and, unless only a resume may end
+it, `morzer status --clear-intervention=<id>` naming it. An operation still
+running is not listed, a resume included: the deployment lock names the
+operation a resume continues, as `resumes` in `lock_held_by`.
+`--json` carries them as `needs_attention`, each with `remedy`. The metrics
+export's `morzer_operations_needing_attention` and the fleet row's
+`health.attention` count the same operations.
 
 ### Watching
 
@@ -629,7 +641,7 @@ These checks **fail** rather than warn:
 | `scm.accounts` | Under scm, fails while the installation's group `Morzer.<installation>` is gone, or the account of a service that runs as its own account is not in it: that service then reads no secret that names no service. A LocalSystem service joins no group, and an installation of LocalSystem services alone needs none. `apply`, or `start` while the installation is stopped, makes the group again and puts each account back; a group of the name morzer did not create is named as `apply` refuses it. |
 | `scm.held` | Under scm, warns for a service whose start type is disabled while the installation is not stopped, and whose name in Services is not `Morzer.<installation>.<service> (stopped by morzer)`: someone disabled it in Services or with `sc config`, and `apply` leaves it as they left it. Ok while `morzer stop` holds the installation. |
 | `system.platform` | Fails when the installed release is not made for this operating system: its [`requirements.platforms`](manifest.md#platforms) leaves it out. A Linux installation's state restored on a Mac is how it happens. `apply` refuses on it too. |
-| `system.boot-steps` | The applied release's [boot steps](manifest.md#boot) under this selection, on Linux. Fails while a step with `on_failure: hold-services` failed at this boot, since the services stay down until it is [restarted or reset](manifest.md#holding-the-services) and the boot job runs again. Warns for a step whose unit is missing, disabled, or differs from what the applied release renders, and for a step unit no declared step wants, which `init --repair --install-units` puts right; for a `continue` step that failed at this boot, whose journal says why (`journalctl -b -u <unit>`); for a step that has not run at this boot, which runs at the next, unless `morzer stop` skipped it; for a `before-network` step where the kernel command line or the initrd's modules say the initrd brings up the network before it; and where the machine manages no units, so no step is installed. Each line about a declared step names the step, its stage and its unit; one about a unit no step wants names the unit, and on a machine that manages no units the line names the steps. |
+| `system.boot-steps` | The applied release's [boot steps](manifest.md#boot) under this selection, on Linux. Fails while a step with `on_failure: hold-services` failed at this boot, since the services stay down until it is [restarted or reset](manifest.md#holding-the-services) and the boot job runs again. Warns for a step whose unit is missing, disabled, or differs from what the applied release renders, and for a step unit no declared step wants, which `init --repair --install-units` puts right; for a `continue` step that failed at this boot, whose journal says why (`journalctl -b -u <unit>`); for a step that has not run at this boot, which runs at the next, unless `morzer stop` skipped it; for a `before-network` step where the kernel command line or the initrd's modules say the initrd brings up the network before it; and where the machine manages no units, so no step is installed. Each line about a declared step names the step, its stage and its unit; one about a unit no step wants names the unit, and on a machine that manages no units the line names the steps. A tree under `--root` gets no units, so it runs none of the release's steps: the check says so, naming them, and passes. |
 | `secrets.migration` | Fails while a [migration of the secret state](secret-commands.md#secret-recipients-migrate) stopped once its commit began, naming `--resume`: every write of the secret state refuses until it finishes. Warns while the old identity and state are kept as `.previous`, naming `--finish`, or `morzer backup` first when no backup taken since the migration carries the installation export, and naming what failed when the backups cannot be listed. Once they are gone, ok says how many retained backups predate the migration, which the new keys do not open. After an [import that lowered the floor](installation-commands.md#lowering-the-secrets-floor), it warns while the `.previous` files remain and names their removal by hand, since `--finish` needs a migration the installation records. |
 | `manager.binary` | Fails when the installed units run a manager binary another user could replace: the units run it as root, so whoever can swap it gets root at the next timer tick. The binary, and every directory and link on the way to it, must be owned by root and writable by no group or other user. Every command a unit runs counts: those in its file and its drop-ins, and those systemd reports for it. Units it cannot read fail it too. The remedy installs the manager into `/usr/local/bin` for root and runs `init --repair` with it. |
 
@@ -1191,7 +1203,7 @@ waiting to destroy a production database.
 | --- | --- |
 | `--backup` | Backup id. The most recent when omitted. |
 | `--component` | Limit the restore to these components: `database`, `files`, `config`, `manifest`, `volumes`. `secrets`, a retired component, is still accepted for older backups. |
-| `--confirm` | The installation id, typed to confirm a destructive restore. |
+| `--confirm` | The installation id, typed to confirm a destructive restore; `morzer ls` shows it. |
 | `--identity` | An age identity that can decrypt the backup; this machine's own key by default. |
 | `--allow-cross-installation` | Restore a backup that belongs to a different installation. |
 

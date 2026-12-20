@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `morzer ls` shows each installation's id, whole, in an `ID` column a
+  narrow terminal never drops or cuts short, and `morzer ls --json` gives it
+  as `installation_id`, as `status --json` does (#861). It is the id `restore`
+  and `rollback --restore` ask for with `--confirm`, which an operator had to
+  run `status` once per installation to find. A row whose state will not
+  load, or a directory not counted, has none. The id is wide, so on an
+  80-column terminal the table now leaves out the path.
 - `windows` is a platform a release may name in `requirements.platforms`,
   with `compatibility.min_manager_version` of at least `0.27.0`. On Windows,
   morzer keeps its tree in `%ProgramData%\morzer`, made by `morzer init` with
@@ -194,6 +201,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `status` did not list two kinds of operation that hold back the next
+  `apply`, `start` and `update` and the start at boot: one left running by a
+  process that died, and one interrupted past its point of no return (#856).
+  The metrics export's `morzer_operations_needing_attention`, the fleet row's
+  `health.attention` and the console did not count them either, so an
+  operator watching any of them saw nothing while every unattended `apply`
+  was refused. `needs_attention` in `status --json` now lists these too, and
+  each entry carries `remedy`, what clears it: its resume where it has one,
+  and, unless only a resume may end it, `morzer status
+  --clear-intervention=<id>` naming it, which the refusal of the next `apply`
+  now names too, since the bare flag acknowledges the first record held and
+  `--resume` the newest of its type, neither necessarily that one. An operation still running is not listed,
+  a resume included: `lock_held_by` in `status --json` gains `resumes`, the
+  operation a resume continues.
 - On Windows, a start at boot given `--timeout` whose time ran out during an
   attempt that then failed in a way it tries again after, such as a refused
   preflight, exited with that failure's code, 3 for the preflight. Had the
@@ -225,6 +246,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   since they carry the machine's names, and `installation remove` names
   them: where the machine holds an installation of the same product,
   `morzer init --repair --install-units` writes its own back.
+- Under launchd on a Mac and under scm on Windows, a tree under `--root`
+  registered its services under the machine's own names,
+  `dev.morzer.<installation>.<service>` and `Morzer.<installation>.<service>`
+  (#857). `init --root /srv/test acme` replaced the services of the machine's
+  own `acme` installation, and `installation remove --root /srv/test acme`
+  deleted them, with the users and groups they ran as on a Mac and their group
+  `Morzer.acme` on Windows. The names stay, and an installation now leaves
+  another's alone: `apply`, `start`, and every other command that registers a
+  service or runs a task, refuse, exit 3, a service the host's service manager
+  holds for an installation in another tree, naming that tree, before they
+  write anything; a removal, a stop, a restart and `status` read none of the
+  other's services as their own; and a removal keeps those users and groups,
+  and that group, while another tree still has a service of the installation.
+  The machine's installation refuses a tree's services the same way, which
+  that tree's removal takes away.
+- For a tree under `--root`, a release's boot steps were reported as not
+  installed, by `apply` and by `doctor`'s `system.boot-steps`, with
+  `morzer init --repair --install-units` as the remedy, which installs nothing
+  for such a tree (#858). `apply` no longer warns there, and
+  `system.boot-steps` says, without `--verbose`, that a tree under `--root`
+  runs none of the release's boot steps, as `system.units` says it gets no
+  units.
 - `installation remove` under launchd, and under scm on Windows, said it kept
   the named volumes of the runtime's project, which neither has, and did not
   say it kept the services' logs. It now lists the logs folder,

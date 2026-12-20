@@ -65,7 +65,7 @@ From the status file, every minute:
 | `morzer_service_containers` | `service` | containers of the service |
 | `morzer_health_check_ok` | `check` | 1 when the release's health probe passed |
 | `morzer_stopped` | | 1 while the product is stopped by `morzer stop` |
-| `morzer_operations_needing_attention` | | operations flagged for a human |
+| `morzer_operations_needing_attention` | | operations that hold the next `apply` back, as [`status`](../reference/commands.md#status) lists them |
 | `morzer_last_operation_timestamp_seconds` | `type` | when the newest finished operation of that type ended |
 | `morzer_last_operation_success` | `type` | 1 when that operation succeeded; a compensated or interrupted one is 0 |
 | `morzer_last_backup_timestamp_seconds` | | when the newest backup was taken |

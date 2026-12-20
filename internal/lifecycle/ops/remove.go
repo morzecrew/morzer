@@ -189,7 +189,7 @@ func Remove(ctx context.Context, d *Deps, opts RemoveOptions) (Result, error) {
 	}
 
 	var result engine.Result
-	runErr := d.withLock(ctx, opID, domain.OpTypeRemove, opts.Options, func(ctx context.Context) error {
+	runErr := d.withResumeLock(ctx, opID, prior, domain.OpTypeRemove, opts.Options, func(ctx context.Context) error {
 		// Re-checked under the lock, as every operation planned from the
 		// installed release is: with --wait, an update or a rollback queued
 		// ahead may have moved it, and the project would be taken down

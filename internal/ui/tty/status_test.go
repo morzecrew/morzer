@@ -47,11 +47,11 @@ func deployment() ops.Status {
 			ID: "op_01J8ZQ", Type: domain.OpTypeUpdate,
 			Status: domain.StatusManualIntervention,
 		},
-		NeedsAttention: []domain.OperationRecord{{
+		NeedsAttention: []ops.Attention{{OperationRecord: domain.OperationRecord{
 			ID: "op_01J8ZQ", Type: domain.OpTypeUpdate,
 			Error: domain.HealthError(nil, "api did not become healthy").
 				WithHint("check `docker compose logs api`"),
-		}},
+		}}},
 		Problems: []string{"the release store holds 6 releases"},
 	}
 }

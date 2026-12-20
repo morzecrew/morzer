@@ -1809,7 +1809,12 @@ func (d *Deps) refreshUnits(ctx context.Context, inst domain.Installation) error
 
 func (d *Deps) writeUnits(ctx context.Context, inst domain.Installation) error {
 	if d.Supervisor == nil || !d.Supervisor.Available(ctx) {
-		d.warnBootStepsNotInstalled(ctx, inst)
+		// A tree under --root gets no units (#821), so the warning's remedy
+		// would install none: doctor's system.boot-steps says it runs none
+		// (#858).
+		if d.unitsRun() {
+			d.warnBootStepsNotInstalled(ctx, inst)
+		}
 		return nil
 	}
 

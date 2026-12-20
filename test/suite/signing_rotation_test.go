@@ -317,12 +317,14 @@ func TestAResumedRotationAnnouncesTheRecordItContinued(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	h.Deps.Signer = interruptedActivation{Signer: real, cancel: cancel}
-	_, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
+	first, err := ops.RotateSigningKey(ctx, h.Deps, ops.Options{})
 	require.Error(t, err)
 
 	h.Deps.Signer = real
+	notHeld := notHeldWhileResumed(t, h, first.Record.ID)
 	resumed, err := ops.RotateSigningKey(context.Background(), h.Deps, ops.Options{Resume: true})
 	require.NoError(t, err)
+	notHeld()
 	var finished []string
 	for _, ev := range notifier.events {
 		if ev.Kind == events.KindOperationFinished {

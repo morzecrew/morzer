@@ -160,6 +160,9 @@ func (d *Deps) checkBootSteps(inst domain.Installation) preflight.Check {
 				names[i] = step.Name
 			}
 			if !d.Supervisor.Available(ctx) {
+				if !d.unitsRun() {
+					return bootStepsUnderRoot(names)
+				}
 				return bootStepsNotInstalled(names)
 			}
 			present, err := d.stepUnitsPresent(ctx)
@@ -187,6 +190,19 @@ func bootStepsNotInstalled(names []string) events.CheckResult {
 	}
 	return preflight.Warn(bootRemedyRepair, "the release's boot steps %s are not installed: this machine manages "+
 		"no systemd units", strings.Join(names, ", "))
+}
+
+// bootStepsUnderRoot is the check for a tree under --root, which gets no
+// units (#821): the remedy decision 32's warning gives would install none, so
+// it says the tree runs none, stated as system.units states it (#858).
+func bootStepsUnderRoot(names []string) events.CheckResult {
+	if len(names) == 0 {
+		return preflight.OK("the release declares no boot step")
+	}
+	said := preflight.OK("a tree under --root runs none of the release's boot steps, %s: systemd would run them "+
+		"as root, and only the machine's tree is protected for that", strings.Join(names, ", "))
+	said.Stated = true
+	return said
 }
 
 // bootStepsResult compares each declared step with its unit and its state, and

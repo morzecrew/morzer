@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/morzecrew/morzer/internal/adapters/launchctl"
+	"github.com/morzecrew/morzer/internal/adapters/nativehost"
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
@@ -117,10 +118,60 @@ func (m *manager) services() (map[string]bool, error) {
 			if !ok || service == "" || strings.Contains(service, ".") {
 				continue
 			}
+			if dir == m.daemonDir {
+				if _, held, err := m.holder(core, nil); err != nil {
+					return nil, err
+				} else if held {
+					continue // another installation's (#857)
+				}
+			}
 			out[service] = out[service] || dir == m.daemonDir
 		}
 	}
 	return out, nil
+}
+
+// holder is the root of another installation's tree whose job launchd holds
+// under label, as print reports it in props, or loads at boot, and false where
+// none is: a tree under --root keeps the labels the machine's installation
+// uses (#857). A plist in the directory every installation shares is told by
+// the log it names, and a job loaded from elsewhere by its plist's path.
+func (m *manager) holder(label string, props map[string]string) (string, bool, error) {
+	boot := filepath.Join(m.daemonDir, label+".plist")
+	data, err := os.ReadFile(boot) //nolint:gosec // a plist of a label morzer writes
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", false, domain.Internal(err, "cannot read %s", boot)
+	}
+	varDir := filepath.Dir(m.logDir)
+	if root, ok := nativehost.Elsewhere(standardOut(data), varDir, m.product); ok {
+		return root, true, nil
+	}
+	root, ok := nativehost.Elsewhere(props["path"], varDir, m.product)
+	return root, ok, nil
+}
+
+// refuseHeld refuses, before anything is written, a service of p, or a label
+// of extra, that launchd holds for another installation (#857).
+func (m *manager) refuseHeld(ctx context.Context, p nativeplan.Plan, extra ...string) error {
+	labels := make([]string, 0, len(p.Services)+len(extra))
+	for _, service := range slices.Sorted(maps.Keys(p.Services)) {
+		labels = append(labels, m.label(service))
+	}
+	for _, label := range append(labels, extra...) {
+		props, _, err := m.ctl.Print(ctx, label)
+		if err != nil {
+			return err
+		}
+		root, held, err := m.holder(label, props)
+		if err != nil {
+			return err
+		}
+		if held {
+			return nativehost.Held("launchd", label, root, m.product,
+				"boot it out with `sudo launchctl bootout system/"+label+"` and delete its plist")
+		}
+	}
+	return nil
 }
 
 func (m *manager) read(service string) record {
@@ -202,6 +253,11 @@ func (m *manager) jobs(ctx context.Context) ([]job, error) {
 		props, loaded, err := m.ctl.Print(ctx, m.label(service))
 		if err != nil {
 			return nil, err
+		}
+		if _, held, err := m.holder(m.label(service), props); err != nil {
+			return nil, err
+		} else if held {
+			continue // another installation's (#857)
 		}
 		i := nativeplan.Installed{
 			Service: service, Digest: r.Digest, DependsOn: r.DependsOn,

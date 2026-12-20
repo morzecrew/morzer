@@ -701,21 +701,28 @@ func NoUnfinishedOperation(records []domain.OperationRecord) Check {
 			}
 
 			rec := records[0]
+			// Named, as the bare flag is not: it clears the first record
+			// that holds anything back, which beside a second is not
+			// necessarily this one (#856).
+			clear := fmt.Sprintf("`morzer status --clear-intervention=%s`", rec.ID)
 			if rec.Status.NeedsAttention() {
 				return Fail(
 					"run `morzer doctor` to see what happened, repair the system, "+
-						"then clear the flag with `morzer status --clear-intervention`",
+						"then clear the flag with "+clear,
 					"operation %s (%s) requires manual intervention", rec.ID, rec.Type)
 			}
 			// --resume is advertised only for the operations named
 			// below; advertising it for a crashed backup would send
 			// the operator down a road that does not exist.
-			remedy := "investigate with `morzer doctor`, then acknowledge the record " +
-				"with `morzer status --clear-intervention`"
+			//
+			// Where --resume is, the clear is said beside it: --resume
+			// continues the newest record of its type, which beside a
+			// newer one is not this one, and the clear names it.
+			investigate := "investigate with `morzer doctor`, then acknowledge the record with " + clear
+			remedy := investigate
 			switch rec.Type {
 			case domain.OpTypeApply, domain.OpTypeUpdate, domain.OpTypeStop, domain.OpTypeStart:
-				remedy = fmt.Sprintf("resume it with `morzer %s --resume`, "+
-					"or investigate with `morzer doctor`", rec.Type)
+				remedy = fmt.Sprintf("resume it with `morzer %s --resume`, or %s", rec.Type, investigate)
 			case domain.OpTypeRestore:
 				// Only when the journal lets a resume start where the
 				// restore stopped: one stopped in its restore hook would
@@ -726,8 +733,8 @@ func NoUnfinishedOperation(records []domain.OperationRecord) Check {
 					if id == "" {
 						id = "<installation-id>"
 					}
-					remedy = fmt.Sprintf("resume it with `morzer restore --resume --force --confirm %s`, "+
-						"or investigate with `morzer doctor`", id)
+					remedy = fmt.Sprintf("resume it with `morzer restore --resume --force --confirm %s`, or %s",
+						id, investigate)
 				}
 			case domain.OpTypeRotateSigningKey:
 				// Resumed rather than acknowledged: acknowledging a

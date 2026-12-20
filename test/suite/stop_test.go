@@ -198,8 +198,10 @@ func TestAStopKilledBetweenItsStepsLeavesTheRecord(t *testing.T) {
 
 	// And --resume finishes it, which the unfinished record otherwise
 	// blocks.
+	notHeld := notHeldWhileResumed(t, h, res.Record.ID)
 	_, err = ops.Stop(context.Background(), h.Deps, ops.StopOptions{Options: ops.Options{Resume: true}})
 	require.NoError(t, err)
+	notHeld()
 	for name, svc := range h.Runtime.Services {
 		assert.False(t, svc.Running(), "%s is still running after the stop was resumed", name)
 	}

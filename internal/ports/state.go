@@ -157,4 +157,11 @@ type LockOwner struct {
 	// that cannot report it -- both fall back to the PID alone, which is the
 	// behaviour that came before.
 	PIDStart uint64 `json:"pid_start,omitempty"`
+
+	// Resumes is the journal record a resume continues: it keeps that
+	// record's id and locks under a new one, so without this a reader
+	// outside the lock could not tell the record it runs from one of its
+	// type a crash left running (#856). Empty for an operation that resumes
+	// nothing.
+	Resumes string `json:"resumes,omitempty"`
 }

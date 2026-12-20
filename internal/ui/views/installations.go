@@ -46,7 +46,9 @@ type WithServices []ops.InstallationEntry
 // asks in order: what is installed, which release, is it a sandbox, are its
 // units in place, and where does it live. `schema_version` is not among them --
 // it matters on one day in a hundred and the table's width is the scarce thing,
-// so it is carried in `--json` alone.
+// so it is carried in `--json` alone. The id is, never dropped and never cut
+// short, because it is what `restore --confirm` asks to be typed (#861): a
+// short form would be one more thing to look up.
 func installationsDoc(d *ui.Doc, entries []ops.InstallationEntry, status bool) *ui.Doc {
 	// Only on a machine where something is stopped: an empty column on
 	// every other machine is width spent on a question nobody asked.
@@ -64,6 +66,7 @@ func installationsDoc(d *ui.Doc, entries []ops.InstallationEntry, status bool) *
 	if status {
 		columns = append(columns, ui.Column{Header: "services", Essential: true})
 	}
+	columns = append(columns, ui.Column{Header: "id", Essential: true, Whole: true})
 	// Last, because it is the widest and the least often read: a listing
 	// that drops the path on a narrow terminal has lost the least.
 	columns = append(columns, ui.Column{Header: "path"})
@@ -114,7 +117,7 @@ func installationsDoc(d *ui.Doc, entries []ops.InstallationEntry, status bool) *
 		if status {
 			row = append(row, serviceCell(t, e))
 		}
-		row = append(row, t.Dim(e.Path))
+		row = append(row, e.InstallationID, t.Dim(e.Path))
 		rows = append(rows, row)
 
 		// The reasons go under the table, never in it. A cell holds a

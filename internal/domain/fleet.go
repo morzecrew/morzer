@@ -462,10 +462,11 @@ type FleetHealth struct {
 	Services *int `json:"services"`
 	Running  *int `json:"running"`
 
-	// Attention is how many operations are flagged
-	// requires-manual-intervention. Read from state files, so it is
-	// answerable on a machine whose runtime is down -- which is the machine
-	// most likely to have one.
+	// Attention is how many operations hold the next one back, as `status`
+	// lists them: flagged requires-manual-intervention, left running by a
+	// process that died, or interrupted past their point of no return. Read
+	// from state files, so it is answerable on a machine whose runtime is
+	// down -- which is the machine most likely to have one.
 	Attention int `json:"attention"`
 
 	// Problem is why the runtime could not be asked, when it could not.

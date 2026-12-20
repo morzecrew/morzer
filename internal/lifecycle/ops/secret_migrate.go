@@ -153,7 +153,7 @@ func SecretMigrate(ctx context.Context, d *Deps, opts SecretMigrateOptions) (Res
 		plan   migrationPlan
 		result engine.Result
 	)
-	runErr := d.withLock(ctx, opID, domain.OpTypeSecretMigrate, opts.Options, func(ctx context.Context) error {
+	runErr := d.withResumeLock(ctx, opID, prior, domain.OpTypeSecretMigrate, opts.Options, func(ctx context.Context) error {
 		var err error
 		if opts.Resume {
 			if prior, err = d.refreshResumable(ctx, domain.OpTypeSecretMigrate, prior); err != nil {
