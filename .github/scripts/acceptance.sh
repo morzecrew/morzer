@@ -2000,9 +2000,9 @@ if [ "${OS}" = Darwin ] && [ -n "${ACCEPTANCE_REBOOT_DIR:-}" ]; then
 		[ ! -e "${DAEMONS}/dev.morzer.demo${job}.plist" ] ||
 			fail "${DAEMONS}/dev.morzer.demo${job}.plist is installed already; remove that installation's jobs first"
 	done
-	# acceptance-reboot.sh takes these away once the run is over, so it is
-	# told they are this run's: by the mark in the run's directory, made once
-	# none of them is there, and by the installation's id.
+	# acceptance-reboot.sh takes the installation away once the run is over,
+	# and only the one whose id the run recorded once init had made it on a
+	# Mac that held none.
 	for dir in /etc/demo /var/lib/demo /opt/demo; do
 		[ ! -e "${dir}" ] || fail "${dir} is there: this Mac holds an installation of demo; remove it first"
 	done
@@ -2010,7 +2010,6 @@ if [ "${OS}" = Darwin ] && [ -n "${ACCEPTANCE_REBOOT_DIR:-}" ]; then
 		fail "${REBOOT_DIR} is left from an earlier run: finish it with --after-reboot, or remove it"
 	install -d -m 0755 -o root -g wheel "${REBOOT_DIR}" "${REBOOT_DIR}/bin"
 	install -m 0755 -o root -g wheel "${MORZER}" "${REBOOT_MORZER}"
-	: >"${REBOOT_DIR}/machine-tree"
 	REBOOT_INSTALLED=1
 	# The containerd image store resolves app's reference after the ingest
 	# above; the classic store would not, and the registry is gone.
@@ -2023,7 +2022,8 @@ if [ "${OS}" = Darwin ] && [ -n "${ACCEPTANCE_REBOOT_DIR:-}" ]; then
 		--domain reboot.example \
 		--no-recovery-recipient \
 		--set http_port="${REBOOT_HTTP_PORT}"
-	"${REBOOT_MORZER}" --product demo --json status | jq -r '.data.installation_id' >"${REBOOT_DIR}/installation-id"
+	REBOOT_ID=$("${REBOOT_MORZER}" --product demo --json status | jq -er '.data.installation_id')
+	printf '%s\n' "${REBOOT_ID}" >"${REBOOT_DIR}/installation-id"
 	"${REBOOT_MORZER}" --product demo apply
 	[ -f "${DAEMONS}/dev.morzer.demo.plist" ] || fail "init installed no boot job in ${DAEMONS}"
 	info "jobs: $(for f in "${DAEMONS}"/dev.morzer.demo*.plist; do basename "${f}" .plist; done | tr '\n' ' ')"
