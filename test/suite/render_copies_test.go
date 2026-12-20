@@ -319,6 +319,42 @@ func TestAResumeRolledBackBeforeItsRenderPutsBackTheFirstRunsFiles(t *testing.T)
 	assert.Empty(t, undoCopies(t, h))
 }
 
+// The run that kept the copies may have rendered the new release's secrets
+// and started its services before it died, and nothing in a resume's own state
+// says it did not. A resume rolled back before its render puts the previous
+// release's secrets back and brings it up, with the files it puts back.
+func TestAResumeRolledBackBeforeItsRenderBringsThePreviousReleaseBack(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.Secrets.Seed(map[string]string{"smtp_password": "a-real-smtp-password"})
+	h.setHookEnv()
+	applyBaseline(t, h)
+	src := stageRecoverableUpgradeSource(t, h)
+	// A secret 1.3.0 drops, which the first run's render prunes.
+	schemaPath := filepath.Join(src, "secrets.schema.yaml")
+	raw, err := os.ReadFile(schemaPath)
+	require.NoError(t, err)
+	at := strings.Index(string(raw), "  - name: smtp_password")
+	require.Positive(t, at, "1.3.0 no longer declares smtp_password last")
+	require.NoError(t, os.WriteFile(schemaPath, raw[:at], 0o644))
+	before := readConfig(t, h)
+	crashAt(t, h, "Up", func() {
+		_, _ = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
+	})
+	require.NoFileExists(t, filepath.Join(h.Paths.SecretsRenderDir(), "smtp_password"))
+
+	h.Runtime.Calls = nil
+	h.Deps.Secrets = &renderFailsOnce{SecretStore: h.Deps.Secrets}
+	result, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Options: ops.Options{Resume: true}, Ref: src})
+	require.Error(t, err)
+	assert.Equal(t, domain.StatusCompensated, result.Record.Status, "%v", err)
+	assert.Equal(t, "render-secrets", result.Record.Error.StepID, "the resume failed somewhere else")
+	assert.Equal(t, before, readConfig(t, h))
+	assert.FileExists(t, filepath.Join(h.Paths.SecretsRenderDir(), "smtp_password"),
+		"1.2.0 was left without a secret only it declares")
+	assert.Contains(t, h.Runtime.Calls, "Up", "1.2.0 was not brought back up")
+}
+
 // cancelOnRecord stops the operation as the update records its release, so
 // the step after it is the one interrupted.
 type cancelOnRecord struct {

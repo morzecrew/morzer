@@ -2094,7 +2094,15 @@ func (d *Deps) putBackKept(ctx context.Context, st *engine.State, opID string) e
 		return err
 	}
 	st.Set(keyConfigBackups, kept)
-	return restoreConfigBackups(st, false)
+	if err := restoreConfigBackups(st, false); err != nil {
+		return err
+	}
+	// The run that kept them may have rendered the new release's secrets
+	// and started its services before it stopped, and nothing in this run
+	// says it did not: the previous release comes back whole, as after a
+	// start that failed here (restorePreviousRuntime).
+	st.Set(keyServicesTouched, true)
+	return nil
 }
 
 // dropUndo removes the copies an operation kept once it has been rolled back:
