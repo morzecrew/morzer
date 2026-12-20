@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -356,6 +357,54 @@ func TestInstallPs1RefusesARedirectThroughHttp(t *testing.T) {
 				assert.Contains(t, res.stderr, "was redirected to "+plain.URL+"/"+r.archive()+", which is not https")
 			}
 			assert.NoFileExists(t, m.target())
+		})
+	}
+}
+
+// The lookup of the newest release is refused through http too: the version
+// it names is what every download after it fetches. Windows PowerShell's
+// Invoke-RestMethod follows such a chain to its end, which is https.
+func TestInstallPs1RefusesALookupRedirectedThroughHttp(t *testing.T) {
+	for _, shell := range shells(t) {
+		t.Run(shell, func(t *testing.T) {
+			r, m := newRelease(t, version, nil), newMachine(t)
+			plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+				http.Redirect(w, req, r.srv.URL+"/repos/morzecrew/morzer/releases/back", http.StatusFound)
+			}))
+			t.Cleanup(plain.Close)
+			r.redirectTo("/repos/morzecrew/morzer/releases/latest", plain.URL+"/latest")
+
+			res := run(t, shell, script(t, r, m), version, nil, "-Dir", m.dir, "-NoModifyPath")
+			require.Equal(t, 1, res.code, res.all())
+			assert.Contains(t, res.stderr, "cannot reach the release API")
+			if shell == "powershell" {
+				assert.Contains(t, res.stderr, "was redirected to "+plain.URL+"/latest, which is not https")
+			}
+			assert.Equal(t, []string{"/repos/morzecrew/morzer/releases/latest"}, r.requests(), "the script went on past the lookup")
+			assert.NoFileExists(t, m.target())
+		})
+	}
+}
+
+// Without an administrator the script refuses before anything is downloaded
+// or written: no tree, no folder, no PATH. CI's shell is elevated, so the run
+// gets this account's token with Administrators deny-only, which is what
+// IsInRole reads as not an administrator.
+func TestInstallPs1RefusesWithoutAnAdministrator(t *testing.T) {
+	for _, shell := range shells(t) {
+		t.Run(shell, func(t *testing.T) {
+			r, m := newRelease(t, version, nil), newMachine(t)
+			cmd := command("", shell, script(t, r, m), version, nil, "-Dir", m.dir)
+			cmd.SysProcAttr = &syscall.SysProcAttr{Token: basicUser(t)}
+
+			res := execute(t, cmd)
+			require.Equal(t, 1, res.code, res.all())
+			assert.Contains(t, res.stderr, "install.ps1 installs for every user, which needs an administrator")
+			assert.Empty(t, r.requests(), "the script downloaded before it refused")
+			assert.NoDirExists(t, m.root)
+			assert.NoDirExists(t, m.dir)
+			_, err := registry.OpenKey(registry.CURRENT_USER, m.pathKey, registry.QUERY_VALUE)
+			assert.Error(t, err, "the refused run made the PATH key")
 		})
 	}
 }
