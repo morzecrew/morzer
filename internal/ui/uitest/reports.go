@@ -95,13 +95,13 @@ func StatusReports() []Report {
 		LockHeldBy: &ports.LockOwner{
 			Type: string(domain.OpTypeBackup), OperationID: "op_01KZPA1111", PID: 4242,
 		},
-		NeedsAttention: []domain.OperationRecord{{
+		NeedsAttention: []ops.Attention{{OperationRecord: domain.OperationRecord{
 			ID: "op_01KZPA2222", Type: domain.OpTypeRestore,
 			Error: &domain.Error{
 				Message: "the database was restored but the volume copy did not finish",
 				Hint:    "run `morzer restore --resume bkp_01KZP9ZZTK` or restore the volumes by hand",
 			},
-		}},
+		}}},
 		Problems: []string{
 			"the container registry could not be reached, so this report cannot say " +
 				"whether a newer release is available",

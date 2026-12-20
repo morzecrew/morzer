@@ -213,6 +213,11 @@ func statusAttention(d *ui.Doc, s ops.Status) {
 				body = append(body, rec.Error.Hint)
 			}
 		}
+		// A flagged record's own hint says how it is cleared; one held
+		// otherwise, left running or interrupted, is told (#856).
+		if rec.Remedy != "" && (!rec.Status.NeedsAttention() || rec.Error == nil || rec.Error.Hint == "") {
+			body = append(body, rec.Remedy)
+		}
 		d.Callout(2, ui.Callout{Title: "attention", Body: body})
 	}
 

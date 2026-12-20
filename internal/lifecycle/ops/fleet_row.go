@@ -248,7 +248,7 @@ func (d *Deps) fleetHealth(
 	journal []domain.OperationRecord,
 	journalErr error,
 ) domain.FleetHealth {
-	attention, counted := fleetAttention(journal, journalErr)
+	attention, counted := d.fleetAttention(ctx, journal, journalErr)
 	out := domain.FleetHealth{Attention: attention}
 
 	if currentErr != nil {
@@ -285,25 +285,18 @@ func (d *Deps) fleetHealth(
 	return out
 }
 
-// fleetAttention counts the operations flagged requires-manual-intervention,
-// and reports whether the count was taken at all.
+// fleetAttention counts the operations that hold the next one back, as
+// `status` lists them (#856), and reports whether the count was taken at all.
 //
 // Read from state files, so it is answerable on a machine whose runtime is
 // down -- which is the machine most likely to have one. The bool is what stops
 // a failed read from publishing as a confident zero; see fleetHealth for where
 // it goes and why it does not always get said.
-func fleetAttention(journal []domain.OperationRecord, journalErr error) (count int, taken bool) {
+func (d *Deps) fleetAttention(ctx context.Context, journal []domain.OperationRecord, journalErr error) (count int, taken bool) {
 	if journalErr != nil {
 		return 0, false
 	}
-
-	var n int
-	for _, rec := range journal {
-		if rec.Status.NeedsAttention() {
-			n++
-		}
-	}
-	return n, true
+	return len(d.needingAttention(ctx, journal)), true
 }
 
 // fleetDrift counts the configuration targets that differ from what the release

@@ -1682,12 +1682,7 @@ func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) err
 	if err != nil {
 		return err
 	}
-	// A task the lock proves abandoned is journaled interrupted once the
-	// lock is taken (withLock), so it holds back nothing before then.
-	var gone ports.LockOwner
-	if owner, held, err := d.Locker.Owner(ctx, "deployment"); err == nil && !held {
-		gone = owner
-	}
+	owner, held := d.deploymentLock(ctx)
 	others := make([]domain.OperationRecord, 0, len(unfinished))
 	for _, rec := range unfinished {
 		// Only a non-empty ID excludes: a corrupt record that
@@ -1696,7 +1691,7 @@ func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) err
 		if exclude != "" && rec.ID == exclude {
 			continue
 		}
-		if abandonedTask(rec, gone) {
+		if !holdsBack(rec, owner, held) {
 			continue
 		}
 		others = append(others, rec)
@@ -1709,6 +1704,55 @@ func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) err
 		return nil
 	}
 	return domain.Preflight(errUnfinishedOperation, "%s", res.Message).WithHint("%s", res.Remedy)
+}
+
+// deploymentLock is the deployment lock as Owner reads it, zero and not held
+// when it cannot be read.
+func (d *Deps) deploymentLock(ctx context.Context) (owner ports.LockOwner, held bool) {
+	if d.Locker == nil {
+		return ports.LockOwner{}, false
+	}
+	owner, held, err := d.Locker.Owner(ctx, "deployment")
+	if err != nil {
+		return ports.LockOwner{}, false
+	}
+	return owner, held
+}
+
+// holdsBack reports whether gateUnfinished holds the next operation back over
+// rec, given the deployment lock: an unfinished record, but not a task the
+// lock proves abandoned, which is journaled interrupted once the lock is taken
+// (withLock) and holds back nothing before then.
+func holdsBack(rec domain.OperationRecord, owner ports.LockOwner, held bool) bool {
+	var gone ports.LockOwner
+	if !held {
+		gone = owner
+	}
+	return rec.Unfinished() && !abandonedTask(rec, gone)
+}
+
+// needingAttention is what status, the metrics export, the fleet row and the
+// console list as needing a person: every record gateUnfinished holds the next
+// operation back over, but the one running now (#856). Flagged for manual
+// intervention, left running by a process that died, or interrupted past its
+// point of no return, each stays until its resume or
+// `morzer status --clear-intervention` clears it.
+//
+// Running now is a running record whose holder has the deployment lock: under
+// its id, or under a new one of its type, which a resume takes while keeping
+// the record's id. A record left running while nobody holds the lock is a
+// crash's.
+func (d *Deps) needingAttention(ctx context.Context, recs []domain.OperationRecord) []domain.OperationRecord {
+	owner, held := d.deploymentLock(ctx)
+	var out []domain.OperationRecord
+	for _, rec := range recs {
+		running := held && rec.Status == domain.StatusRunning &&
+			(rec.ID == owner.OperationID || string(rec.Type) == owner.Type)
+		if holdsBack(rec, owner, held) && !running {
+			out = append(out, rec)
+		}
+	}
+	return out
 }
 
 // errUnfinishedOperation is the cause of gateUnfinished's refusal, for a caller

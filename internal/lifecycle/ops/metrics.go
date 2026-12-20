@@ -126,15 +126,10 @@ func (d *Deps) statusMetrics(ctx context.Context) (string, bool) {
 		sample(boolValue(inst.Stopped != nil))
 
 	if journalErr == nil {
-		attention := 0
-		for _, rec := range records {
-			if rec.Status.NeedsAttention() {
-				attention++
-			}
-		}
 		m.family("morzer_operations_needing_attention",
-			"Operations flagged for a human; `morzer status --clear-intervention` acknowledges one.").
-			sample(float64(attention))
+			"Operations holding the next one back, as `morzer status` lists them; "+
+				"each one's resume or `morzer status --clear-intervention` clears it.").
+			sample(float64(len(d.needingAttention(ctx, records))))
 		lastOperationMetrics(m, records)
 	}
 

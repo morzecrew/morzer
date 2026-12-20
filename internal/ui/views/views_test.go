@@ -474,10 +474,10 @@ func TestPlainIsLineOrientedNotRichWithoutColour(t *testing.T) {
 
 	status := ops.Status{
 		Product: "demo",
-		NeedsAttention: []domain.OperationRecord{{
+		NeedsAttention: []ops.Attention{{OperationRecord: domain.OperationRecord{
 			ID: "op_01KZPA2222", Type: domain.OpTypeRestore,
 			Error: &domain.Error{Message: "the volume copy did not finish"},
-		}},
+		}}},
 	}
 
 	var rich, plainOut bytes.Buffer
@@ -494,6 +494,35 @@ func TestPlainIsLineOrientedNotRichWithoutColour(t *testing.T) {
 	}
 	require.Contains(t, plainOut.String(), "the volume copy did not finish",
 		"plain lost the callout's content along with its border")
+}
+
+// An operation held but not flagged, one a dead process left running, carries
+// no hint that says what clears it, so the callout says it; a flagged one's own
+// hint already does, and is not said twice (#856).
+func TestTheAttentionCalloutSaysWhatClearsAHeldOperation(t *testing.T) {
+	t.Setenv("COLUMNS", "200")
+	status := ops.Status{
+		Product: "demo",
+		NeedsAttention: []ops.Attention{
+			{
+				OperationRecord: domain.OperationRecord{ID: "op_crashed", Type: domain.OpTypeApply, Status: domain.StatusRunning},
+				Remedy:          "resume it with `morzer apply --resume`",
+			},
+			{
+				OperationRecord: domain.OperationRecord{
+					ID: "op_flagged", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention,
+					Error: &domain.Error{Message: "it failed", Hint: "clear it with `morzer status --clear-intervention`"},
+				},
+				Remedy: "then clear the flag with `morzer status --clear-intervention`",
+			},
+		},
+	}
+
+	var out bytes.Buffer
+	require.NoError(t, ui.Render(&out, ui.ModePlain, nil, status))
+
+	require.Contains(t, out.String(), "resume it with `morzer apply --resume`")
+	require.Equal(t, 1, strings.Count(out.String(), "--clear-intervention"), "a flagged record was told twice:\n%s", out.String())
 }
 
 func configReport() ops.ConfigReport {

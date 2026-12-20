@@ -807,9 +807,19 @@ func TestAnInterruptionPastThePointOfNoReturnHoldsTheNextConverge(t *testing.T) 
 		} {
 			t.Run(name+", then "+verb, func(t *testing.T) {
 				h, inst := tc.interrupt(t)
+				// Status lists what the gate holds, with the resume (#856).
+				status, err := ops.GetStatus(context.Background(), h.Deps)
+				require.NoError(t, err)
+				if tc.held {
+					require.Len(t, status.NeedsAttention, 1, "status does not list what holds the converge back")
+					assert.Contains(t, status.NeedsAttention[0].Remedy,
+						"morzer restore --resume --force --confirm "+inst.ID)
+				} else {
+					assert.Empty(t, status.NeedsAttention, "status lists what holds nothing back")
+				}
 				calls := len(h.Runtime.Calls)
 
-				err := run(h)
+				err = run(h)
 
 				if !tc.held {
 					require.NoError(t, err)

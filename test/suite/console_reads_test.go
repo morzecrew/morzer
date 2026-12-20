@@ -427,6 +427,13 @@ func TestTheConsolesRowReadsTheJournal(t *testing.T) {
 	d := m.readOnlyFor("demo", &writes{})
 	d.Runtime = struct{ ports.Runtime }{}
 	d.Backup = struct{ ports.BackupEngine }{}
+	// Running is holding the deployment lock: a record left running with
+	// nobody holding it is a dead process's, and needs a person (#856).
+	release, err := d.Locker.(readOnlyLocker).Locker.Acquire(ctx, "deployment", ports.LockOptions{
+		Owner: ports.LockOwner{OperationID: "op_backup_now", Type: string(domain.OpTypeBackup)},
+	})
+	require.NoError(t, err)
+	defer func() { _ = release() }()
 	s, err := ops.Summarize(ctx, d)
 	require.NoError(t, err)
 	require.NotNil(t, s.LastOperation)

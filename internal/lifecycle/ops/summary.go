@@ -2,6 +2,7 @@ package ops
 
 import (
 	"context"
+	"slices"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -64,15 +65,16 @@ func Summarize(ctx context.Context, d *Deps) (Summary, error) {
 		out.Problems = append(out.Problems, "cannot read the journal: "+domain.AsError(err).Message)
 		return out, nil
 	}
+	// What `status` lists (#856): one a process that died left running is
+	// held, not running.
+	out.NeedsAttention = d.needingAttention(ctx, recs)
 	for i, rec := range recs {
 		if i == 0 {
 			out.LastOperation = &recs[i]
 		}
-		switch {
-		case rec.Status == domain.StatusRunning && out.Running == nil:
+		if rec.Status == domain.StatusRunning && out.Running == nil &&
+			!slices.ContainsFunc(out.NeedsAttention, func(held domain.OperationRecord) bool { return held.ID == rec.ID }) {
 			out.Running = &recs[i]
-		case rec.Status.NeedsAttention():
-			out.NeedsAttention = append(out.NeedsAttention, rec)
 		}
 		if out.LastBackup == nil && rec.Type == domain.OpTypeBackup && rec.Status == domain.StatusSucceeded && !rec.DryRun {
 			out.LastBackup = &recs[i]

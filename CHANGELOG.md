@@ -194,6 +194,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `status` did not list two kinds of operation that hold back the next
+  `apply`, `start` and `update` and the start at boot: one left running by a
+  process that died, and one interrupted past its point of no return (#856).
+  The metrics export's `morzer_operations_needing_attention`, the fleet row's
+  `health.attention` and the console did not count them either, so an
+  operator watching any of them saw nothing while every unattended `apply`
+  was refused. `needs_attention` in `status --json` now lists these too, and
+  each entry carries `remedy`, what clears it: its resume, or
+  `morzer status --clear-intervention`. An operation still running is not
+  listed.
 - On Linux and a Mac, a tree under `--root` got systemd units or launchd jobs
   in the machine's directories, named by its product alone and run as root
   (#821). `init --root /srv/test acme` replaced the units of the machine's
