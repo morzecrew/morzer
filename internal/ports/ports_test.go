@@ -632,3 +632,72 @@ func TestARestoreNeedsAHookOnlyForTheDatabaseAndFiles(t *testing.T) {
 		}
 	}
 }
+
+// A restore of the selected components that puts back nothing of the backup is
+// refused, naming what it holds and the `--component` that puts it back: the
+// volumes out of a backup with none, or only what no restore puts back (#860).
+// The hook is handed every artifact, so the database selected puts back files.
+func TestARestoreThatPutsBackNothingIsRefused(t *testing.T) {
+	v := domain.MustParseVersion("1.1.0")
+	database := ports.BackupManifest{ID: "b5", Components: []ports.ComponentRecord{
+		{Component: ports.ComponentDatabase}, {Component: ports.ComponentConfig},
+	}}
+	everything := ports.BackupManifest{ID: "b6", Components: []ports.ComponentRecord{
+		{Component: ports.ComponentConfig}, {Component: ports.ComponentFiles},
+		{Component: ports.ComponentDatabase}, {Component: ports.ComponentVolumes},
+	}}
+	nothing := ports.BackupManifest{ID: "b7", Components: []ports.ComponentRecord{
+		{Component: ports.ComponentConfig}, {Component: ports.ComponentExport},
+	}}
+	for name, tc := range map[string]struct {
+		err           error
+		message, hint string
+	}{
+		"the volumes, out of a backup with none": {
+			database.CheckRestoresSomething([]ports.Component{ports.ComponentVolumes}, v, true),
+			"backup b5 holds the database, and `--component volumes` puts back none of it under release 1.1.0",
+			"`--component database` puts back the database",
+		},
+		"the config, under a release with the operation": {
+			everything.CheckRestoresSomething([]ports.Component{ports.ComponentConfig, ports.ComponentManifest}, v, true),
+			"backup b6 holds the volumes, the database and the files, and `--component config,manifest` puts back none",
+			"`--component volumes,database,files` puts back the volumes, the database and the files",
+		},
+		"the config, under a release without it": {
+			everything.CheckRestoresSomething([]ports.Component{ports.ComponentConfig}, v, false),
+			"backup b6 holds the volumes, the database and the files, and `--component config` puts back none",
+			"`--component volumes` puts back the volumes, and only a release that declares a `restore` " +
+				"operation puts back the database and the files",
+		},
+		"everything, out of a backup of none of the product's data": {
+			nothing.CheckRestoresSomething(nil, v, true),
+			"backup b7 holds none of the product's data, and a restore of everything puts back none of it",
+			"",
+		},
+	} {
+		refusal := domain.AsError(tc.err)
+		switch {
+		case tc.err == nil:
+			t.Errorf("%s was not refused", name)
+		case domain.ExitCode(tc.err) != domain.ExitBackup:
+			t.Errorf("%s: refused with exit %d, not as a backup error", name, domain.ExitCode(tc.err))
+		case !strings.Contains(refusal.Message, tc.message):
+			t.Errorf("%s: %q does not say %q", name, refusal.Message, tc.message)
+		case refusal.Hint != tc.hint && (tc.hint == "" || !strings.Contains(refusal.Hint, tc.hint)):
+			t.Errorf("%s: hint %q, want %q", name, refusal.Hint, tc.hint)
+		}
+	}
+	files := ports.BackupManifest{ID: "b8", Components: []ports.ComponentRecord{{Component: ports.ComponentFiles}}}
+	for name, err := range map[string]error{
+		"everything":                       everything.CheckRestoresSomething(nil, v, false),
+		"the volumes":                      everything.CheckRestoresSomething([]ports.Component{ports.ComponentVolumes}, v, false),
+		"the volumes and the config":       everything.CheckRestoresSomething([]ports.Component{ports.ComponentConfig, ports.ComponentVolumes}, v, false),
+		"the database":                     database.CheckRestoresSomething([]ports.Component{ports.ComponentDatabase}, v, true),
+		"the database, filed as the files": files.CheckRestoresSomething([]ports.Component{ports.ComponentDatabase}, v, true),
+		"the files, filed as the database": database.CheckRestoresSomething([]ports.Component{ports.ComponentFiles}, v, true),
+	} {
+		if err != nil {
+			t.Errorf("a restore of %s, which puts something back, was refused: %v", name, err)
+		}
+	}
+}

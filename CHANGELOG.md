@@ -194,6 +194,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `morzer restore` whose `--component` put back nothing of the backup
+  stopped the services, started them again and exited 0: `--component
+  volumes` out of a backup that holds no volumes, under a release that
+  declares a `restore` operation, and a selection that leaves out every
+  component a restore puts back, such as `--component config`, out of a
+  backup that holds volumes (#860). It is now refused before anything stops,
+  with exit 10, naming what the backup holds and the `--component` that puts
+  it back; a script that ran such a restore and read exit 0 now gets the
+  refusal. A `--resume` of such a restore that had stopped nothing is refused
+  likewise, naming the fresh restore.
 - On Linux and a Mac, a tree under `--root` got systemd units or launchd jobs
   in the machine's directories, named by its product alone and run as root
   (#821). `init --root /srv/test acme` replaced the units of the machine's
