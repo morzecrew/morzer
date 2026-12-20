@@ -1210,7 +1210,9 @@ A backup holding a `database` or `files` is refused, before stopping anything,
 when the installed release declares no `restore` operation to put them back.
 `--component volumes` restores the volumes alone, and a backup with no volumes
 is refused under such a release whatever `--component` names. Refused before
-stopping anything too: another installation's backup without
+stopping anything too: a `--component` that puts back nothing of the backup,
+such as `volumes` out of a backup with none or `config` alone, naming what the
+backup holds; another installation's backup without
 `--allow-cross-installation`, and a key, the one `--identity` names or this
 machine's own, that is not a recipient of what the restore reads.
 

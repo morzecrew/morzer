@@ -404,6 +404,76 @@ func (m BackupManifest) CheckRestoreHook(selected []Component, version domain.Ve
 	return nil
 }
 
+// Restorable is what a restore under a release puts back of the backup, in the
+// order `--component` would name it: the volumes it holds, and the database and
+// files it holds where the release declares a restore operation. declared is
+// whether it does.
+func (m BackupManifest) Restorable(declared bool) []Component {
+	var out []Component
+	for _, want := range []Component{ComponentVolumes, ComponentDatabase, ComponentFiles} {
+		if (want == ComponentVolumes || declared) &&
+			slices.ContainsFunc(m.Components, func(c ComponentRecord) bool { return c.Component == want }) {
+			out = append(out, want)
+		}
+	}
+	return out
+}
+
+// CheckRestoresSomething refuses a restore of the selected components that puts
+// back nothing of the backup: the volumes out of one that holds none, or only
+// components no restore puts back, such as the config. Such a restore stopped
+// the services, started them again and reported success (#860). declared is
+// whether the release declares a restore operation, and version is the
+// release's, for the refusal to name.
+//
+// The restore hook is handed every artifact whatever its label, so a
+// selection of the database or the files puts back either. Callers ask
+// CheckRestoreHook first, which names the database a release without the
+// operation would leave behind.
+func (m BackupManifest) CheckRestoresSomething(selected []Component, version domain.Version, declared bool) error {
+	restorable := m.Restorable(declared)
+	for _, c := range restorable {
+		if c == ComponentVolumes && (len(selected) == 0 || slices.Contains(selected, c)) ||
+			c != ComponentVolumes && SelectsHookData(selected) {
+			return nil
+		}
+	}
+	flag := func(cs []Component) string {
+		names := make([]string, len(cs))
+		for i, c := range cs {
+			names[i] = string(c)
+		}
+		return "`--component " + strings.Join(names, ",") + "`"
+	}
+	var held, back, aside []string
+	for _, c := range m.Restorable(true) {
+		held = append(held, "the "+string(c))
+		if slices.Contains(restorable, c) {
+			back = append(back, "the "+string(c))
+		} else {
+			aside = append(aside, "the "+string(c))
+		}
+	}
+	holds := "holds none of the product's data"
+	if len(held) > 0 {
+		holds = "holds " + domain.JoinAnd(held)
+	}
+	selection := "a restore of everything"
+	if len(selected) > 0 {
+		selection = flag(selected)
+	}
+	err := domain.BackupError(domain.ErrUnsupported, "backup %s %s, and %s puts back none of it under release %s",
+		m.ID, holds, selection, version)
+	if len(restorable) == 0 {
+		return err
+	}
+	hint := flag(restorable) + " puts back " + domain.JoinAnd(back)
+	if len(aside) > 0 {
+		hint += ", and only a release that declares a `restore` operation puts back " + domain.JoinAnd(aside)
+	}
+	return err.WithHint("%s", hint)
+}
+
 // CheckHookCapture refuses a restore that would run the restore hook over a
 // backup holding nothing a backup hook wrote, where the release narrows its
 // backup hook to some platforms: such a backup was taken where the hook did
