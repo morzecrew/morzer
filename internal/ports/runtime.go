@@ -1121,8 +1121,8 @@ type EngineScopeProber interface {
 // one product would share them, so a host runs a product from one tree only
 // (#871 to #874).
 //
-// Optional like the capabilities around it: an engine reached per user, or a
-// runtime that names nothing on the host, has nothing to probe.
+// Optional like the capabilities around it: a runtime that names nothing it
+// makes by the product alone has nothing to probe.
 type TreeProber interface {
 	// ProbeTrees returns a domain.Preflight error, naming the tree, when the
 	// host runs the product of paths for an installation in another tree. Any
