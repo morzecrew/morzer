@@ -271,6 +271,11 @@ func run(t *testing.T, shell, path, version string, extra []string, args ...stri
 // runIn is run from the folder cwd.
 func runIn(t *testing.T, cwd, shell, path, version string, extra []string, args ...string) result {
 	t.Helper()
+	return execute(t, command(cwd, shell, path, version, extra, args...))
+}
+
+// command is the run of the script that run makes, not yet started.
+func command(cwd, shell, path, version string, extra []string, args ...string) *exec.Cmd {
 	argv := append([]string{"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path}, args...)
 	cmd := exec.Command(shell, argv...) //nolint:gosec // the test's own copy of install.ps1
 	cmd.Dir = cwd
@@ -288,6 +293,12 @@ func runIn(t *testing.T, cwd, shell, path, version string, extra []string, args 
 	}
 	cmd.Env = append(env, "MORZER_FAKE_MANAGER="+version,
 		"PATH="+strings.Join(append(extra, os.Getenv("PATH")), string(os.PathListSeparator)))
+	return cmd
+}
+
+// execute runs cmd and says what it printed and how it exited.
+func execute(t *testing.T, cmd *exec.Cmd) result {
+	t.Helper()
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

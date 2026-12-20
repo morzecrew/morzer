@@ -1,6 +1,7 @@
 package installps1
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -8,12 +9,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/windows/registry"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/infra/lock"
 )
 
 const version = "1.4.0"
@@ -461,4 +465,81 @@ func TestInstallPs1FailsWithoutClosingTheSession(t *testing.T) {
 	require.NoError(t, err, string(out))
 	assert.Contains(t, string(out), "contradict each other")
 	assert.Contains(t, string(out), "still here, exit 1")
+}
+
+// A folder whose lock is held, as by a self-update replacing morzer.exe in
+// it, refuses the install before anything in it changes; once it is free the
+// same run installs (#824). The lock is self-update's own, lock.Directory.
+func TestInstallPs1RefusesWhileTheFolderIsLocked(t *testing.T) {
+	r, m := newRelease(t, version, nil), newMachine(t)
+	mkdirSDDL(t, m.dir, "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	release, err := lock.Directory(m.dir)
+	require.NoError(t, err)
+
+	res := run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+	require.Equal(t, 1, res.code, res.all())
+	assert.Contains(t, res.stderr, "another install or self-update is replacing "+m.target())
+	assert.NoFileExists(t, m.target())
+	staged, err := filepath.Glob(filepath.Join(m.dir, ".morzer.install.*"))
+	require.NoError(t, err)
+	assert.Empty(t, staged, "the refused install staged its copy")
+
+	require.NoError(t, release())
+	res = run(t, "powershell", script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir, "-NoModifyPath")
+	require.Equal(t, 0, res.code, res.all())
+	assert.Equal(t, "morzer "+version, reports(t, m.target(), version))
+}
+
+// While the script replaces morzer.exe and edits the PATH it holds the
+// folder's lock, so a self-update, which takes it before its swap, refuses,
+// and so does a second install. The copy of the script waits, holding it,
+// until the test lets go.
+func TestInstallPs1HoldsTheLockThroughThePathEdit(t *testing.T) {
+	for _, shell := range shells(t) {
+		t.Run(shell, func(t *testing.T) {
+			r, m := newRelease(t, version, nil), newMachine(t)
+			gate := t.TempDir()
+			ready, proceed := filepath.Join(gate, "ready"), filepath.Join(gate, "go")
+			paused := edited(t, script(t, r, m), "        $lock = LockFolder $Dir $target\n",
+				"        $lock = LockFolder $Dir $target\n"+
+					"        [IO.File]::WriteAllText('"+ready+"', '')\n"+
+					"        while (-not (Test-Path -LiteralPath '"+proceed+"')) { Start-Sleep -Milliseconds 50 }\n")
+
+			first := command("", shell, paused, version, nil, "-Version", version, "-Dir", m.dir)
+			var stdout, stderr strings.Builder
+			first.Stdout, first.Stderr = &stdout, &stderr
+			require.NoError(t, first.Start())
+			// A test that fails before letting go must not leave it waiting.
+			t.Cleanup(func() { _ = os.WriteFile(proceed, nil, 0o600); _ = first.Wait() })
+			require.Eventually(t, func() bool { _, err := os.Stat(ready); return err == nil }, time.Minute, 50*time.Millisecond,
+				"the script never took the lock: %s%s", &stdout, &stderr)
+
+			if release, err := lock.Directory(m.dir); !errors.Is(err, domain.ErrLocked) {
+				t.Errorf("self-update's lock on the folder was not refused while the script held it: %v", err)
+				if err == nil {
+					_ = release()
+				}
+			}
+			res := run(t, shell, script(t, r, m), version, nil, "-Version", version, "-Dir", m.dir)
+			require.Equal(t, 1, res.code, res.all())
+			assert.Contains(t, res.stderr, "another install or self-update is replacing "+m.target())
+
+			require.NoError(t, os.WriteFile(proceed, nil, 0o600))
+			require.NoError(t, first.Wait(), "%s%s", &stdout, &stderr)
+			assert.Equal(t, "morzer "+version, reports(t, m.target(), version))
+			assert.Equal(t, m.dir, readMachinePath(t, m))
+		})
+	}
+}
+
+// edited is the script at path with old, which it must hold exactly once,
+// replaced by new.
+func edited(t *testing.T, path, old, new string) string {
+	t.Helper()
+	src, err := os.ReadFile(path) //nolint:gosec // the test's own copy
+	require.NoError(t, err)
+	require.Equal(t, 1, strings.Count(string(src), old), "install.ps1 no longer has %q", old)
+	out := filepath.Join(t.TempDir(), "install.ps1")
+	require.NoError(t, os.WriteFile(out, []byte(strings.Replace(string(src), old, new, 1)), 0o600))
+	return out
 }
