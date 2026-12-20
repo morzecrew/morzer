@@ -418,8 +418,8 @@ taken on a newer release than the one returned to is refused. Destructive, as
 `restore` is: it requires `--force` and `--confirm <installation-id>`, and runs
 as a `restore` in the journal, with the release it returned to in its
 `return_to` flag. Interrupted before the backup goes back, it puts the newer
-release's files back and leaves it serving, exiting 130; once the backup is
-going back, it is finished with
+release's files back and leaves it serving, exiting 130, or 12 if that does
+not complete; once the backup is going back, it is finished with
 `morzer restore --resume --force --confirm <installation-id>`.
 [Rolling back](../operating/rolling-back.md#when-rollback-is-not-the-answer)
 has the order of its steps.
