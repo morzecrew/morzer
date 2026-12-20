@@ -14,14 +14,28 @@ import (
 // under --root and the machine's installation keep the names the host's
 // service manager gives a product's services (#857). An installation keeps
 // its files under its VarDir, <root>/var/lib/<product> (domain.PathsUnder),
-// and a path in no installation's tree is in none other.
+// and a path in no installation's tree is in none other. Windows names a
+// file alike in any case, and so does a Mac by default, so the tree is found
+// in any.
 func Elsewhere(path, varDir, product string) (string, bool) {
 	tree := string(filepath.Separator) + filepath.Join("var", "lib", product)
-	i := strings.LastIndex(path, tree+string(filepath.Separator))
+	i := strings.LastIndex(foldASCII(path), foldASCII(tree+string(filepath.Separator)))
 	if i < 0 || sameDir(path[:i]+tree, varDir) {
 		return "", false
 	}
 	return path[:i], true
+}
+
+// foldASCII lowers the bytes A to Z alone, which keeps every byte where it
+// was, so an index into the folded string is one into the original.
+func foldASCII(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + 'a' - 'A'
+		}
+	}
+	return string(b)
 }
 
 // sameDir compares two directories as the platform does: Windows' paths

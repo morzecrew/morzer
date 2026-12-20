@@ -29,6 +29,13 @@ func TestElsewhereIsAnotherInstallationsTree(t *testing.T) {
 
 	_, ok = nativehost.Elsewhere(in(under), under.VarDir, "demo")
 	assert.False(t, ok, "this tree's own file")
+	// Windows names a file alike in any case, and so does a Mac by default.
+	shouted := filepath.Join(under.Root(), "VAR", "Lib", "demo", "logs", "x.log")
+	root, ok = nativehost.Elsewhere(shouted, machine.VarDir, "demo")
+	assert.True(t, ok, "another tree's file, spelled in another case")
+	assert.Equal(t, under.Root(), root)
+	_, ok = nativehost.Elsewhere(shouted, under.VarDir, "demo")
+	assert.False(t, ok, "this tree's own file, spelled in another case")
 	_, ok = nativehost.Elsewhere(in(domain.PathsUnder(under.Root(), "other")), under.VarDir, "demo")
 	assert.False(t, ok, "another product's file")
 	require.NoError(t, os.MkdirAll(under.VarDir, 0o750))
