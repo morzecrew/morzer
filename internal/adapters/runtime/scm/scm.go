@@ -565,6 +565,7 @@ func (r *Runtime) ProbeTrees(_ context.Context, paths domain.Paths) error {
 		return nil
 	}
 	m := r.manager(ports.RuntimeConfig{Product: paths.Product})
+	m.dir = filepath.Join(paths.VarDir, "scm") // the tree asked about, which holder reads
 	names, err := m.host.Services(prefix(m.product))
 	if err != nil {
 		return err

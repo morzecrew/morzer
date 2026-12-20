@@ -185,6 +185,7 @@ func (r *Runtime) ProbeTrees(ctx context.Context, paths domain.Paths) error {
 		return nil
 	}
 	m := r.manager(ports.RuntimeConfig{Product: paths.Product})
+	m.logDir = paths.LogsDir() // the tree asked about, which holder reads
 	labels, err := r.productLabels(ctx, m.product)
 	if err != nil {
 		return err

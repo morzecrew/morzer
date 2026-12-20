@@ -484,6 +484,7 @@ func TestATreeIsRefusedWhileAnotherRunsItsProduct(t *testing.T) {
 	h.f.jobs["dev.morzer.demo.extra"] = &fakeJob{path: filepath.Join(t.TempDir(), "extra.plist"), running: true, leaving: -1}
 	require.NoError(t, h.r.ProbeTrees(ctx, h.paths), "a tree's own jobs, and one in no tree")
 	runsFor(t, other.r.ProbeTrees(ctx, other.paths), Label("demo", "app"), h.paths.Root())
+	runsFor(t, h.r.ProbeTrees(ctx, other.paths), Label("demo", "app"), h.paths.Root())
 
 	// Stopped, its labels disabled, its job at boot still names it.
 	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))

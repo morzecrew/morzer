@@ -910,6 +910,7 @@ func TestATreeIsRefusedWhileAnotherRunsItsProduct(t *testing.T) {
 	h.f.services["Morzer.demo.extra"] = &fakeService{st: status{Config: config{Command: `C:\elsewhere.exe`}}, deleted: -1}
 	require.NoError(t, h.r.ProbeTrees(ctx, h.paths), "a tree's own services, and one in no tree")
 	runsFor(t, other.r.ProbeTrees(ctx, other.paths), "Morzer.demo.app", h.paths.Root())
+	runsFor(t, h.r.ProbeTrees(ctx, other.paths), "Morzer.demo.app", h.paths.Root())
 	// What the refusal keeps it from: its secrets for the group would be
 	// given to the first tree's.
 	group, err := h.r.SecretReaders(ctx, "demo", nil)
