@@ -28,8 +28,9 @@ answers on a machine whose daemon is down. It exits 0 on a machine with no
 installations and says so.
 
 `ID` is the installation's id, whole, which `restore` and `rollback --restore`
-ask for with `--confirm`. It is never dropped on a narrow terminal; the path,
-then the units and the mode, go first.
+ask for with `--confirm`. A narrow terminal never drops it or cuts it short:
+the path, then the units and the mode, go first, and a terminal too narrow
+for the id beside the product and the release gets a row that runs long.
 
 `--status` adds a `SERVICES` column by asking each installation's runtime what
 is running. One query per row, each bounded at five seconds on its own, so an

@@ -52,7 +52,7 @@ unavailable exactly then.
 | `RELEASE` | The version the state records as current, or `none` |
 | `MODE` | `dev` for a sandbox; blank for a production installation |
 | `UNITS` | How many systemd units this installation manages; `0` after `init --install-units=false`, and `unknown` when the supervisor could not be read |
-| `ID` | The installation's id, whole, which `restore --confirm` asks for; never dropped on a narrow terminal |
+| `ID` | The installation's id, whole, which `restore --confirm` asks for; never dropped or cut short on a narrow terminal |
 | `PATH` | Where its configuration lives |
 
 `morzer ls --json` gives the id as `installation_id`, and adds `schema_version`

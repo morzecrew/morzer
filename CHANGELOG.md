@@ -9,9 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `morzer ls` shows each installation's id, whole, in an `ID` column never
-  dropped on a narrow terminal, and `morzer ls --json` gives it as
-  `installation_id`, as `status --json` does (#861). It is the id `restore`
+- `morzer ls` shows each installation's id, whole, in an `ID` column a
+  narrow terminal never drops or cuts short, and `morzer ls --json` gives it
+  as `installation_id`, as `status --json` does (#861). It is the id `restore`
   and `rollback --restore` ask for with `--confirm`, which an operator had to
   run `status` once per installation to find. A row whose state will not
   load, or a directory not counted, has none. The id is wide, so on an

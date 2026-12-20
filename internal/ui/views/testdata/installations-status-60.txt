@@ -1,7 +1,7 @@
 PRODUCT    RELEASE      SERVICES  ID
-demo       1.4.0        3/3       inst_01K2Z9QW8ERT6YH3VXNB…
-sandbox    none         1/4       inst_01K2ZA4M7XDJ3Q8VTNB2…
-staging    1.3.0        unknown   inst_01K2ZB0C3RFY5N7KQWMT…
+demo       1.4.0        3/3       inst_01K2Z9QW8ERT6YH3VXNBM5CDFG
+sandbox    none         1/4       inst_01K2ZA4M7XDJ3Q8VTNB2RW6HSE
+staging    1.3.0        unknown   inst_01K2ZB0C3RFY5N7KQWMT9VJ2DA
 legacy     unreadable   unknown
 credstore  not counted  unknown
 (path, units, mode hidden: the terminal is too narrow)
