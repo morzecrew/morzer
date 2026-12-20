@@ -1,0 +1,91 @@
+# telltale: the log of spec 0051 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 51
+phase: 0
+entries:
+- n: 1
+  decision: 9
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    since #845 (#810), apply no longer abandons a restore interrupted past its point of no return: the gate holds it until it is resumed or acknowledged
+  evidence: internal/lifecycle/preflight/preflight.go:707-714
+  action: departed
+  proposal: |-
+    ASSUMED: a restore interrupted past its point of no return holds apply, start, update and the start at boot until it is resumed or acknowledged with morzer status --clear-intervention; apply abandons it only after that. One interrupted before the point holds nothing.
+- n: 2
+  decision: 10
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    restoreLeftBehind's hint now names status --clear-intervention before apply, since apply alone no longer abandons the restore (#845)
+  evidence: internal/lifecycle/ops/backup.go:970
+  action: departed
+  proposal: |-
+    ASSUMED: the gate's remedy for a restore names morzer restore --resume --force --confirm <installation-id>. restoreLeftBehind's hint names it too, and names morzer status --clear-intervention and then morzer apply as the road that abandons a restore stopped past its point.
+- n: 3
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    any operation interrupted past its point of no return left the next converge free to run over what it had half done (#810, fixed in #845)
+  evidence: internal/lifecycle/preflight/preflight.go:707-714
+  action: decided
+  proposal: |-
+    ASSUMED: the gate holds an interrupted record whose journal shows a step that passed the point of no return, naming its resume; morzer status --clear-intervention gives it up.
+- n: 4
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    a restore from a backup holding no volumes, under a release with no restore operation, stopped the services before refusing (#814, fixed in #850)
+  evidence: internal/ports/backup.go:374-401
+  action: decided
+  proposal: |-
+    ASSUMED: without a restore operation the volumes are all a restore puts back; a backup with none is refused before the stop, by CheckRestoreHook, naming that it holds no volumes.
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    restore and rollback --restore found a key that could not decrypt the backup only after the stop (#815, fixed in #850)
+  evidence: internal/adapters/backup/hookbackup/backup.go
+  action: decided
+  proposal: |-
+    ASSUMED: before the stop, restore and rollback --restore check that the key in use is a recipient of every component they stage, from its header alone, in check-space and again on a resume that stopped nothing.
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    a plain restore refused another installation's backup only after the stop (#850)
+  evidence: internal/lifecycle/ops/backup.go
+  action: decided
+  proposal: |-
+    ASSUMED: a plain restore refuses another installation's backup before the stop and before the key is asked about, as a return does.
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T18:06:07Z"
+  attempt: 1
+  claim: |-
+    p0#3 says the gate names the held record's resume, but only some operations have one: an import or a backup is sent to morzer doctor and acknowledgement, and a restore is offered a resume only when its journal lets one start where it stopped; this entry supersedes p0#3
+  evidence: internal/lifecycle/preflight/preflight.go:711-735
+  action: decided
+  proposal: |-
+    ASSUMED: the gate holds an interrupted record whose journal shows a step that passed the point of no return, and names its resume where that operation has one (apply, update, stop, start, a restore whose journal lets it start again, a signing-key rotation, a secret migration); otherwise it names morzer doctor and morzer status --clear-intervention, which gives it up.
