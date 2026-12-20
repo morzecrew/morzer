@@ -664,6 +664,11 @@ decisions:
   text: |-
     a purge leaves the empty lock files it held under manager\locks, unlisted, beside the journal and attestation it keeps of itself; the Windows acceptance run accepts them and nothing else there
   from: p8#15
+- id: 143
+  grade: ASSUMED
+  text: |-
+    ExitResult.Output is both streams' last lines in the order they arrived where the runtime reads them as they are written (Compose, Quadlet), and stdout's last lines, then stderr's, under a native runtime, whose process writes each stream to its own file; the port's contract says so, and no runtime records the order (#833)
+  from: p0#24
 declined:
 - from: p5#10
   at: "2026-12-19T03:07:15Z"

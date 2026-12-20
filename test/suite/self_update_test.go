@@ -7,6 +7,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -398,6 +399,34 @@ func TestSelfUpdateWithNothingNewerReplacesNothing(t *testing.T) {
 			assert.Empty(t, s.managerUpdates(t, "demo"))
 		})
 	}
+}
+
+// Without --to, self-update installs the newest release that publishes this
+// platform's archive, past a newer one built without it, and a feed where none
+// does is refused before anything is downloaded (#825).
+func TestSelfUpdateTakesTheNewestReleaseForThisPlatform(t *testing.T) {
+	ctx := context.Background()
+	s := newSelfUpdateHost(t, "0.12.0")
+	s.Deps.ManagerFeed = githubFeed(t, map[string][]string{
+		"0.14.0": {elsewhere("0.14.0"), ports.SumsFileName, ports.SignatureFileName},
+		"0.13.0": {ports.ManagerArchive(domain.MustParseVersion("0.13.0")), ports.SumsFileName, ports.SignatureFileName},
+	}, map[string]string{"0.13.0": s.feed.dir})
+
+	res, err := ops.SelfUpdate(ctx, s.Deps, ops.SelfUpdateOptions{})
+	require.NoError(t, err)
+	assert.True(t, res.Updated)
+	assert.Equal(t, "0.13.0", res.To)
+	assert.Equal(t, "https://github.com/morzecrew/morzer/releases/tag/v0.13.0", res.URL)
+	assert.Equal(t, "0.13.0", s.reports(t))
+
+	s = newSelfUpdateHost(t, "0.12.0")
+	s.Deps.ManagerFeed = githubFeed(t, map[string][]string{"0.14.0": {elsewhere("0.14.0")}}, nil)
+	_, err = ops.SelfUpdate(ctx, s.Deps, ops.SelfUpdateOptions{})
+	require.ErrorIs(t, err, domain.ErrValidation)
+	assert.Equal(t, "no published release carries an archive for "+runtime.GOOS+"/"+runtime.GOARCH,
+		domain.AsError(err).Message, "refused by the feed, before a download")
+	assert.Equal(t, "0.12.0", s.reports(t))
+	assert.Empty(t, s.managerUpdates(t, "demo"))
 }
 
 // --from reads the three files and asks nobody (decision 14), and a dev build

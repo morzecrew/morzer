@@ -142,8 +142,11 @@ is a restore, so it is destructive and confirmed as one:
 Once the backup starts going back, nothing is undone: starting the newer release over the older data
 would let its migrations carry it forward again. A failure there needs a person,
 as a restore's does, and an interrupted one is finished with `morzer restore
---resume --force --confirm <installation-id>`. The journal records it as a
-`restore` that names the release it returned to.
+--resume --force --confirm <installation-id>`. Until then, `apply`, `start`
+and the start at boot are held back, since they would start the release the
+pointer names over the older data; `morzer status --clear-intervention` gives
+the return up. The journal records it as a `restore` that names the release
+it returned to.
 
 A plain `morzer restore` is the other way: it puts a backup back under the
 *currently installed* release and runs that release's migrations over it, so the

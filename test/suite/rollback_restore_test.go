@@ -470,11 +470,15 @@ func TestAReturnIsResumedOnlyWhereItLeftOff(t *testing.T) {
 	})
 	// Back on the older release, a fresh return to it would be refused as a
 	// rollback to the installed release: the backup is restored under it.
+	// Past the point of no return, the apply runs once the return is
+	// cleared (#810).
 	t.Run("after an apply, once back on the release returned to", func(t *testing.T) {
 		h, inst, rebind := returnHarness(t)
 		interruptReturnAt(t, h, inst, rebind, "Up")
 		require.Equal(t, "1.2.0", installedVersion(context.Background(), t, h))
-		_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+		_, err := ops.ClearIntervention(context.Background(), h.Deps, "")
+		require.NoError(t, err)
+		_, err = ops.Apply(context.Background(), h.Deps, ops.Options{})
 		require.NoError(t, err)
 		h.Runtime.Calls = nil
 
