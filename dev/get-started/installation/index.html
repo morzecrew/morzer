@@ -2830,7 +2830,9 @@ it prints the command to re-run and exits non-zero — install anything but
 <code>&lt;dir&gt;/morzer</code>, or leave a partial download behind.</p>
 <p>Running it again over an existing binary is how the manager is upgraded. Pass
 <code>--dir</code> the directory of the binary the units run — see
-<a href="../../operating/upgrading-the-manager/">Upgrading the manager</a>.</p>
+<a href="../../operating/upgrading-the-manager/">Upgrading the manager</a>. It takes the
+lock <code>morzer self-update</code> takes on that directory, with <code>flock</code>, or <code>perl</code> on a
+Mac, and refuses while another install or a <code>self-update</code> holds it.</p>
 <h3 id="reading-it-first">Reading it first<a class="headerlink" href="#reading-it-first" title="Permanent link">&para;</a></h3>
 <p>Piping a script into a shell means running what a server chose to send. The
 criticism is correct in general, and the answer here is that everything the
@@ -2909,7 +2911,8 @@ describes.</p>
 </code></pre></div>
 <p>It creates <code>%ProgramData%\morzer</code> with that access list before it
 downloads anything, installs <code>morzer.exe</code> into <code>%ProgramFiles%\morzer</code>, and
-adds that folder to the machine's <code>PATH</code>. <code>-RequireSignature</code> needs
+adds that folder to the machine's <code>PATH</code>, refusing while another install
+or a <code>self-update</code> is replacing <code>morzer.exe</code> there. <code>-RequireSignature</code> needs
 <code>minisign</code> on <code>PATH</code>. Without the flag, a machine without <code>minisign</code> gets
 the checksum checked and a warning that the signature was not.
 <code>-NoModifyPath</code> leaves <code>PATH</code> alone, <code>-Dir</code> installs elsewhere, and
