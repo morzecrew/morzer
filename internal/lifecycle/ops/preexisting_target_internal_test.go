@@ -18,7 +18,7 @@ import (
 func TestAKeptCopyStaysUnderItsDirectory(t *testing.T) {
 	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo")}
 	st := &engine.State{OpID: "op_1"}
-	require.NoError(t, d.keepReplaced(st, "/../../escape/demo.conf", configBackup{content: []byte("x")}))
+	require.NoError(t, d.keepReplaced(st, "/../../escape/demo.conf", configBackup{Content: []byte("x")}))
 	assert.FileExists(t, filepath.Join(d.replacedDir("op_1"), "escape", "demo.conf"))
 
 	owned := ownedTargets{declared: map[string]bool{"/etc/b.conf": true}}
@@ -58,7 +58,7 @@ func TestRollbackSaysWhenItCannotListTheCopies(t *testing.T) {
 func TestRollbackComparesTargetsCleaned(t *testing.T) {
 	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo")}
 	st := &engine.State{OpID: "op_1"}
-	require.NoError(t, d.keepReplaced(st, "/etc/b.conf", configBackup{content: []byte("x")}))
+	require.NoError(t, d.keepReplaced(st, "/etc/b.conf", configBackup{Content: []byte("x")}))
 	rel := domain.Release{Manifest: domain.Manifest{Configuration: []domain.ConfigurationFile{{Target: "/etc/a/../b.conf"}}}}
 	assert.Empty(t, d.keptCopiesNote(rel))
 }

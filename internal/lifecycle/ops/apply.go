@@ -3,6 +3,7 @@ package ops
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -641,6 +642,12 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 			if len(rel.Manifest.Configuration) == 0 {
 				return true, nil
 			}
+			// A resume of a run that replaced files renders again, though
+			// they hold what it wrote: skipped, the step would undo nothing,
+			// and what the copies hold would be put back by nobody (#813).
+			if kept, err := d.keptUndo(opts.undo); err != nil || kept != nil {
+				return false, err
+			}
 			rendered, err := renderAll(ctx, st)
 			if err != nil {
 				return false, err
@@ -712,7 +719,15 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 				return err
 			}
 
-			backups := make(map[string]configBackup, len(rendered))
+			// What an earlier run of this operation replaced, which the
+			// files no longer hold: its copies, not what is there now.
+			backups, err := d.keptUndo(opts.undo)
+			if err != nil {
+				return err
+			}
+			if backups == nil {
+				backups = make(map[string]configBackup, len(rendered))
+			}
 			modes := make(map[string]uint32, len(rendered))
 			for _, cfg := range rel.Manifest.ConfigurationOn(d.platform()) {
 				modes[d.configTarget(cfg.Target)] = cfg.Mode.Perm()
@@ -728,11 +743,13 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 			// In a fixed order, so which files a failure leaves
 			// replaced does not depend on map iteration.
 			for _, target := range slices.Sorted(maps.Keys(rendered)) {
+				_, kept := backups[target]
 				switch existing, err := os.ReadFile(target); {
+				case kept:
 				case err == nil:
-					backup := configBackup{content: existing, mode: os.FileMode(domain.DefaultConfigMode.Perm())}
+					backup := configBackup{Content: existing, Mode: os.FileMode(domain.DefaultConfigMode.Perm())}
 					if info, err := os.Stat(target); err == nil {
-						backup.mode = info.Mode().Perm()
+						backup.Mode = info.Mode().Perm()
 					}
 					backups[target] = backup
 					// Decided from the bytes about to be replaced, not from
@@ -753,7 +770,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 				case errors.Is(err, fs.ErrNotExist):
 					// Created by this render, so putting it back
 					// means removing it.
-					backups[target] = configBackup{created: true}
+					backups[target] = configBackup{Created: true}
 				default:
 					// What Docker leaves for a bind mount whose file was
 					// missing when a container started (#300).
@@ -780,6 +797,9 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 				// decision 16).
 				if d.SelectedEngineUser() != nil {
 					mode |= 0o004
+				}
+				if err := d.keepUndo(opts.undo, backups); err != nil {
+					return err
 				}
 				if err := atomicfs.WriteFile(target, rendered[target], os.FileMode(mode)); err != nil {
 					return err
@@ -854,7 +874,7 @@ func restoreConfigBackups(st *engine.State, keepCreated bool) error {
 		// containers may run as a user that only a
 		// wider mode let read it.
 		var err error
-		if backup.created {
+		if backup.Created {
 			if keepCreated {
 				continue
 			}
@@ -862,7 +882,7 @@ func restoreConfigBackups(st *engine.State, keepCreated bool) error {
 				err = nil
 			}
 		} else {
-			err = atomicfs.WriteFile(target, backup.content, backup.mode)
+			err = atomicfs.WriteFile(target, backup.Content, backup.Mode)
 		}
 		if err != nil {
 			failed = append(failed, target)
@@ -881,12 +901,13 @@ func restoreConfigBackups(st *engine.State, keepCreated bool) error {
 }
 
 // configBackup is a configuration file as it was before a render replaced it.
+// Exported for the copy an operation keeps on disk (keepUndo).
 type configBackup struct {
-	content []byte
-	mode    os.FileMode
+	Content []byte      `json:"content,omitempty"`
+	Mode    os.FileMode `json:"mode,omitempty"`
 
-	// created is a file the render wrote where there was none.
-	created bool
+	// Created is a file the render wrote where there was none.
+	Created bool `json:"created,omitempty"`
 }
 
 // stepValidateRuntime parses and checks the Compose configuration.
@@ -1927,11 +1948,72 @@ func (d *Deps) keepReplaced(st *engine.State, target string, backup configBackup
 	// WriteFile creates the missing directories 0700 and makes them durable
 	// before the target is replaced.
 	kept := filepath.Join(d.replacedDir(st.OpID), filepath.Clean(target))
-	if err := atomicfs.WriteFile(kept, backup.content, 0o600); err != nil {
+	if err := atomicfs.WriteFile(kept, backup.Content, 0o600); err != nil {
 		return err
 	}
-	st.SetFlag(replacedFlag+target, fmt.Sprintf("%s mode %04o", kept, backup.mode))
+	st.SetFlag(replacedFlag+target, fmt.Sprintf("%s mode %04o", kept, backup.Mode))
 	return nil
+}
+
+// undoDir holds, for each operation that keeps them, the files its render
+// replaced, where a later process finds them (#813): an interruption's undo
+// needs them, and so does a resumed run's, whose render finds the files
+// already written. Owner-only, as a file may hold a credential, and under the
+// manager's directory rather than beside the files, which a `conf.d/*`
+// include would load.
+func (d *Deps) undoDir(opID string) string {
+	return filepath.Join(d.Paths.ManagerDir(), "undo", opID)
+}
+
+// keepUndo writes the copies of what the render has replaced so far, before
+// it replaces the next file. Nothing for an operation that keeps none.
+func (d *Deps) keepUndo(opID string, backups map[string]configBackup) error {
+	if opID == "" {
+		return nil
+	}
+	data, err := json.Marshal(backups)
+	if err != nil {
+		return domain.Internal(err, "cannot encode the copies of the configuration")
+	}
+	return atomicfs.WriteFile(filepath.Join(d.undoDir(opID), "configuration.json"), data, 0o600)
+}
+
+// keptUndo reads the copies an earlier run of the operation kept, nil when
+// it kept none.
+func (d *Deps) keptUndo(opID string) (map[string]configBackup, error) {
+	if opID == "" {
+		return nil, nil
+	}
+	path := filepath.Join(d.undoDir(opID), "configuration.json")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	var backups map[string]configBackup
+	if err == nil {
+		err = json.Unmarshal(data, &backups)
+	}
+	if err != nil {
+		return nil, domain.InstallationError(err, "cannot read the copies of the configuration at %s", path).
+			WithHint("they are what this operation's undo puts back; run `morzer doctor`")
+	}
+	return backups, nil
+}
+
+// dropUndo removes the copies an operation kept once it has succeeded or been
+// rolled back: then nothing resumes it, and nothing is left to put back. They
+// stay while it may be resumed, or needs a person.
+//
+// ponytail: an operation that ends failed or needing a person and is never
+// resumed leaves its copies, owner-only; sweep the directory if that matters.
+func (d *Deps) dropUndo(opts Options, rec domain.OperationRecord) {
+	if opts.undo == "" || opts.DryRun ||
+		rec.Status != domain.StatusSucceeded && rec.Status != domain.StatusCompensated {
+		return
+	}
+	if err := os.RemoveAll(d.undoDir(opts.undo)); err != nil {
+		d.warnf("could not remove the copies under %s, which are no longer needed: %v", d.undoDir(opts.undo), err)
+	}
 }
 
 // replacedNote names the copies an operation kept, for its summary.

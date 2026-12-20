@@ -31,9 +31,11 @@ type Operation struct {
 	Flags map[string]string
 
 	// CompensateInterrupted rolls an interruption back as a failure of a
-	// Compensate step is, for an operation no --resume continues: left
-	// interrupted, what its steps kept to undo themselves goes with the
-	// process. Past a point of no return it stays interrupted.
+	// Compensate step is, for an operation whose interruption must not leave
+	// what it changed in place: one no --resume continues, whose steps keep
+	// what undoes them only in this process, and one whose changes the
+	// release still serving would run over. Past a point of no return it
+	// stays interrupted, for --resume.
 	CompensateInterrupted bool
 }
 

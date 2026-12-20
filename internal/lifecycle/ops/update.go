@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -217,6 +218,9 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		return Result{}, err
 	}
 
+	// Its render keeps what it replaces on disk, where a resumed run's undo
+	// finds it (#813).
+	opts.undo = cmp.Or(excludeID(prior), opID)
 	op := engine.Operation{
 		ID:          opID,
 		Type:        domain.OpTypeUpdate,
@@ -225,6 +229,12 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 		To:          staged.Version(),
 		Steps:       updateSteps(d, inst, from, fallback, source, staged, opts, prior),
 		Flags:       carryReplaced(updateFlags(inst, opts), prior),
+		// Before its point of no return, an interrupted update puts back
+		// what it changed, as a failed one does: left interrupted, the
+		// release still serving would run over the new one's rendered
+		// files until somebody resumed it (#813). Past the point it is
+		// resumed.
+		CompensateInterrupted: true,
 	}
 	switch {
 	case opts.named != nil:
@@ -333,6 +343,7 @@ func Update(ctx context.Context, d *Deps, opts UpdateOptions) (Result, error) {
 			}
 		}
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, inst.ID, prior))
+		d.dropUndo(opts.Options, result.Record)
 		if err == nil && result.Record.Status == domain.StatusSucceeded && !opts.DryRun {
 			d.reconcileUnitsAfterConverge(ctx)
 			if opts.AllowOlder {

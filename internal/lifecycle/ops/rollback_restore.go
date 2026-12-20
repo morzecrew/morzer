@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -141,6 +142,7 @@ func returnWithBackup(
 	}
 
 	opID := d.newOpID()
+	opts.undo = cmp.Or(excludeID(prior), opID)
 	op := engine.Operation{
 		ID:   opID,
 		Type: domain.OpTypeRestore,
@@ -150,6 +152,9 @@ func returnWithBackup(
 		To:    target.Version,
 		Flags: restoreFlags(ref.ID, opts),
 		Steps: returnSteps(d, inst, leaving, target, leavingRel, targetRel, ref, opts),
+		// As an update's: before the data, an interruption puts the newer
+		// release's files back and leaves it serving (#813).
+		CompensateInterrupted: true,
 	}
 
 	var result engine.Result
@@ -196,6 +201,7 @@ func returnWithBackup(
 			}
 		}
 		result, err = d.Engine.Run(ctx, op, d.engineOptions(opts.Options, inst.ID, prior))
+		d.dropUndo(opts.Options, result.Record)
 		if err == nil && result.Record.Status == domain.StatusSucceeded && !opts.DryRun {
 			// As after a rollback: the release returned to may declare
 			// other boot steps, and the followed channel's history

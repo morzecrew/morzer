@@ -221,6 +221,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   migrated database. Each step's journal record now carries it as
   `no_return`.
 
+- An `update` or a `rollback --restore` stopped by ctrl-C, a SIGTERM or
+  `--timeout` before its point of no return is now rolled back at once, as a
+  failed one is, and exits 130: run it again (#813). Before, it stayed
+  interrupted, and until somebody resumed it the release still serving ran
+  over the configuration and secrets rendered for the other one. Past the
+  point it is left for `--resume`, as before. The update keeps a copy of each
+  configuration file it replaces under the manager's `undo` directory,
+  mode 0600, until it succeeds or is rolled back, so a run
+  resumed after a crash that then fails puts back what the first run
+  replaced. Its render used to find the files already written and skip,
+  leaving nothing to put back.
+
 - `Ctrl+P`, `?` and the mouse work on the console's setup screen, which now
   opens beside the installations (#790).
 
