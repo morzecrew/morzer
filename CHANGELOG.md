@@ -280,7 +280,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed one used to put back the pointer and the configuration alone,
   leaving the older release's services running over them without a secret
   only the newer release declares. Once it has recorded the older release,
-  a stopped rollback is left as it is.
+  a stopped rollback is left as it is. A rollback that cannot decrypt the
+  secrets now stops before it moves the pointer; it used to fail with the
+  pointer on the older release and the newer one still running.
 
 - An operation stopped by ctrl-C, a SIGTERM or `--timeout` whose rollback
   then does not complete, an `installation import` among them, now exits 12
