@@ -1432,9 +1432,9 @@ func newVersionCommand(app *App) *cobra.Command {
 		Long: "This binary's version and build, and the manifest API versions it can\n" +
 			"read. The last is the one worth checking against a bundle: a release\n" +
 			"declaring an API version not listed here needs a newer manager.\n\n" +
-			"With --check it also asks GitHub for the newest published manager,\n" +
-			"and says whether this one is still supported. Asking is the consent:\n" +
-			"no setting gates it.\n\n" +
+			"With --check it also asks GitHub for the newest published manager\n" +
+			"with an archive for this platform, and says whether this one is still\n" +
+			"supported. Asking is the consent: no setting gates it.\n\n" +
 			"Needs no installation, which is deliberate -- it answers on a bare\n" +
 			"machine and on one whose installation will not load.",
 		Args: cobra.NoArgs,
@@ -1479,10 +1479,11 @@ func newSelfUpdateCommand(app *App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "self-update",
 		Short: "Replace this manager with a newer published release",
-		Long: "Downloads the newest published manager, or the release --to names,\n" +
-			"verifies its signed checksums against the key this binary carries, runs\n" +
-			"it, and puts it in place of this binary while it holds every\n" +
-			"installation's lock. No flag or setting skips the signature.\n\n" +
+		Long: "Downloads the newest published manager with an archive for this\n" +
+			"platform, or the release --to names, verifies its signed checksums\n" +
+			"against the key this binary carries, runs it, and puts it in place of\n" +
+			"this binary while it holds every installation's lock. No flag or\n" +
+			"setting skips the signature.\n\n" +
 			"It only moves forward: an older release is refused, and moving back is a\n" +
 			"re-run of install.sh. With --from it reads a release's archive,\n" +
 			"SHA256SUMS and SHA256SUMS.minisig from a directory and asks nobody;\n" +

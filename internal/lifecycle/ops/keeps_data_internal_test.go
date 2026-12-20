@@ -30,6 +30,11 @@ func TestDataIsRefusedToARuntimeThatCannotKeepIt(t *testing.T) {
 		ports.VolumeInspector
 	}{bare, fakes.NewRuntime()}
 	require.NoError(t, refuseDataItCannotKeep(inspects, rel), "either capability will do")
+	captures := struct {
+		ports.Runtime
+		ports.VolumeCapturer
+	}{bare, fakes.NewRuntime()}
+	require.NoError(t, refuseDataItCannotKeep(captures, rel), "either capability will do")
 
 	rel.Manifest.Backup.Data = domain.BackupDataNone
 	require.NoError(t, refuseDataItCannotKeep(bare, rel))

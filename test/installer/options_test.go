@@ -1,6 +1,8 @@
 package installer
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -219,6 +221,95 @@ func TestNoSignaturePublishedIsWarnedAboutAndRequiredWhenAsked(t *testing.T) {
 	).requireFailed(t, "no signature and one was required").
 		requireSays(t, "--require-signature")
 	assertNothingInstalled(t, strict)
+}
+
+// Only the server saying there is no signature means none was published. A
+// download that fails any other way may be kept from this machine on purpose,
+// so the install stops before the binary runs rather than going on with the
+// checksum alone, which comes from the same place as the archive (#827).
+func TestASignatureThatCannotBeDownloadedStopsTheInstall(t *testing.T) {
+	for name, c := range map[string]struct {
+		answer func(t *testing.T, rel *release) http.HandlerFunc
+		says   string
+	}{
+		"a server error": {
+			answer: func(*testing.T, *release) http.HandlerFunc {
+				return func(w http.ResponseWriter, _ *http.Request) {
+					http.Error(w, "unavailable", http.StatusInternalServerError)
+				}
+			},
+			says: ": the server answered 500",
+		},
+		// curl refuses the hop, and says so itself.
+		"a redirect off https": {
+			answer: func(t *testing.T, rel *release) http.HandlerFunc {
+				plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					http.ServeFile(w, r, filepath.Join(rel.dir, "SHA256SUMS.minisig"))
+				}))
+				t.Cleanup(plain.Close)
+				return func(w http.ResponseWriter, r *http.Request) {
+					http.Redirect(w, r, plain.URL+"/SHA256SUMS.minisig", http.StatusFound)
+				}
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rel := newRelease(t, fixtureOptions{})
+			rel.answer("SHA256SUMS.minisig", c.answer(t, rel))
+			into := filepath.Join(t.TempDir(), "bin")
+
+			run(t, script(t, rel),
+				env{home: newHome(t), shell: "/bin/bash", release: rel,
+					stubs: minisignThat(t, true)},
+				"--version", fixtureVersion, "--dir", into, "--no-completions",
+			).requireFailed(t, "the signature could not be downloaded").
+				requireSays(t, "cannot download "+rel.url+"/releases/download/"+fixtureTag+"/SHA256SUMS.minisig"+c.says).
+				requireNotSays(t, "no signature published")
+
+			if argv := rel.argvLog(t); argv != "" {
+				t.Errorf("the downloaded binary ran before the install stopped:\n%s", argv)
+			}
+			assertNothingInstalled(t, into)
+		})
+	}
+}
+
+// wget exits 8 for every error status alike, so through it a signature that
+// is not published cannot be told from one kept from this download: the
+// install stops, and names curl, which can tell them apart.
+func TestWgetStopsWhenTheSignatureCannotBeDownloaded(t *testing.T) {
+	t.Run("published", func(t *testing.T) {
+		rel := newRelease(t, fixtureOptions{})
+		into := filepath.Join(t.TempDir(), "bin")
+
+		run(t, script(t, rel),
+			env{home: newHome(t), shell: "/bin/bash", release: rel,
+				pathOnly: toolsExcept(t, []string{"curl"}, "wget"), stubs: minisignThat(t, true)},
+			"--version", fixtureVersion, "--dir", into, "--no-completions",
+		).requireOK(t).requireSays(t, "signature verifies")
+		assertInstalled(t, into)
+	})
+
+	t.Run("not published", func(t *testing.T) {
+		rel := newRelease(t, fixtureOptions{})
+		if err := os.Remove(filepath.Join(rel.dir, "SHA256SUMS.minisig")); err != nil {
+			t.Fatal(err)
+		}
+		into := filepath.Join(t.TempDir(), "bin")
+
+		run(t, script(t, rel),
+			env{home: newHome(t), shell: "/bin/bash", release: rel,
+				pathOnly: toolsExcept(t, []string{"curl"}, "wget"), stubs: minisignThat(t, true)},
+			"--version", fixtureVersion, "--dir", into, "--no-completions",
+		).requireFailed(t, "wget cannot say the signature is not published").
+			requireSays(t, "cannot download", "install curl", "--no-verify-signature").
+			requireNotSays(t, "no signature published")
+
+		if argv := rel.argvLog(t); argv != "" {
+			t.Errorf("the downloaded binary ran before the install stopped:\n%s", argv)
+		}
+		assertNothingInstalled(t, into)
+	})
 }
 
 func TestAnUnreachableReleaseAPISaysWhichFlagFixesIt(t *testing.T) {

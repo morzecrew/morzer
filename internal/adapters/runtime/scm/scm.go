@@ -188,7 +188,7 @@ func (r *Runtime) manager(cfg ports.RuntimeConfig) *manager {
 		host:     r.host,
 		product:  product,
 		dir:      filepath.Join(p.VarDir, "scm"),
-		logs:     filepath.Join(p.VarDir, "logs"),
+		logs:     p.LogsDir(),
 		envFiles: cfg.EnvFiles,
 		runner:   r.runnerCopy(p),
 		redact:   r.redact,

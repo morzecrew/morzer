@@ -94,12 +94,15 @@ jobs:
       # macOS is verified by hand on a Mac before a release, and the release
       # PR commits that run's output. Without it the release is Linux alone,
       # so a release nobody ran on a Mac cannot ship a macOS archive by
-      # oversight (RFC 0055 decisions 9 and 20).
+      # oversight (RFC 0055 decisions 9 and 20). With it, the tagged tree has
+      # to be the one the run tested, or the release fails: a tag that names
+      # a record is a release meant to ship its archive.
       - name: Build macOS only beside its acceptance record
         run: |
           set -euo pipefail
           record=".github/macos-acceptance/${GITHUB_REF_NAME}.txt"
           if [ -f "$record" ]; then
+            .github/scripts/acceptance-record-matches-tag.sh "$record"
             echo "MORZER_DARWIN=true" >> "$GITHUB_ENV"
             echo "building darwin/arm64: ${record} is in the tagged tree"
           else
@@ -113,6 +116,7 @@ jobs:
           set -euo pipefail
           record=".github/windows-acceptance/${GITHUB_REF_NAME}.txt"
           if [ -f "$record" ]; then
+            .github/scripts/acceptance-record-matches-tag.sh "$record"
             echo "MORZER_WINDOWS=true" >> "$GITHUB_ENV"
             echo "building windows/amd64: ${record} is in the tagged tree"
           else

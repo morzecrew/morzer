@@ -115,7 +115,7 @@ func New(runner exec.Runner, paths domain.Paths, opts ...Option) *Supervisor {
 	s := &Supervisor{
 		runner:       runner,
 		product:      paths.Product,
-		logDir:       filepath.Join(paths.VarDir, "logs"),
+		logDir:       paths.LogsDir(),
 		stamp:        paths.StampFile,
 		daemonDir:    DaemonDir,
 		newsyslogDir: NewsyslogDir,

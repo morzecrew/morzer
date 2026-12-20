@@ -435,13 +435,14 @@ says so.
 | systemd units, or launchd's jobs on a Mac | removed | removed |
 | users and groups the `launchd` runtime created, once no other installation names them | removed | removed |
 | containers and networks | removed | removed |
-| named volumes | **kept** | removed |
+| named volumes, under Compose or Quadlet | **kept** | removed |
 | images no release left on the machine names | removed | removed |
 | `/opt/<product>`, the releases | removed | removed |
 | `/run/<product>`, the rendered secrets | removed | removed |
 | `/etc/<product>` configuration and signing key | removed | removed |
 | `/etc/<product>` secret state and `age/`, the machine key | **kept** | removed |
 | `/var/lib/<product>/data` and `backups` | **kept** | removed |
+| `/var/lib/<product>/logs`, the services' logs and the start at boot's under launchd or scm | **kept** | removed |
 | `/var/lib/<product>/attestations` | **kept** | only the removal's own |
 | the journal | **kept**, renamed | only the removal's own record, renamed |
 | its [fleet row](fleet.md#publishing), facts and [identity object](fleet.md#the-identity-object) on the targets it published them to | removed, best effort | removed, best effort |
@@ -467,7 +468,9 @@ and attestations are the record that outlives the machine, and the removal adds
 its own statement to them.
 
 The command ends by saying what it kept and where; `--json` carries the same
-list as `data.kept`.
+list as `data.kept`. `data.volumes_kept` says it kept the named volumes, which
+no path can say. Under launchd or scm, which have none, it is `false`, and the
+list names the logs instead.
 
 #### The record it leaves
 

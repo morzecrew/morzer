@@ -21,7 +21,9 @@ const (
 
 // ReadOutput is a run's result read from the files its two streams went to,
 // scrubbed by redact as the runner scrubs what it captures: each stream's head
-// up to the runner's bound, and the last non-blank lines of both as Output.
+// up to the runner's bound, and the last non-blank lines of both as Output:
+// stdout's, then stderr's, since the files do not keep the order in which the
+// process wrote to one and then the other (#833).
 func ReadOutput(stdout, stderr string, redact []string) ports.ExitResult {
 	var out ports.ExitResult
 	var outTail, errTail []string

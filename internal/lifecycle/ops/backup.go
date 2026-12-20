@@ -925,7 +925,8 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 // are the operator's to choose. A resume continues from the step that was cut
 // off, unless that step is the release's restore hook, which nothing can tell
 // how far it got (RFC 0051 decision 10). `apply` starts the release over what
-// is there and abandons the restore, which no resume continues after it.
+// is there and abandons the restore, which no resume continues after it; past
+// the point of no return, only once the record is cleared.
 func restoreLeftBehind(rec domain.OperationRecord, err error, installationID string, stopped bool) error {
 	if rec.Status == domain.StatusManualIntervention {
 		return restoreNeedsAPerson(rec, err, installationID)
@@ -938,6 +939,11 @@ func restoreLeftBehind(rec domain.OperationRecord, err error, installationID str
 	command := "`morzer apply`"
 	if stopped {
 		command = "`morzer start`"
+	}
+	// Past the point, the restore holds either back until it is cleared
+	// (#810).
+	if rec.PointOfNoReturn() != "" {
+		command = "`morzer status --clear-intervention` and then " + command
 	}
 	recovery := fmt.Sprintf("Finish it with `morzer restore --resume --force --confirm %s`. "+
 		"%s starts the current release instead and abandons the restore, which cannot "+

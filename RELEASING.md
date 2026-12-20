@@ -25,6 +25,12 @@ decision 14).
    `acceptance.exe --after-reboot`. Copy the record it writes back, and
    `just windows-acceptance-record <version> <record>` checks it ran this
    version at this commit and passed, and keeps it.
+
+   Each record names the commit its run tested. The Release workflow fetches
+   that commit, which a squash merge leaves off `main`, and fails unless the
+   tag's tree is that commit's apart from the records, naming the files that
+   differ. So make the records last, once the pull request holds everything
+   it will merge, and run them again after any later change.
 2. Tag the merge commit on `main` as `v<version>` and push the tag. The
    Release workflow runs CI on the tag, then waits for a reviewer to approve
    the `release` environment.
