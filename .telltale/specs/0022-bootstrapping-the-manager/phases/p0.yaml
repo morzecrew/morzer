@@ -1,0 +1,31 @@
+# telltale: the log of spec 0022 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 22
+phase: 0
+entries:
+- n: 1
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    install.sh installed on the checksum alone when a published signature failed to download (#827, fixed in #844)
+  evidence: install.sh:536
+  action: decided
+  proposal: |-
+    ASSUMED: with minisign present, install.sh counts only a 404 for SHA256SUMS.minisig as no signature published; any other status or a curl failure stops the install before the binary runs; through wget, any failure stops it and names curl.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-20T17:56:30Z"
+  attempt: 1
+  claim: |-
+    install.sh took no lock, so two installs, or an install and a self-update, could interleave in one folder (#824, fixed in #848)
+  evidence: install.sh:618-619
+  action: decided
+  proposal: |-
+    ASSUMED: install.sh takes flock(2) on its --dir (through flock(1), or perl where there is none, as on a Mac) before staging, holds it until it exits, and refuses while it is held; a machine with neither refuses. self-update's refusal names an install as a possible holder.
