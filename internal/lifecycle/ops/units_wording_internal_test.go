@@ -29,6 +29,7 @@ func TestWindowsDoctorSaysWhyItReadsNoTasks(t *testing.T) {
 	assert.Equal(t, events.CheckOK, under.Status)
 	assert.Equal(t, "a tree under --root gets no scheduled tasks: Task Scheduler runs every task as SYSTEM, "+
 		"and only the machine's tree is protected for that", under.Message)
+	assert.True(t, under.Stated, "doctor's folded view hides why the tree has no tasks")
 }
 
 // On Linux and a Mac a tree under --root gets no units either, and doctor says
@@ -47,10 +48,12 @@ func TestDoctorSaysATreeUnderRootGetsNoUnits(t *testing.T) {
 	assert.Equal(t, events.CheckOK, linux.Status)
 	assert.Equal(t, "a tree under --root gets no systemd units: systemd would run them as root, "+
 		"and only the machine's tree is protected for that", linux.Message)
+	assert.True(t, linux.Stated, "doctor's folded view hides why the tree has no units")
 	mac := check("darwin", under)
 	assert.Equal(t, events.CheckOK, mac.Status)
 	assert.Equal(t, "a tree under --root gets no launchd jobs: launchd runs every job as root, "+
 		"and only the machine's tree is protected for that", mac.Message)
+	assert.True(t, mac.Stated, "doctor's folded view hides why the tree has no jobs")
 
 	assert.Equal(t, "systemd is not in use on this host", check("linux", domain.DefaultPaths("demo")).Message)
 	assert.Equal(t, "systemd is not in use on this host",
