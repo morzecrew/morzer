@@ -876,9 +876,9 @@ func (s *Store) LastOperation(ctx context.Context) (domain.OperationRecord, bool
 	return recs[0], true, nil
 }
 
-// UnfinishedOperations returns records left non-terminal or needing an
-// operator's attention. These are what --resume acts on and what doctor and
-// status keep surfacing until cleared.
+// UnfinishedOperations returns the records that hold the next operation back
+// (OperationRecord.Unfinished). These are what --resume acts on and what
+// doctor and status keep surfacing until cleared.
 func (s *Store) UnfinishedOperations(ctx context.Context) ([]domain.OperationRecord, error) {
 	all, err := s.Operations(ctx, ports.Filter{})
 	if err != nil {
@@ -886,7 +886,7 @@ func (s *Store) UnfinishedOperations(ctx context.Context) ([]domain.OperationRec
 	}
 	var out []domain.OperationRecord
 	for _, rec := range all {
-		if !rec.Status.Terminal() || rec.Status.NeedsAttention() {
+		if rec.Unfinished() {
 			out = append(out, rec)
 		}
 	}
