@@ -421,8 +421,16 @@ func (a *afterSwap) CatchUp(ctx context.Context, p ports.UnitParams) ([]string, 
 	}
 	*a.asked = append(*a.asked, fmt.Sprintf("%s for %s on %s, lock free %t",
 		a.paths.Product, p.Product, reports, err == nil))
-	return []string{`\Morzer\` + p.Product + `\backup`}, a.err
+	// As Task Scheduler's adapter, a job counts as ran only when it started
+	// and nothing failed it.
+	if a.err != nil {
+		return nil, a.err
+	}
+	return []string{backupTask(p.Product)}, nil
 }
+
+// backupTask is the name Task Scheduler gives product's backup task.
+func backupTask(product string) string { return `\Morzer\` + product + `\backup` }
 
 // On Windows a swap is two renames, and a task whose trigger fires between
 // them fails to start. Once the swap's locks are released, self-update has
@@ -435,6 +443,12 @@ func TestSelfUpdateOnWindowsCatchesEachInstallationUp(t *testing.T) {
 		s := newSelfUpdateHost(t, running)
 		s.Deps.Platform = "windows"
 		var asked []string
+		s.Deps.Bus = events.NewBus()
+		s.Deps.Bus.SubscribeFunc(func(e events.Event) {
+			if e.Kind == events.KindMessage && strings.HasPrefix(e.Message, "caught up ") {
+				asked = append(asked, e.Message)
+			}
+		})
 		s.Deps.SupervisorFor = func(p domain.Paths) ports.Supervisor {
 			c := &afterSwap{Supervisor: fakes.NewSupervisor(), s: s, paths: p, asked: &asked}
 			if p.Product == fail {
@@ -451,7 +465,9 @@ func TestSelfUpdateOnWindowsCatchesEachInstallationUp(t *testing.T) {
 	assert.True(t, res.Updated)
 	assert.Equal(t, []string{
 		"demo for demo on 0.13.0, lock free true",
+		"caught up demo's " + backupTask("demo"),
 		"other for other on 0.13.0, lock free true",
+		"caught up other's " + backupTask("other"),
 	}, *asked, "each installation caught up by its own supervisor, after the swap, with its lock free")
 	assert.Empty(t, res.Warnings)
 
@@ -459,7 +475,11 @@ func TestSelfUpdateOnWindowsCatchesEachInstallationUp(t *testing.T) {
 	res, err = ops.SelfUpdate(ctx, s.Deps, ops.SelfUpdateOptions{})
 	require.NoError(t, err, "the swap succeeded")
 	assert.True(t, res.Updated)
-	assert.Len(t, *asked, 2, "one failed catch-up does not stop the next")
+	assert.Equal(t, []string{
+		"demo for demo on 0.13.0, lock free true",
+		"other for other on 0.13.0, lock free true",
+		"caught up other's " + backupTask("other"),
+	}, *asked, "one failed catch-up does not stop the next, and says nothing ran")
 	assert.Equal(t, []string{"cannot start demo's scheduled tasks that came due during the swap: " +
 		"Task Scheduler did not start \\Morzer\\demo\\backup within 1m0s; " +
 		"`morzer --product demo apply --startup` starts them"}, res.Warnings)
