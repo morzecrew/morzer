@@ -252,6 +252,28 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
     [void][Morzer.Env]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$result)
 }
 
+# LockFolder takes the lock self-update takes on the folder it replaces
+# morzer.exe in, so two installs, or an install and a self-update, never
+# stage and rename there at once: one byte far past the end of .lock inside
+# it (RFC 0079 decision 12), held until the stream it returns is closed.
+function LockFolder([string]$Folder, [string]$Target) {
+    $stream = [IO.FileStream]::new((Join-Path $Folder '.lock'), [IO.FileMode]::OpenOrCreate,
+        [IO.FileAccess]::ReadWrite, [IO.FileShare]'ReadWrite, Delete')
+    try { $stream.Lock([long]0x7FFFFFFFFFFFFFFE, 1) }
+    catch {
+        $stream.Dispose()
+        $cause = $_.Exception
+        if ($cause.InnerException) { $cause = $cause.InnerException }
+        # ERROR_LOCK_VIOLATION: another process holds it.
+        if (($cause.HResult -band 0xFFFF) -eq 33) {
+            Fail "another install or self-update is replacing $Target
+       wait for it to finish, then run this again"
+        }
+        Fail "cannot lock ${Folder}: $($cause.Message)"
+    }
+    return $stream
+}
+
 function Main {
     # Before anything is downloaded, as install.sh does: argument order must
     # not decide whether verification happens.
@@ -305,9 +327,17 @@ function Main {
         $Version = $Version.TrimStart('v')
     } else {
         # /releases/latest never returns a prerelease: one is installed
-        # when named and never when inferred.
-        try { $latest = Invoke-RestMethod -UseBasicParsing -Uri "$Api/releases/latest" }
-        catch { Fail 'cannot reach the release API; name a version with -Version' }
+        # when named and never when inferred. Through Fetch, so a redirect
+        # off https is refused here too: the version it names is what every
+        # download after it fetches.
+        $answer = [IO.Path]::GetTempFileName()
+        try {
+            Fetch "$Api/releases/latest" $answer
+            $latest = Get-Content -Raw -Encoding UTF8 -LiteralPath $answer | ConvertFrom-Json
+        } catch {
+            Fail "cannot reach the release API: $($_.Exception.Message)
+       name a version with -Version"
+        } finally { Remove-Item -LiteralPath $answer -Force -ErrorAction SilentlyContinue }
         if (-not $latest.PSObject.Properties['tag_name'] -or -not $latest.tag_name) {
             Fail 'the release API returned no tag_name; name a version with -Version'
         }
@@ -360,6 +390,7 @@ function Main {
 
     $work = Join-Path ([IO.Path]::GetTempPath()) ("morzer-install-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
+    $lock = $null
     try {
         Note "downloading $archive ($Version)"
         $zip = Join-Path $work $archive
@@ -454,6 +485,8 @@ function Main {
         }
         if (-not (Test-Path -LiteralPath $Dir)) { New-Item -ItemType Directory -Path $Dir | Out-Null }
         AssertInstallDir
+        # Held through the PATH edit.
+        $lock = LockFolder $Dir $target
 
         # Beside the target, then in place by renames within one folder.
         # Windows renames a running executable but never replaces it, so
@@ -490,22 +523,27 @@ function Main {
             Move-Item -LiteralPath $staged -Destination $target
             try { Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue } catch { }
         }
-    } finally {
-        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
-    }
 
-    if (-not $onPath -and -not $NoModifyPath) {
-        $key = $PathHive.CreateSubKey($PathKey)
-        try {
-            $current = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-            $joined = if ($current) { $current.TrimEnd(';') + ';' + $Dir } else { $Dir }
-            $key.SetValue('Path', $joined, [Microsoft.Win32.RegistryValueKind]::ExpandString)
-        } finally { $key.Close() }
-        try { Broadcast } catch { Note 'sign out and back in to pick up the new PATH' }
-    } elseif (-not $onPath) {
-        # Not [Environment]::SetEnvironmentVariable, which writes PATH
-        # back expanded and as REG_SZ.
-        Note "add $Dir to the machine PATH to run morzer by name: System Properties, Environment Variables, Path under System variables"
+        if (-not $onPath -and -not $NoModifyPath) {
+            $key = $PathHive.CreateSubKey($PathKey)
+            try {
+                $current = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                # Read again under the lock: an install into this folder
+                # that ended while this one downloaded may have added it.
+                if (-not (OnPath $current $Dir)) {
+                    $joined = if ($current) { $current.TrimEnd(';') + ';' + $Dir } else { $Dir }
+                    $key.SetValue('Path', $joined, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+                }
+            } finally { $key.Close() }
+            try { Broadcast } catch { Note 'sign out and back in to pick up the new PATH' }
+        } elseif (-not $onPath) {
+            # Not [Environment]::SetEnvironmentVariable, which writes PATH
+            # back expanded and as REG_SZ.
+            Note "add $Dir to the machine PATH to run morzer by name: System Properties, Environment Variables, Path under System variables"
+        }
+    } finally {
+        if ($lock) { $lock.Dispose() }
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
     }
 
     Report ''

@@ -108,6 +108,36 @@ func TestAlteredCiphertextIsRefusedRatherThanDecrypted(t *testing.T) {
 	}
 }
 
+// CheckIdentity answers what Decrypt would about the key, from the header
+// alone: a recipient passes over content Decrypt refuses, which it never
+// reads, and a key that is not one is refused as Decrypt refuses it, pointing
+// at --identity. A restore asks it before it stops anything (#815).
+func TestCheckIdentityReadsTheHeaderAlone(t *testing.T) {
+	key, public := identity(t)
+	stranger, _ := identity(t)
+	var sealed bytes.Buffer
+	if err := agecrypt.Encrypt(&sealed, strings.NewReader(strings.Repeat("data", 1<<16)),
+		[]string{public}); err != nil {
+		t.Fatal(err)
+	}
+	altered := sealed.Bytes()
+	altered[len(altered)/2] ^= 0x01
+	if err := agecrypt.Decrypt(io.Discard, bytes.NewReader(altered), key); err == nil {
+		t.Fatal("the altered content decrypted, so it proves nothing about what the check reads")
+	}
+
+	if err := agecrypt.CheckIdentity(bytes.NewReader(altered), key); err != nil {
+		t.Errorf("a recipient was refused over content the check need not read: %v", err)
+	}
+	err := agecrypt.CheckIdentity(bytes.NewReader(altered), stranger)
+	if err == nil {
+		t.Fatal("a key that is not a recipient passed")
+	}
+	if !strings.Contains(domain.AsError(err).Hint, "--identity") {
+		t.Errorf("the refusal does not name --identity: %q", domain.AsError(err).Hint)
+	}
+}
+
 // TestTruncatedCiphertextIsRefused. An interrupted upload is the ordinary way
 // this happens, and it must not restore into a half-empty database.
 func TestTruncatedCiphertextIsRefused(t *testing.T) {

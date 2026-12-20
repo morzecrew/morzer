@@ -121,13 +121,14 @@ Bare `--restore` takes the newest backup of this installation taken on the
 release you return to that holds its data, which after an update is its
 pre-update backup; `--restore=<id>` names another, and `morzer backup list`
 shows each one's release. Refused before anything stops: a backup taken on a
-newer release than the one you return to, and one that does not name this
-installation. Which part of a backup holds the database is the restore hook's
-to know, so any backup with the product's data is accepted. Where the database
-is past what the older release reads and the backup left storage out, as a
-`--no-downtime` backup can, the return names what was left out before
-anything stops: the older release runs over what the newer one left there. It
-is a restore, so it is destructive and confirmed as one:
+newer release than the one you return to, one that does not name this
+installation, and one the key in use, the one `--identity` names or this
+machine's own, cannot decrypt. Which part of a backup holds the database is
+the restore hook's to know, so any backup with the product's data is accepted.
+Where the database is past what the older release reads and the backup left
+storage out, as a `--no-downtime` backup can, the return names what was left
+out before anything stops: the older release runs over what the newer one
+left there. It is a restore, so it is destructive and confirmed as one:
 
 1. The backup is verified and checked against the older release, and the older
    release's configuration and images are prepared, while the newer one still
@@ -142,8 +143,11 @@ is a restore, so it is destructive and confirmed as one:
 Once the backup starts going back, nothing is undone: starting the newer release over the older data
 would let its migrations carry it forward again. A failure there needs a person,
 as a restore's does, and an interrupted one is finished with `morzer restore
---resume --force --confirm <installation-id>`. The journal records it as a
-`restore` that names the release it returned to.
+--resume --force --confirm <installation-id>`. Until then, `apply`, `start`
+and the start at boot are held back, since they would start the release the
+pointer names over the older data; `morzer status --clear-intervention` gives
+the return up. The journal records it as a `restore` that names the release
+it returned to.
 
 A plain `morzer restore` is the other way: it puts a backup back under the
 *currently installed* release and runs that release's migrations over it, so the

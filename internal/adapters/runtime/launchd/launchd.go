@@ -139,7 +139,7 @@ func (r *Runtime) manager(cfg ports.RuntimeConfig) *manager {
 		product:   cfg.Product,
 		daemonDir: r.daemonDir,
 		ownDir:    filepath.Join(p.VarDir, "launchd"),
-		logDir:    filepath.Join(p.VarDir, "logs"),
+		logDir:    p.LogsDir(),
 		ids:       r.ids,
 		poll:      r.poll,
 		grace:     r.grace,

@@ -179,6 +179,11 @@ func (p Paths) BootEnvFile(step string) string { return filepath.Join(p.BootDir(
 // boot step at boot.
 func (p Paths) BootStopMarker() string { return filepath.Join(p.BootDir(), "stopped") }
 
+// LogsDir holds the logs of a runtime and a supervisor that write their own
+// rather than an engine's or the system journal: each service's, and the start
+// at boot's (RFC 0074 decision 141).
+func (p Paths) LogsDir() string { return filepath.Join(p.VarDir, "logs") }
+
 func (p Paths) DataDir() string    { return filepath.Join(p.VarDir, "data") }
 func (p Paths) BackupsDir() string { return filepath.Join(p.VarDir, "backups") }
 func (p Paths) ManagerDir() string { return filepath.Join(p.VarDir, "manager") }

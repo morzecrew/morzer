@@ -145,10 +145,12 @@ func newInstallationRemoveCommand(app *App) *cobra.Command {
 		Long: "Removes the systemd units, the containers, the releases and the images\n" +
 			"only they named, the rendered secrets, the configuration, the signing key\n" +
 			"and the manager's record of the installation.\n\n" +
-			"Keeps the data and what unlocks it: the named volumes, the data and\n" +
-			"backup directories, the attestations, the journal, the secret state and\n" +
-			"the machine key. --purge removes those too. Nothing on a backup target\n" +
-			"is removed either way; the removal's own attestation is pushed there.\n\n" +
+			"Keeps the data and what unlocks it: the named volumes of a Compose or\n" +
+			"Quadlet project, the data and backup directories, the attestations, the\n" +
+			"journal, the secret state and the machine key, and the services' logs\n" +
+			"under launchd or scm. --purge removes those too. Nothing on a backup\n" +
+			"target is removed either way; the removal's own attestation is pushed\n" +
+			"there.\n\n" +
 			"--backup takes the backup `morzer backup` takes first, verified and\n" +
 			"pushed to every configured target, under the removal's lock; if it\n" +
 			"fails, nothing is removed. With --purge it needs a backup target\n" +
@@ -194,8 +196,8 @@ func newInstallationRemoveCommand(app *App) *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&purge, "purge", false,
-		"also remove the named volumes, data, backups, attestations, secret state "+
-			"and machine key")
+		"also remove the named volumes, data, backups, logs, attestations, secret "+
+			"state and machine key")
 	cmd.Flags().StringVar(&confirm, "confirm", "",
 		"the installation id, typed to confirm removing a production installation")
 	cmd.Flags().BoolVar(&backup, "backup", false,

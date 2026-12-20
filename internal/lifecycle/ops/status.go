@@ -491,18 +491,15 @@ func ClearIntervention(ctx context.Context, d *Deps, opID string) (Result, error
 		return Result{}, err
 	}
 
-	// Two kinds of record can be acknowledged: one flagged for manual
-	// intervention, and one a dead process left journaled as running --
-	// which, when its in-flight step is not safe to repeat, `--resume`
-	// rightly refuses, leaving this as the only road back. A *live*
-	// running operation cannot appear here: it holds the lock this command
-	// just acquired.
+	// Every record that holds the next operation back can be acknowledged:
+	// one flagged for manual intervention, one a dead process left journaled
+	// as running, and one interrupted past its point of no return (#810).
+	// The last two, when the step they stopped in is not safe to repeat,
+	// `--resume` rightly refuses, leaving this as the only road back. A
+	// *live* running operation cannot appear here: it holds the lock this
+	// command just acquired.
 	var target *domain.OperationRecord
 	for i := range unfinished {
-		st := unfinished[i].Status
-		if !st.NeedsAttention() && st != domain.StatusRunning {
-			continue
-		}
 		if opID == "" || unfinished[i].ID == opID {
 			target = &unfinished[i]
 			break
@@ -511,7 +508,8 @@ func ClearIntervention(ctx context.Context, d *Deps, opID string) (Result, error
 	if target == nil {
 		if opID != "" {
 			return Result{}, domain.Usage(
-				"operation %s is not flagged for manual intervention, nor abandoned mid-run", opID)
+				"operation %s is not flagged for manual intervention, nor abandoned mid-run, "+
+					"nor interrupted past its point of no return", opID)
 		}
 		return Result{Summary: "no operations require attention"}, nil
 	}
@@ -532,9 +530,13 @@ func ClearIntervention(ctx context.Context, d *Deps, opID string) (Result, error
 	// be able to tell which one happened: a flag was cleared, or an
 	// abandoned run was written off.
 	summary := "cleared the manual-intervention flag on operation " + resolved.ID
-	if target.Status == domain.StatusRunning {
+	switch target.Status {
+	case domain.StatusRunning:
 		summary = "acknowledged operation " + resolved.ID +
 			", which a stopped process left journaled as still running"
+	case domain.StatusInterrupted:
+		summary = "acknowledged operation " + resolved.ID +
+			", which was interrupted past its point of no return"
 	}
 	return Result{Record: resolved, Summary: summary}, nil
 }

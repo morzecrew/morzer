@@ -73,13 +73,21 @@ environment variables than get that incantation right.
 | `--shell NAME` | Override the shell detected from `$SHELL`. |
 | `--print-only` | Print what it detected and would do. Changes nothing. |
 
+With `minisign` installed, a release that publishes no signature installs with
+a warning. A signature the server has and the download cannot fetch — a server
+error, a dropped connection, a redirect off https — stops the install, since the
+checksum alone comes from the same place as the archive. `wget` cannot tell the
+two apart, so on a machine without `curl` either one stops it.
+
 What it never does: run `sudo` on its own initiative — if the prefix needs root
 it prints the command to re-run and exits non-zero — install anything but
 `<dir>/morzer`, or leave a partial download behind.
 
 Running it again over an existing binary is how the manager is upgraded. Pass
 `--dir` the directory of the binary the units run — see
-[Upgrading the manager](../operating/upgrading-the-manager.md).
+[Upgrading the manager](../operating/upgrading-the-manager.md). It takes the
+lock `morzer self-update` takes on that directory, with `flock`, or `perl` on a
+Mac, and refuses while another install or a `self-update` holds it.
 
 ### Reading it first
 
@@ -173,7 +181,8 @@ describes.
 
     It creates `%ProgramData%\morzer` with that access list before it
     downloads anything, installs `morzer.exe` into `%ProgramFiles%\morzer`, and
-    adds that folder to the machine's `PATH`. `-RequireSignature` needs
+    adds that folder to the machine's `PATH`, refusing while another install
+    or a `self-update` is replacing `morzer.exe` there. `-RequireSignature` needs
     `minisign` on `PATH`. Without the flag, a machine without `minisign` gets
     the checksum checked and a warning that the signature was not.
     `-NoModifyPath` leaves `PATH` alone, `-Dir` installs elsewhere, and
