@@ -790,6 +790,11 @@ func Restore(ctx context.Context, d *Deps, opts RestoreOptions) (Result, error) 
 			if manifest, err := d.Backup.Inspect(ctx, ref); err == nil {
 				_, declared := rel.Manifest.Operation(inst.RuntimeName(), domain.OpRestore, d.platform())
 				if err := manifest.CheckRestoreHook(opts.Components, rel.Version(), declared); err != nil {
+					// With no volumes, only another release restores it,
+					// which no resume can be.
+					if len(manifest.VolumeRecords()) == 0 {
+						return Result{}, err
+					}
 					return Result{}, domain.AsError(err).WithHint(
 						"restore again from the start under a release that declares a `restore` operation, "+
 							"or with `--component volumes` to put back the volumes alone: %s",

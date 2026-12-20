@@ -326,6 +326,78 @@ func TestARestoreThatWouldSkipTheDatabaseIsRefusedBeforeAnythingChanges(t *testi
 	assert.Equal(t, "the-quarterly-report.pdf", h.Runtime.VolumeContents["demo_uploads"])
 }
 
+// Under a release with no restore operation a restore puts back the volumes
+// alone, and `--component volumes` out of a backup that holds none puts back
+// nothing. The backup engine refused it only as it began to restore, with the
+// services stopped. It is refused before anything stops, naming what the
+// backup holds, and the refusal is not journaled as a restore (#814).
+func TestARestoreOfVolumesFromABackupWithNoneIsRefusedBeforeAnythingStops(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, withoutRestoreHook)
+	h.Runtime.Storage = ports.ProjectStorage{}
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	manifest, err := h.Deps.Backup.Inspect(ctx, refs[0])
+	require.NoError(t, err)
+	require.Empty(t, manifest.VolumeRecords(), "the backup holds a volume")
+	require.True(t, manifest.HoldsProductData(), "the backup holds nothing to restore at all")
+	h.Runtime.Calls = nil
+
+	result, err := restoreAll(h, inst, ports.ComponentVolumes)
+
+	require.Error(t, err, "a restore that put back nothing went ahead")
+	refusal := domain.AsError(err)
+	assert.Contains(t, refusal.Message, "backup "+refs[0].ID+" holds no volumes, and release "+
+		h.Release.Version().String()+" declares no restore operation to put back the rest")
+	assert.Contains(t, refusal.Hint, "declares a `restore` operation")
+	assert.NotContains(t, refusal.Hint, "--component volumes", "the refusal named a restore that puts back nothing")
+	assert.Empty(t, result.Record.ID, "the refusal was journaled as a restore, so it came from a step")
+	records, err := h.Deps.State.Operations(ctx, ports.Filter{})
+	require.NoError(t, err)
+	for _, rec := range records {
+		assert.NotEqual(t, domain.OpTypeRestore, rec.Type, "the refusal left a restore record")
+	}
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a restore that was refused")
+}
+
+// The same restore journaled before that refusal existed and cut off before it
+// stopped anything is refused on `--resume` as a fresh one is, before the
+// services stop. Its remedy is the refusal's own: only a release with a
+// restore operation puts the backup back, and the fresh restore a resume
+// would name, of the volumes again, puts back nothing (#814).
+func TestAResumeOfVolumesFromABackupWithNoneIsRefusedBeforeAnythingStops(t *testing.T) {
+	ctx := context.Background()
+	h, inst := hookedHarness(t, withoutRestoreHook)
+	h.Runtime.Storage = ports.ProjectStorage{}
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	refs, err := h.Deps.Backup.List(ctx)
+	require.NoError(t, err)
+	require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+		ID: "op-earlier", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted,
+		StartedAt: domain.NewTime(time.Now().Add(time.Hour)), InstallationID: inst.ID,
+		To: h.Release.Version(), Flags: map[string]string{"backup_id": refs[0].ID, "components": "volumes"},
+		Steps: []domain.StepRecord{
+			{ID: "verify-backup", Status: domain.StepInterrupted, Restartable: true},
+			{ID: "stop-services", Status: domain.StepPending, Restartable: true},
+		},
+	}))
+	h.Runtime.Calls = nil
+
+	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options: ops.Options{Force: true, Resume: true}, ConfirmedInstallationID: inst.ID,
+	})
+
+	require.Error(t, err, "a resume that put back nothing went ahead")
+	assert.Contains(t, err.Error(), "holds no volumes")
+	assert.NotContains(t, h.Runtime.Calls, "Down", "the services were stopped for a resume that was refused")
+	hint := domain.AsError(err).Hint
+	assert.Contains(t, hint, "declares a `restore` operation")
+	assert.NotContains(t, hint, "volumes alone", "the refusal named a restore that puts back nothing")
+}
+
 // backupHookElsewhere narrows the backup hook to a platform this host is not,
 // so a backup taken here holds the volumes and nothing the hook wrote.
 func backupHookElsewhere(t *testing.T, dir string) {
