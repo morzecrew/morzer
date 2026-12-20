@@ -274,6 +274,30 @@ function LockFolder([string]$Folder, [string]$Target) {
     return $stream
 }
 
+# LockPath takes the lock every install on this machine takes around its edit
+# of the machine PATH, whatever folder it installs into: the edit reads the
+# value, appends and writes it back, so two at once would each drop the
+# other's folder. A named mutex in the Global namespace, which every session
+# shares, waited for 10 seconds; the edit holds it for milliseconds.
+function LockPath([string]$Target) {
+    $mutex = [Threading.Mutex]::new($false, 'Global\morzer-install-path')
+    try { $held = $mutex.WaitOne(10000) }
+    catch {
+        $cause = $_.Exception
+        if ($cause.InnerException) { $cause = $cause.InnerException }
+        # An install that ended inside its edit leaves it abandoned, and
+        # this one holds it now: the value is read afresh under it.
+        if ($cause -isnot [Threading.AbandonedMutexException]) { $mutex.Dispose(); throw }
+        $held = $true
+    }
+    if (-not $held) {
+        $mutex.Dispose()
+        Fail "$Target is in place, but another install has held the lock on the machine PATH for 10 seconds, so $Dir is not on it yet
+       run this again once that install has finished"
+    }
+    return $mutex
+}
+
 function Main {
     # Before anything is downloaded, as install.sh does: argument order must
     # not decide whether verification happens.
@@ -525,16 +549,25 @@ function Main {
         }
 
         if (-not $onPath -and -not $NoModifyPath) {
-            $key = $PathHive.CreateSubKey($PathKey)
+            # The folder's lock keeps out installs into this folder alone;
+            # this one, held for the edit alone, keeps out the rest.
+            $pathLock = LockPath $target
             try {
-                $current = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
-                # Read again under the lock: an install into this folder
-                # that ended while this one downloaded may have added it.
-                if (-not (OnPath $current $Dir)) {
-                    $joined = if ($current) { $current.TrimEnd(';') + ';' + $Dir } else { $Dir }
-                    $key.SetValue('Path', $joined, [Microsoft.Win32.RegistryValueKind]::ExpandString)
-                }
-            } finally { $key.Close() }
+                $key = $PathHive.CreateSubKey($PathKey)
+                try {
+                    $current = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+                    # Read again under the locks: an install that ended
+                    # while this one downloaded may have added this folder,
+                    # and one into another folder may have added its own.
+                    if (-not (OnPath $current $Dir)) {
+                        $joined = if ($current) { $current.TrimEnd(';') + ';' + $Dir } else { $Dir }
+                        $key.SetValue('Path', $joined, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+                    }
+                } finally { $key.Close() }
+            } finally {
+                $pathLock.ReleaseMutex()
+                $pathLock.Dispose()
+            }
             try { Broadcast } catch { Note 'sign out and back in to pick up the new PATH' }
         } elseif (-not $onPath) {
             # Not [Environment]::SetEnvironmentVariable, which writes PATH

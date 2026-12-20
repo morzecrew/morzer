@@ -188,7 +188,10 @@ describes.
     It creates `%ProgramData%\morzer` with that access list before it
     downloads anything, installs `morzer.exe` into `%ProgramFiles%\morzer`, and
     adds that folder to the machine's `PATH`, refusing while another install
-    or a `self-update` is replacing `morzer.exe` there. `-RequireSignature` needs
+    or a `self-update` is replacing `morzer.exe` there. Installs into
+    different folders take turns at the `PATH` edit; one kept waiting more
+    than 10 seconds stops with `morzer.exe` in place, and running it again
+    adds the folder. `-RequireSignature` needs
     `minisign` on `PATH`. Without the flag, a machine without `minisign` gets
     the checksum checked and a warning that the signature was not.
     `-NoModifyPath` leaves `PATH` alone, `-Dir` installs elsewhere, and
