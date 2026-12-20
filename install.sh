@@ -512,12 +512,37 @@ elif [ "$minisign_present" = no ]; then
          checked. Install minisign and re-run with --require-signature to
          make this fatal."
 else
-	if ! fetch "$sig_url" "${work}/SHA256SUMS.minisig"; then
+	# Only the server saying it is not there means no signature was
+	# published. Any other failure -- a server error, a dropped connection,
+	# a redirect off https, a proxy answering in the server's place -- may
+	# keep it from this download on purpose, and the checksum alone comes
+	# from the same place as the archive. So the status is read, not failed
+	# on with -f; a curl that fails says why itself.
+	if [ "$downloader" = curl ]; then
+		sig_status="$(curl -sSL --proto '=https' --tlsv1.2 -w '%{http_code}' \
+			-o "${work}/SHA256SUMS.minisig" "$sig_url")" || sig_status=failed
+	elif wget -q -O "${work}/SHA256SUMS.minisig" "$sig_url"; then
+		sig_status=200
+	else
+		# wget exits 8 for every error status alike, so through it a
+		# signature that is not published is a failed download too.
+		die "cannot download ${sig_url}
+       wget cannot tell a signature that is not published from one this
+       download was kept from: install curl and run this again, or pass
+       --no-verify-signature to install on the checksum alone."
+	fi
+	case "$sig_status" in
+	200) ;;
+	404)
 		if [ "$opt_require_signature" = yes ]; then
 			die "cannot download ${sig_url} and --require-signature was given"
 		fi
 		warn "no signature published at ${sig_url}"
-	else
+		;;
+	failed) die "cannot download ${sig_url}" ;;
+	*) die "cannot download ${sig_url}: the server answered ${sig_status}" ;;
+	esac
+	if [ "$sig_status" = 200 ]; then
 		printf '%s\n' "$PUBKEY" >"${work}/morzer.pub"
 		if minisign -Vm "${work}/SHA256SUMS" -p "${work}/morzer.pub" \
 			>"${work}/minisign.log" 2>&1; then

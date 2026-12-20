@@ -426,12 +426,14 @@ type ExitResult struct {
 	Stdout   string
 	Stderr   string
 
-	// Output is the last lines of both streams, in the order they arrived:
-	// what an operator watching the run read last. A failure is quoted from
-	// here rather than from Stderr, because a runtime may write its own
-	// progress to stderr ahead of anything the process says, and a process
-	// that reports its failure on stdout would then be quoted as the
-	// runtime's progress.
+	// Output is the last lines of both streams: in the order they arrived
+	// where the runtime reads the two as they are written, and stdout's
+	// last lines, then stderr's, where the process writes each stream to a
+	// file of its own, which keeps no order between them. A failure is
+	// quoted from here rather than from Stderr, because a runtime may write
+	// its own progress to stderr ahead of anything the process says, and a
+	// process that reports its failure on stdout would then be quoted as
+	// the runtime's progress.
 	Output string
 
 	// Truncated says Stdout or Stderr holds only the start of what the

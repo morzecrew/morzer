@@ -22,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
@@ -53,10 +54,11 @@ type release struct {
 
 	mu       sync.Mutex
 	hits     []string
-	redirect map[string]string // a file's name, to the URL it is redirected to
+	redirect map[string]string // a file's name, or the API's path, to the URL it is redirected to
 }
 
-// redirectTo sends requests for name to url instead of serving it.
+// redirectTo sends requests for name, a file's or the API's path, to url
+// instead of serving it.
 func (r *release) redirectTo(name, url string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -107,16 +109,16 @@ func newRelease(t *testing.T, version string, mutate func(files map[string][]byt
 	r.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r.mu.Lock()
 		r.hits = append(r.hits, req.URL.Path)
-		r.mu.Unlock()
-		if req.URL.Path == "/repos/morzecrew/morzer/releases/latest" {
-			_, _ = fmt.Fprintf(w, `{"tag_name":"v%s"}`, version)
-			return
-		}
-		r.mu.Lock()
 		to := r.redirect[strings.TrimPrefix(req.URL.Path, prefix)]
 		r.mu.Unlock()
 		if to != "" {
 			http.Redirect(w, req, to, http.StatusFound)
+			return
+		}
+		// The release API answers below releases/ whatever the name, so a
+		// redirect can bring its lookup back to it.
+		if strings.HasPrefix(req.URL.Path, "/repos/morzecrew/morzer/releases/") {
+			_, _ = fmt.Fprintf(w, `{"tag_name":"v%s"}`, version)
 			return
 		}
 		body, ok := r.files[strings.TrimPrefix(req.URL.Path, prefix)]
@@ -309,6 +311,26 @@ func execute(t *testing.T, cmd *exec.Cmd) result {
 		require.NoError(t, err)
 	}
 	return result{stdout.String(), stderr.String(), code}
+}
+
+// basicUser is this account's token as runas /trustlevel:0x20000 makes it,
+// with Administrators deny-only, as a PowerShell opened without Run as
+// administrator holds it.
+func basicUser(t *testing.T) syscall.Token {
+	t.Helper()
+	const scopeUser, normalUser, open = 2, 0x20000, 1 // winsafer.h
+	safer := windows.NewLazySystemDLL("advapi32.dll")
+	var level uintptr
+	if ok, _, err := safer.NewProc("SaferCreateLevel").Call(scopeUser, normalUser, open, uintptr(unsafe.Pointer(&level)), 0); ok == 0 {
+		t.Fatalf("SaferCreateLevel: %v", err)
+	}
+	defer func() { _, _, _ = safer.NewProc("SaferCloseLevel").Call(level) }()
+	var token windows.Token
+	if ok, _, err := safer.NewProc("SaferComputeTokenFromLevel").Call(level, 0, uintptr(unsafe.Pointer(&token)), 0, 0); ok == 0 {
+		t.Fatalf("SaferComputeTokenFromLevel: %v", err)
+	}
+	t.Cleanup(func() { _ = token.Close() })
+	return syscall.Token(token)
 }
 
 // minisignThat is a folder holding a minisign that verifies, or refuses.

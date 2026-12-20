@@ -73,6 +73,12 @@ environment variables than get that incantation right.
 | `--shell NAME` | Override the shell detected from `$SHELL`. |
 | `--print-only` | Print what it detected and would do. Changes nothing. |
 
+With `minisign` installed, a release that publishes no signature installs with
+a warning. A signature the server has and the download cannot fetch — a server
+error, a dropped connection, a redirect off https — stops the install, since the
+checksum alone comes from the same place as the archive. `wget` cannot tell the
+two apart, so on a machine without `curl` either one stops it.
+
 What it never does: run `sudo` on its own initiative — if the prefix needs root
 it prints the command to re-run and exits non-zero — install anything but
 `<dir>/morzer`, or leave a partial download behind.

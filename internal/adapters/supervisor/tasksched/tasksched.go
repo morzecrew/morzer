@@ -112,7 +112,7 @@ func New(runner exec.Runner, paths domain.Paths, system32 string, opts ...Option
 	s := &Supervisor{
 		runner:      runner,
 		product:     paths.Product,
-		logDir:      filepath.Join(paths.VarDir, "logs"),
+		logDir:      paths.LogsDir(),
 		stamp:       paths.StampFile,
 		store:       filepath.Join(system32, "Tasks"),
 		schtasks:    filepath.Join(system32, "schtasks.exe"),

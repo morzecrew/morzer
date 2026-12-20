@@ -551,6 +551,14 @@ morzer apply     # start the current release again, restore abandoned
 (`morzer start` instead of `apply` when the product was stopped with
 `morzer stop`.) `morzer status` shows where the restore stopped.
 
+A restore cut off once it began writing the volumes holds back `apply`,
+`start`, `update` and the start at boot, as one that crashed does, since the
+release would run over half-restored data. Their refusal names the same
+`--resume`; to abandon the restore instead, run `morzer status
+--clear-intervention` before `apply`. Cut off earlier, while it checked the
+backup or stopped the services, it left the data as it was and holds nothing
+back.
+
 `apply` abandons the restore for good: a resume is refused once anything but a
 backup has run since the restore began. An `apply` may have written to the
 volumes the restore already put back, an `update` or a `rollback` would run

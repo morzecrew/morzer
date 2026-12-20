@@ -318,9 +318,17 @@ function Main {
         $Version = $Version.TrimStart('v')
     } else {
         # /releases/latest never returns a prerelease: one is installed
-        # when named and never when inferred.
-        try { $latest = Invoke-RestMethod -UseBasicParsing -Uri "$Api/releases/latest" }
-        catch { Fail 'cannot reach the release API; name a version with -Version' }
+        # when named and never when inferred. Through Fetch, so a redirect
+        # off https is refused here too: the version it names is what every
+        # download after it fetches.
+        $answer = [IO.Path]::GetTempFileName()
+        try {
+            Fetch "$Api/releases/latest" $answer
+            $latest = Get-Content -Raw -Encoding UTF8 -LiteralPath $answer | ConvertFrom-Json
+        } catch {
+            Fail "cannot reach the release API: $($_.Exception.Message)
+       name a version with -Version"
+        } finally { Remove-Item -LiteralPath $answer -Force -ErrorAction SilentlyContinue }
         if (-not $latest.PSObject.Properties['tag_name'] -or -not $latest.tag_name) {
             Fail 'the release API returned no tag_name; name a version with -Version'
         }
