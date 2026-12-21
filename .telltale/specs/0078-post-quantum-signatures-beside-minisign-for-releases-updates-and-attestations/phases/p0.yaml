@@ -282,3 +282,19 @@ entries:
   - |-
     fail the whole publish when the record cannot be updated: a full disk would hide the machine from the fleet view
   lean: a lock, and refusing only the targets whose note stays
+- n: 19
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-21T08:51:04Z"
+  attempt: 1
+  claim: |-
+    #890's review found that a record of rows written that is there and cannot be read or decoded was taken as empty, so its notes were never taken back before the targets were written, and a later run that could read it trusted them; a target refused for the record was also summarised as one that did not answer
+  evidence: test/suite/fleet_heartbeat_test.go:786-843
+  action: decided
+  proposal: |-
+    ASSUMED: a record of rows written that is there and cannot be read or decoded is removed before any target is written, as a note taken back is; while it can be neither read nor removed, no target is written, git included; the summary names a target refused for the record as 'the record of the rows this machine wrote could not be updated, so the row was not written to <targets>', not as one that did not answer.
+  options:
+  - |-
+    take an unreadable record as empty, as before: a transient read failure lets a stale note outlive the write it stood for
+  lean: remove it first, refuse every target when that fails
