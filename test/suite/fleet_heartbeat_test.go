@@ -621,3 +621,52 @@ func TestTheFactsAreSentAgainAfterARowThatFailed(t *testing.T) {
 	require.True(t, target.Published, target.Error)
 	assert.Equal(t, 1, puts, "the facts beside a row that failed were taken to be the ones it names")
 }
+
+// A publish waits for another to finish with the record of rows written, so one
+// run's note that a target took its row whole never stands for another's write
+// cut off (#889).
+func TestAPublishWaitsForAnotherWithTheRecord(t *testing.T) {
+	a := schema10Rig(t)
+	before, _ := publishedRow(t, a.offsite, a.inst)
+	release, err := a.h.Locker.Acquire(context.Background(), "fleet-rows", ports.LockOptions{
+		Owner: ports.LockOwner{PID: 4321, Type: "fleet-rows"},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = release() })
+
+	clockLater(a.h, time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, err = ops.FleetPublish(ctx, a.h.Deps, ops.FleetPublishOptions{})
+	require.Error(t, err, "a publish wrote while another held the record")
+	after, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, before.PublishedAt, after.PublishedAt, "the row was written while another publish held the record")
+}
+
+// A target whose note this run could not take back is not written: the note
+// would read, at the next run, as a write this one cut off that finished.
+func TestATargetWhoseNoteCannotBeTakenBackIsNotWritten(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+	a := schema10Rig(t)
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	before, _ := publishedRow(t, a.offsite, a.inst)
+	require.FileExists(t, a.h.Paths.FleetRowsFile())
+
+	manager := a.h.Paths.ManagerDir()
+	require.NoError(t, os.Chmod(manager, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(manager, 0o750) })
+	clockLater(a.h, time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.NoError(t, os.Chmod(manager, 0o750))
+	assert.False(t, report.Targets[0].Published, "a target whose note stayed was written")
+	assert.Contains(t, report.Targets[0].Error, "could not be updated")
+	after, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, before.PublishedAt, after.PublishedAt)
+
+	clockLater(a.h, time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	assert.True(t, report.Targets[0].Published, report.Targets[0].Error)
+}

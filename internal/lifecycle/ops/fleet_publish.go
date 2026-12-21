@@ -109,13 +109,15 @@ func (r FleetPublishReport) Unreachable() bool {
 
 // FleetPublish writes this installation's row to every configured target.
 //
-// Not an engine operation: it takes no lock and journals nothing, for the same
-// reason `status` does not -- and because decision 8 says the row is derived
+// Not an engine operation: it takes no engine lock and journals nothing, for the
+// same reason `status` does not -- and because decision 8 says the row is derived
 // entirely from what is already computed. If the row ever needed something
 // recorded to be built, that would be the signal the payload had grown into a
 // record. What it keeps is derived, as RFC 0061's push record is: while a
 // heartbeat is in force, the digest of the row it last wrote to each target
-// (#723), which no row is built from and whose loss costs one write to each.
+// (#723), which no row is built from and whose loss costs one write to each,
+// read, cleared and kept under a lock of its own, so one publisher's note that
+// a target took its row whole never stands for another's write cut off (#889).
 // The facts a release asks for before every publish are refreshed first, as a
 // task operation of their own, and the row is built from what that left.
 func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Result, error) {
@@ -284,6 +286,11 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 	beat, every := inst.FleetHeartbeatInForce(), inst.FleetIntervalInForce().Value
 	next := every + every/3
 	heartbeat := written.Heartbeat != ""
+	unlock, err := d.lockFleetRows(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	defer unlock()
 	record := d.fleetRowWrites()
 	content := unchangedRowDigest(written, len(sig) > 0, len(set) > 0)
 	statuses := make([]FleetPublishTarget, len(targets))
@@ -309,7 +316,19 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		forgot = true
 	}
 	if forgot {
-		d.noteFleetRowWrites(ctx, record)
+		// A note this run could not take back would read, at the next run,
+		// as a write it cut off that finished: such a target is not written.
+		if err := d.noteFleetRowWrites(record); err != nil {
+			if rm := os.Remove(d.Paths.FleetRowsFile()); rm != nil && !errors.Is(rm, fs.ErrNotExist) {
+				for i, target := range targets {
+					if whole[i] && !left[i] {
+						statuses[i], left[i] = FleetPublishTarget{URL: target.String(), Error: "the record of the rows " +
+							"this machine wrote could not be updated, so the row was not written there: " +
+							domain.AsError(err).Message}, true
+					}
+				}
+			}
+		}
 	}
 	noted := false
 	for i, target := range targets {
@@ -323,7 +342,10 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		}
 	}
 	if noted {
-		d.noteFleetRowWrites(ctx, record)
+		if err := d.noteFleetRowWrites(record); err != nil {
+			// Best effort: a target not noted is written whole again.
+			logging.FromContext(ctx).Debug("cannot record the fleet row written", "error", err)
+		}
 	}
 	report.Targets = append(report.Targets, statuses...)
 
@@ -493,16 +515,39 @@ func (d *Deps) fleetRowWrites() map[string]fleetRowWrite {
 	return record
 }
 
-// noteFleetRowWrites keeps the record. Best effort: one not written costs one
-// write of the row to each target.
-func (d *Deps) noteFleetRowWrites(ctx context.Context, record map[string]fleetRowWrite) {
+// noteFleetRowWrites keeps the record.
+func (d *Deps) noteFleetRowWrites(record map[string]fleetRowWrite) error {
 	data, err := json.Marshal(record)
-	if err == nil {
-		err = atomicfs.WriteFile(d.Paths.FleetRowsFile(), append(data, '\n'), 0o640)
-	}
 	if err != nil {
-		logging.FromContext(ctx).Debug("cannot record the fleet row written", "error", err)
+		return domain.Internal(err, "cannot serialise the record of fleet rows written")
 	}
+	return atomicfs.WriteFile(d.Paths.FleetRowsFile(), append(data, '\n'), 0o640)
+}
+
+// fleetRowsLockWait bounds how long a publish waits for another to finish with
+// the record of rows written.
+var fleetRowsLockWait = 30 * time.Second
+
+// lockFleetRows holds the record of rows written for one publisher, from its
+// read to its last note.
+func (d *Deps) lockFleetRows(ctx context.Context) (func(), error) {
+	if d.Locker == nil {
+		return func() {}, nil
+	}
+	wait, cancel := context.WithTimeout(ctx, fleetRowsLockWait) // bounds the wait only
+	defer cancel()
+	release, err := d.Locker.Acquire(wait, "fleet-rows", ports.LockOptions{
+		Wait:  true,
+		Owner: ports.LockOwner{PID: os.Getpid(), Type: "fleet-rows", StartedAt: domain.NewTime(d.now())},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		if err := release(); err != nil {
+			d.warnf("cannot release the fleet rows lock: %v", err)
+		}
+	}, nil
 }
 
 // fleetOrdering reads the row already at the key and decides whether to replace
