@@ -14,7 +14,7 @@ libc. Getting it is a download and a checksum.
 On a machine that will run installations, install it for root:
 
 ```sh
-curl -fsSL https://morzecrew.github.io/morzer/install.sh | sudo sh -s -- --version 0.26.0
+curl -fsSL https://morzecrew.github.io/morzer/install.sh | sudo sh -s -- --version 0.27.0
 ```
 
 It resolves the archive for this machine's architecture, checks the checksum
@@ -50,11 +50,11 @@ curl -fsSL https://morzecrew.github.io/morzer/install.sh | sh -s -- --print-only
 
 # A production runbook: pin the version, and refuse to install unsigned.
 curl -fsSL https://morzecrew.github.io/morzer/install.sh \
-  | sudo sh -s -- --version 0.26.0 --require-signature
+  | sudo sh -s -- --version 0.27.0 --require-signature
 
 # Somewhere else, without touching a startup file.
 curl -fsSL https://morzecrew.github.io/morzer/install.sh \
-  | sudo sh -s -- --version 0.26.0 --dir /opt/morzer/bin --no-modify-path
+  | sudo sh -s -- --version 0.27.0 --dir /opt/morzer/bin --no-modify-path
 ```
 
 `sh -s --` is how arguments reach a script that arrived on stdin. `MORZER_VERSION`
@@ -106,7 +106,7 @@ it:
 curl -fsSLO https://morzecrew.github.io/morzer/install.sh
 less install.sh
 sh install.sh --print-only
-sh install.sh --version 0.26.0
+sh install.sh --version 0.27.0
 ```
 
 The same file is at
@@ -182,7 +182,7 @@ describes.
 
     ```powershell
     irm https://morzecrew.github.io/morzer/install.ps1 -OutFile install.ps1
-    powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Version <version> -RequireSignature
+    powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 -Version 0.27.0 -RequireSignature
     ```
 
     It creates `%ProgramData%\morzer` with that access list before it
@@ -232,8 +232,8 @@ repaired: whoever could write it may have left something there. Move it
 aside, check what it holds, and run the script again.
 
 A release ships a Windows archive only when its acceptance run has passed on
-Windows 11, and none has yet. For a release without one, `install.ps1` says
-the release publishes no `windows/amd64` archive.
+Windows 11; 0.27.0 is the first. For a release without one, `install.ps1`
+says the release publishes no `windows/amd64` archive.
 
 ## In GitHub Actions
 
@@ -243,7 +243,7 @@ repository:
 ```yaml
 - uses: morzecrew/morzer/actions/setup@<tag or commit>
   with:
-    version: 0.26.0
+    version: 0.27.0
 ```
 
 It runs the script above, at the ref you call the action at, as
@@ -271,7 +271,7 @@ check its work needs to be able to, and because a machine that cannot reach the
 site can still install from a release it already has.
 
 ```sh
-VERSION=0.26.0                           # the release you mean, not "whatever is newest"
+VERSION=0.27.0                           # the release you mean, not "whatever is newest"
 ARCHIVE=morzer_${VERSION}_linux_amd64.tar.zst
 BASE=https://github.com/morzecrew/morzer/releases/download/v${VERSION}
 

@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-21
+
+Windows is a host. A release that names `windows` in
+`requirements.platforms` runs its services under the Service Control Manager
+as native programs, its jobs as scheduled tasks, on a machine `install.ps1`
+installed, and this is the first release to ship a `windows/amd64` zip.
+`rollback --restore` leads back to the older release where its database has
+moved past it. The console runs commands in place, lists the installations
+in a rail, has a row of buttons and a theme, and updates morzer itself.
+Machines write fleet rows of schema 10, their keys in `identity.json` beside
+the row, and may leave an unchanged row in place for a `fleet.heartbeat`.
+
+Installation state moves to schema 32, so a 0.26 manager refuses a machine
+0.27.0 has run on. Operators may notice:
+
+- An `update`, `rollback` or `rollback --restore` stopped by ctrl-C, a
+  SIGTERM or `--timeout` before its point of no return is rolled back at once
+  and exits 130: run it again. One whose rollback does not complete exits 12.
+- An operation interrupted past its point of no return, or left running by a
+  process that died, holds back `apply`, `start`, `update` and the start at
+  boot. `status` lists it as needing attention, with the `--resume` or the
+  `--clear-intervention=<id>` that clears it, and the attention metric and
+  fleet count include it.
+- A tree under `--root` gets no systemd units, launchd jobs or scheduled
+  tasks, and a host runs a product from one tree only: `init` and the commands
+  that bring a product up refuse while a runtime holds it for another tree.
+- `install.sh` with `wget` and no `curl` refuses a `wget` that prints no
+  response headers, as `wget2` does, naming `curl`.
+- `morzer ls` shows each installation's id, and on an 80-column terminal
+  leaves out the path to fit it.
+
 ### Added
 
 - `morzer ls` shows each installation's id, whole, in an `ID` column a
@@ -70,7 +101,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `doctor`'s `manager.version` and `version --check` name `install.ps1` there,
   or the manager's own `self-update` for one `install.ps1` cannot replace.
   A release ships the `windows/amd64` zip only beside its Windows acceptance
-  record, and none has one yet (RFC 0079 P5).
+  record, and this release is the first with one (RFC 0079 P5).
 - The `scm` runtime runs a release's services on Windows under the Service
   Control Manager, as native programs with no container, each registered as
   `Morzer.<installation>.<service>` and run as a virtual account of its own,
@@ -83,7 +114,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Morzer.<installation>.<service> (stopped by morzer)` in Services in the same
   call, so a service you disable yourself stays as you left it. `doctor`'s
   `scm.accounts` fails while the group is gone or a service's account is out
-  of it. No acceptance run on Windows has covered it yet (RFC 0074 P6, P7).
+  of it. The acceptance run on Windows 11 covers it (RFC 0074 P6, P7).
 
 - `morzer rollback --restore` returns to the older release where a rollback is
   refused because the database moved past what it reads: it stops the
@@ -194,7 +225,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Behind the palette, the keys or a review, the console's screen is drawn in
   one shade; without colour it is blank.
 
-- The console's header names this `morzer`'s version as `v0.26.0`.
+- The console's header names this `morzer`'s version, as `v0.27.0`.
 
 - The console's key hints are dimmed: each key in the secondary colour and
   what it does in faint, where they were as bright as the panes; `?` still
@@ -4051,7 +4082,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.26.0...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/morzecrew/morzer/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/morzecrew/morzer/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/morzecrew/morzer/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/morzecrew/morzer/compare/v0.23.0...v0.24.0
