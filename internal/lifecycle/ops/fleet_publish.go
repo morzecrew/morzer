@@ -316,18 +316,20 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		forgot = true
 	}
 	if forgot {
-		// A note this run could not take back would read, at the next run,
-		// as a write it cut off that finished: such a target is not written.
-		if err := d.noteFleetRowWrites(record); err != nil {
-			if rm := os.Remove(d.Paths.FleetRowsFile()); rm != nil && !errors.Is(rm, fs.ErrNotExist) {
-				for i, target := range targets {
-					if whole[i] && !left[i] {
-						statuses[i], left[i] = FleetPublishTarget{URL: target.String(), Error: "the record of the rows " +
-							"this machine wrote could not be updated, so the row was not written there: " +
-							domain.AsError(err).Message}, true
-					}
+		// The notes are taken back by removing the record, which a full disk
+		// still allows, and the rest kept again after: a note this run could
+		// not take back would read, at the next run, as a write it cut off
+		// that finished, so a target whose note stays is not written.
+		if err := os.Remove(d.Paths.FleetRowsFile()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			for i, target := range targets {
+				if whole[i] && !left[i] {
+					statuses[i], left[i] = FleetPublishTarget{URL: target.String(), Error: "the record of the rows " +
+						"this machine wrote could not be updated, so the row was not written there: " +
+						domain.AsError(err).Message}, true
 				}
 			}
+		} else if err := d.noteFleetRowWrites(record); err != nil {
+			logging.FromContext(ctx).Debug("cannot record the fleet rows written", "error", err)
 		}
 	}
 	noted := false

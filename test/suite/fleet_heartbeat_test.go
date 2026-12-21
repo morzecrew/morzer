@@ -670,3 +670,12 @@ func TestATargetWhoseNoteCannotBeTakenBackIsNotWritten(t *testing.T) {
 	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
 	assert.True(t, report.Targets[0].Published, report.Targets[0].Error)
 }
+
+// A publish waits for the record another holds, rather than failing at once.
+func TestAPublishWaitsForTheRecord(t *testing.T) {
+	a := schema10Rig(t)
+	clockLater(a.h, time.Minute)
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	assert.True(t, a.h.Locker.Waited("fleet-rows"), "the publish took the record without waiting for it")
+}
