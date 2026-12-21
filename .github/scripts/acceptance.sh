@@ -267,16 +267,21 @@ if [ "${OS}" = Darwin ] && [ -n "${ACCEPTANCE_REBOOT_DIR:-}" ]; then
 	# warning, since demo's own containers mount nothing under /opt.
 	[ -d /opt ] ||
 		fail "/opt does not exist: create it, and add it in Docker Desktop's settings under Resources, File sharing"
+	# 0755, as the work directory above, so the user Docker Desktop reads the
+	# host as can list it.
 	share=$(mktemp -d /opt/.morzer-acceptance.XXXXXX)
-	shared=""
+	chmod 0755 "${share}"
 	# --mount, not --volume: --volume makes a source it cannot find, inside the
-	# engine's VM, and the check would pass.
-	docker run --rm --mount "type=bind,source=${share},target=/share,readonly" "${HELPER_IMAGE}" true \
-		>/dev/null 2>&1 && shared=1
+	# engine's VM, and the check would pass. Docker's own error is kept, since
+	# an engine that stopped fails this the same way.
+	if ! probe=$(docker run --rm --mount "type=bind,source=${share},target=/share,readonly" \
+		"${HELPER_IMAGE}" true 2>&1); then
+		rmdir -- "${share}"
+		fail "a container cannot bind-mount ${share}: ${probe}" \
+			"-- the restart's installation keeps its releases under /opt, so Docker Desktop must share it (its settings, Resources, File sharing)"
+	fi
 	rmdir -- "${share}"
-	[ -n "${shared}" ] ||
-		fail "Docker Desktop does not share /opt, where the restart's installation keeps its releases: add it in its settings under Resources, File sharing"
-	info "no installation of demo on this Mac, and Docker Desktop shares /opt"
+	info "no installation of demo on this Mac, and a container can bind-mount a directory under /opt"
 fi
 
 # ----------------------------------------------------------------------------
