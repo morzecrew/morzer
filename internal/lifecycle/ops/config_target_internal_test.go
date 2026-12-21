@@ -101,7 +101,7 @@ func TestACopyKeptWithoutADriveNamesATargetWithoutOne(t *testing.T) {
 // On Windows 0.27.0 wrote a target where the manifest named it, not under the
 // machine's root (#895). What it converged rendered nothing where this
 // manager writes, so a file there is not the release's own until a later
-// manager converges; elsewhere both wrote the same path.
+// manager converges; under --root, and off Windows, both wrote the same path.
 func TestAReleaseZeroTwentySevenConvergedOnWindowsRenderedNothingHere(t *testing.T) {
 	ctx := context.Background()
 	paths := domain.PathsUnder(t.TempDir(), "demo")
@@ -121,6 +121,12 @@ func TestAReleaseZeroTwentySevenConvergedOnWindowsRenderedNothingHere(t *testing
 	got, err = d.everConverged(ctx)
 	require.NoError(t, err)
 	assert.True(t, got, "0.27.0's render wrote the same path on Linux")
+
+	d.Platform, d.TargetPrefix = "windows", t.TempDir()
+	got, err = d.everConverged(ctx)
+	require.NoError(t, err)
+	assert.True(t, got, "0.27.0's render wrote the same path under --root")
+	d.TargetPrefix = ""
 
 	d.Platform = "windows"
 	converged("0.27.1")
