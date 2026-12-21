@@ -228,3 +228,39 @@ entries:
   at: "2026-12-21T05:06:14Z"
   note: |-
     Correction to p0#13 and p0#14: each names the entry it replaces wrongly. p0#13 replaces p0#7 (when identity.json and facts are sent), not p0#8, which is the fleet.heartbeat setting and stands. p0#14 replaces p0#11 (whether identity objects are named by digest), not p0#12, which is fleet publish --json's unchanged field and stands.
+- n: 16
+  decision: 108
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T06:11:41Z"
+  attempt: 1
+  claim: |-
+    row 108 says an identity changed back within the hour after a failed row write leaves the row mismatched until a later hour; #889's fix sends the identity again to a target whose last write did not finish, so the mismatch ends at the next publish that reaches the target
+  evidence: test/suite/fleet_heartbeat_test.go:563-592
+  action: departed
+  proposal: |-
+    ASSUMED: A machine writes one identity object, fleet/<product>/<installation-id>/identity.json, not one per digest. A row write that fails after the identity changed leaves the row on that target naming a digest the new identity does not match, so that row is a problem until the target's next successful publish, at the next timer run at the earliest, which sends the identity again whatever the row there names. Naming identities by their digest, which needs a new schema, a reader a release ahead (RFC 0076 decision 2) and pruning, waits until such a failure is seen to matter.
+  options:
+  - |-
+    leave the same-hour skip as it was: a row beside the wrong identity until a later hour
+  - |-
+    GET the identity before each same-hour skip: one more request per row write
+  lean: send them again where the last write did not finish (#889)
+- n: 17
+  decision: 107
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T06:11:48Z"
+  attempt: 1
+  claim: |-
+    row 107 lets the same-hour skip leave out the facts and the identity whenever the row on the target names them from this hour; that row may sit beside objects a later, unfinished write replaced, so #889 skips them only where this machine's record held a whole write to the target before the run, and keeps that record with or without a heartbeat
+  evidence: test/suite/fleet_heartbeat_test.go:594-623
+  action: departed
+  proposal: |-
+    ASSUMED: refines decision 107: on an object store, the facts and the identity are left out as the row there names them from this hour only where this machine's last write to that target finished, as manager/fleet-rows.json records; that record keeps a target's entry after every whole write, with a heartbeat or without one, and drops it before each write, so a write that failed or was cut off is followed by one that sends both again.
+  options:
+  - |-
+    GET the identity and the facts before each same-hour skip: one more request each per row write
+  - |-
+    keep the record only with a heartbeat: every run of a machine without one would send the facts and the identity
+  lean: a record of whole writes, kept with or without a heartbeat

@@ -229,6 +229,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `fleet publish` could leave a row on an object store beside an
+  `identity.json` or facts it does not name (#889). This happened when a
+  publish wrote a changed identity or changed facts and then failed to write
+  the row, and they changed back within the same hour. Readers saw that row as
+  a problem until a row write in a later hour. A target whose last write did
+  not finish now gets the facts and the identity again at the next publish.
 - On a Mac, removing one tree of a product kept the launchd users and groups
   its services ran as while another installation of the product kept only
   the manager's own boot job, `dev.morzer.<product>.plist`, which runs as
