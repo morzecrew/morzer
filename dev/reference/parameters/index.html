@@ -3292,6 +3292,10 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 <td>How often the fleet row is published instead, a duration of at least <code>1m</code>: every interval after the last, as the sync timer runs, with a random delay of a third of it, and two minutes after boot. On a Mac launchd runs it every interval with no random delay, and the start at boot publishes once an interval has passed since the last. Refused while <code>fleet.schedule</code> is set, unless the same <code>config apply</code> unsets it. Absent runs the calendar.</td>
 </tr>
 <tr>
+<td><code>fleet.heartbeat</code></td>
+<td>The longest a fleet row nothing in which changed but <code>published_at</code> is left on a target, a duration of at least <code>1m</code> and of at least the fleet interval: the timer still runs at the interval, and writes such a row only once the heartbeat could pass before the next run. In force only while the timer runs on an interval, and for a <a href="../fleet/#the-authoritys-schema">schema 10</a> row; see <a href="../fleet/#a-heartbeat">a heartbeat</a>. Absent writes the row at every run.</td>
+</tr>
+<tr>
 <td><code>fleet.interval_min</code>, <code>fleet.interval_max</code></td>
 <td>The shortest and longest <code>fleet.interval</code> the authority's document may set, held to them; at least <code>1m</code>. Absent takes <code>1m</code> and <code>1h</code>. They never hold this machine's own <code>fleet.interval</code>.</td>
 </tr>

@@ -2739,7 +2739,7 @@ grant; for the URL grammar and the credential document, see
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age.minisig
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age.sigs
-  fleet/&lt;product&gt;/&lt;installation-id&gt;/identity.json a schema 10 row's keys, which a later release writes
+  fleet/&lt;product&gt;/&lt;installation-id&gt;/identity.json a schema 10 row's keys
   attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json
   attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json.minisig
   attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json.sigs
@@ -2942,8 +2942,8 @@ product.</p>
 <tr>
 <td><code>fleet publish</code> and its timer, and a sync cycle whose outcome is news</td>
 <td>nothing</td>
-<td>its own <code>status.json</code>, unless <code>--force</code></td>
-<td><code>facts.age</code> and its <code>.minisig</code> when it has facts the row there does not already name, on the first publish of the hour, with <code>--force</code>, or when it could not read the row there, then <code>status.json</code> and its <code>.minisig</code>, each with its <code>.sigs</code> between them for an authority that states schema 9</td>
+<td>its own <code>status.json</code>, unless <code>--force</code> or its <a href="../fleet/#a-heartbeat">heartbeat</a> leaves the row unchanged</td>
+<td>nothing at all when its heartbeat leaves the row unchanged; otherwise <code>facts.age</code> and its <code>.minisig</code> when it has facts the row there does not already name, on the first publish of the hour, with <code>--force</code>, or when it could not read the row there, then <code>identity.json</code> for a schema 10 row on the same terms, both in every commit to a git repository, then <code>status.json</code> and its <code>.minisig</code>, each with its <code>.sigs</code> between them for an authority that states schema 9</td>
 <td>nothing</td>
 </tr>
 <tr>
@@ -3030,14 +3030,14 @@ backup it chooses it reads only <code>backup.json</code> and the <code>export</c
 <tr>
 <td><code>state publish</code></td>
 <td><code>fleet/&lt;product&gt;/&lt;installation-id&gt;/</code>, <code>state/&lt;product&gt;/&lt;installation-id&gt;/</code></td>
-<td>the row, its <code>.minisig</code> and its <code>.sigs</code>; each complete pair, to find the newest its key signed</td>
+<td>the row, its <code>.minisig</code>, its <code>.sigs</code> and the <code>identity.json</code> a schema 10 row names; each complete pair, to find the newest its key signed</td>
 <td><code>&lt;serial&gt;.age</code>, then <code>&lt;serial&gt;.age.minisig</code></td>
 <td>the pairs <a href="../desired-state/#state-publish">its prune</a> removes, signature first</td>
 </tr>
 <tr>
 <td><code>state facts</code></td>
 <td><code>fleet/&lt;product&gt;/&lt;installation-id&gt;/</code></td>
-<td>the row, its <code>.minisig</code> and its <code>.sigs</code>, then <code>facts.age.minisig</code>, <code>facts.age</code> and <code>facts.age.sigs</code>, up to three times while they disagree</td>
+<td>the row, its <code>.minisig</code>, its <code>.sigs</code> and the <code>identity.json</code> a schema 10 row names, then <code>facts.age.minisig</code>, <code>facts.age</code> and <code>facts.age.sigs</code>, up to three times while they disagree</td>
 <td>nothing</td>
 <td>nothing</td>
 </tr>
