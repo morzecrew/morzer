@@ -27,7 +27,7 @@ grant; for the URL grammar and the credential document, see
   fleet/<product>/<installation-id>/facts.age
   fleet/<product>/<installation-id>/facts.age.minisig
   fleet/<product>/<installation-id>/facts.age.sigs
-  fleet/<product>/<installation-id>/identity.json a schema 10 row's keys, which a later release writes
+  fleet/<product>/<installation-id>/identity.json a schema 10 row's keys
   attestations/<product>/<installation-id>/<operation-id>.json
   attestations/<product>/<installation-id>/<operation-id>.json.minisig
   attestations/<product>/<installation-id>/<operation-id>.json.sigs
@@ -107,7 +107,7 @@ product.
 | `backup target list`; `doctor`'s `backup.target-reachable` and `backup.target-freshness` | `<own>`, the root | each `backup.json` | nothing | nothing |
 | The statement each operation files | nothing | nothing | `attestations/<product>/<installation-id>/<operation-id>.json`, then its `.sigs` when the machine holds an ML-DSA key, then its `.minisig` | nothing |
 | `attest push`; `doctor`'s `backup.attestations-pushed` and `backup.attestations-retained`; the prunes `retention.attestations` and `retention.attestations_remote` ask for, when one could be due | `attestations/`, or `attestations/<product>/<installation-id>` on a prefix-only target, and for the prune on a target where its reading that day found none of this installation's statements directly below `attestations/` | nothing | `attest push`: the statements the target lacks and should hold, under the installation's prefix | the prune `retention.attestations_remote` asks for: this installation's statements past it, in both layouts, each signature first |
-| `fleet publish` and its timer, and a sync cycle whose outcome is news | nothing | its own `status.json`, unless `--force` | `facts.age` and its `.minisig` when it has facts the row there does not already name, on the first publish of the hour, with `--force`, or when it could not read the row there, then `status.json` and its `.minisig`, each with its `.sigs` between them for an authority that states schema 9 | nothing |
+| `fleet publish` and its timer, and a sync cycle whose outcome is news | nothing | its own `status.json`, unless `--force` or its [heartbeat](fleet.md#a-heartbeat) leaves the row unchanged | nothing at all when its heartbeat leaves the row unchanged; otherwise `facts.age` and its `.minisig` when it has facts the row there does not already name, on the first publish of the hour, with `--force`, or when it could not read the row there, then `identity.json` for a schema 10 row on the same terms, both in every commit to a git repository, then `status.json` and its `.minisig`, each with its `.sigs` between them for an authority that states schema 9 | nothing |
 | `installation remove`, once it succeeds | nothing | nothing | nothing | its own `status.json`, and once it is gone its `.sigs` and `.minisig`, `facts.age` with its, and `identity.json`, best effort |
 | `sync now` and its timer | `state/<product>/<installation-id>/`, on `sync.target` | the newest complete pair, signature first | nothing | nothing |
 
@@ -141,8 +141,8 @@ backup it chooses it reads only `backup.json` and the `export` component.
 | --- | --- | --- | --- | --- |
 | `fleet ls` | `fleet/` | every `status.json`, its `.minisig` when the roster names the installation's key, its `.sigs` when that key verified it, and the `identity.json` a schema 10 row names | nothing | nothing |
 | `state ls` | `fleet/`, and `state/<product>/<installation-id>/` for each row | every `status.json`, its `.minisig` when the roster names the installation's key, its `.sigs` when that key verified it, and the `identity.json` a schema 10 row names | nothing | nothing |
-| `state publish` | `fleet/<product>/<installation-id>/`, `state/<product>/<installation-id>/` | the row, its `.minisig` and its `.sigs`; each complete pair, to find the newest its key signed | `<serial>.age`, then `<serial>.age.minisig` | the pairs [its prune](desired-state.md#state-publish) removes, signature first |
-| `state facts` | `fleet/<product>/<installation-id>/` | the row, its `.minisig` and its `.sigs`, then `facts.age.minisig`, `facts.age` and `facts.age.sigs`, up to three times while they disagree | nothing | nothing |
+| `state publish` | `fleet/<product>/<installation-id>/`, `state/<product>/<installation-id>/` | the row, its `.minisig`, its `.sigs` and the `identity.json` a schema 10 row names; each complete pair, to find the newest its key signed | `<serial>.age`, then `<serial>.age.minisig` | the pairs [its prune](desired-state.md#state-publish) removes, signature first |
+| `state facts` | `fleet/<product>/<installation-id>/` | the row, its `.minisig`, its `.sigs` and the `identity.json` a schema 10 row names, then `facts.age.minisig`, `facts.age` and `facts.age.sigs`, up to three times while they disagree | nothing | nothing |
 | `fleet forget` | nothing | `status.json`, to tell whether its machine still publishes | nothing | `status.json`, then its `.sigs` and `.minisig`, `facts.age` with its `.sigs` and `.minisig`, and `identity.json` |
 
 ## What prefix-only changes

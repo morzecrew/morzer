@@ -135,8 +135,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `just windows-acceptance-record <version> <record>` keeps its record.
   The docs' Running on Windows page is how to run an installation there
   (RFC 0074 P8).
+- `fleet.heartbeat`, a machine's own setting: the longest a fleet row that
+  changed in nothing but `published_at` is left on a target (#723). The
+  timer still runs at `fleet.interval`, and writes such a row, and its
+  signatures, only once the heartbeat could pass before the next run, so a
+  one-minute interval with a fifteen-minute heartbeat writes an unchanged row
+  about four times an hour instead of sixty. Each target is judged on its own, and `fleet publish` reports a
+  row left in place as `unchanged`; `--force` writes it anyway. It is a
+  duration of at least a minute and of at least the fleet interval, in force
+  only while the timer runs on an interval and only in a schema 10 row,
+  which states it as `heartbeat`; unset, as by default, every run writes the
+  row. The installation state moves to schema 32, so a 0.26 manager refuses
+  a machine this release has run on.
 
 ### Changed
+
+- A machine whose authority states fleet schema 10, as 0.26 does, writes its
+  row in it (#722). Its `signing_key`, `signing_keys` and `age_recipient`
+  move into `identity.json` beside the row, which the row names by
+  `identity_digest` and which is written only when the row on the target
+  names another, as a key rotation makes it, or at the first publish of the
+  hour: a row re-sent every minute no longer re-sends its keys, up to 2 KB
+  for a hybrid age recipient and 2.6 KB more for an ML-DSA key.
+  `fleet publish --json` still shows the keys in its row. An authority that states 9 or less, or nothing, gets the rows it
+  got before.
 
 - `state publish` compresses a desired-state document with zstd before it
   encrypts it, for a machine whose fleet row shows a manager at 0.26.0 or

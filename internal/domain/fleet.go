@@ -3,6 +3,7 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -50,20 +51,22 @@ const (
 	// 9 added `signing_keys`, the machine's key of each suite (RFC 0078
 	// decision 48), written only for an authority that states 9
 	// (FleetSetsSchema), and `sync.authority_keys`, the suites
-	// sync.authority pins, by key id (#774).
+	// sync.authority pins, by key id (#774). 10 moved the row's keys into
+	// an identity object beside it, which the row names by
+	// `identity_digest` (#722), and added `heartbeat` (#723): written only
+	// for an authority that states 10, whose manager reads both and leaves
+	// the object out of its rows.
 	//
 	// From 7 on, each bump also adds its fields to fleetSchemaFields,
 	// saying which need it, so a machine writes the schema before it for
 	// an authority that reads no newer (#551).
-	FleetSchemaVersion = 9
+	FleetSchemaVersion = 10
 
 	// FleetReadSchema is the newest fleet row schema this manager reads,
 	// and states in the documents it publishes (#551). It runs a release
 	// ahead of FleetSchemaVersion when a schema's writer waits for its
-	// reader to ship first (RFC 0076 decision 2), as 9 did in 0.25. 10 adds
-	// `identity_digest`, the row's keys moved into an identity object
-	// beside it (#722), and `heartbeat` (#723), which a release after this
-	// one writes.
+	// reader to ship first (RFC 0076 decision 2), as 9 did in 0.25 and 10
+	// in 0.26.
 	FleetReadSchema = 10
 
 	// FleetSetsSchema is the schema an authority's applied document must
@@ -72,6 +75,10 @@ const (
 	// nothing, may run a manager that lists a set as a broken row. Short of
 	// it, a row is written in the schema before.
 	FleetSetsSchema = 9
+
+	// FleetIdentitySchema is the first schema whose row carries its keys in
+	// an identity object beside it rather than in itself (#722).
+	FleetIdentitySchema = 10
 
 	// FleetPrefix is the key namespace rows live under on a target.
 	//
@@ -189,8 +196,8 @@ type FleetRow struct {
 
 	// Heartbeat is the longest the machine leaves this row unchanged on a
 	// target, as a Go duration: it re-sends a row nothing in which changed
-	// only once the heartbeat has passed (#723). A reader calls the row
-	// stale only once it is older than this too. Schema 10.
+	// at the last run before the heartbeat passes (#723). A reader calls the
+	// row stale only once it is older than this too. Schema 10.
 	Heartbeat string `json:"heartbeat,omitempty"`
 
 	// PublishedAt is when this row was written, and it is what stops an
@@ -619,6 +626,9 @@ func NewFleetRow(in FleetRowInputs) FleetRow {
 	if in.Installation.FleetTimerExists() {
 		if every := in.Installation.FleetIntervalInForce().Value; every > 0 {
 			row.FleetInterval = every.String()
+			if beat := in.Installation.FleetHeartbeatInForce(); beat > 0 {
+				row.Heartbeat = beat.String()
+			}
 		} else {
 			row.FleetSchedule = boundedText(in.Installation.Policy.EffectiveFleetSchedule())
 		}
@@ -743,6 +753,16 @@ var fleetSchemaFields = map[int][]fleetSchemaField{
 			}
 			r.Sync.AuthorityKeys = nil
 			return true
+		}},
+	},
+	10: {
+		// A row of 9 or older is written at every run, as its readers
+		// judge it by the interval. Its keys stay in it: the identity
+		// object is a schema 10 row's alone (FleetRow.WithIdentity).
+		{name: "heartbeat", clear: func(r *FleetRow) bool {
+			had := r.Heartbeat != ""
+			r.Heartbeat = ""
+			return had
 		}},
 	},
 }
@@ -949,6 +969,26 @@ type FleetIdentity struct {
 	AgeRecipient string   `json:"age_recipient,omitempty"`
 }
 
+// WithIdentity is the row as a machine writes it, and the identity object it
+// writes beside it: from FleetIdentitySchema, the row's keys move into the
+// object, as its bytes are published, and the row names it by their digest
+// (#722). A row of an older schema keeps its keys and has no object.
+func (r FleetRow) WithIdentity() (FleetRow, []byte, error) {
+	if r.Schema < FleetIdentitySchema {
+		return r, nil, nil
+	}
+	body, err := json.Marshal(FleetIdentity{
+		Schema: r.Schema, SigningKey: r.SigningKey, SigningKeys: r.SigningKeys, AgeRecipient: r.AgeRecipient,
+	})
+	if err != nil {
+		return r, nil, Internal(err, "cannot serialise the identity object")
+	}
+	body = append(body, '\n')
+	r.IdentityDigest = IdentityDigest(body)
+	r.SigningKey, r.SigningKeys, r.AgeRecipient = "", nil, ""
+	return r, body, nil
+}
+
 // FleetIdentityKey is where the identity object beside an installation's row
 // is.
 func FleetIdentityKey(product, installationID string) (string, error) {
@@ -1110,7 +1150,7 @@ func (r FleetRow) Bounded() FleetRow {
 	r.IdentityDigest = boundedText(r.IdentityDigest)
 	// Read before it is bounded, so removing a control character cannot turn
 	// text that is no duration into one; kept as the duration it read as.
-	beat := r.heartbeat()
+	beat := r.StatedHeartbeat()
 	r.Heartbeat = ""
 	if beat > 0 {
 		r.Heartbeat = beat.String()
@@ -1176,12 +1216,12 @@ func (r FleetRow) Age(now time.Time) time.Duration {
 // heartbeat too: its machine re-sends a row nothing in which changed only that
 // often (#723).
 func (r FleetRow) Stale(now time.Time, after time.Duration) bool {
-	return after > 0 && r.Age(now) > max(after, r.heartbeat())
+	return after > 0 && r.Age(now) > max(after, r.StatedHeartbeat())
 }
 
-// heartbeat is the row's Heartbeat, zero when it is not a duration of at least
-// MinFleetInterval.
-func (r FleetRow) heartbeat() time.Duration {
+// StatedHeartbeat is the row's Heartbeat, zero when it is not a duration of at
+// least MinFleetInterval.
+func (r FleetRow) StatedHeartbeat() time.Duration {
 	d, err := time.ParseDuration(r.Heartbeat)
 	if err != nil || d < MinFleetInterval {
 		return 0

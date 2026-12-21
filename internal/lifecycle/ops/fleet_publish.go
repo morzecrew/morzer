@@ -2,15 +2,20 @@ package ops
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/atomicfs"
+	"github.com/morzecrew/morzer/internal/infra/logging"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -75,6 +80,11 @@ type FleetPublishTarget struct {
 	// A newer row must not be replaced by an older one.
 	Declined string `json:"declined,omitempty"`
 
+	// Unchanged is why this run left the row already there, when it did:
+	// it is the one this machine last wrote to this target, published_at
+	// aside, and its heartbeat has not passed (#723). Not an error.
+	Unchanged string `json:"unchanged,omitempty"`
+
 	// Unchecked is why the ordering could not be established, when it could
 	// not. **Not an error**: RFC 0026 §9 wants the credential on a managed
 	// machine to be write-only, and a credential that cannot read is
@@ -99,13 +109,15 @@ func (r FleetPublishReport) Unreachable() bool {
 
 // FleetPublish writes this installation's row to every configured target.
 //
-// Not an engine operation: it mutates nothing on this machine, takes no lock
-// and journals nothing, for the same reason `status` does not -- and because
-// decision 8 says the row is derived entirely from what is already computed. If
-// publishing ever needed to record something locally, that would be the signal
-// the payload had grown into a record. The facts a release asks for before
-// every publish are refreshed first, as a task operation of their own, and the
-// row is built from what that left.
+// Not an engine operation: it takes no lock and journals nothing, for the same
+// reason `status` does not -- and because decision 8 says the row is derived
+// entirely from what is already computed. If the row ever needed something
+// recorded to be built, that would be the signal the payload had grown into a
+// record. What it keeps is derived, as RFC 0061's push record is: while a
+// heartbeat is in force, the digest of the row it last wrote to each target
+// (#723), which no row is built from and whose loss costs one write to each.
+// The facts a release asks for before every publish are refreshed first, as a
+// task operation of their own, and the row is built from what that left.
 func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Result, error) {
 	// Login files that do not pair with the proxies are refused before the
 	// scheduled run begins or the facts are refreshed.
@@ -146,13 +158,23 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 	}
 
 	row := d.fleetRow(ctx, inst, opts.DryRun)
-	body, err := json.Marshal(row) // compact: signed as written (#726)
+	// From schema 10 the keys go beside the row, in an object of their own
+	// written only when it changes (#722).
+	written, identity, err := row.WithIdentity()
+	if err != nil {
+		return Result{}, err
+	}
+	body, err := json.Marshal(written) // compact: signed as written (#726)
 	if err != nil {
 		return Result{}, domain.Internal(err, "cannot serialise the fleet row")
 	}
 	body = append(body, '\n')
 
-	report := FleetPublishReport{Row: row, Key: key}
+	// The row as a reader reads it back, its keys filled in from its
+	// identity, so a roster entry is still copied from the report.
+	shown := written
+	shown.SigningKey, shown.SigningKeys, shown.AgeRecipient = row.SigningKey, row.SigningKeys, row.AgeRecipient
+	report := FleetPublishReport{Row: shown, Key: key}
 
 	if opts.DryRun {
 		// Not signed, and nothing is written. Signing is not itself a
@@ -192,42 +214,52 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 			factsSet = d.signatureSet(ctx, facts, domain.PurposeFacts, domain.FactsFileName+ports.SignaturesExt)
 		}
 	}
+	idKey, err := domain.FleetIdentityKey(inst.Product, inst.ID)
+	if err != nil {
+		return Result{}, err
+	}
 
-	for _, target := range targets {
+	publishTo := func(target ports.TargetRef) FleetPublishTarget {
 		status := FleetPublishTarget{URL: target.String()}
 
-		verdict := d.fleetOrdering(ctx, target, key, row, opts.Force)
+		verdict := d.fleetOrdering(ctx, target, key, written, opts.Force)
 		if verdict.declined != "" {
 			status.Declined = verdict.declined
-			report.Targets = append(report.Targets, status)
-			continue
+			return status
 		}
 		if domain.IsGitScheme(target.Scheme) {
-			// One commit, so the facts and the row land together or
-			// not at all, and only after the prior row was read: a git
-			// credential reads, so a failed read is a failure here,
-			// never a credential that cannot (RFC 0069 decision 21).
+			// One commit, so the facts, the identity and the row land
+			// together or not at all, and only after the prior row was
+			// read: a git credential reads, so a failed read is a
+			// failure here, never a credential that cannot (RFC 0069
+			// decision 21). The identity is in every commit, which costs
+			// nothing on the wire once the repository holds it.
 			if verdict.unchecked != "" && !opts.Force {
 				status.Error = "the row already there could not be read, so it is not replaced: " + verdict.unchecked
-			} else if err := d.putFleetCommit(ctx, target, inst, key,
-				signedObject{body, set, sig}, signedObject{facts, factsSet, factsSig}, haveFacts); err != nil {
+			} else if err := d.putFleetCommit(ctx, target, inst, key, signedObject{body, set, sig},
+				signedObject{facts, factsSet, factsSig}, haveFacts, identity); err != nil {
 				status.Error = domain.AsError(err).Message
 			} else {
 				status.Published, status.Unchecked = true, verdict.unchecked
 			}
-			report.Targets = append(report.Targets, status)
-			continue
+			return status
 		}
 		status.Unchecked = verdict.unchecked
 
-		// The facts before the row that names their digest, so a row
-		// never vouches for facts not beside it (RFC 0057 decision 28).
-		// A target that refuses the facts gets no new row either.
-		if haveFacts && !factsAlreadyThere(verdict.prior, row) {
+		// The facts and the identity before the row that names their
+		// digests, so a row never vouches for objects not beside it (RFC
+		// 0057 decision 28). A target that refuses either gets no new row.
+		if haveFacts && !besideAlreadyThere(verdict.prior, written, rowFacts) {
 			if err := d.putFacts(ctx, target, inst, signedObject{facts, factsSet, factsSig}); err != nil {
 				status.FactsError = domain.AsError(err).Message
-				report.Targets = append(report.Targets, status)
-				continue
+				return status
+			}
+		}
+		if identity != nil && !besideAlreadyThere(verdict.prior, written, rowIdentity) {
+			if err := d.Objects.PutObject(ctx, target, idKey, identity); err != nil {
+				status.Error = "the identity object did not reach it, so the row was not written there: " +
+					domain.AsError(err).Message
+				return status
 			}
 		}
 		published, err := d.putFleetRow(ctx, target, key, signedObject{body, set, sig})
@@ -235,8 +267,63 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		if err != nil {
 			status.Error = domain.AsError(err).Message
 		}
-		report.Targets = append(report.Targets, status)
+		return status
 	}
+
+	// A row that states a heartbeat is left on each target that took it
+	// whole, while nothing in it changed but published_at, until the
+	// heartbeat could pass before the next run (#723), which may come an
+	// interval and a random delay of up to a third of it later. Judged per
+	// target from this machine's record, so one that refused it is written
+	// again. Never a row that states none: its readers judge it by the
+	// interval.
+	beat, every := inst.FleetHeartbeatInForce(), inst.FleetIntervalInForce().Value
+	next := every + every/3
+	heartbeat := written.Heartbeat != ""
+	record := d.fleetRowWrites()
+	var content string
+	if heartbeat {
+		content = unchangedRowDigest(written, len(sig) > 0, len(set) > 0)
+	}
+	statuses := make([]FleetPublishTarget, len(targets))
+	left := make([]bool, len(targets))
+	forgot := false
+	for i, target := range targets {
+		last, ok := record[domain.BackupPushKey(target.Canonical())]
+		if !ok {
+			continue
+		}
+		if age := written.PublishedAt.Sub(last.At.Time); heartbeat && !opts.Force && last.Digest == content &&
+			age >= 0 && age+next < beat {
+			statuses[i], left[i] = FleetPublishTarget{URL: target.String(), Unchanged: fmt.Sprintf(
+				"the row there is this one, written %s, and its heartbeat of %s has not passed",
+				last.At.Time.UTC().Format("2006-01-02T15:04:05Z"), beat)}, true
+			continue
+		}
+		// Forgotten before the target is written, by a row with a
+		// heartbeat or without one: a write cut off part way may leave
+		// it holding part of this row beside part of the last.
+		delete(record, domain.BackupPushKey(target.Canonical()))
+		forgot = true
+	}
+	if forgot {
+		d.noteFleetRowWrites(ctx, record)
+	}
+	noted := false
+	for i, target := range targets {
+		if left[i] {
+			continue
+		}
+		statuses[i] = publishTo(target)
+		if heartbeat && statuses[i].Published && statuses[i].Error == "" {
+			record[domain.BackupPushKey(target.Canonical())] = fleetRowWrite{Digest: content, At: written.PublishedAt}
+			noted = true
+		}
+	}
+	if noted {
+		d.noteFleetRowWrites(ctx, record)
+	}
+	report.Targets = append(report.Targets, statuses...)
 
 	return Result{Summary: fleetPublishSummary(report, false), Data: report}, nil
 }
@@ -269,12 +356,12 @@ func (o signedObject) changes(key string) []ports.ObjectChange {
 	return changes
 }
 
-// putFleetCommit writes the facts, the row and their signatures to a git
-// repository as one commit (RFC 0069 decision 4), in the order an object
-// store is written.
+// putFleetCommit writes the facts, the identity, the row and their signatures
+// to a git repository as one commit (RFC 0069 decision 4), in the order an
+// object store is written.
 func (d *Deps) putFleetCommit(
 	ctx context.Context, target ports.TargetRef, inst domain.Installation, key string,
-	row, facts signedObject, haveFacts bool,
+	row, facts signedObject, haveFacts bool, identity []byte,
 ) error {
 	var changes []ports.ObjectChange
 	if haveFacts {
@@ -283,6 +370,13 @@ func (d *Deps) putFleetCommit(
 			return err
 		}
 		changes = append(changes, facts.changes(doc)...)
+	}
+	if identity != nil {
+		idKey, err := domain.FleetIdentityKey(inst.Product, inst.ID)
+		if err != nil {
+			return err
+		}
+		changes = append(changes, ports.ObjectChange{Key: idKey, Data: identity})
 	}
 	changes = append(changes, row.changes(key)...)
 	return d.Objects.PutObjects(ctx, target, changes)
@@ -346,17 +440,67 @@ type orderingVerdict struct {
 	prior *domain.FleetRow
 }
 
-// factsAlreadyThere reports whether the row already on a target names the same
-// facts as this one, written by the same schema in the same UTC hour, so the
-// facts beside it need not be sent again (#721). The first publish of each hour
-// sends them regardless, which bounds how long facts deleted by hand stay
-// missing; a row this publish could not read, or one --force skipped, never
-// counts. A row names facts only once they were written whole beside it, by
-// this publish or by the first of its hour.
-func factsAlreadyThere(prior *domain.FleetRow, row domain.FleetRow) bool {
-	return prior != nil && prior.FactsDigest != "" && prior.FactsDigest == row.FactsDigest &&
+// besideAlreadyThere reports whether the row already on a target names the
+// same object beside it as this one, by the digest named reads, written by the
+// same schema in the same UTC hour, so the object need not be sent again: the
+// facts (#721) and the identity (#722). The first publish of each hour sends
+// it regardless, which bounds how long one deleted by hand, or by a bucket's
+// lifecycle rule, stays missing; a row this publish could not read, or one
+// --force skipped, never counts. A row names an object only once it was
+// written whole beside it, by this publish or by the first of its hour.
+func besideAlreadyThere(prior *domain.FleetRow, row domain.FleetRow, named func(domain.FleetRow) string) bool {
+	return prior != nil && named(*prior) != "" && named(*prior) == named(row) &&
 		prior.Schema == row.Schema &&
 		prior.PublishedAt.UTC().Truncate(time.Hour).Equal(row.PublishedAt.UTC().Truncate(time.Hour))
+}
+
+func rowFacts(r domain.FleetRow) string    { return r.FactsDigest }
+func rowIdentity(r domain.FleetRow) string { return r.IdentityDigest }
+
+// fleetRowWrite is the row this machine last wrote whole to one target: its
+// digest, published_at aside, and when.
+type fleetRowWrite struct {
+	Digest string      `json:"digest"`
+	At     domain.Time `json:"at"`
+}
+
+// unchangedRowDigest is the digest of the row's bytes as they are written,
+// published_at aside, and of which of its signatures went with them: two rows
+// with the same one differ in nothing else, and a row that went without a
+// signature because signing failed is written again once it can be signed.
+func unchangedRowDigest(row domain.FleetRow, signed, set bool) string {
+	row.PublishedAt = domain.Time{}
+	body, _ := json.Marshal(row) // a row always serialises; FleetPublish just did
+	sum := sha256.New()
+	sum.Write(body)
+	fmt.Fprintf(sum, "\x00signed=%t set=%t", signed, set)
+	return "sha256:" + hex.EncodeToString(sum.Sum(nil))
+}
+
+// fleetRowWrites reads the record noteFleetRowWrites keeps, keyed by the
+// target's canonical URL hashed, as RFC 0061's push record is. A record that
+// cannot be read is empty: every target is written to.
+func (d *Deps) fleetRowWrites() map[string]fleetRowWrite {
+	record := map[string]fleetRowWrite{}
+	if data, err := os.ReadFile(d.Paths.FleetRowsFile()); err == nil {
+		// A fault can leave the entries decoded before it: none of them count.
+		if json.Unmarshal(data, &record) != nil || record == nil {
+			return map[string]fleetRowWrite{}
+		}
+	}
+	return record
+}
+
+// noteFleetRowWrites keeps the record. Best effort: one not written costs one
+// write of the row to each target.
+func (d *Deps) noteFleetRowWrites(ctx context.Context, record map[string]fleetRowWrite) {
+	data, err := json.Marshal(record)
+	if err == nil {
+		err = atomicfs.WriteFile(d.Paths.FleetRowsFile(), append(data, '\n'), 0o640)
+	}
+	if err != nil {
+		logging.FromContext(ctx).Debug("cannot record the fleet row written", "error", err)
+	}
 }
 
 // fleetOrdering reads the row already at the key and decides whether to replace
@@ -455,13 +599,15 @@ func fleetPublishSummary(r FleetPublishReport, dry bool) string {
 	// published *and* named as a problem. The two are independent -- see
 	// putFleetRow -- and a switch that treated any error as "not published"
 	// would put the summary back at odds with the field it is summarising.
-	var published, declined int
+	var published, declined, unchanged int
 	var silent, unsigned, noFacts []string
 
 	for _, t := range r.Targets {
 		switch {
 		case t.Declined != "":
 			declined++
+		case t.Unchanged != "":
+			unchanged++
 		case t.Published:
 			published++
 		}
@@ -484,6 +630,9 @@ func fleetPublishSummary(r FleetPublishReport, dry bool) string {
 	summary := fmt.Sprintf("published to %d of %s", published, describeTargetCount(len(r.Targets)))
 	if declined > 0 {
 		summary += fmt.Sprintf("; %d already held a row this one must not replace", declined)
+	}
+	if unchanged > 0 {
+		summary += fmt.Sprintf("; %d already held this row, unchanged within its heartbeat", unchanged)
 	}
 	if len(unsigned) > 0 {
 		summary += "; the row reached " + strings.Join(unsigned, ", ") +

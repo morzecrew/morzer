@@ -96,6 +96,8 @@ func sandboxClassification() map[string]sandboxVerdict {
 			"sandbox publishes only while it keeps a target"),
 		"Policy.FleetInterval": keep("how often the fleet row is published, in place of the schedule -- " +
 			"local behaviour, as FleetSchedule"),
+		"Policy.FleetHeartbeat": keep("how long an unchanged fleet row is left on a target -- local " +
+			"behaviour, as FleetInterval"),
 		"Policy.FleetIntervalMin": keep("a bound on a document's fleet.interval -- local, and a sandbox " +
 			"follows no document once sync is dropped"),
 		"Policy.FleetIntervalMax": keep("a bound on a document's fleet.interval -- local, and a sandbox " +

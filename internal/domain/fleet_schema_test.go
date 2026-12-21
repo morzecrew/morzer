@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -163,13 +164,13 @@ func TestALongAgeRecipientKeepsTheRowAtTheSchemaThatReadsItWhole(t *testing.T) {
 // 48).
 func TestSchema9IsWrittenOnlyForAnAuthorityThatReadsIt(t *testing.T) {
 	const minisign = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
-	for stated, want := range map[int]int{0: 8, 6: 6, 8: 8, 9: 9, 10: 9} {
+	for stated, want := range map[int]int{0: 8, 6: 6, 8: 8, 9: 9, 10: 10, 11: 10} {
 		inst := statedInstallation(stated)
 		inst.Signing = domain.Signing{PublicKey: minisign, PQKey: testPQKey(1)}
 		row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
 		assert.Equal(t, want, row.Schema, "stated %d", stated)
 		assert.Equal(t, minisign, row.SigningKey, "stated %d", stated)
-		if want == 9 {
+		if want >= 9 {
 			assert.Equal(t, []string{minisign, testPQKey(1)}, row.SigningKeys)
 		} else {
 			assert.Empty(t, row.SigningKeys, "stated %d", stated)
@@ -213,4 +214,68 @@ func TestARowNamesTheSuitesItsAuthorityIsPinnedBy(t *testing.T) {
 	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: statedInstallation(9)})
 	assert.Equal(t, []domain.FleetAuthorityKey{{Suite: "minisign-ed25519", KeyID: domain.MinisignKeyID(minisign)}},
 		row.Sync.AuthorityKeys)
+}
+
+// A schema 10 row moves its keys into the identity object beside it and names
+// it by the digest of its bytes; a row of 9 keeps its keys and has none
+// (#722).
+func TestASchema10RowWritesItsKeysIntoItsIdentity(t *testing.T) {
+	const minisign = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
+	inst := statedInstallation(10)
+	inst.Signing = domain.Signing{PublicKey: minisign}
+	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst, AgeRecipient: "age1recipient"})
+	require.Equal(t, 10, row.Schema)
+
+	written, body, err := row.WithIdentity()
+	require.NoError(t, err)
+	assert.Equal(t, domain.IdentityDigest(body), written.IdentityDigest)
+	assert.Empty(t, written.SigningKey)
+	assert.Empty(t, written.SigningKeys)
+	assert.Empty(t, written.AgeRecipient)
+	var identity domain.FleetIdentity
+	require.NoError(t, json.Unmarshal(body, &identity))
+	assert.Equal(t, domain.FleetIdentity{
+		Schema: 10, SigningKey: minisign, SigningKeys: []string{minisign}, AgeRecipient: "age1recipient",
+	}, identity)
+	assert.Equal(t, minisign, row.SigningKey, "the row it was taken from lost its keys")
+
+	older := domain.NewFleetRow(domain.FleetRowInputs{Installation: statedInstallation(9), AgeRecipient: "age1recipient"})
+	kept, body, err := older.WithIdentity()
+	require.NoError(t, err)
+	assert.Nil(t, body)
+	assert.Equal(t, older, kept)
+}
+
+// A row states fleet.heartbeat only while the timer runs on an interval
+// shorter than it, and only in schema 10 (#723).
+func TestARowStatesItsHeartbeat(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		stated                   int
+		interval, beat, schedule string
+		want                     string
+	}{
+		{"set", 10, "1m", "15m", "", "15m0s"},
+		{"unset", 10, "1m", "", "", ""},
+		{"no longer than the interval", 10, "15m", "15m", "", ""},
+		{"on the calendar", 10, "", "15m", "hourly", ""},
+		{"schema 9", 9, "1m", "15m", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inst := statedInstallation(tc.stated)
+			inst.Policy.FleetInterval, inst.Policy.FleetHeartbeat, inst.Policy.FleetSchedule = tc.interval, tc.beat, tc.schedule
+			row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
+			assert.Equal(t, tc.want, row.Heartbeat)
+			assert.Equal(t, tc.stated, row.Schema)
+		})
+	}
+
+	inst := statedInstallation(10)
+	inst.Policy.FleetInterval, inst.Policy.FleetHeartbeat = "1m", "15m"
+	assert.Equal(t, 15*time.Minute, inst.FleetHeartbeatInForce())
+	inst.Backup.Targets = nil
+	assert.Zero(t, inst.FleetHeartbeatInForce(), "a heartbeat is in force with no fleet timer")
+	inst = statedInstallation(10)
+	inst.Policy.FleetSchedule, inst.Policy.FleetHeartbeat = "hourly", "15m"
+	assert.Zero(t, inst.FleetHeartbeatInForce(), "a heartbeat is in force on the calendar")
 }

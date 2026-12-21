@@ -479,6 +479,11 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 			// and `policy.retain_operations_archive` (#720), absent
 			// keeping the whole archive.
 			i.SchemaVersion = 31
+		case 31:
+			// 31 -> 32 added `policy.fleet_heartbeat` (#723). Nothing
+			// to convert: absent writes the row at every run, as
+			// before.
+			i.SchemaVersion = 32
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.
 		default:

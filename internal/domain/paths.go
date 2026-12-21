@@ -250,6 +250,14 @@ func (p Paths) BackupRootsFile() string {
 	return filepath.Join(p.ManagerDir(), "backup-roots.json")
 }
 
+// FleetRowsFile records, per target, the digest of the fleet row this machine
+// last wrote there, published_at aside, and when, so a publish leaves an
+// unchanged row in place until its heartbeat (#723). Derived: deleting it
+// costs one write of the row to each target, and an export does not carry it.
+func (p Paths) FleetRowsFile() string {
+	return filepath.Join(p.ManagerDir(), "fleet-rows.json")
+}
+
 // ReleaseDigestFile keeps the installed release's digest beside a fingerprint of
 // its files' sizes and times, so a fleet publish hashes the release again only
 // when a file changed (#724). Derived: deleting it costs one full hash, and an

@@ -1620,8 +1620,9 @@ that asks for it should tell operators to set
 [`retention.attestations`](attestations.md#keeping-fewer-of-them), and
 `retention.attestations_remote` for the copies on each backup target. Output that has not
 changed keeps the facts the machine has, so the row's `facts_digest` stays the
-same; the row is still written to the target on every publish, and the facts
-on the first publish of each hour, or at once when they change.
+same; the row is still written to the target on every publish, unless a
+[`fleet.heartbeat`](fleet.md#a-heartbeat) leaves it unchanged, and the facts
+on the first write of the row in each hour, or at once when they change.
 A machine that publishes more often than its facts change, every minute under
 a [`fleet.schedule`](fleet.md) or a document's `fleet.interval`, runs the task
 on every one of them unless the release sets `refresh_every`. With
