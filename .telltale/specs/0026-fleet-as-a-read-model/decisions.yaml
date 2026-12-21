@@ -54,7 +54,7 @@ decisions:
 - id: 8
   grade: LOCKED
   text: |-
-    *(Amended by RFC 0057 decision 12: the row gains the `sync` block and `age_recipient`. RFC 0061 decision 15 departs from it too, for the backup push record, and amendment A17 (§11) for the release digest cache, on the author's ruling of 2026-12-12; see `.telltale/logs/issue-724.md`, RFC 0026 D-8, attempt 2. #885 departs from it for the fleet row record, `manager/fleet-rows.json`, which is derived and whose loss costs one row write per target, on the author's ruling of 2026-12-21; see this spec's p0#2.)* No new state
+    *(Amended by RFC 0057 decision 12: the row gains the `sync` block and `age_recipient`. RFC 0061 decision 15 departs from it too, for the backup push record, and amendment A17 (§11) for the release digest cache, on the author's ruling of 2026-12-12; see `.telltale/logs/issue-724.md`, RFC 0026 D-8, attempt 2. #885 departs from it for the fleet row record, `manager/fleet-rows.json`, which is derived, kept with or without a heartbeat, and whose loss costs one write of the row, the facts and the identity to each target (#889), on the author's ruling of 2026-12-21; see this spec's p0#2.)* No new state
   why: |-
     The published object is derived entirely from what `status`/`ls` already compute. §10.2 confirms `ls` needs no Docker call, so a publisher can report the case where the runtime is the problem. If publishing needs the manager to record something new, that is a signal the payload is too big.
   history:
@@ -65,3 +65,10 @@ decisions:
     why: |-
       the fleet row record is derived, as RFC 0061's push record and A17's cache are, and losing it costs one write per target; accepted by the author on 2026-12-21
     from: p0#2
+  - at: "2026-12-21T17:19:03Z"
+    field: text
+    was: |-
+      *(Amended by RFC 0057 decision 12: the row gains the `sync` block and `age_recipient`. RFC 0061 decision 15 departs from it too, for the backup push record, and amendment A17 (§11) for the release digest cache, on the author's ruling of 2026-12-12; see `.telltale/logs/issue-724.md`, RFC 0026 D-8, attempt 2. #885 departs from it for the fleet row record, `manager/fleet-rows.json`, which is derived and whose loss costs one row write per target, on the author's ruling of 2026-12-21; see this spec's p0#2.)* No new state
+    why: |-
+      since #889 the record also decides whether the facts and the identity are left out, and machines without a heartbeat keep it, so losing it costs one write of each; the author's ruling of 2026-12-21
+    from: p0#3

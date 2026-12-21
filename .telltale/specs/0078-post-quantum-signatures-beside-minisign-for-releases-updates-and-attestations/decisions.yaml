@@ -440,7 +440,7 @@ decisions:
 - id: 108
   grade: ASSUMED
   text: |-
-    A machine writes one identity object, `fleet/<product>/<installation-id>/identity.json`, not one per digest. A row write that fails after the identity changed leaves the row on that target naming a digest the new identity does not match, so that row is a problem until the target's next successful publish, at the next timer run at the earliest. If the identity changes back within the same UTC hour, that publish does not send it again, since the row there still names it from that hour, and writes the row beside the newer identity object; the mismatch then lasts until a row write in a later UTC hour sends the identity, later still while a heartbeat leaves the row in place. Naming identities by their digest, which needs a new schema, a reader a release ahead (RFC 0076 decision 2) and pruning, waits until such a failure is seen to matter.
+    A machine writes one identity object, fleet/<product>/<installation-id>/identity.json, not one per digest. A row write that fails after the identity changed leaves the row on that target naming a digest the new identity does not match, so that row is a problem until the target's next successful publish, at the next timer run at the earliest, which sends the identity again whatever the row there names. Naming identities by their digest, which needs a new schema, a reader a release ahead (RFC 0076 decision 2) and pruning, waits until such a failure is seen to matter.
   from: p0#14
   history:
   - at: "2026-12-21T06:03:04Z"
@@ -449,6 +449,13 @@ decisions:
       A machine writes one identity object, `fleet/<product>/<installation-id>/identity.json`, not one per digest. A row write that fails after the identity changed leaves the row on that target naming a digest the new identity does not match, so that row is a problem until the target's next successful publish, at the next timer run at the earliest. Naming identities by their digest, which needs a new schema, a reader a release ahead (RFC 0076 decision 2) and pruning, waits until such a failure is seen to matter.
     why: |-
       corrected to what the code does, from #888's review: a same-hour revert leaves the mismatch until a later hour; the author's ruling of 2026-12-21 stands
+  - at: "2026-12-21T17:19:09Z"
+    field: text
+    was: |-
+      A machine writes one identity object, `fleet/<product>/<installation-id>/identity.json`, not one per digest. A row write that fails after the identity changed leaves the row on that target naming a digest the new identity does not match, so that row is a problem until the target's next successful publish, at the next timer run at the earliest. If the identity changes back within the same UTC hour, that publish does not send it again, since the row there still names it from that hour, and writes the row beside the newer identity object; the mismatch then lasts until a row write in a later UTC hour sends the identity, later still while a heartbeat leaves the row in place. Naming identities by their digest, which needs a new schema, a reader a release ahead (RFC 0076 decision 2) and pruning, waits until such a failure is seen to matter.
+    why: |-
+      since #890 a target whose last write did not finish gets the identity again at the next publish, so the same-hour case no longer outlasts it; accepted by the author on 2026-12-21
+    from: p0#16
 - id: 109
   grade: ASSUMED
   text: |-
@@ -469,6 +476,21 @@ decisions:
   text: |-
     fleet publish --json gives a target whose row was left in place an unchanged reason (when that row was written, and the heartbeat), and its row carries the keys filled in beside identity_digest, so the documented roster pipeline that reads them keeps working.
   from: p0#12
+- id: 113
+  grade: ASSUMED
+  text: |-
+    refines decision 107: on an object store, the facts and the identity are left out as the row there names them from this hour only where this machine's last write to that target finished, as manager/fleet-rows.json records; that record keeps a target's entry after every whole write, with a heartbeat or without one, and drops it before each write, so a write that failed or was cut off is followed by one that sends both again.
+  from: p0#17
+- id: 114
+  grade: ASSUMED
+  text: |-
+    a publish holds the fleet-rows lock from its read of manager/fleet-rows.json to its last note, waiting up to 30 seconds for another publish to finish with it; it takes a target's note back by removing the record before it writes, then keeps the other notes again, and where the record cannot be removed it writes no target whose note stays, reporting that the record of the rows this machine wrote could not be updated.
+  from: p0#18
+- id: 115
+  grade: ASSUMED
+  text: |-
+    a record of rows written that is there and cannot be read or decoded is removed before any target is written, as a note taken back is; while it can be neither read nor removed, no target is written, git included; the summary names a target refused for the record as 'the record of the rows this machine wrote could not be updated, so the row was not written to <targets>', not as one that did not answer.
+  from: p0#19
 declined:
 - from: p0#7
   at: "2026-12-21T05:53:20Z"
