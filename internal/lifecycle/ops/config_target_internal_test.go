@@ -1,15 +1,19 @@
 package ops
 
 import (
+	"context"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/infra/state"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 )
 
@@ -74,7 +78,53 @@ func TestAKeptCopyKeepsItsTargetsDrive(t *testing.T) {
 	target := d.configTarget("/etc/demo/x.json")
 	require.Equal(t, `Z:\etc\demo\x.json`, target)
 	require.NoError(t, d.keepReplaced(&engine.State{OpID: "op_1"}, target, configBackup{Content: []byte("x")}))
-	assert.FileExists(t, filepath.Join(d.replacedDir("op_1"), "Z", "etc", "demo", "x.json"))
+	assert.FileExists(t, filepath.Join(d.replacedDir("op_1"), "Z$", "etc", "demo", "x.json"))
 	rel := domain.Release{Manifest: domain.Manifest{Configuration: []domain.ConfigurationFile{{Target: "/etc/demo/x.json"}}}}
 	assert.Empty(t, d.keptCopiesNote(rel), "rollback named the target on the copies' drive")
+}
+
+// A copy 0.27.0 kept has no drive, as its target had none: a first folder of
+// one letter is that target's folder, not a drive.
+func TestACopyKeptWithoutADriveNamesATargetWithoutOne(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("only Windows paths have a drive")
+	}
+	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo")}
+	legacy := filepath.Join(d.replacedDir("op_1"), "c", "x.json")
+	require.NoError(t, os.MkdirAll(filepath.Dir(legacy), 0o700))
+	require.NoError(t, os.WriteFile(legacy, []byte("x"), 0o600))
+	note := d.keptCopiesNote(domain.Release{})
+	assert.Contains(t, note, `\c\x.json, which`)
+	assert.NotContains(t, note, `c:\x.json`)
+}
+
+// On Windows 0.27.0 wrote a target where the manifest named it, not under the
+// machine's root (#895). What it converged rendered nothing where this
+// manager writes, so a file there is not the release's own until a later
+// manager converges; elsewhere both wrote the same path.
+func TestAReleaseZeroTwentySevenConvergedOnWindowsRenderedNothingHere(t *testing.T) {
+	ctx := context.Background()
+	paths := domain.PathsUnder(t.TempDir(), "demo")
+	d := &Deps{Paths: paths, State: state.New(paths), Platform: "windows"}
+	converged := func(by string) {
+		require.NoError(t, d.State.AppendOperation(ctx, domain.OperationRecord{
+			SchemaVersion: 1, ID: "op_" + by, Type: domain.OpTypeApply, Status: domain.StatusSucceeded,
+			StartedAt: domain.NewTime(time.Now()), ManagerVersion: by,
+		}))
+	}
+	converged("0.27.0")
+	got, err := d.everConverged(ctx)
+	require.NoError(t, err)
+	assert.False(t, got, "0.27.0's render counted as this manager's on Windows")
+
+	d.Platform = "linux"
+	got, err = d.everConverged(ctx)
+	require.NoError(t, err)
+	assert.True(t, got, "0.27.0's render wrote the same path on Linux")
+
+	d.Platform = "windows"
+	converged("0.27.1")
+	got, err = d.everConverged(ctx)
+	require.NoError(t, err)
+	assert.True(t, got, "a later manager's render did not count")
 }

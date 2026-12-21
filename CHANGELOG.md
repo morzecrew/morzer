@@ -17,7 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A target is now written under the machine's root, as `--root` puts it under
   its tree: `%ProgramData%\morzer\etc\<product>\x.json`, so a program that
   reads its configuration has to read it there. A file 0.27.0 rendered under
-  `\etc` stays where it is and is no longer updated; remove it by hand.
+  `\etc` stays where it is and is no longer updated; remove it by hand. The
+  first apply after 0.27.0 keeps a copy of any file already at the new path,
+  as a first apply does.
 - A configuration target spelled with `..`, such as `/../../etc/x.json`,
   could be written outside the tree `--root` names, and now on Windows outside
   `%ProgramData%\morzer`. It is cleaned as a rooted path, with a backslash read
