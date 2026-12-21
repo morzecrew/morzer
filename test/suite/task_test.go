@@ -414,6 +414,10 @@ func composeTaskRun(t *testing.T, task, closure string) []string {
 	return lines
 }
 
+// workingDirLabel is the label `docker ps` filters on to ask whether another
+// tree runs the product (#873).
+const workingDirLabel = "com.docker.compose.project.working_dir"
+
 // countCalls is how many of the command lines hold every word given.
 func countCalls(lines []string, words ...string) int {
 	n := 0
@@ -433,7 +437,9 @@ func TestATaskOnAStartedServiceReadsItsConfigurationOnce(t *testing.T) {
 	lines := composeTaskRun(t, reindexTask, "")
 	assert.Equal(t, 1, countCalls(lines, "config"), "the configuration was read again:\n%s", strings.Join(lines, "\n"))
 	assert.Equal(t, 1, countCalls(lines, "run"), "the task did not run once")
-	assert.Len(t, lines, 5, "docker was run more often than a task needs:\n%s", strings.Join(lines, "\n"))
+	assert.Equal(t, 1, countCalls(lines, "label="+workingDirLabel),
+		"whether another tree runs the product was asked other than once:\n%s", strings.Join(lines, "\n"))
+	assert.Len(t, lines, 6, "docker was run more often than a task needs:\n%s", strings.Join(lines, "\n"))
 }
 
 // A task behind a profile is confirmed by name, and what its run starts is read
@@ -447,5 +453,7 @@ func TestATaskBehindAProfileReadsWhatItsRunStartsOnce(t *testing.T) {
 	assert.Equal(t, 1, countCalls(lines, "config")-countCalls(lines, "config", "tools"),
 		"the configuration as a whole was read again:\n%s", strings.Join(lines, "\n"))
 	assert.Equal(t, 1, countCalls(lines, "rm", "demo-job-1"), "the completed job was not removed")
-	assert.Len(t, lines, 9, "docker was run more often than a task needs:\n%s", strings.Join(lines, "\n"))
+	assert.Equal(t, 1, countCalls(lines, "label="+workingDirLabel),
+		"whether another tree runs the product was asked other than once:\n%s", strings.Join(lines, "\n"))
+	assert.Len(t, lines, 10, "docker was run more often than a task needs:\n%s", strings.Join(lines, "\n"))
 }

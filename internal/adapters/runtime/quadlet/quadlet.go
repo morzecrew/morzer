@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/morzecrew/morzer/internal/adapters/nativehost"
 	"github.com/morzecrew/morzer/internal/adapters/runtime/compose"
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/exec"
@@ -118,6 +119,7 @@ var (
 	_ ports.DefinitionDrifter = (*Runtime)(nil)
 	_ ports.ToolFloorer       = (*Runtime)(nil)
 	_ ports.OptionlessRuntime = (*Runtime)(nil)
+	_ ports.TreeProber        = (*Runtime)(nil)
 )
 
 // Name is the key a manifest declares this runtime under.
@@ -174,6 +176,37 @@ func (r *Runtime) unitDir(product string) (string, error) {
 			WithHint("run morzer in the user's login session, or set XDG_RUNTIME_DIR to /run/user/%d", os.Getuid())
 	}
 	return filepath.Join(base, "containers", "systemd", "morzer", product), nil
+}
+
+// ProbeTrees refuses a tree whose product this user's manager has the units of
+// for an installation in another tree: the unit directory, its files, and the
+// containers, networks and volumes they make are named by the product alone,
+// so the two trees would write each other's (#873). The units' parameter file
+// names the data directory of the tree that wrote them, as <RELEASE>_DATA_DIR.
+// Every name in it is the release's prefix and a suffix, so that one is the
+// shortest name ending in _DATA_DIR: a parameter's, <RELEASE>_PARAM_<NAME>,
+// is longer, and may name any directory, another tree's included. A host where the
+// adapter cannot run refuses nothing here; Up refuses it.
+func (r *Runtime) ProbeTrees(_ context.Context, paths domain.Paths) error {
+	dir, err := r.unitDir(paths.Product)
+	if err != nil {
+		return nil //nolint:nilerr // refused, as it should be, by what needs the directory
+	}
+	env, err := readEnvironmentFile(filepath.Join(dir, parametersFile))
+	if err != nil {
+		return domain.RuntimeError(err, "cannot read %s", filepath.Join(dir, parametersFile))
+	}
+	dataDir := ""
+	for name := range env {
+		if strings.HasSuffix(name, "_DATA_DIR") && (dataDir == "" || len(name) < len(dataDir)) {
+			dataDir = name
+		}
+	}
+	if root, ok := nativehost.Elsewhere(env[dataDir], paths.VarDir, paths.Product); ok {
+		return nativehost.Runs("Quadlet", "the units in "+dir, root, paths.Product,
+			"stop its services with `systemctl --user stop` and delete that directory")
+	}
+	return nil
 }
 
 // command is one run of a tool, with the environment the manager runs in,

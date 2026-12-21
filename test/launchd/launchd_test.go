@@ -496,6 +496,13 @@ func TestLaunchdAnInstallationLeavesAnothersJobsAlone(t *testing.T) {
 	assert.True(t, os.SameFile(loadedFrom, written), "launchd says worker was loaded from %s", props["path"])
 
 	second := laneOf(t, first.product)
+	// A Mac runs a product from one tree only, so the second is refused
+	// before it is created (#872); its own jobs refuse the first nothing.
+	err = second.rt.ProbeTrees(ctx, second.paths)
+	require.ErrorIs(t, err, domain.ErrPreflight)
+	assert.Equal(t, "launchd runs "+first.label("app")+" for the installation of "+first.product+" under "+
+		first.paths.Root()+", and a host runs "+first.product+" from one tree only", domain.AsError(err).Message)
+	require.NoError(t, first.rt.ProbeTrees(ctx, first.paths))
 	err = second.rt.Up(ctx, second.cfg, ports.UpOptions{Wait: true, WaitTimeout: time.Minute})
 	require.Error(t, err)
 	assert.Equal(t, "launchd holds "+first.label("app")+" for the installation of "+first.product+" under "+

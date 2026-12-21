@@ -71,14 +71,17 @@ well. Either way, the runtime is fixed for the life of the installation.
 Ask SCM about any of them with `sc.exe qc Morzer.<installation>.<service>` or
 `Get-Service Morzer.<installation>.*`.
 
-A service's name, and its group's, name the installation alone, so a tree
-under `--root` and the machine's own installation of the same product share
-them, and only one of the two can run its services under SCM. `apply`,
-`start`, and every other command that registers a service or runs a task,
-refuse, exit 3, a service SCM runs for the other one, naming its tree, before
-they register anything. `stop`, `restart`, `status` and `installation remove`
-leave the other one's services as they are, and `installation remove` the
-group while any of them is there.
+A service's name, its account, and its group's name the installation alone,
+so a tree under `--root` and the machine's own installation of the same
+product would share them, and each would read the secrets the other gives its
+group. A machine runs a product from one tree only. `init`, `apply`, `start`,
+`update`, `rollback`, `restore` and `task run` refuse, exit 3, while SCM holds
+a service of the product, stopped or not, for an installation in another
+tree, naming that tree, before they create or journal anything; so does every
+render of the secrets. `stop`, `restart`, `status` and `installation remove`
+leave the other one's services as they are, so removing one of the two is the
+way out, and `installation remove` keeps the group while any of them is
+there.
 
 ## Stop, start and restart
 

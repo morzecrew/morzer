@@ -663,3 +663,44 @@ func TestABareEnvironmentNameShadowsAnEnvSecret(t *testing.T) {
 	_, err := checkBundle(cfg)
 	assert.ErrorContains(t, err, "PW")
 }
+
+// A user's manager reads one unit directory per product, so a tree is refused
+// while it holds the units another tree of the product wrote, naming that
+// tree, and not for its own, nor with none (#873).
+func TestProbeTreesRefusesTheUnitsAnotherTreeWrote(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("the adapter refuses root")
+	}
+	r := &Runtime{runtimeDir: t.TempDir()}
+	mine := domain.UserPaths(t.TempDir(), r.runtimeDir, "demo")
+	theirs := domain.PathsUnder(t.TempDir(), "demo")
+	require.NoError(t, r.ProbeTrees(context.Background(), mine), "no units")
+
+	dir := filepath.Join(r.runtimeDir, "containers", "systemd", "morzer", "demo")
+	write := func(env map[string]string) {
+		data, err := environmentFile(env)
+		require.NoError(t, err)
+		require.NoError(t, os.MkdirAll(dir, 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, parametersFile), data, 0o600))
+	}
+	write(map[string]string{"DEMO_DATA_DIR": mine.DataDir(), "DEMO_VERSION": "1.2.0"})
+	require.NoError(t, r.ProbeTrees(context.Background(), mine), "its own units")
+	// A parameter may name another tree's data, which makes the units no
+	// less this tree's.
+	write(map[string]string{"DEMO_DATA_DIR": mine.DataDir(),
+		"DEMO_PARAM_DATA_DIR": theirs.DataDir(), "DEMO_PARAM_SEED_DATA_DIR": theirs.DataDir()})
+	require.NoError(t, r.ProbeTrees(context.Background(), mine), "a parameter naming another tree's data")
+
+	refused := func() {
+		t.Helper()
+		err := r.ProbeTrees(context.Background(), mine)
+		require.ErrorIs(t, err, domain.ErrPreflight)
+		assert.Equal(t, "Quadlet runs the units in "+dir+" for the installation of demo under "+theirs.Root()+
+			", and a host runs demo from one tree only", domain.AsError(err).Message)
+	}
+	write(map[string]string{"DEMO_DATA_DIR": theirs.DataDir(), "DEMO_VERSION": "1.2.0"})
+	refused()
+	// A release whose name holds -param- is read as any other.
+	write(map[string]string{"MY_PARAM_APP_DATA_DIR": theirs.DataDir(), "MY_PARAM_APP_PARAM_SEED_DATA_DIR": mine.DataDir()})
+	refused()
+}

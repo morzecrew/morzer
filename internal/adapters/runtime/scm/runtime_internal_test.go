@@ -886,6 +886,95 @@ func TestAnInstallationLeavesAnothersServicesAlone(t *testing.T) {
 	refusedFor(t, h.r.Up(ctx, h.cfg, ports.UpOptions{}), "Morzer.demo.app", other.paths.Root())
 }
 
+// runsFor asserts err refuses a tree whose product SCM runs, by name, for the
+// installation under root.
+func runsFor(t *testing.T, err error, name, root string) {
+	t.Helper()
+	require.Error(t, err)
+	assert.Equal(t, domain.CodePreflight, domain.AsError(err).Code)
+	assert.Equal(t, "SCM runs "+name+" for the installation of demo under "+root+
+		", and a host runs demo from one tree only", domain.AsError(err).Message)
+}
+
+// A host runs a product from one tree only: while SCM holds a service of the
+// product for another tree, stopped or not, a tree is refused, naming that
+// tree, so it never gives a secret to the group, or the accounts, the other's
+// services run as (#871). Its own services, and one in no tree, refuse
+// nothing; asking changes nothing; and once the other is gone, the refusal
+// turns round.
+func TestATreeIsRefusedWhileAnotherRunsItsProduct(t *testing.T) {
+	h := newRig(t)
+	other := h.otherTree(t)
+	require.NoError(t, other.r.ProbeTrees(ctx, other.paths), "nothing runs the product yet")
+	h.up(t)
+	h.f.services["Morzer.demo.extra"] = &fakeService{st: status{Config: config{Command: `C:\elsewhere.exe`}}, deleted: -1}
+	require.NoError(t, h.r.ProbeTrees(ctx, h.paths), "a tree's own services, and one in no tree")
+	runsFor(t, other.r.ProbeTrees(ctx, other.paths), "Morzer.demo.app", h.paths.Root())
+	runsFor(t, h.r.ProbeTrees(ctx, other.paths), "Morzer.demo.app", h.paths.Root())
+	// What the refusal keeps it from: its secrets for the group would be
+	// given to the first tree's.
+	group, err := h.r.SecretReaders(ctx, "demo", nil)
+	require.NoError(t, err)
+	theirs, err := other.r.SecretReaders(ctx, "demo", nil)
+	require.NoError(t, err)
+	assert.Equal(t, group, theirs)
+
+	require.NoError(t, h.r.Stop(ctx, h.cfg, nil, 0))
+	h.f.took()
+	runsFor(t, other.r.ProbeTrees(ctx, other.paths), "Morzer.demo.app", h.paths.Root())
+	assert.Empty(t, h.f.took(), "asking changed SCM")
+
+	for _, call := range []string{"Services", "Query Morzer.demo.app"} {
+		h.f.refuse[call] = errors.New("access denied")
+		err = other.r.ProbeTrees(ctx, other.paths)
+		require.Error(t, err, call)
+		assert.NotErrorIs(t, err, domain.ErrPreflight, "a probe that could not ask SCM refused: %s", call)
+		delete(h.f.refuse, call)
+	}
+
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
+	require.NoError(t, other.r.ProbeTrees(ctx, other.paths))
+	other.up(t)
+	runsFor(t, h.r.ProbeTrees(ctx, h.paths), "Morzer.demo.app", other.paths.Root())
+}
+
+// A removal sweeps its own definitions, records and runner copies once SCM
+// holds none of its services, whatever another tree's of the product it
+// holds, as on a host where both ran before one tree per product was the
+// rule (#874).
+func TestARemovalSweepsItsFilesBesideAnotherTreesServices(t *testing.T) {
+	h := newRig(t)
+	other := h.otherTree(t)
+	other.up(t)
+	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
+	h.up(t)
+	// What a removal that deleted its services and could not remove their
+	// files leaves for the next to find.
+	dir := filepath.Join(other.paths.VarDir, "scm")
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "bin", "aaaa"), 0o755))
+	for _, name := range []string{"app.json", "app.record.json", filepath.Join("bin", "aaaa", "morzer.exe")} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("{}"), 0o600))
+	}
+
+	require.NoError(t, other.r.Down(ctx, other.cfg, ports.DownOptions{}))
+	left, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	require.NoError(t, err)
+	assert.Empty(t, left, "the removal kept its definitions while the other tree's services were there")
+	assert.NoDirExists(t, filepath.Join(dir, "bin"))
+	assert.Empty(t, h.f.took(), "the removal touched the other tree's services")
+
+	// Nor does a service SCM listed and then no longer has keep them.
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "app.json"), []byte("{}"), 0o600))
+	h.f.services["Morzer.demo.gone"] = &fakeService{deleted: 0}
+	require.NoError(t, other.r.manager(other.cfg).sweep())
+	assert.NoFileExists(t, filepath.Join(dir, "app.json"), "a service deleted as the removal looked kept its files")
+
+	// While one of its own is there, it keeps them.
+	require.NoError(t, os.WriteFile(filepath.Join(h.paths.VarDir, "scm", "stray.json"), []byte("{}"), 0o600))
+	require.NoError(t, h.r.manager(h.cfg).sweep())
+	assert.FileExists(t, filepath.Join(h.paths.VarDir, "scm", "stray.json"))
+}
+
 // A command line names the definition its runner reads last, quoted as Write
 // renders it or bare, as an operator's `sc.exe config` may leave it: only a
 // definition in another tree's makes a registration that tree's (#857).

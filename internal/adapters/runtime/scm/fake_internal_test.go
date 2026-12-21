@@ -77,6 +77,9 @@ func (f *fakeSCM) took() []string {
 func (f *fakeSCM) Services(prefix string) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.refuse["Services"]; err != nil {
+		return nil, err
+	}
 	var out []string
 	for name := range f.services {
 		if strings.HasPrefix(name, prefix) {
@@ -90,6 +93,9 @@ func (f *fakeSCM) Services(prefix string) ([]string, error) {
 func (f *fakeSCM) Query(name string) (status, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.refuse["Query "+name]; err != nil {
+		return status{}, false, err
+	}
 	s, ok := f.services[name]
 	if !ok {
 		return status{}, false, nil

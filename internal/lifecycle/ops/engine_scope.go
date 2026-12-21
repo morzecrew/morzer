@@ -42,6 +42,39 @@ func (d *Deps) engineScopeProber() (ports.EngineScopeProber, bool) {
 	return prober, ok && d.Paths.UserLayout()
 }
 
+// refuseAnotherTree refuses an installation whose product the runtime runs on
+// this host for another tree, naming it: a runtime that names what it makes by
+// the product alone gives a tree under --root and the machine's installation
+// one group, one set of labels and their disables, one project, so a host
+// runs a product from one tree only (#871 to #874). Asked by `init` before
+// anything is created, by each command that brings the product up or runs its
+// task before it journals anything, and by every render of the secrets before
+// a file is written; never by what takes the product down, which is the way
+// out. A probe that cannot run does not refuse, as refuseUnfitRuntime's does
+// not, whatever it wraps: on a Mac, the docker CLI is refused as unsettled
+// until `init` creates the directory it is kept in.
+func (d *Deps) refuseAnotherTree(ctx context.Context) error {
+	prober, ok := d.Runtime.(ports.TreeProber)
+	if !ok {
+		return nil
+	}
+	if err := prober.ProbeTrees(ctx, d.Paths); err != nil && domain.AsError(err).Code == domain.CodePreflight {
+		return err
+	}
+	return nil
+}
+
+// bringsUp are the operations refuseAnotherTree refuses before they take the
+// deployment lock: each registers the product's services or runs a task.
+var bringsUp = map[domain.OperationType]bool{
+	domain.OpTypeApply: true, domain.OpTypeStart: true, domain.OpTypeUpdate: true,
+	domain.OpTypeRollback: true, domain.OpTypeRestore: true, domain.OpTypeTask: true,
+}
+
+// treesProbed marks the context of an operation refuseAnotherTree has asked
+// about, so its render of the secrets does not ask again.
+type treesProbed struct{}
+
 // refuseUnfitRuntime refuses a command on a runtime this host cannot run the
 // installation with, before it changes anything: a tool older than the runtime
 // can drive (refuseOldTools), or, for a user installation, an engine that is

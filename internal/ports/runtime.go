@@ -1115,6 +1115,22 @@ type EngineScopeProber interface {
 	ProbeEngineScope(ctx context.Context) error
 }
 
+// TreeProber is a runtime that names what it makes on the host by the product
+// alone: its services and their group, its labels and their disables, its
+// project or its units. A tree under --root and the machine's installation of
+// one product would share them, so a host runs a product from one tree only
+// (#871 to #874).
+//
+// Optional like the capabilities around it: a runtime that names nothing it
+// makes by the product alone has nothing to probe.
+type TreeProber interface {
+	// ProbeTrees returns a domain.Preflight error, naming the tree, when the
+	// host runs the product of paths for an installation in another tree. Any
+	// other error is a probe that did not run, a preflight it wraps included,
+	// as a Mac's docker CLI that `init` has not settled yet.
+	ProbeTrees(ctx context.Context, paths domain.Paths) error
+}
+
 // EngineUnitNamer names the unit a runtime's engine runs as, so the manager's
 // own units can require it and start after it.
 //

@@ -71,12 +71,16 @@ rendered secret and is not a task. Ask launchd about any of them with
 `sudo launchctl print system/dev.morzer.<installation>.<service>`.
 
 A label names the installation alone, so a tree under `--root` and the Mac's
-own installation of the same product share their labels, and only one of the
-two can run its services under launchd. `apply`, `start`, and every other
-command that registers a service or runs a task, refuse, exit 3, a label
-launchd holds or loads at boot for the other one, naming its tree, before
-they write anything. `stop`, `restart`, `status` and `installation remove`
-leave the other one's jobs as they are.
+own installation of the same product would share their labels, and the
+disable launchd keeps for each label: a hold on one would hold the other. A
+Mac runs a product from one tree only. `init`, `apply`, `start`, `update`,
+`rollback`, `restore` and `task run` refuse, exit 3, while launchd runs a job
+of the product, or loads one at boot, for an installation in another tree,
+naming that tree, before they create or journal anything; so does every
+render of the secrets. `stop`, `restart`, `status` and `installation remove`
+leave the other one's jobs as they are, so removing one of the two is the way
+out. A tree whose jobs are all stopped, none of them loaded at boot, is not
+seen.
 
 ## Stop, start and reboot
 
