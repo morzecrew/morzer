@@ -32,3 +32,13 @@ entries:
   at: "2026-12-13T01:07:02Z"
   audit: |-
     4 LOCKED rows: 3 hold, 0 not built, 0 superseded, 1 contradict (p0#1, p0#2); row 4's trust side waits on 0078 P4
+- n: 4
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-21T04:52:19Z"
+  attempt: 1
+  claim: |-
+    touched what writes a fleet row: the schema 10 writers of #885 ship in the release after v0.26.0, which reads schema 10 (#734), and a machine writes 10 only for an authority that states it
+  evidence: "`git tag --contains 1407eaaf` v0.26.0"
+  action: decided

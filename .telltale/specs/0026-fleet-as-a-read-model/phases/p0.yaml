@@ -7,3 +7,21 @@ entries:
 - n: 1
   at: "2026-12-13T00:54:33Z"
   audit: "10 LOCKED rows: 10 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 2
+  decision: 8
+  grade: LOCKED
+  class: spec-gap
+  at: "2026-12-21T04:52:18Z"
+  attempt: 1
+  claim: |-
+    RFC 0026 decision 8 (LOCKED) is that publishing records no new state; since #885 the publish keeps manager/fleet-rows.json, a map from each target's canonical-URL key to the digest of the row last written there and when, which decides whether a row is left unchanged under a heartbeat
+  evidence: internal/lifecycle/ops/fleet_publish.go:483-500
+  action: halted
+  proposal: |-
+    ASSUMED: the fleet row record, manager/fleet-rows.json (per target, keyed by BackupPushKey of its canonical URL: the digest of the row last written there with published_at blanked and which signatures went with it, and when), departs from RFC 0026 decision 8 as RFC 0061's push record and A17's release digest cache did; it is derived, a target's entry is dropped before its row is written and set again only after a full success, and losing it costs one write per target. Row 8's header names it beside RFC 0061 decision 15 and A17.
+  options:
+  - |-
+    no record: re-read each target's row before deciding to skip, one GET per target per run, and no way to tell an unsigned row from a signed one
+  - |-
+    a field in the installation state: every publish rewrites the installation file
+  lean: a derived record of its own, as A17 did
