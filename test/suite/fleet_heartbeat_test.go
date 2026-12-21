@@ -726,3 +726,33 @@ func TestTakingANoteBackKeepsTheOthers(t *testing.T) {
 	_, second = publish(15 * time.Minute)
 	assert.NotEmpty(t, second.Unchanged, "taking one target's note back lost another's")
 }
+
+// A git target is written though the record cannot be updated: its commit
+// carries the facts, the identity and the row together, so no note of it can
+// stand for a write cut off.
+func TestAGitTargetIsWrittenThoughTheRecordCannotBeUpdated(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+	r, g := newGitSyncRig(t)
+	ctx := context.Background()
+	r.h.Secrets.SetMachineRecipient(r.recipient)
+	authorityStates(t, r.h, r.key, domain.FleetIdentitySchema)
+	inst := installation(t, r.h)
+	inst.Policy.FleetInterval, inst.Policy.FleetHeartbeat = "1m0s", "15m0s"
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	report := fleetPublishTo(t, r.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	require.FileExists(t, r.h.Paths.FleetRowsFile())
+
+	inst.Policy.RetainAttestations = 3
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	r.h.Deps.Objects = freshObjects(t, r, g)
+	clockLater(r.h, time.Minute)
+	manager := r.h.Paths.ManagerDir()
+	require.NoError(t, os.Chmod(manager, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(manager, 0o750) })
+	report = fleetPublishTo(t, r.h, ops.FleetPublishOptions{})
+	require.NoError(t, os.Chmod(manager, 0o750))
+	assert.True(t, report.Targets[0].Published, "a git target was refused for a record it does not need: %s", report.Targets[0].Error)
+}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -319,17 +320,23 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		// The notes are taken back by removing the record, which a full disk
 		// still allows, and the rest kept again after: a note this run could
 		// not take back would read, at the next run, as a write it cut off
-		// that finished, so a target whose note stays is not written.
+		// that finished, so a target whose note stays is not written. A git
+		// target is: its commit lands whole or not at all.
 		if err := os.Remove(d.Paths.FleetRowsFile()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			for i, target := range targets {
-				if whole[i] && !left[i] {
+				if whole[i] && !left[i] && !domain.IsGitScheme(target.Scheme) {
 					statuses[i], left[i] = FleetPublishTarget{URL: target.String(), Error: "the record of the rows " +
 						"this machine wrote could not be updated, so the row was not written there: " +
 						domain.AsError(err).Message}, true
 				}
 			}
-		} else if err := d.noteFleetRowWrites(record); err != nil {
-			logging.FromContext(ctx).Debug("cannot record the fleet rows written", "error", err)
+		} else {
+			// Flushed before any target is written, so a power cut cannot
+			// bring the notes back when the rest are not kept again.
+			atomicfs.SyncDir(filepath.Dir(d.Paths.FleetRowsFile()))
+			if err := d.noteFleetRowWrites(record); err != nil {
+				logging.FromContext(ctx).Debug("cannot record the fleet rows written", "error", err)
+			}
 		}
 	}
 	noted := false
