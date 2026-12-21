@@ -77,7 +77,8 @@
             "items": {
               "enum": [
                 "linux",
-                "darwin"
+                "darwin",
+                "windows"
               ],
               "type": "string"
             },
@@ -194,7 +195,8 @@
             "items": {
               "enum": [
                 "linux",
-                "darwin"
+                "darwin",
+                "windows"
               ],
               "type": "string"
             },
@@ -236,6 +238,18 @@
               },
               "name": {
                 "type": "string"
+              },
+              "platforms": {
+                "items": {
+                  "enum": [
+                    "linux",
+                    "darwin",
+                    "windows"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
               },
               "start_period": {
                 "description": "A duration, e.g. 30s or 10m.",
@@ -383,6 +397,18 @@
                 ],
                 "type": "string"
               },
+              "platforms": {
+                "items": {
+                  "enum": [
+                    "linux",
+                    "darwin",
+                    "windows"
+                  ],
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
               "restartable": {
                 "description": "restore only: its hook, cut off part way, may be run again from the start, so `restore --resume` runs it again rather than refusing. Needs compatibility.min_manager_version 0.14.0 or later.",
                 "type": "boolean"
@@ -418,6 +444,18 @@
                     "runtime-service"
                   ],
                   "type": "string"
+                },
+                "platforms": {
+                  "items": {
+                    "enum": [
+                      "linux",
+                      "darwin",
+                      "windows"
+                    ],
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array"
                 },
                 "restartable": {
                   "description": "restore only: its hook, cut off part way, may be run again from the start, so `restore --resume` runs it again rather than refusing. Needs compatibility.min_manager_version 0.14.0 or later.",
@@ -515,6 +553,18 @@
           },
           "fatal": {
             "type": "boolean"
+          },
+          "platforms": {
+            "items": {
+              "enum": [
+                "linux",
+                "darwin",
+                "windows"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
           },
           "remedy": {
             "maxLength": 200,
@@ -688,7 +738,8 @@
           "items": {
             "enum": [
               "linux",
-              "darwin"
+              "darwin",
+              "windows"
             ],
             "type": "string"
           },
@@ -778,7 +829,8 @@
                       "items": {
                         "enum": [
                           "linux",
-                          "darwin"
+                          "darwin",
+                          "windows"
                         ],
                         "type": "string"
                       },
@@ -808,7 +860,8 @@
               "items": {
                 "enum": [
                   "linux",
-                  "darwin"
+                  "darwin",
+                  "windows"
                 ],
                 "type": "string"
               },
@@ -836,7 +889,8 @@
                         "items": {
                           "enum": [
                             "linux",
-                            "darwin"
+                            "darwin",
+                            "windows"
                           ],
                           "type": "string"
                         },
@@ -881,7 +935,8 @@
             "items": {
               "enum": [
                 "linux",
-                "darwin"
+                "darwin",
+                "windows"
               ],
               "type": "string"
             },

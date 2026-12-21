@@ -327,9 +327,36 @@ fetch() {
 	# describes would not help.
 	if [ "$downloader" = curl ]; then
 		curl -fsSL --proto '=https' --tlsv1.2 -o "$2" "$1"
-	else
-		wget -q -O "$2" "$1"
+		return
 	fi
+	# wget has no such flag: GNU wget's --https-only holds only in recursive
+	# mode, and busybox wget can neither refuse a scheme nor stop at a
+	# redirect. Both print every response's headers with -S, even with -q,
+	# so each Location is read back here and the download thrown away when
+	# one leaves https. A Location that is a bare relative name counts as
+	# leaving, since busybox takes one for a host over plain http. A wget
+	# that prints no headers, as wget2 does under -q, cannot show where the
+	# download went, so it is not trusted.
+	fetch_headers="$(wget -q -S -O "$2" "$1" 2>&1)" || return
+	case "$fetch_headers" in
+	*HTTP/*) ;;
+	*)
+		rm -f "$2"
+		die "wget printed no response headers for ${1},
+       so this cannot tell whether a redirect took it off https.
+       Install curl and run this again."
+		;;
+	esac
+	if fetch_off="$(printf '%s\n' "$fetch_headers" | awk '
+		{ sub(/\r$/, ""); sub(/^[ \t]+/, "") }
+		tolower($0) ~ /^location[ \t]*:/ {
+			sub(/^[^:]*:[ \t]*/, "")
+			if (tolower($0) !~ /^https:\/\// && $0 !~ /^\//) { print; exit 1 }
+		}')"; then
+		return
+	fi
+	rm -f "$2"
+	die "${1} was redirected to ${fetch_off}, which is not https"
 }
 
 # sums_digest_of prints the digest the downloaded SHA256SUMS gives a name, and
@@ -512,12 +539,37 @@ elif [ "$minisign_present" = no ]; then
          checked. Install minisign and re-run with --require-signature to
          make this fatal."
 else
-	if ! fetch "$sig_url" "${work}/SHA256SUMS.minisig"; then
+	# Only the server saying it is not there means no signature was
+	# published. Any other failure -- a server error, a dropped connection,
+	# a redirect off https, a proxy answering in the server's place -- may
+	# keep it from this download on purpose, and the checksum alone comes
+	# from the same place as the archive. So the status is read, not failed
+	# on with -f; a curl that fails says why itself.
+	if [ "$downloader" = curl ]; then
+		sig_status="$(curl -sSL --proto '=https' --tlsv1.2 -w '%{http_code}' \
+			-o "${work}/SHA256SUMS.minisig" "$sig_url")" || sig_status=failed
+	elif fetch "$sig_url" "${work}/SHA256SUMS.minisig"; then
+		sig_status=200
+	else
+		# wget exits 8 for every error status alike, so through it a
+		# signature that is not published is a failed download too.
+		die "cannot download ${sig_url}
+       wget cannot tell a signature that is not published from one this
+       download was kept from: install curl and run this again, or pass
+       --no-verify-signature to install on the checksum alone."
+	fi
+	case "$sig_status" in
+	200) ;;
+	404)
 		if [ "$opt_require_signature" = yes ]; then
 			die "cannot download ${sig_url} and --require-signature was given"
 		fi
 		warn "no signature published at ${sig_url}"
-	else
+		;;
+	failed) die "cannot download ${sig_url}" ;;
+	*) die "cannot download ${sig_url}: the server answered ${sig_status}" ;;
+	esac
+	if [ "$sig_status" = 200 ]; then
 		printf '%s\n' "$PUBKEY" >"${work}/morzer.pub"
 		if minisign -Vm "${work}/SHA256SUMS" -p "${work}/morzer.pub" \
 			>"${work}/minisign.log" 2>&1; then
@@ -587,6 +639,28 @@ if [ ! -w "$dir" ]; then
        or install into your own prefix:
          --dir \$HOME/.local/bin"
 fi
+
+# The lock self-update takes on the folder it replaces the binary in, so two
+# installs, or an install and a self-update, never stage and rename here at
+# once. flock(2) on the folder itself, as self-update takes it, through fd 9,
+# which holds it until this script exits, past the PATH edit. flock(1) takes
+# it where there is one; a Mac has none and ships perl, which takes the same
+# lock.
+exec 9<"$dir"
+lock_rc=0
+if command -v flock >/dev/null 2>&1; then
+	flock -n 9 || lock_rc=$?
+elif command -v perl >/dev/null 2>&1; then
+	# shellcheck disable=SC2016 # perl's own variables, not the shell's.
+	perl -MFcntl=:flock -e 'open(my $d, "<&=", 9) or exit 2;
+		flock($d, LOCK_EX | LOCK_NB) or exit($!{EWOULDBLOCK} ? 1 : 2)' || lock_rc=$?
+else
+	die "cannot lock ${dir}: neither flock nor perl is on PATH
+       install flock (util-linux) and run this again"
+fi
+[ "$lock_rc" != 1 ] || die "another install or self-update is replacing ${target}
+       wait for it to finish, then run this again"
+[ "$lock_rc" = 0 ] || die "cannot lock ${dir}"
 
 # Written beside the target and renamed onto it: a rename within one directory
 # is atomic, and copying over a binary that is currently running fails with

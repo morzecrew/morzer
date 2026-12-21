@@ -112,6 +112,9 @@
         "doctor_schedule": {
           "type": "string"
         },
+        "fleet_heartbeat": {
+          "type": "string"
+        },
         "fleet_interval": {
           "type": "string"
         },
