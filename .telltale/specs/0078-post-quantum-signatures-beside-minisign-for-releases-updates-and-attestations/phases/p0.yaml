@@ -224,3 +224,7 @@ entries:
   - |-
     one identity.json, as now: the row is unreadable until the target's next successful publish, at the next timer run at the earliest
   lean: one identity.json, until a failed write is seen to matter
+- n: 15
+  at: "2026-12-21T05:06:14Z"
+  note: |-
+    Correction to p0#13 and p0#14: each names the entry it replaces wrongly. p0#13 replaces p0#7 (when identity.json and facts are sent), not p0#8, which is the fleet.heartbeat setting and stands. p0#14 replaces p0#11 (whether identity objects are named by digest), not p0#12, which is fleet publish --json's unchanged field and stands.
