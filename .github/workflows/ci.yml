@@ -835,13 +835,18 @@ jobs:
 
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.value.result)\t\(.key)"' | sort
 
-          # A failed job is a failure. A *skipped* one is not: it is either
-          # change-gated away, or downstream of something that already failed
-          # -- and that something reports its own failure here, so nothing is
-          # lost by letting the skip pass.
+          # A *skipped* job is not a failure: it is either change-gated away,
+          # or downstream of something that already failed -- and that
+          # something reports its own failure here, so nothing is lost by
+          # letting the skip pass.
+          #
+          # Anything else but success is. The two that pass are named, not the
+          # ones that fail: a job no runner took ends "abandoned", which a list
+          # of failure and cancelled let through, so a required check went
+          # green on #892 with its macOS tests never run.
           bad=$(echo "$RESULTS" | jq -r '
             [to_entries[]
-             | select(.value.result == "failure" or .value.result == "cancelled")
+             | select(.value.result != "success" and .value.result != "skipped")
              | .key] | join(", ")')
 
           if [ -n "$bad" ]; then
