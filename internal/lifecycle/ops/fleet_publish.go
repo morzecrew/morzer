@@ -219,7 +219,10 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		return Result{}, err
 	}
 
-	publishTo := func(target ports.TargetRef) FleetPublishTarget {
+	// whole is whether this machine's last write to the target finished: only
+	// then does the row there name the objects beside it, so only then may the
+	// facts and the identity it names be left out (#889).
+	publishTo := func(target ports.TargetRef, whole bool) FleetPublishTarget {
 		status := FleetPublishTarget{URL: target.String()}
 
 		verdict := d.fleetOrdering(ctx, target, key, written, opts.Force)
@@ -249,13 +252,13 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		// The facts and the identity before the row that names their
 		// digests, so a row never vouches for objects not beside it (RFC
 		// 0057 decision 28). A target that refuses either gets no new row.
-		if haveFacts && !besideAlreadyThere(verdict.prior, written, rowFacts) {
+		if haveFacts && !(whole && besideAlreadyThere(verdict.prior, written, rowFacts)) {
 			if err := d.putFacts(ctx, target, inst, signedObject{facts, factsSet, factsSig}); err != nil {
 				status.FactsError = domain.AsError(err).Message
 				return status
 			}
 		}
-		if identity != nil && !besideAlreadyThere(verdict.prior, written, rowIdentity) {
+		if identity != nil && !(whole && besideAlreadyThere(verdict.prior, written, rowIdentity)) {
 			if err := d.Objects.PutObject(ctx, target, idKey, identity); err != nil {
 				status.Error = "the identity object did not reach it, so the row was not written there: " +
 					domain.AsError(err).Message
@@ -276,23 +279,22 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 	// interval and a random delay of up to a third of it later. Judged per
 	// target from this machine's record, so one that refused it is written
 	// again. Never a row that states none: its readers judge it by the
-	// interval.
+	// interval. The record is kept for a row with a heartbeat or without one,
+	// as it also says which targets this machine last wrote whole.
 	beat, every := inst.FleetHeartbeatInForce(), inst.FleetIntervalInForce().Value
 	next := every + every/3
 	heartbeat := written.Heartbeat != ""
 	record := d.fleetRowWrites()
-	var content string
-	if heartbeat {
-		content = unchangedRowDigest(written, len(sig) > 0, len(set) > 0)
-	}
+	content := unchangedRowDigest(written, len(sig) > 0, len(set) > 0)
 	statuses := make([]FleetPublishTarget, len(targets))
-	left := make([]bool, len(targets))
+	left, whole := make([]bool, len(targets)), make([]bool, len(targets))
 	forgot := false
 	for i, target := range targets {
 		last, ok := record[domain.BackupPushKey(target.Canonical())]
 		if !ok {
 			continue
 		}
+		whole[i] = true
 		if age := written.PublishedAt.Sub(last.At.Time); heartbeat && !opts.Force && last.Digest == content &&
 			age >= 0 && age+next < beat {
 			statuses[i], left[i] = FleetPublishTarget{URL: target.String(), Unchanged: fmt.Sprintf(
@@ -314,8 +316,8 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		if left[i] {
 			continue
 		}
-		statuses[i] = publishTo(target)
-		if heartbeat && statuses[i].Published && statuses[i].Error == "" {
+		statuses[i] = publishTo(target, whole[i])
+		if statuses[i].Published && statuses[i].Error == "" {
 			record[domain.BackupPushKey(target.Canonical())] = fleetRowWrite{Digest: content, At: written.PublishedAt}
 			noted = true
 		}

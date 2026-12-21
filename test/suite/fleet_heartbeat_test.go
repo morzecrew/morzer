@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"filippo.io/age"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -535,4 +536,88 @@ func TestAGitFleetCommitKeepsTheIdentity(t *testing.T) {
 	clockLater(r.h, 10*time.Minute)
 	assert.Equal(t, events.CheckWarn, doctorCheck(t, r.h, "network.sync_repository").Status,
 		"doctor allowed a row that states no heartbeat the machine's")
+}
+
+// recipientSwapped answers a machine recipient of its own in place of the
+// store's, as a machine whose age key changed does.
+type recipientSwapped struct {
+	ports.SecretStore
+	recipient string
+}
+
+func (s recipientSwapped) Recipients(ctx context.Context) ([]ports.Recipient, error) {
+	recipients, err := s.SecretStore.Recipients(ctx)
+	for i, r := range recipients {
+		if r.Kind == ports.RecipientMachine {
+			recipients[i].PublicKey = s.recipient
+		}
+	}
+	return recipients, err
+}
+
+// A publish that writes a changed identity and then fails to write the row
+// leaves the old row beside the new identity, so the next publish sends the
+// identity again though the row there names it from the same hour: here the
+// machine's key changed back, and the row would otherwise be written beside
+// the identity that no longer matches it (#889).
+func TestAnIdentityIsSentAgainAfterARowThatFailed(t *testing.T) {
+	a := schema10Rig(t)
+	at := time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC)
+	a.h.Deps.Now = func() time.Time { return at }
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	_, before := identityOnTarget(t, a.offsite, a.inst)
+
+	other, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	secrets, objects := a.h.Deps.Secrets, a.h.Deps.Objects
+	a.h.Deps.Secrets = recipientSwapped{SecretStore: secrets, recipient: other.Recipient().String()}
+	a.h.Deps.Objects = putFailing{ObjectStore: objects, suffix: "/" + domain.FleetFileName}
+	at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.False(t, report.Targets[0].Published, "the row was written")
+	_, changed := identityOnTarget(t, a.offsite, a.inst)
+	require.NotEqual(t, before, changed, "the changed identity did not reach the target before the row failed")
+
+	a.h.Deps.Secrets, a.h.Deps.Objects = secrets, objects
+	at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	_, after := identityOnTarget(t, a.offsite, a.inst)
+	row, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, domain.IdentityDigest(after), row.IdentityDigest, "the row was written beside an identity it does not name")
+	assert.Empty(t, a.fleetRowStatus(t).Problem)
+}
+
+// The facts are sent again after a row that failed, as the identity is: the
+// row there names facts this machine may have replaced beside it (#889).
+func TestTheFactsAreSentAgainAfterARowThatFailed(t *testing.T) {
+	f := newFactsRig(t)
+	require.NotNil(t, f.state(t).Facts, "setting sync.recipient made no facts")
+	at := time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC)
+	f.h.Deps.Now = func() time.Time { return at }
+	puts := 0
+	objects := f.h.Deps.Objects
+	t.Cleanup(func() { f.h.Deps.Objects = objects })
+	counting := putCounting{ObjectStore: objects, suffixes: []string{"/" + domain.FactsFileName}, puts: &puts}
+	publish := func(store ports.ObjectStore) ops.FleetPublishTarget {
+		t.Helper()
+		puts = 0
+		f.h.Deps.Objects = store
+		at = at.Add(time.Minute)
+		report := fleetPublishTo(t, f.h, ops.FleetPublishOptions{})
+		require.Len(t, report.Targets, 1)
+		return report.Targets[0]
+	}
+
+	require.True(t, publish(counting).Published)
+	require.Equal(t, 1, puts, "the first publish of the hour left the facts out")
+	require.True(t, publish(counting).Published)
+	require.Zero(t, puts, "facts the row there names were sent again")
+	require.False(t, publish(putFailing{ObjectStore: counting, suffix: "/" + domain.FleetFileName}).Published,
+		"the row was written")
+	require.Zero(t, puts, "facts the row there names were sent again")
+	target := publish(counting)
+	require.True(t, target.Published, target.Error)
+	assert.Equal(t, 1, puts, "the facts beside a row that failed were taken to be the ones it names")
 }
