@@ -151,6 +151,34 @@ func TestStatePublishAddressesOnlyAMachineTheRosterVouchesFor(t *testing.T) {
 	}
 }
 
+// A machine whose row shows 0.26.0 or later gets its document compressed, and
+// applies it; one on an older manager gets it plain (#726).
+func TestAMachineThatReadsCompressedDocumentsAppliesOne(t *testing.T) {
+	a := newAuthorityRig(t)
+	republish := func(version string) {
+		a.h.Deps.ManagerVersion = domain.MustParseVersion(version)
+		_, err := ops.FleetPublish(context.Background(), a.h.Deps, ops.FleetPublishOptions{})
+		require.NoError(t, err)
+	}
+	republish("0.25.0")
+	doc := "parameters:\n  log_level: debug\n"
+	plain, err := a.statePublish(t, a.publishOpts(doc))
+	require.NoError(t, err)
+	assert.Equal(t, domain.SyncOK, a.syncOK(t).Result)
+
+	republish("0.26.0")
+	// The same document, under a serial as long: only compression makes it
+	// smaller.
+	opts := a.publishOpts(doc)
+	opts.Serial = plain.Serial + 1
+	compressed, err := a.statePublish(t, opts)
+	require.NoError(t, err)
+	assert.Less(t, compressed.Bytes, plain.Bytes, "the document was not compressed")
+	synced := a.syncOK(t)
+	assert.Equal(t, domain.SyncOK, synced.Result)
+	assert.Equal(t, compressed.Serial, synced.Serial, "the machine did not read the compressed document")
+}
+
 // A pair is written once: a serial that is not newer than the newest published
 // is refused, and a dry run writes nothing.
 func TestStatePublishWritesEachSerialOnce(t *testing.T) {
@@ -273,8 +301,13 @@ func TestAPublishCutOffBeforeItsMinisignSignatureLeavesNoDocument(t *testing.T) 
 // over it is refused before it is written (decision 20).
 func TestStatePublishRefusesACiphertextAMachineCannotRead(t *testing.T) {
 	a := newAuthorityRig(t)
+	// A manager before 0.26.0 gets its document plain; one that reads it
+	// compressed gets text within 1 MiB in less (#726).
+	a.h.Deps.ManagerVersion = domain.MustParseVersion("0.25.0")
+	_, err := ops.FleetPublish(context.Background(), a.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
 	body := "secrets:\n  db_password: " + strings.Repeat("x", (1<<20)-400) + "\n"
-	_, err := a.statePublish(t, a.publishOpts(body))
+	_, err = a.statePublish(t, a.publishOpts(body))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "over the 1048576 a machine reads")
 }
