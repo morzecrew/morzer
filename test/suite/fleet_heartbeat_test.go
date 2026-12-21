@@ -301,6 +301,26 @@ func TestARowIsLeftOnlyWhereItWasWritten(t *testing.T) {
 	assert.NotEmpty(t, second.Unchanged)
 }
 
+// A row that reached the target while its signature did not is not taken to be
+// there: the next run writes both, rather than leaving the target holding a
+// row its reader cannot verify until the heartbeat.
+func TestARowWhoseSignatureFailedIsWrittenAgain(t *testing.T) {
+	a, at := heartbeatRig(t)
+	objects := a.h.Deps.Objects
+	a.h.Deps.Objects = putFailing{ObjectStore: objects, suffix: "/status.json.minisig"}
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.Len(t, report.Targets, 1)
+	require.True(t, report.Targets[0].Published, "the row did not reach the target")
+	require.NotEmpty(t, report.Targets[0].Error, "the signature was not refused")
+
+	a.h.Deps.Objects = objects
+	*at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	assert.Empty(t, report.Targets[0].Unchanged, "a row whose signature failed was left in place")
+	assert.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	assert.Equal(t, ops.FleetVerified, a.fleetRowStatus(t).Signature)
+}
+
 // fleet.heartbeat is a duration of at least a minute and of at least the
 // fleet interval, unset by default, which leaves every run writing the row.
 func TestTheFleetHeartbeatSetting(t *testing.T) {
@@ -310,11 +330,14 @@ func TestTheFleetHeartbeatSetting(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got.Value)
 
+	// Refused by the setting, quoting what was given, before the state is
+	// checked as a whole.
 	err = setSettings(t, h, map[string]string{"fleet.heartbeat": "30s"})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "is not a duration of at least 1m")
+	assert.Contains(t, err.Error(), `"30s" is not a duration of at least 1m`)
 	err = setSettings(t, h, map[string]string{"fleet.heartbeat": "soon"})
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), `"soon" is not a duration of at least 1m`)
 
 	require.NoError(t, setSettings(t, h, map[string]string{"fleet.interval": "5m"}))
 	err = setSettings(t, h, map[string]string{"fleet.heartbeat": "2m"})

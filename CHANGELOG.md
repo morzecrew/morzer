@@ -139,14 +139,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changed in nothing but `published_at` is left on a target (#723). The
   timer still runs at `fleet.interval`, and writes such a row, and its
   signatures, only once the heartbeat would pass before the next run, so a
-  one-minute interval with a fifteen-minute heartbeat sends about one row in
-  fifteen. Each target is judged on its own, and `fleet publish` reports a
+  one-minute interval with a fifteen-minute heartbeat writes an unchanged row
+  about four times an hour instead of sixty. Each target is judged on its own, and `fleet publish` reports a
   row left in place as `unchanged`; `--force` writes it anyway. It is a
   duration of at least a minute and of at least the fleet interval, in force
   only while the timer runs on an interval and only in a schema 10 row,
   which states it as `heartbeat`; unset, as by default, every run writes the
-  row. The installation state is now schema 32, which a manager before this
-  one refuses.
+  row. The installation state moves to schema 32, so a 0.26 manager refuses
+  a machine this release has run on.
 
 ### Changed
 
