@@ -201,6 +201,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On a Mac, removing one tree of a product kept the launchd users and groups
+  its services ran as while another installation of the product kept only
+  the manager's own boot job, `dev.morzer.<product>.plist`, which runs as
+  root and is no service's (#881). Only another tree's service jobs keep
+  them now.
 - `status` and the refusal of the next `apply` offered `--resume` for every
   held operation of a type that has one, though `--resume` continues only the
   newest operation of its type: beside a newer one, as with two interrupted
