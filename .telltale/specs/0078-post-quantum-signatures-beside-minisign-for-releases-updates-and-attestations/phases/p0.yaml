@@ -51,3 +51,140 @@ entries:
   at: "2026-12-14T03:36:24Z"
   note: |-
     p0#3 re-logs the proposal first written on this branch as p0#2, which collided with #780's p0#2 when main was merged in; the text, evidence and options are unchanged.
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T04:52:18Z"
+  attempt: 1
+  claim: |-
+    decision 100 leaves signatures beside identity.json to the writer; since #885 the writer writes none
+  evidence: internal/lifecycle/ops/fleet_publish.go:362-375
+  action: decided
+  proposal: |-
+    ASSUMED: refines decision 100: a machine writes identity.json with no .minisig or .sigs beside it; readers check it only through the row's identity_digest, which the row's signature covers.
+  options:
+  - |-
+    sign it like other objects: a .minisig and, where the machine writes them, a .sigs beside it, for a reader outside a row; nothing reads them today
+  lean: "identity.json alone (the author's choice of 2026-12-21)"
+- n: 6
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T04:52:18Z"
+  attempt: 1
+  claim: |-
+    decision 102 says how a reader judges a row that states a heartbeat, not when a writer may leave one in place; the fleet timer adds a random delay of up to a third of its interval, so a row left until the heartbeat exactly could be older than it at the next run
+  evidence: internal/lifecycle/ops/fleet_publish.go:280-300
+  action: decided
+  proposal: |-
+    ASSUMED: refines decision 102: a schema 10 row unchanged but for published_at, and with the same signatures beside it, is left on a target only while its age plus the interval plus a third of the interval is less than the heartbeat, and never with --force; a row of schema 9 or older is written at every run.
+  options:
+  - |-
+    leave it until the heartbeat exactly: a late timer run leaves the row older than its heartbeat, and readers call it stale
+  - |-
+    a margin of one interval: one more write each heartbeat than needed, and still short of the timer's delay
+  lean: "interval plus a third, the timer's largest delay"
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T04:52:18Z"
+  attempt: 1
+  claim: |-
+    #722 has identity.json written only when it changes, but a target that lost it, or a row write that failed after it, would then name an identity that is not there until the keys change; #885 sends it as #721 sends facts
+  evidence: internal/lifecycle/ops/fleet_publish.go:362-375
+  action: decided
+  proposal: |-
+    ASSUMED: identity.json is written before the row that names it when the row on the target names another identity or a different schema, at the first row write of each UTC hour, with --force, or when the row there could not be read; a target that refuses it does not get the row. Every git commit of a machine's fleet ref carries it. Facts likewise go only with a row write, so under a heartbeat they are refreshed at the first row write of each hour.
+  options:
+  - |-
+    only when it changes: a lost identity stays lost until the next key change
+  - |-
+    GET it on every run, written or skipped: one more request per target per run, the cost #722 set out to remove
+  lean: hourly with the row, as facts
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T04:52:18Z"
+  attempt: 1
+  claim: |-
+    #723 names a fleet.heartbeat setting but not where it is kept or what bounds it
+  evidence: internal/domain/installation.go:173
+  action: decided
+  proposal: |-
+    ASSUMED: fleet.heartbeat is a local setting only, with no field in the desired-state document; it is kept as policy.fleet_heartbeat in installation schema 32, migrated from 31; it is a duration of at least 1m and of at least the fleet interval, checked when a command changes the heartbeat or the interval; it is in force only while the fleet timer runs on an interval shorter than it, and only a schema 10 row states it.
+  options:
+  - |-
+    a field in the desired-state document too, for an authority to set: needs its reader a release first (RFC 0076 decision 2)
+  - |-
+    no installation schema bump: a manager before 32 would silently drop the setting
+  lean: "local only, schema 32 (the author's choice of 2026-12-21)"
+- n: 9
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T04:52:18Z"
+  attempt: 1
+  claim: |-
+    doctor's network.sync_repository warned of a row older than two fleet periods, which a row left in place under a heartbeat longer than that always is
+  evidence: internal/lifecycle/ops/doctor.go:1807-1814
+  action: decided
+  proposal: |-
+    ASSUMED: network.sync_repository allows a row that states a heartbeat its heartbeat plus a fleet period before it warns, and a row that states none two periods, as before; it compares by subtracting, so a long heartbeat cannot overflow.
+  options:
+  - "keep two periods: a false warning on every machine that sets a heartbeat"
+  lean: "the row's heartbeat plus a period"
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T04:52:18Z"
+  attempt: 1
+  claim: |-
+    fleet ls names a row signed by a key other than the roster's as signed by another key from the row's own signing_key, which a schema 10 row no longer carries; #885 takes it from the identity the row names
+  evidence: internal/lifecycle/ops/fleet_list.go:931-935
+  action: decided
+  proposal: |-
+    ASSUMED: for a schema 10 row, fleet ls takes the key it names a row signed by another key with from the identity object its identity_digest names; a 0.26.0 reader reports such a row as unverifiable.
+  options:
+  - |-
+    report every schema 10 row signed by another key as unverifiable: one less GET, and the operator loses which key signed it
+  lean: read the key from the identity
+- n: 11
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T04:52:18Z"
+  attempt: 1
+  claim: |-
+    #885 writes one identity.json per machine; a changed identity written before a row PUT that then fails leaves the old row naming a digest the new identity does not match, so the row is a problem until the next run, which always writes since its record entry was dropped
+  evidence: internal/lifecycle/ops/fleet_publish.go:362-375
+  action: decided
+  proposal: |-
+    OPEN: whether identity objects are named by their digest, so that a row whose write failed after its identity changed stays readable; it needs a reader that finds the identity by name a release before any writer (RFC 0076 decision 2).
+  options:
+  - |-
+    name each identity by its digest: the old row stays readable, at the cost of a new schema, a reader release first, and pruning the old objects
+  - |-
+    one identity.json, as now: a row unreadable for at most one fleet interval after a failed write
+  lean: one identity.json, until a failed write is seen to matter
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T04:52:19Z"
+  attempt: 1
+  claim: |-
+    #885 added an unchanged reason to fleet publish --json's targets, and its row shows the keys beside identity_digest rather than the bytes written
+  evidence: internal/lifecycle/ops/fleet_publish.go:83-86
+  action: decided
+  proposal: |-
+    ASSUMED: fleet publish --json gives a target whose row was left in place an unchanged reason (when that row was written, and the heartbeat), and its row carries the keys filled in beside identity_digest, so the documented roster pipeline that reads them keeps working.
+  options:
+  - |-
+    reuse declined for a row left in place: a script that reads declined as a failure would count every heartbeat skip
+  - |-
+    show the bytes written: the roster pipeline loses the keys for a schema 10 row
+  lean: a field of its own, and the keys shown
