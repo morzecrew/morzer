@@ -679,3 +679,50 @@ func TestAPublishWaitsForTheRecord(t *testing.T) {
 	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
 	assert.True(t, a.h.Locker.Waited("fleet-rows"), "the publish took the record without waiting for it")
 }
+
+// Where one target's note is taken back while another's is left, a record that
+// cannot be updated refuses only the first, and one whose write then fails
+// still keeps the second's note.
+func TestTakingANoteBackKeepsTheOthers(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+	a, at := heartbeatRig(t)
+	other := filepath.Join(t.TempDir(), "other")
+	inst := installation(t, a.h)
+	inst.Backup.Targets = append(inst.Backup.Targets, domain.BackupTargetConfig{URL: "file://" + other})
+	require.NoError(t, a.h.Deps.State.SaveInstallation(context.Background(), inst))
+	refuseOther, refuseFirst := true, false
+	a.h.Deps.Objects = targetRefusing{
+		ObjectStore: targetRefusing{ObjectStore: a.h.Deps.Objects, dir: other, refuse: &refuseOther},
+		dir:         a.offsite, refuse: &refuseFirst,
+	}
+	publish := func(when time.Duration) (first, second ops.FleetPublishTarget) {
+		t.Helper()
+		*at = time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC).Add(when)
+		report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+		require.Len(t, report.Targets, 2)
+		return report.Targets[0], report.Targets[1]
+	}
+	first, _ := publish(0)
+	require.True(t, first.Published, first.Error)
+	refuseOther = false
+	_, second := publish(2 * time.Minute)
+	require.True(t, second.Published, second.Error)
+
+	// The first target's note is past its heartbeat, the second's is not.
+	manager := a.h.Paths.ManagerDir()
+	require.NoError(t, os.Chmod(manager, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(manager, 0o750) })
+	first, second = publish(14 * time.Minute)
+	require.NoError(t, os.Chmod(manager, 0o750))
+	assert.Contains(t, first.Error, "could not be updated")
+	assert.NotEmpty(t, second.Unchanged, "a target whose note was not taken back was reported as refused")
+
+	refuseFirst = true
+	first, second = publish(14*time.Minute + 30*time.Second)
+	require.NotEmpty(t, first.Error)
+	require.NotEmpty(t, second.Unchanged)
+	_, second = publish(15 * time.Minute)
+	assert.NotEmpty(t, second.Unchanged, "taking one target's note back lost another's")
+}
