@@ -172,6 +172,8 @@ func TestTheIntervalBoundsAndTheFleetIntervalAreValidated(t *testing.T) {
 		}, "policy.fleet_interval: is set beside policy.fleet_schedule"},
 		{"a fleet interval under a minute", func(i *domain.Installation) { i.Policy.FleetInterval = "30s" },
 			"policy.fleet_interval: is not a duration of at least 1m"},
+		{"a fleet heartbeat under a minute", func(i *domain.Installation) { i.Policy.FleetHeartbeat = "30s" },
+			"policy.fleet_heartbeat: is not a duration of at least 1m"},
 		{"a bound under the floor", func(i *domain.Installation) { i.Sync.IntervalMin = "10s" },
 			"sync.interval_min: is shorter than 1m0s"},
 		{"a minimum past the maximum", func(i *domain.Installation) { i.Policy.FleetIntervalMin = "2h" },

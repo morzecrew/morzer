@@ -214,6 +214,11 @@ func TestAnUnchangedRowWaitsForItsHeartbeat(t *testing.T) {
 	written(t, publish(16*time.Minute, ops.FleetPublishOptions{}))
 	left(t, publish(17*time.Minute, ops.FleetPublishOptions{}))
 	written(t, publish(18*time.Minute, ops.FleetPublishOptions{TargetOptions: ops.TargetOptions{Options: ops.Options{Force: true}}}))
+	// A clock set back before the last write: the row there is newer, and
+	// the report says so rather than calling it unchanged.
+	back := publish(17*time.Minute, ops.FleetPublishOptions{})
+	assert.Empty(t, back.Unchanged, "a row written after now was called unchanged")
+	assert.Contains(t, back.Declined, "newer row")
 
 	authorityStates(t, a.h, a.key, domain.FleetSetsSchema)
 	for _, minute := range []time.Duration{19, 20} {
@@ -222,6 +227,29 @@ func TestAnUnchangedRowWaitsForItsHeartbeat(t *testing.T) {
 	row, _ = publishedRow(t, a.offsite, a.inst)
 	assert.Equal(t, domain.FleetSetsSchema, row.Schema)
 	assert.Empty(t, row.Heartbeat, "a schema 9 row stated a heartbeat")
+}
+
+// A target that refuses the identity gets no row naming it: the row already
+// there stays, and a later run writes the row.
+func TestARowIsNotWrittenWhereItsIdentityWasRefused(t *testing.T) {
+	a := schema10Rig(t)
+	before, _ := publishedRow(t, a.offsite, a.inst)
+	clockLater(a.h, time.Minute)
+	objects := a.h.Deps.Objects
+	a.h.Deps.Objects = putFailing{ObjectStore: objects, suffix: "/" + domain.IdentityFileName}
+
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{TargetOptions: ops.TargetOptions{Options: ops.Options{Force: true}}})
+	require.Len(t, report.Targets, 1)
+	assert.False(t, report.Targets[0].Published, "a row was written beside an identity its target refused")
+	assert.Contains(t, report.Targets[0].Error, "identity object did not reach it")
+	after, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, before.PublishedAt, after.PublishedAt, "the row there was replaced")
+
+	a.h.Deps.Objects = objects
+	clockLater(a.h, time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	assert.Empty(t, a.fleetRowStatus(t).Problem)
 }
 
 // targetRefusing refuses every write to the target whose URL holds dir, while

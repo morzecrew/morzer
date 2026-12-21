@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -271,6 +272,10 @@ func TestARowStatesItsHeartbeat(t *testing.T) {
 
 	inst := statedInstallation(10)
 	inst.Policy.FleetInterval, inst.Policy.FleetHeartbeat = "1m", "15m"
+	assert.Equal(t, 15*time.Minute, inst.FleetHeartbeatInForce())
 	inst.Backup.Targets = nil
 	assert.Zero(t, inst.FleetHeartbeatInForce(), "a heartbeat is in force with no fleet timer")
+	inst = statedInstallation(10)
+	inst.Policy.FleetSchedule, inst.Policy.FleetHeartbeat = "hourly", "15m"
+	assert.Zero(t, inst.FleetHeartbeatInForce(), "a heartbeat is in force on the calendar")
 }
