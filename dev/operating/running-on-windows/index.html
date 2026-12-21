@@ -2769,14 +2769,17 @@ well. Either way, the runtime is fixed for the life of the installation.</p>
 </table>
 <p>Ask SCM about any of them with <code>sc.exe qc Morzer.&lt;installation&gt;.&lt;service&gt;</code> or
 <code>Get-Service Morzer.&lt;installation&gt;.*</code>.</p>
-<p>A service's name, and its group's, name the installation alone, so a tree
-under <code>--root</code> and the machine's own installation of the same product share
-them, and only one of the two can run its services under SCM. <code>apply</code>,
-<code>start</code>, and every other command that registers a service or runs a task,
-refuse, exit 3, a service SCM runs for the other one, naming its tree, before
-they register anything. <code>stop</code>, <code>restart</code>, <code>status</code> and <code>installation remove</code>
-leave the other one's services as they are, and <code>installation remove</code> the
-group while any of them is there.</p>
+<p>A service's name, its account, and its group's name the installation alone,
+so a tree under <code>--root</code> and the machine's own installation of the same
+product would share them, and each would read the secrets the other gives its
+group. A machine runs a product from one tree only. <code>init</code>, <code>apply</code>, <code>start</code>,
+<code>update</code>, <code>rollback</code>, <code>restore</code> and <code>task run</code> refuse, exit 3, while SCM holds
+a service of the product, stopped or not, for an installation in another
+tree, naming that tree, before they create or journal anything; so does every
+render of the secrets. <code>stop</code>, <code>restart</code>, <code>status</code> and <code>installation remove</code>
+leave the other one's services as they are, so removing one of the two is the
+way out, and <code>installation remove</code> keeps the group while any of them is
+there.</p>
 <h2 id="stop-start-and-restart">Stop, start and restart<a class="headerlink" href="#stop-start-and-restart" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong><code>morzer stop</code> disables each service, then stops it</strong>, dependants first, so
