@@ -3,4 +3,19 @@
 # never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
 # asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
 spec: 1
-decisions: []
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    a plain rollback sets CompensateInterrupted and has a restore-point after preflight and load-secrets and before point-to-previous; its undo renders the newer release's secrets and, once the older release's services were touched, brings the newer release up and waits for its health checks; a failed bring-back ends at requires-manual-intervention (exit 12).
+  from: p0#1
+- id: 2
+  grade: ASSUMED
+  text: |-
+    a plain rollback keeps its render's copies in memory only: it never resumes, and point-to-previous writes the operation's own ID into the record before the render, which record-state writes again, so copies on disk would outlive the commit.
+  from: p0#2
+- id: 3
+  grade: ASSUMED
+  text: |-
+    in a plain rollback, preflight and load-secrets run before the pointer moves; a refusal there changes nothing and exits with its own code.
+  from: p0#3

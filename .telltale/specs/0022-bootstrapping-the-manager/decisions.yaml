@@ -14,3 +14,8 @@ decisions:
   text: |-
     install.sh takes flock(2) on its --dir (through flock(1), or perl where there is none, as on a Mac) before staging, holds it until it exits, and refuses while it is held; a machine with neither refuses. self-update's refusal names an install as a possible holder.
   from: p0#2
+- id: 3
+  grade: ASSUMED
+  text: |-
+    install.sh holds every download to https: curl with --proto '=https'; wget, which no flag holds there, by reading each Location back from wget -q -S and discarding the download when one is neither https:// nor a rooted path; a wget that prints no response headers (wget2 under -q) is refused, naming curl.
+  from: p0#3

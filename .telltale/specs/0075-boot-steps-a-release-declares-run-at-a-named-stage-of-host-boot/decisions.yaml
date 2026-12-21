@@ -304,6 +304,11 @@ decisions:
       Refines decision 16: install-units installs the units first and removes the step units and environment files no step declares only once the install has succeeded. A listing or removal that fails then is warned, naming the units left, and does not fail the operation; doctor's boot.steps names each unit no declared step wants, and init --repair --install-units removes it.
     why: |-
       #803's review: a listing that fails cannot name the units it could not list
+- id: 72
+  grade: ASSUMED
+  text: |-
+    a --root tree's system.boot-steps passes and states it runs none of the release's steps, naming them, and apply does not warn.
+  from: p0#7
 declined:
 - from: p0#2
   at: "2026-12-13T01:36:54Z"

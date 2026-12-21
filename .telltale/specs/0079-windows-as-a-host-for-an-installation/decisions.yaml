@@ -696,6 +696,26 @@ decisions:
   text: |-
     installation remove for a tree under --root names, and never removes, a machine unit or job that names the tree's installation file, as human output on stderr only; --json and data.kept are unchanged.
   from: p0#40
+- id: 126
+  grade: ASSUMED
+  text: |-
+    a host runs a product from one tree only: init and each command that brings it up (apply, start, update, rollback, restore, task run), and every render of secrets or configuration, refuse with exit 3 while the runtime (launchd, scm, compose or Quadlet) holds the product for another tree, naming that tree; stop, restart, status, remove, backup, import and configuration reads are not refused, so either tree can always be removed. Decided by the owner on 2026-12-21
+  from: p0#43
+- id: 127
+  grade: ASSUMED
+  text: |-
+    the refusal of another tree runs before the lock, the plan and the journal, at the top of each command that brings the product up, and again in the render of secrets once per operation; a probe that cannot run refuses nothing
+  from: p0#44
+- id: 128
+  grade: ASSUMED
+  text: |-
+    install.ps1 edits the machine PATH under the named mutex Global\morzer-install-path, held for the read and write alone inside the folder's lock, waited 10 s, then refused with morzer.exe in place and the PATH unchanged; an abandoned mutex is taken and the value re-read.
+  from: p0#41
+- id: 129
+  grade: ASSUMED
+  text: |-
+    on Windows apply --startup's --timeout bounds its attempts and the waits between them; a retryable failure once the deadline has passed times out as one in the wait (exit 130), never as the attempt's own code.
+  from: p0#42
 declined:
 - from: p1#13
   at: "2026-12-17T01:10:49Z"
