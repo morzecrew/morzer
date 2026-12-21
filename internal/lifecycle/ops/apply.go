@@ -2087,10 +2087,13 @@ func (d *Deps) replacedDir(opID string) string {
 // beside the file, which a `conf.d/*` include would load. Owner-only, as the
 // file may hold a credential; its own mode is in the journal.
 func (d *Deps) keepReplaced(st *engine.State, target string, backup configBackup) error {
-	// Cleaned, so no spelling of the target climbs out of the directory.
+	// Cleaned, so no spelling of the target climbs out of the directory, and
+	// without its drive, which a Windows target under %ProgramData% has and
+	// a path joined under another cannot (keptCopiesNote puts it back).
 	// WriteFile creates the missing directories 0700 and makes them durable
 	// before the target is replaced.
-	kept := filepath.Join(d.replacedDir(st.OpID), filepath.Clean(target))
+	clean := filepath.Clean(target)
+	kept := filepath.Join(d.replacedDir(st.OpID), clean[len(filepath.VolumeName(clean)):])
 	if err := atomicfs.WriteFile(kept, backup.Content, 0o600); err != nil {
 		return err
 	}

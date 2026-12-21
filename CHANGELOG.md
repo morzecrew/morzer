@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its tree: `%ProgramData%\morzer\etc\<product>\x.json`, so a program that
   reads its configuration has to read it there. A file 0.27.0 rendered under
   `\etc` stays where it is and is no longer updated; remove it by hand.
+- A configuration target spelled with `..`, such as `/../../etc/x.json`,
+  could be written outside the tree `--root` names, and now on Windows outside
+  `%ProgramData%\morzer`. It is cleaned as a rooted path, with a backslash read
+  as a separator on Windows, so it stays under the tree.
 
 ## [0.27.0] - 2026-12-21
 

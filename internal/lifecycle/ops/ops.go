@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -258,12 +259,16 @@ type Deps struct {
 // and a Mac, and %ProgramData%\morzer on Windows, where a target used as
 // written would land in \etc on the current drive, outside the tree's
 // protection, in a folder any user may make first (#895).
+//
+// Under a root the target is cleaned as a rooted path first, with a backslash
+// read as the separator it is on Windows, so no spelling of it climbs out:
+// "/../../etc/x" is "/etc/x" under the root, not beside it.
 func (d *Deps) configTarget(target string) string {
 	prefix := cmp.Or(d.TargetPrefix, domain.MachineRoot())
 	if prefix == "" {
 		return target
 	}
-	return filepath.Join(prefix, target)
+	return filepath.Join(prefix, filepath.FromSlash(path.Clean("/"+filepath.ToSlash(target))))
 }
 
 // Options are the flags an operation honours. They come from the CLI layer and

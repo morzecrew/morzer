@@ -3,12 +3,14 @@ package ops
 import (
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 )
 
 // A configuration target lands in the tree it belongs to. On Windows that is
@@ -32,4 +34,31 @@ func TestRootsPrefixOutranksTheMachinesRoot(t *testing.T) {
 	prefix := t.TempDir()
 	assert.Equal(t, filepath.Join(prefix, "etc", "demo", "x.json"),
 		(&Deps{TargetPrefix: prefix}).configTarget("/etc/demo/x.json"))
+}
+
+// No spelling of a target climbs out of its tree: ".." is cleaned as a rooted
+// path, and a backslash is a separator where Windows reads it as one.
+func TestAConfigurationTargetDoesNotClimbOutOfItsTree(t *testing.T) {
+	tree := t.TempDir()
+	d := &Deps{TargetPrefix: tree}
+	assert.Equal(t, filepath.Join(tree, "etc", "demo", "x.json"), d.configTarget("/../../etc/demo/x.json"))
+	for _, target := range []string{`/a\..\..\..\escape.json`, `/etc/../../../escape.json`, `//server/share/x.json`} {
+		got := d.configTarget(target)
+		rel, err := filepath.Rel(tree, got)
+		require.NoError(t, err)
+		assert.False(t, rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)),
+			"%s resolved to %s, outside %s", target, got, tree)
+	}
+}
+
+// A file the render replaces is kept, and rollback finds it as the target it
+// renders, when the target has a drive: on Windows every target under a root
+// has one, the machine's included (#895).
+func TestAKeptCopyOfATargetUnderItsTreeIsFoundAgain(t *testing.T) {
+	tree := t.TempDir()
+	d := &Deps{Paths: domain.PathsUnder(tree, "demo"), TargetPrefix: tree}
+	target := d.configTarget("/etc/demo/x.json")
+	require.NoError(t, d.keepReplaced(&engine.State{OpID: "op_1"}, target, configBackup{Content: []byte("x")}))
+	rel := domain.Release{Manifest: domain.Manifest{Configuration: []domain.ConfigurationFile{{Target: "/etc/demo/x.json"}}}}
+	assert.Empty(t, d.keptCopiesNote(rel), "rollback reported a target it renders as one it leaves")
 }
