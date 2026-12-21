@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -109,13 +110,15 @@ func (r FleetPublishReport) Unreachable() bool {
 
 // FleetPublish writes this installation's row to every configured target.
 //
-// Not an engine operation: it takes no lock and journals nothing, for the same
-// reason `status` does not -- and because decision 8 says the row is derived
+// Not an engine operation: it takes no engine lock and journals nothing, for the
+// same reason `status` does not -- and because decision 8 says the row is derived
 // entirely from what is already computed. If the row ever needed something
 // recorded to be built, that would be the signal the payload had grown into a
 // record. What it keeps is derived, as RFC 0061's push record is: while a
 // heartbeat is in force, the digest of the row it last wrote to each target
-// (#723), which no row is built from and whose loss costs one write to each.
+// (#723), which no row is built from and whose loss costs one write to each,
+// read, cleared and kept under a lock of its own, so one publisher's note that
+// a target took its row whole never stands for another's write cut off (#889).
 // The facts a release asks for before every publish are refreshed first, as a
 // task operation of their own, and the row is built from what that left.
 func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Result, error) {
@@ -219,7 +222,10 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		return Result{}, err
 	}
 
-	publishTo := func(target ports.TargetRef) FleetPublishTarget {
+	// whole is whether this machine's last write to the target finished: only
+	// then does the row there name the objects beside it, so only then may the
+	// facts and the identity it names be left out (#889).
+	publishTo := func(target ports.TargetRef, whole bool) FleetPublishTarget {
 		status := FleetPublishTarget{URL: target.String()}
 
 		verdict := d.fleetOrdering(ctx, target, key, written, opts.Force)
@@ -249,13 +255,13 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		// The facts and the identity before the row that names their
 		// digests, so a row never vouches for objects not beside it (RFC
 		// 0057 decision 28). A target that refuses either gets no new row.
-		if haveFacts && !besideAlreadyThere(verdict.prior, written, rowFacts) {
+		if haveFacts && (!whole || !besideAlreadyThere(verdict.prior, written, rowFacts)) {
 			if err := d.putFacts(ctx, target, inst, signedObject{facts, factsSet, factsSig}); err != nil {
 				status.FactsError = domain.AsError(err).Message
 				return status
 			}
 		}
-		if identity != nil && !besideAlreadyThere(verdict.prior, written, rowIdentity) {
+		if identity != nil && (!whole || !besideAlreadyThere(verdict.prior, written, rowIdentity)) {
 			if err := d.Objects.PutObject(ctx, target, idKey, identity); err != nil {
 				status.Error = "the identity object did not reach it, so the row was not written there: " +
 					domain.AsError(err).Message
@@ -276,23 +282,29 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 	// interval and a random delay of up to a third of it later. Judged per
 	// target from this machine's record, so one that refused it is written
 	// again. Never a row that states none: its readers judge it by the
-	// interval.
+	// interval. The record is kept for a row with a heartbeat or without one,
+	// as it also says which targets this machine last wrote whole.
 	beat, every := inst.FleetHeartbeatInForce(), inst.FleetIntervalInForce().Value
 	next := every + every/3
 	heartbeat := written.Heartbeat != ""
-	record := d.fleetRowWrites()
-	var content string
-	if heartbeat {
-		content = unchangedRowDigest(written, len(sig) > 0, len(set) > 0)
+	unlock, err := d.lockFleetRows(ctx)
+	if err != nil {
+		return Result{}, err
 	}
+	defer unlock()
+	// A record that is there and cannot be read may hold any target's note,
+	// so it is taken back as a whole.
+	record, read := d.fleetRowWrites()
+	content := unchangedRowDigest(written, len(sig) > 0, len(set) > 0)
 	statuses := make([]FleetPublishTarget, len(targets))
-	left := make([]bool, len(targets))
-	forgot := false
+	left, whole := make([]bool, len(targets)), make([]bool, len(targets))
+	forgot := !read
 	for i, target := range targets {
 		last, ok := record[domain.BackupPushKey(target.Canonical())]
 		if !ok {
 			continue
 		}
+		whole[i] = true
 		if age := written.PublishedAt.Sub(last.At.Time); heartbeat && !opts.Force && last.Digest == content &&
 			age >= 0 && age+next < beat {
 			statuses[i], left[i] = FleetPublishTarget{URL: target.String(), Unchanged: fmt.Sprintf(
@@ -307,21 +319,44 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		forgot = true
 	}
 	if forgot {
-		d.noteFleetRowWrites(ctx, record)
+		// The notes are taken back by removing the record, which a full disk
+		// still allows, and the rest kept again after: a note this run could
+		// not take back would read, at the next run, as a write it cut off
+		// that finished, or as the row the target holds when deciding to
+		// leave it in place, so a target whose note stays is not written,
+		// a git target included.
+		if err := os.Remove(d.Paths.FleetRowsFile()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			for i, target := range targets {
+				if (whole[i] || !read) && !left[i] {
+					statuses[i], left[i] = FleetPublishTarget{URL: target.String(),
+						Error: fleetRowsRefused + domain.AsError(err).Message}, true
+				}
+			}
+		} else {
+			// Flushed before any target is written, so a power cut cannot
+			// bring the notes back when the rest are not kept again.
+			atomicfs.SyncDir(filepath.Dir(d.Paths.FleetRowsFile()))
+			if err := d.noteFleetRowWrites(record); err != nil {
+				logging.FromContext(ctx).Debug("cannot record the fleet rows written", "error", err)
+			}
+		}
 	}
 	noted := false
 	for i, target := range targets {
 		if left[i] {
 			continue
 		}
-		statuses[i] = publishTo(target)
-		if heartbeat && statuses[i].Published && statuses[i].Error == "" {
+		statuses[i] = publishTo(target, whole[i])
+		if statuses[i].Published && statuses[i].Error == "" {
 			record[domain.BackupPushKey(target.Canonical())] = fleetRowWrite{Digest: content, At: written.PublishedAt}
 			noted = true
 		}
 	}
 	if noted {
-		d.noteFleetRowWrites(ctx, record)
+		if err := d.noteFleetRowWrites(record); err != nil {
+			// Best effort: a target not noted is written whole again.
+			logging.FromContext(ctx).Debug("cannot record the fleet row written", "error", err)
+		}
 	}
 	report.Targets = append(report.Targets, statuses...)
 
@@ -480,27 +515,59 @@ func unchangedRowDigest(row domain.FleetRow, signed, set bool) string {
 // fleetRowWrites reads the record noteFleetRowWrites keeps, keyed by the
 // target's canonical URL hashed, as RFC 0061's push record is. A record that
 // cannot be read is empty: every target is written to.
-func (d *Deps) fleetRowWrites() map[string]fleetRowWrite {
+// It reports whether the record could be read: one that is there and cannot
+// be, or cannot be decoded, holds notes nobody can see.
+func (d *Deps) fleetRowWrites() (map[string]fleetRowWrite, bool) {
 	record := map[string]fleetRowWrite{}
-	if data, err := os.ReadFile(d.Paths.FleetRowsFile()); err == nil {
-		// A fault can leave the entries decoded before it: none of them count.
-		if json.Unmarshal(data, &record) != nil || record == nil {
-			return map[string]fleetRowWrite{}
-		}
+	data, err := os.ReadFile(d.Paths.FleetRowsFile())
+	if errors.Is(err, fs.ErrNotExist) {
+		return record, true
 	}
-	return record
+	// A fault can leave the entries decoded before it: none of them count.
+	if err != nil || json.Unmarshal(data, &record) != nil || record == nil {
+		return map[string]fleetRowWrite{}, false
+	}
+	return record, true
 }
 
-// noteFleetRowWrites keeps the record. Best effort: one not written costs one
-// write of the row to each target.
-func (d *Deps) noteFleetRowWrites(ctx context.Context, record map[string]fleetRowWrite) {
+// fleetRowsRefused begins the error of a target not written because the
+// record of rows written could not be updated, so the summary can name the
+// record rather than the target.
+const fleetRowsRefused = "the record of the rows this machine wrote could not be updated, so the row was not written there: "
+
+// noteFleetRowWrites keeps the record.
+func (d *Deps) noteFleetRowWrites(record map[string]fleetRowWrite) error {
 	data, err := json.Marshal(record)
-	if err == nil {
-		err = atomicfs.WriteFile(d.Paths.FleetRowsFile(), append(data, '\n'), 0o640)
-	}
 	if err != nil {
-		logging.FromContext(ctx).Debug("cannot record the fleet row written", "error", err)
+		return domain.Internal(err, "cannot serialise the record of fleet rows written")
 	}
+	return atomicfs.WriteFile(d.Paths.FleetRowsFile(), append(data, '\n'), 0o640)
+}
+
+// fleetRowsLockWait bounds how long a publish waits for another to finish with
+// the record of rows written.
+var fleetRowsLockWait = 30 * time.Second
+
+// lockFleetRows holds the record of rows written for one publisher, from its
+// read to its last note.
+func (d *Deps) lockFleetRows(ctx context.Context) (func(), error) {
+	if d.Locker == nil {
+		return func() {}, nil
+	}
+	wait, cancel := context.WithTimeout(ctx, fleetRowsLockWait) // bounds the wait only
+	defer cancel()
+	release, err := d.Locker.Acquire(wait, "fleet-rows", ports.LockOptions{
+		Wait:  true,
+		Owner: ports.LockOwner{PID: os.Getpid(), Type: "fleet-rows", StartedAt: domain.NewTime(d.now())},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		if err := release(); err != nil {
+			d.warnf("cannot release the fleet rows lock: %v", err)
+		}
+	}, nil
 }
 
 // fleetOrdering reads the row already at the key and decides whether to replace
@@ -600,7 +667,7 @@ func fleetPublishSummary(r FleetPublishReport, dry bool) string {
 	// putFleetRow -- and a switch that treated any error as "not published"
 	// would put the summary back at odds with the field it is summarising.
 	var published, declined, unchanged int
-	var silent, unsigned, noFacts []string
+	var silent, unsigned, noFacts, unrecorded []string
 
 	for _, t := range r.Targets {
 		switch {
@@ -617,6 +684,8 @@ func fleetPublishSummary(r FleetPublishReport, dry bool) string {
 			noFacts = append(noFacts, t.URL)
 		case t.Error != "" && t.Published:
 			unsigned = append(unsigned, t.URL)
+		case strings.HasPrefix(t.Error, fleetRowsRefused):
+			unrecorded = append(unrecorded, t.URL)
 		case t.Error != "":
 			silent = append(silent, t.URL)
 		}
@@ -643,6 +712,10 @@ func fleetPublishSummary(r FleetPublishReport, dry bool) string {
 	}
 	if len(noFacts) > 0 {
 		summary += "; " + strings.Join(noFacts, ", ") + " refused the facts, so the row was not written there"
+	}
+	if len(unrecorded) > 0 {
+		summary += "; the record of the rows this machine wrote could not be updated, so the row was not written to " +
+			strings.Join(unrecorded, ", ")
 	}
 	return summary
 }

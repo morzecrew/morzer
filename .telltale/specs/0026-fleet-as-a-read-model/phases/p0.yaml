@@ -25,3 +25,19 @@ entries:
   - |-
     a field in the installation state: every publish rewrites the installation file
   lean: a derived record of its own, as A17 did
+- n: 3
+  decision: 8
+  grade: LOCKED
+  class: discovery
+  at: "2026-12-21T06:11:41Z"
+  attempt: 1
+  claim: |-
+    row 8's header says losing manager/fleet-rows.json costs one row write per target; since #889 the record also decides whether the facts and the identity may be left out, so losing it costs one write of the row, the facts and the identity to each target, and machines without a heartbeat now keep it too
+  evidence: internal/lifecycle/ops/fleet_publish.go:291-322
+  action: halted
+  proposal: |-
+    ASSUMED: row 8's header names the fleet row record as derived, kept with or without a heartbeat, its loss costing one write of the row, the facts and the identity to each target (#889).
+  options:
+  - |-
+    leave the header saying one row write: understates what losing the record costs
+  lean: name the full cost

@@ -228,3 +228,73 @@ entries:
   at: "2026-12-21T05:06:14Z"
   note: |-
     Correction to p0#13 and p0#14: each names the entry it replaces wrongly. p0#13 replaces p0#7 (when identity.json and facts are sent), not p0#8, which is the fleet.heartbeat setting and stands. p0#14 replaces p0#11 (whether identity objects are named by digest), not p0#12, which is fleet publish --json's unchanged field and stands.
+- n: 16
+  decision: 108
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T06:11:41Z"
+  attempt: 1
+  claim: |-
+    row 108 says an identity changed back within the hour after a failed row write leaves the row mismatched until a later hour; #889's fix sends the identity again to a target whose last write did not finish, so the mismatch ends at the next publish that reaches the target
+  evidence: test/suite/fleet_heartbeat_test.go:563-592
+  action: departed
+  proposal: |-
+    ASSUMED: A machine writes one identity object, fleet/<product>/<installation-id>/identity.json, not one per digest. A row write that fails after the identity changed leaves the row on that target naming a digest the new identity does not match, so that row is a problem until the target's next successful publish, at the next timer run at the earliest, which sends the identity again whatever the row there names. Naming identities by their digest, which needs a new schema, a reader a release ahead (RFC 0076 decision 2) and pruning, waits until such a failure is seen to matter.
+  options:
+  - |-
+    leave the same-hour skip as it was: a row beside the wrong identity until a later hour
+  - |-
+    GET the identity before each same-hour skip: one more request per row write
+  lean: send them again where the last write did not finish (#889)
+- n: 17
+  decision: 107
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T06:11:48Z"
+  attempt: 1
+  claim: |-
+    row 107 lets the same-hour skip leave out the facts and the identity whenever the row on the target names them from this hour; that row may sit beside objects a later, unfinished write replaced, so #889 skips them only where this machine's record held a whole write to the target before the run, and keeps that record with or without a heartbeat
+  evidence: test/suite/fleet_heartbeat_test.go:594-623
+  action: departed
+  proposal: |-
+    ASSUMED: refines decision 107: on an object store, the facts and the identity are left out as the row there names them from this hour only where this machine's last write to that target finished, as manager/fleet-rows.json records; that record keeps a target's entry after every whole write, with a heartbeat or without one, and drops it before each write, so a write that failed or was cut off is followed by one that sends both again.
+  options:
+  - |-
+    GET the identity and the facts before each same-hour skip: one more request each per row write
+  - |-
+    keep the record only with a heartbeat: every run of a machine without one would send the facts and the identity
+  lean: a record of whole writes, kept with or without a heartbeat
+- n: 18
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-21T07:03:01Z"
+  attempt: 1
+  claim: |-
+    #890's review found two ways a stale note of a whole write survives a write cut off: a save of the record that fails after the run dropped a target's note, and two publishers clearing and keeping the record at once; the publish took no lock and kept the record best effort
+  evidence: test/suite/fleet_heartbeat_test.go:648-728
+  action: decided
+  proposal: |-
+    ASSUMED: a publish holds the fleet-rows lock from its read of manager/fleet-rows.json to its last note, waiting up to 30 seconds for another publish to finish with it; it takes a target's note back by removing the record before it writes, then keeps the other notes again, and where the record cannot be removed it writes no target whose note stays, reporting that the record of the rows this machine wrote could not be updated.
+  options:
+  - |-
+    keep the record best effort: a full or read-only disk, or two publishes at once, can leave a note that a cut-off write finished
+  - |-
+    fail the whole publish when the record cannot be updated: a full disk would hide the machine from the fleet view
+  lean: a lock, and refusing only the targets whose note stays
+- n: 19
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-21T08:51:04Z"
+  attempt: 1
+  claim: |-
+    #890's review found that a record of rows written that is there and cannot be read or decoded was taken as empty, so its notes were never taken back before the targets were written, and a later run that could read it trusted them; a target refused for the record was also summarised as one that did not answer
+  evidence: test/suite/fleet_heartbeat_test.go:786-843
+  action: decided
+  proposal: |-
+    ASSUMED: a record of rows written that is there and cannot be read or decoded is removed before any target is written, as a note taken back is; while it can be neither read nor removed, no target is written, git included; the summary names a target refused for the record as 'the record of the rows this machine wrote could not be updated, so the row was not written to <targets>', not as one that did not answer.
+  options:
+  - |-
+    take an unreadable record as empty, as before: a transient read failure lets a stale note outlive the write it stood for
+  lean: remove it first, refuse every target when that fails

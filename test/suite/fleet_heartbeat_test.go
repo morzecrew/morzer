@@ -3,12 +3,14 @@ package suite
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"filippo.io/age"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -535,4 +537,307 @@ func TestAGitFleetCommitKeepsTheIdentity(t *testing.T) {
 	clockLater(r.h, 10*time.Minute)
 	assert.Equal(t, events.CheckWarn, doctorCheck(t, r.h, "network.sync_repository").Status,
 		"doctor allowed a row that states no heartbeat the machine's")
+}
+
+// recipientSwapped answers a machine recipient of its own in place of the
+// store's, as a machine whose age key changed does.
+type recipientSwapped struct {
+	ports.SecretStore
+	recipient string
+}
+
+func (s recipientSwapped) Recipients(ctx context.Context) ([]ports.Recipient, error) {
+	recipients, err := s.SecretStore.Recipients(ctx)
+	for i, r := range recipients {
+		if r.Kind == ports.RecipientMachine {
+			recipients[i].PublicKey = s.recipient
+		}
+	}
+	return recipients, err
+}
+
+// A publish that writes a changed identity and then fails to write the row
+// leaves the old row beside the new identity, so the next publish sends the
+// identity again though the row there names it from the same hour: here the
+// machine's key changed back, and the row would otherwise be written beside
+// the identity that no longer matches it (#889).
+func TestAnIdentityIsSentAgainAfterARowThatFailed(t *testing.T) {
+	a := schema10Rig(t)
+	at := time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC)
+	a.h.Deps.Now = func() time.Time { return at }
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	_, before := identityOnTarget(t, a.offsite, a.inst)
+
+	other, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	secrets, objects := a.h.Deps.Secrets, a.h.Deps.Objects
+	a.h.Deps.Secrets = recipientSwapped{SecretStore: secrets, recipient: other.Recipient().String()}
+	a.h.Deps.Objects = putFailing{ObjectStore: objects, suffix: "/" + domain.FleetFileName}
+	at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.False(t, report.Targets[0].Published, "the row was written")
+	_, changed := identityOnTarget(t, a.offsite, a.inst)
+	require.NotEqual(t, before, changed, "the changed identity did not reach the target before the row failed")
+
+	a.h.Deps.Secrets, a.h.Deps.Objects = secrets, objects
+	at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	_, after := identityOnTarget(t, a.offsite, a.inst)
+	row, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, domain.IdentityDigest(after), row.IdentityDigest, "the row was written beside an identity it does not name")
+	assert.Empty(t, a.fleetRowStatus(t).Problem)
+}
+
+// The facts are sent again after a row that failed, as the identity is: the
+// row there names facts this machine may have replaced beside it (#889).
+func TestTheFactsAreSentAgainAfterARowThatFailed(t *testing.T) {
+	f := newFactsRig(t)
+	require.NotNil(t, f.state(t).Facts, "setting sync.recipient made no facts")
+	at := time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC)
+	f.h.Deps.Now = func() time.Time { return at }
+	puts := 0
+	objects := f.h.Deps.Objects
+	t.Cleanup(func() { f.h.Deps.Objects = objects })
+	counting := putCounting{ObjectStore: objects, suffixes: []string{"/" + domain.FactsFileName}, puts: &puts}
+	publish := func(store ports.ObjectStore) ops.FleetPublishTarget {
+		t.Helper()
+		puts = 0
+		f.h.Deps.Objects = store
+		at = at.Add(time.Minute)
+		report := fleetPublishTo(t, f.h, ops.FleetPublishOptions{})
+		require.Len(t, report.Targets, 1)
+		return report.Targets[0]
+	}
+
+	require.True(t, publish(counting).Published)
+	require.Equal(t, 1, puts, "the first publish of the hour left the facts out")
+	require.True(t, publish(counting).Published)
+	require.Zero(t, puts, "facts the row there names were sent again")
+	require.False(t, publish(putFailing{ObjectStore: counting, suffix: "/" + domain.FleetFileName}).Published,
+		"the row was written")
+	require.Zero(t, puts, "facts the row there names were sent again")
+	target := publish(counting)
+	require.True(t, target.Published, target.Error)
+	assert.Equal(t, 1, puts, "the facts beside a row that failed were taken to be the ones it names")
+}
+
+// A publish waits for another to finish with the record of rows written, so one
+// run's note that a target took its row whole never stands for another's write
+// cut off (#889).
+func TestAPublishWaitsForAnotherWithTheRecord(t *testing.T) {
+	a := schema10Rig(t)
+	before, _ := publishedRow(t, a.offsite, a.inst)
+	release, err := a.h.Locker.Acquire(context.Background(), "fleet-rows", ports.LockOptions{
+		Owner: ports.LockOwner{PID: 4321, Type: "fleet-rows"},
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = release() })
+
+	clockLater(a.h, time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, err = ops.FleetPublish(ctx, a.h.Deps, ops.FleetPublishOptions{})
+	require.Error(t, err, "a publish wrote while another held the record")
+	after, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, before.PublishedAt, after.PublishedAt, "the row was written while another publish held the record")
+}
+
+// A target whose note this run could not take back is not written: the note
+// would read, at the next run, as a write this one cut off that finished.
+func TestATargetWhoseNoteCannotBeTakenBackIsNotWritten(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+	a := schema10Rig(t)
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	before, _ := publishedRow(t, a.offsite, a.inst)
+	require.FileExists(t, a.h.Paths.FleetRowsFile())
+
+	manager := a.h.Paths.ManagerDir()
+	require.NoError(t, os.Chmod(manager, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(manager, 0o750) })
+	clockLater(a.h, time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.NoError(t, os.Chmod(manager, 0o750))
+	assert.False(t, report.Targets[0].Published, "a target whose note stayed was written")
+	assert.Contains(t, report.Targets[0].Error, "could not be updated")
+	after, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, before.PublishedAt, after.PublishedAt)
+
+	clockLater(a.h, time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	assert.True(t, report.Targets[0].Published, report.Targets[0].Error)
+}
+
+// A publish waits for the record another holds, rather than failing at once.
+func TestAPublishWaitsForTheRecord(t *testing.T) {
+	a := schema10Rig(t)
+	clockLater(a.h, time.Minute)
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	assert.True(t, a.h.Locker.Waited("fleet-rows"), "the publish took the record without waiting for it")
+}
+
+// Where one target's note is taken back while another's is left, a record that
+// cannot be updated refuses only the first, and one whose write then fails
+// still keeps the second's note.
+func TestTakingANoteBackKeepsTheOthers(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+	a, at := heartbeatRig(t)
+	other := filepath.Join(t.TempDir(), "other")
+	inst := installation(t, a.h)
+	inst.Backup.Targets = append(inst.Backup.Targets, domain.BackupTargetConfig{URL: "file://" + other})
+	require.NoError(t, a.h.Deps.State.SaveInstallation(context.Background(), inst))
+	refuseOther, refuseFirst := true, false
+	a.h.Deps.Objects = targetRefusing{
+		ObjectStore: targetRefusing{ObjectStore: a.h.Deps.Objects, dir: other, refuse: &refuseOther},
+		dir:         a.offsite, refuse: &refuseFirst,
+	}
+	publish := func(when time.Duration) (first, second ops.FleetPublishTarget) {
+		t.Helper()
+		*at = time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC).Add(when)
+		report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+		require.Len(t, report.Targets, 2)
+		return report.Targets[0], report.Targets[1]
+	}
+	first, _ := publish(0)
+	require.True(t, first.Published, first.Error)
+	refuseOther = false
+	_, second := publish(2 * time.Minute)
+	require.True(t, second.Published, second.Error)
+
+	// The first target's note is past its heartbeat, the second's is not.
+	manager := a.h.Paths.ManagerDir()
+	require.NoError(t, os.Chmod(manager, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(manager, 0o750) })
+	first, second = publish(14 * time.Minute)
+	require.NoError(t, os.Chmod(manager, 0o750))
+	assert.Contains(t, first.Error, "could not be updated")
+	assert.NotEmpty(t, second.Unchanged, "a target whose note was not taken back was reported as refused")
+
+	refuseFirst = true
+	first, second = publish(14*time.Minute + 30*time.Second)
+	require.NotEmpty(t, first.Error)
+	require.NotEmpty(t, second.Unchanged)
+	_, second = publish(15 * time.Minute)
+	assert.NotEmpty(t, second.Unchanged, "taking one target's note back lost another's")
+}
+
+// A git target whose note this run could not take back is not written either:
+// the note also decides whether the next run leaves the row in place, and it
+// would describe the row before this one (#890).
+func TestAGitTargetWhoseNoteStaysIsNotWritten(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through a read-only directory")
+	}
+	r, g := newGitSyncRig(t)
+	ctx := context.Background()
+	r.h.Secrets.SetMachineRecipient(r.recipient)
+	authorityStates(t, r.h, r.key, domain.FleetIdentitySchema)
+	inst := installation(t, r.h)
+	inst.Policy.FleetInterval, inst.Policy.FleetHeartbeat = "1m0s", "15m0s"
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	publish := func() ops.FleetPublishTarget {
+		t.Helper()
+		r.h.Deps.Objects = freshObjects(t, r, g)
+		report := fleetPublishTo(t, r.h, ops.FleetPublishOptions{})
+		require.Len(t, report.Targets, 1)
+		return report.Targets[0]
+	}
+	require.True(t, publish().Published)
+
+	// Another row, while the record cannot be updated.
+	other, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	r.h.Secrets.SetMachineRecipient(other.Recipient().String())
+	manager := r.h.Paths.ManagerDir()
+	require.NoError(t, os.Chmod(manager, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(manager, 0o750) })
+	clockLater(r.h, time.Minute)
+	refused := publish()
+	require.NoError(t, os.Chmod(manager, 0o750))
+	assert.Contains(t, refused.Error, "could not be updated")
+
+	// Back to the first row, inside the heartbeat: what the target holds is it.
+	r.h.Secrets.SetMachineRecipient(r.recipient)
+	clockLater(r.h, time.Minute)
+	publish()
+	list, err := ops.FleetList(ctx, r.h.Deps, ops.FleetListOptions{
+		TargetOptions: ops.TargetOptions{URL: g.url()}, StaleAfter: -1,
+		Roster: domain.FleetRoster{Schema: 1, Installations: []domain.FleetRosterEntry{{
+			Product: inst.Product, ID: inst.ID, PublicKey: inst.Signing.PublicKey,
+		}}},
+	})
+	require.NoError(t, err)
+	require.Len(t, list.Rows, 1)
+	require.NotNil(t, list.Rows[0].Row, list.Rows[0].Problem)
+	assert.Equal(t, r.recipient, list.Rows[0].Row.AgeRecipient,
+		"the target was left holding a row this machine no longer publishes")
+}
+
+// A record this run cannot read is taken back before any target is written,
+// as a note it can read is: read again by a later run, it would stand for
+// the write this one cut off.
+func TestARecordThatCannotBeReadIsTakenBack(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads through a file's mode")
+	}
+	a := schema10Rig(t)
+	at := time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC)
+	a.h.Deps.Now = func() time.Time { return at }
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+
+	other, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	secrets, objects := a.h.Deps.Secrets, a.h.Deps.Objects
+	a.h.Deps.Secrets = recipientSwapped{SecretStore: secrets, recipient: other.Recipient().String()}
+	a.h.Deps.Objects = putFailing{ObjectStore: objects, suffix: "/" + domain.FleetFileName}
+	rows := a.h.Paths.FleetRowsFile()
+	require.NoError(t, os.Chmod(rows, 0))
+	at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.False(t, report.Targets[0].Published, "the row was written")
+	if err := os.Chmod(rows, 0o640); err != nil {
+		require.ErrorIs(t, err, fs.ErrNotExist)
+	}
+
+	a.h.Deps.Secrets, a.h.Deps.Objects = secrets, objects
+	at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	assert.Empty(t, a.fleetRowStatus(t).Problem, "a note the last run could not read stood for its write")
+}
+
+// A record that can be neither read nor removed refuses every target, and the
+// summary names the record rather than the targets.
+func TestARecordThatCanBeNeitherReadNorRemovedRefusesEveryTarget(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads through a file's mode")
+	}
+	a := schema10Rig(t)
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	before, _ := publishedRow(t, a.offsite, a.inst)
+
+	rows, manager := a.h.Paths.FleetRowsFile(), a.h.Paths.ManagerDir()
+	require.NoError(t, os.Chmod(rows, 0))
+	require.NoError(t, os.Chmod(manager, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(manager, 0o750); _ = os.Chmod(rows, 0o640) })
+	clockLater(a.h, time.Minute)
+	result, err := ops.FleetPublish(context.Background(), a.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(manager, 0o750))
+	report, ok := result.Data.(ops.FleetPublishReport)
+	require.True(t, ok)
+	assert.Contains(t, report.Targets[0].Error, "could not be updated")
+	assert.NotContains(t, result.Summary, "did not answer")
+	assert.Contains(t, result.Summary, "could not be updated")
+	after, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, before.PublishedAt, after.PublishedAt, "a target was written beside a note the run could not read")
 }

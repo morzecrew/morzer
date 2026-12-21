@@ -291,8 +291,9 @@ already on the target names another one, as a key rotation makes it, or at the
 first write of the row in each hour, as it does [facts](desired-state.md#facts),
 so one deleted by hand or by a bucket's lifecycle rule is back within the hour,
 or within the hour and the [heartbeat](#a-heartbeat) while one leaves the row
-unchanged. A target whose row could not be read, or a `--force` publish, gets
-it every time. It carries no signature: a reader trusts it through the row's digest
+unchanged. A target whose row could not be read, one this machine's last
+write to did not finish, as when the row failed after the identity was
+written, or a `--force` publish, gets it every time, and the facts with it. It carries no signature: a reader trusts it through the row's digest
 alone. In a [git repository](desired-state.md#in-a-git-repository) it is in
 every commit of the machine's ref, which sends nothing once the repository
 holds it.
@@ -600,8 +601,14 @@ later; otherwise `fleet publish` reports the target as `unchanged`, which is
 not an error. Each target is judged on its own, so one that refused the row,
 or took only part of it, is written to at the next run, and `--force` writes
 it regardless. The facts and the identity go with the row, never without it. The machine keeps the digest of what it last
-wrote to each target, and when, in `fleet-rows.json` beside its state;
-deleting it costs one write to each.
+wrote whole to each target, and when, in `fleet-rows.json` beside its state,
+with a heartbeat or without one; deleting it costs one write of the row, the
+facts and the identity to each. Two publishes at once, the timer's and one
+typed, take turns with it, the second waiting up to 30 seconds. A publish
+that cannot update it does not write to a target it names, since the next
+run would take that target to hold whatever this one left there. One it
+cannot read is removed before any target is written, and while it can be
+neither read nor removed, no target is written.
 
 The heartbeat is a duration of at least `1m` and of at least the fleet
 interval, a document's included when it is set; unset, as by default, every run
