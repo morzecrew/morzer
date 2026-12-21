@@ -36,7 +36,11 @@ key derived from the product and the installation id:
 ```text
 fleet/<product>/<installation-id>/status.json
 fleet/<product>/<installation-id>/status.json.minisig
+fleet/<product>/<installation-id>/identity.json
 ```
+
+`identity.json` is beside a row of [schema 10](#the-authoritys-schema) alone,
+which keeps the machine's keys in it: see [the identity object](#the-identity-object).
 
 The signature is detached and covers the bytes as published, so checking one is
 `minisign -Vm status.json -P <key>` — the same gesture as an
@@ -65,7 +69,7 @@ by hand is safe at any time and safe to repeat.
 | `--proxy-credentials` | the secret holding `user:password` for the `--proxy` at the same position |
 | `--proxy-credentials-file` | a file holding `user:password` for the `--proxy` at the same position, read as `--credentials-file` is, so a `/proc/self/fd/N` path keeps it off the command line; once per `--proxy`, an empty file for none; not beside `--proxy-credentials` |
 | `--dry-run` | print the row that would be published and write nothing |
-| `--force` | replace whatever is at the key, skipping the ordering check below |
+| `--force` | replace whatever is at the key, skipping the ordering check below, and write a row its [heartbeat](#a-heartbeat) would leave in place |
 
 `--dry-run` prints the document itself rather than a description of it, which
 is the honest way to answer "what would leave this machine".
@@ -218,12 +222,14 @@ is recovered with.
 | `fleet_schedule` | the calendar expression this row is published on, and its facts refreshed before it, the hourly default included; absent while neither a backup target nor a git `sync.target` is configured, since no fleet timer runs then and the row is published only by hand, and while the timer runs on `fleet_interval`: see [publishing on a schedule](#publishing-on-a-schedule) |
 | `fleet_interval` | how often this row is published instead, as a duration such as `15m0s`, when the timer runs on an interval, a document's included; never beside `fleet_schedule` |
 | `identity_digest` | the sha256 of the [identity object](#the-identity-object) beside this row, which carries `signing_key`, `signing_keys` and `age_recipient` in its place. Schema 10 |
-| `heartbeat` | the longest the machine leaves an unchanged row on a target, as a duration such as `15m0s`; a reader calls the row stale only once it is older than this too. Schema 10 |
+| `heartbeat` | the longest the machine leaves an unchanged row on a target, as a duration such as `15m0s`: its [`fleet.heartbeat`](#a-heartbeat), stated only while it is in force; a reader calls the row stale only once it is older than this too. Schema 10 |
 | `published_at` | when this row was written |
 
-Rows are schema 9, which added `signing_keys` and the `sync` block's `authority_keys`, written only for an authority
-that [states it](#the-authoritys-schema). This manager also reads schema 10,
-which adds `identity_digest` and `heartbeat`; a later release writes it. Schema 8 added the `backup` block's
+Rows are schema 10, which moved `signing_key`, `signing_keys` and
+`age_recipient` into the [identity object](#the-identity-object) beside the
+row, named by `identity_digest`, and added `heartbeat`, written only for an
+authority that [states it](#the-authoritys-schema). Schema 9 added
+`signing_keys` and the `sync` block's `authority_keys`. Schema 8 added the `backup` block's
 `attestations` and widened `age_recipient` from 300 bytes to 1,959, a hybrid
 key's length. Schema 7
 added `fleet_interval` and the `sync` block's `hint_interval` and `intervals`.
@@ -251,13 +257,15 @@ as a machine whose authority says nothing always does, and `sync status` and
 | 7 | `fleet_interval`, `sync.intervals` | `sync.hint_interval` |
 | 8 | an `age_recipient` longer than 300 bytes, a hybrid key | `backup.attestations` |
 | 9 | nothing; written only for an authority that states 9 | `signing_keys`, `sync.authority_keys` |
+| 10 | nothing; written only for an authority that states 10 | `heartbeat`; the keys stay in the row, with no `identity.json` |
 
 Schema 9 goes further: a machine writes it, and the `.sigs` beside its row and
 its facts, only for an authority whose document states 9 or later. One that
 states less, or nothing, may run a manager that lists a `.sigs` as a row of
 its own, broken, so it gets schema 8 and no set, whatever keys the machine
-holds. This manager states schema 10, the newest it reads, and writes 9 at
-most. A machine writes no
+holds. Schema 10 is written only for an authority that states 10, since a
+manager before 0.26 lists `identity.json` as a broken row. This manager states
+schema 10, the newest it reads, and writes it. A machine writes no
 schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
 that does not is left out of an older row, as the manager that wrote that
@@ -276,12 +284,27 @@ it.
 A schema 10 row carries its keys in an object of its own beside it,
 `identity.json`, and names it by `identity_digest`: `signing_key`,
 `signing_keys` and `age_recipient`, which change only when the machine's keys
-do. A reader fetches it with the row and fills the row's keys from it, and
+do, so a row re-sent each minute no longer re-sends them.
+
+The machine writes it before the row that names it, and only when the row
+already on the target names another one, as a key rotation makes it, or at the
+first publish of each hour, as it does [facts](desired-state.md#facts), so one
+deleted by hand or by a bucket's lifecycle rule is back within the hour. A
+target whose row could not be read, or a `--force` publish, gets it every
+time. It carries no signature: a reader trusts it through the row's digest
+alone. In a [git repository](desired-state.md#in-a-git-repository) it is in
+every commit of the machine's ref, which sends nothing once the repository
+holds it.
+
+A reader fetches it with the row and fills the row's keys from it, and
 trusts it as far as it trusts the row, through that digest: a row whose
 identity is missing, not the one it names, or of a newer schema is a row
 carrying that problem, and `state publish` encrypts to no such row. Signatures
 beside it are not read. `fleet ls` and `state ls` leave it out of the rows, as
-they do `facts.age`.
+they do `facts.age`, and `fleet forget` and `installation remove` delete it
+with the row. `fleet publish --json` reports the row with its keys filled in,
+as a reader reads it, so a [roster entry](#getting-the-three-fields-off-a-machine)
+is copied from it as before.
 
 ### The backup block
 
@@ -557,6 +580,36 @@ set: see [setting the intervals](desired-state.md#setting-the-intervals).
 A tick that failed is not retried. A row that did not leave is a gap in a view
 whose subject is fine, and the next tick carries the current truth rather than
 an hour-old one.
+
+### A heartbeat
+
+On a short `fleet.interval`, most rows differ from the one before only in
+`published_at`. `fleet.heartbeat` lets a machine leave such a row where it is:
+
+```sh
+morzer config set fleet.heartbeat=15m
+```
+
+The timer still runs at the interval, and the facts are still refreshed. A row
+is written to a target when anything in it but `published_at` changed since the
+row this machine last wrote there, or when the heartbeat would pass before the
+next run; otherwise `fleet publish` reports the target as `unchanged`, which is
+not an error. Each target is judged on its own, so one that refused the row is
+written to at the next run, and `--force` writes it regardless. The facts go
+with the row, never without it. The machine keeps the digest of what it last
+wrote to each target, and when, in `fleet-rows.json` beside its state;
+deleting it costs one write to each.
+
+The heartbeat is a duration of at least `1m` and of at least the fleet
+interval, a document's included when it is set; unset, as by default, every run
+writes the row. It is in force only while the timer runs on an interval shorter
+than it, never on `fleet.schedule`, and only in a row of
+[schema 10](#the-authoritys-schema), which states it as `heartbeat`. A reader
+calls such a row stale only once it is older than both its own threshold and
+the heartbeat, and `doctor`'s check of a git `sync.target` allows a row its
+heartbeat and a period old. A row of an older schema is written at every run,
+as its readers judge it by the interval. It is this machine's own setting: no
+document sets it.
 
 ## Forgetting a machine that is gone
 

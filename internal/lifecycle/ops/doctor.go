@@ -570,6 +570,7 @@ func policyEqual(a, b domain.Policy) bool {
 		a.FleetInterval == b.FleetInterval &&
 		a.FleetIntervalMin == b.FleetIntervalMin &&
 		a.FleetIntervalMax == b.FleetIntervalMax &&
+		a.FleetHeartbeat == b.FleetHeartbeat &&
 		a.MetricsTextfile == b.MetricsTextfile &&
 		strings.Join(a.SigningKeys, ",") == strings.Join(b.SigningKeys, ",")
 }
@@ -1803,10 +1804,16 @@ func (d *Deps) checkSyncRepository(inst domain.Installation) preflight.Check {
 			if period <= 0 {
 				period = time.Hour
 			}
-			if age := d.now().Sub(row.PublishedAt.Time); age/2 > period {
+			// An unchanged row is left there until its heartbeat would
+			// pass before the next run (#723).
+			limit, ago := 2*period, "two fleet periods"
+			if beat := inst.FleetHeartbeatInForce(); beat > 0 {
+				limit, ago = beat+period, "its heartbeat and a fleet period"
+			}
+			if d.now().Sub(row.PublishedAt.Time) > limit {
 				return preflight.Warn("run `morzer fleet publish`, which says what the host answers",
-					"the row on the repository was published at %s, more than two fleet periods ago",
-					row.PublishedAt.Time.UTC().Format(time.RFC3339))
+					"the row on the repository was published at %s, more than %s ago",
+					row.PublishedAt.Time.UTC().Format(time.RFC3339), ago)
 			}
 			return preflight.OK("the repository answers, and holds the row published at %s",
 				row.PublishedAt.Time.UTC().Format(time.RFC3339))

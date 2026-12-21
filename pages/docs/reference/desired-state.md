@@ -68,7 +68,8 @@ state/<product>/<installation-id>/<serial>.age.minisig
 
 - **`<serial>.age`** is the document encrypted with [age](https://age-encryption.org)
   to the machine's recipient, the `age_recipient` its
-  [fleet row](fleet.md#what-the-row-carries) carries. A machine on 0.26 or
+  [fleet row](fleet.md#what-the-row-carries) carries, or from schema 10 the
+  [identity object](fleet.md#the-identity-object) beside it. A machine on 0.26 or
   later also reads a document compressed with zstd before it was encrypted,
   held to the same 1 MiB once decompressed, and refuses one that does not
   decompress as invalid. `state publish` compresses the document before it
@@ -575,8 +576,9 @@ In order:
 3. Refuses a serial not newer than the newest document the authority's key
    signed on the target, since a pair is written once. A pair it did not sign
    does not count, so one planted at a high serial cannot stop it.
-4. Reads the installation's fleet row, and refuses one that does not verify
-   against the roster's key, or that carries no `age_recipient`. A row of a
+4. Reads the installation's fleet row, with the identity object a schema 10
+   row names, and refuses one that does not verify against the roster's key,
+   whose identity does not match it, or that carries no `age_recipient`. A row of a
    manager that reads desired state carries none when its secret store could
    not read the key, or when a 0.24 manager left a hybrid one off the row;
    `morzer doctor` on that machine says which.

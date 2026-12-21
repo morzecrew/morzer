@@ -167,7 +167,10 @@ import (
 // unknown, and `update.prune_releases` (#718), `policy.retain_operations`
 // (#719) and `policy.retain_operations_archive` (#720), which an older
 // manager's `config set` would drop; one release's fields share its bump.
-const InstallationSchemaVersion = 31
+// Bumped to 32 for `policy.fleet_heartbeat` (#723), for the write path, as
+// every field added to the state has been. An older manager's `config set`
+// would drop it, and the machine would write its row at every run again.
+const InstallationSchemaVersion = 32
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18
@@ -1041,6 +1044,12 @@ type Policy struct {
 	FleetIntervalMin string `yaml:"fleet_interval_min" json:"fleet_interval_min,omitempty"`
 	FleetIntervalMax string `yaml:"fleet_interval_max" json:"fleet_interval_max,omitempty"`
 
+	// FleetHeartbeat is the longest an unchanged fleet row is left on a
+	// target, as a Go duration of at least MinFleetInterval (#723). Empty
+	// is the interval: every run writes the row. A machine's own, which no
+	// document sets.
+	FleetHeartbeat string `yaml:"fleet_heartbeat,omitempty" json:"fleet_heartbeat,omitempty"`
+
 	// MetricsTextfile is the node exporter's textfile directory, which the
 	// metrics timer and the scheduled `doctor` write into (RFC 0047). Empty
 	// means no export. It is written into a unit's ExecStart= line, so
@@ -1151,6 +1160,19 @@ func (i Installation) FleetIntervalInForce() IntervalInForce {
 		return IntervalInForce{Name: fleetIntervalName, Value: d, Document: true, Bound: bound}
 	}
 	return IntervalInForce{Name: fleetIntervalName, Value: i.Policy.LocalFleetInterval()}
+}
+
+// FleetHeartbeatInForce is the longest the fleet timer leaves an unchanged row
+// on a target (#723): fleet.heartbeat, while the timer runs on an interval
+// shorter than it. Zero otherwise, and every run writes the row: on the
+// calendar, with no heartbeat set, or with one no longer than the interval.
+func (i Installation) FleetHeartbeatInForce() time.Duration {
+	beat, err := time.ParseDuration(i.Policy.FleetHeartbeat)
+	every := i.FleetIntervalInForce().Value
+	if err != nil || !i.FleetTimerExists() || every <= 0 || beat <= every {
+		return 0
+	}
+	return beat
 }
 
 // IntervalsInForce are the three intervals a document may set, as they hold
@@ -1507,6 +1529,11 @@ func (i Installation) Validate() error {
 		}
 		if i.Policy.FleetSchedule != "" {
 			v.add("policy.fleet_interval", "is set beside policy.fleet_schedule; the fleet timer runs on one")
+		}
+	}
+	if i.Policy.FleetHeartbeat != "" {
+		if d, err := time.ParseDuration(i.Policy.FleetHeartbeat); err != nil || d < MinFleetInterval {
+			v.add("policy.fleet_heartbeat", "is not a duration of at least %s", MinFleetInterval)
 		}
 	}
 	// Task Scheduler repeats a task at most every 31 days, so on Windows no

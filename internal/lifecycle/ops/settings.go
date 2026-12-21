@@ -260,6 +260,23 @@ var settings = map[string]setting{
 		},
 		Clear: func(i *domain.Installation) { i.Policy.FleetInterval = "" },
 	},
+	// How long an unchanged row is left on a target (#723): the machine's
+	// own, which no document sets. Its floor, the interval, is
+	// checkIntervalSettings', asked of the whole command.
+	"fleet.heartbeat": {
+		Description: "the longest an unchanged fleet row is left on a target, a duration of at least 1m and of at " +
+			"least fleet.interval; while unset, every run publishes the row",
+		Read: func(i domain.Installation) string { return i.Policy.FleetHeartbeat },
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			beat, err := time.ParseDuration(strings.TrimSpace(raw))
+			if err != nil || beat < domain.MinFleetInterval {
+				return domain.Usage("%q is not a duration of at least %s", raw, domain.MinFleetInterval)
+			}
+			i.Policy.FleetHeartbeat = beat.Round(time.Second).String()
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Policy.FleetHeartbeat = "" },
+	},
 	"fleet.interval_min": intervalBoundSetting("fleet.interval", "min", domain.DefaultFleetIntervalMin,
 		func(i *domain.Installation) *string { return &i.Policy.FleetIntervalMin }),
 	"fleet.interval_max": intervalBoundSetting("fleet.interval", "max", domain.DefaultFleetIntervalMax,
@@ -906,7 +923,7 @@ func checkSyncPolicy(before, after domain.Installation) error {
 	if err := checkSyncTargetKind(after); err != nil {
 		return err
 	}
-	if err := checkIntervalSettings(after); err != nil {
+	if err := checkIntervalSettings(before, after); err != nil {
 		return err
 	}
 	if !after.Sync.Enabled {
@@ -946,11 +963,22 @@ func checkSyncTargetKind(after domain.Installation) error {
 // checkIntervalSettings refuses a fleet timer told to run on both a calendar
 // and an interval (RFC 0070 decision 20), and a bound below its floor for the
 // target kind or above the other bound, a target moved off git under a low
-// sync.interval_min included (decision 6).
-func checkIntervalSettings(after domain.Installation) error {
+// sync.interval_min included (decision 6), and a fleet.heartbeat shorter than
+// the fleet interval (#723).
+func checkIntervalSettings(before, after domain.Installation) error {
 	if p := after.Policy; p.FleetInterval != "" && p.FleetSchedule != "" {
 		return domain.Usage("fleet.interval and fleet.schedule are both set; the fleet timer runs on one").
 			WithHint("unset one first, or in the same `morzer config apply` change")
+	}
+	// Asked only of a command that moves either, so a document's interval
+	// past the heartbeat, which leaves it out of force, refuses no other
+	// setting.
+	if p, was := after.Policy, before.Policy; p.FleetHeartbeat != was.FleetHeartbeat || p.FleetInterval != was.FleetInterval {
+		every := after.FleetIntervalInForce().Value
+		if beat, err := time.ParseDuration(p.FleetHeartbeat); err == nil && beat < every {
+			return domain.Usage("fleet.heartbeat %s is shorter than the fleet interval, %s", beat, every).
+				WithHint("set fleet.heartbeat to at least the interval, or unset it, in the same command")
+		}
 	}
 	problems := domain.ValidateIntervalBounds(after)
 	if len(problems) == 0 {

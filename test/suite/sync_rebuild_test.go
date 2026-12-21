@@ -130,7 +130,8 @@ func TestARebuiltMachineFollowsOnceTheAuthorityEncryptsToItsNewRecipient(t *test
 
 	_, err = ops.FleetPublish(ctx, rebuilt.Deps, ops.FleetPublishOptions{})
 	require.NoError(t, err)
-	row, _ := publishedRow(t, offsite, inst)
+	row := rowAsRead(t, offsite, inst)
+	require.NotEmpty(t, row.AgeRecipient)
 	assert.NotEqual(t, before.Recipient, row.AgeRecipient, "the rebuilt machine's row names the lost machine's recipient")
 
 	// A rebuilt machine signs with a key of its own (RFC 0028 §5.3), which the

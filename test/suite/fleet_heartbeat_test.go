@@ -1,0 +1,364 @@
+package suite
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// The writers of fleet schema 10 (#722, #723): a row whose keys are in an
+// identity object beside it, and a row left in place while nothing in it
+// changed, until its heartbeat.
+
+// schema10Rig is an authority rig whose machine applied a document stating
+// schema 10, the newest this manager reads, so it writes its row in it.
+func schema10Rig(t *testing.T) *authorityRig {
+	t.Helper()
+	a := newAuthorityRig(t)
+	_, err := a.publishSerial(t, 100, "parameters:\n  log_level: debug\n")
+	require.NoError(t, err)
+	require.Equal(t, domain.SyncOK, a.syncOK(t).Result)
+	return a
+}
+
+// identityOnTarget is the identity object beside the machine's row in dir.
+func identityOnTarget(t *testing.T, dir string, inst domain.Installation) (domain.FleetIdentity, []byte) {
+	t.Helper()
+	key, err := domain.FleetIdentityKey(inst.Product, inst.ID)
+	require.NoError(t, err)
+	body, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(key)))
+	require.NoError(t, err)
+	var identity domain.FleetIdentity
+	require.NoError(t, json.Unmarshal(body, &identity))
+	return identity, body
+}
+
+// rowAsRead is the machine's row on the target in dir, its keys filled in from
+// the identity object it names, as a reader reads it.
+func rowAsRead(t *testing.T, dir string, inst domain.Installation) domain.FleetRow {
+	t.Helper()
+	row, _ := publishedRow(t, dir, inst)
+	if row.IdentityDigest != "" {
+		identity, body := identityOnTarget(t, dir, inst)
+		require.Equal(t, domain.IdentityDigest(body), row.IdentityDigest)
+		row.SigningKey, row.SigningKeys, row.AgeRecipient = identity.SigningKey, identity.SigningKeys, identity.AgeRecipient
+	}
+	return row
+}
+
+// fleetPublishTo publishes the row and returns the report.
+func fleetPublishTo(t *testing.T, h *harness, opts ops.FleetPublishOptions) ops.FleetPublishReport {
+	t.Helper()
+	result, err := ops.FleetPublish(context.Background(), h.Deps, opts)
+	require.NoError(t, err)
+	report, ok := result.Data.(ops.FleetPublishReport)
+	require.True(t, ok)
+	return report
+}
+
+// A machine whose authority reads schema 10 writes its keys into identity.json
+// beside its row, with no signature of its own, and names it by digest. The
+// authority reads the keys back through the row: `fleet ls` shows them and
+// `state publish` encrypts to the recipient the identity carries.
+func TestASchema10RowCarriesItsKeysInItsIdentity(t *testing.T) {
+	a := schema10Rig(t)
+	inst := installation(t, a.h)
+
+	row, _ := publishedRow(t, a.offsite, inst)
+	require.Equal(t, domain.FleetIdentitySchema, row.Schema)
+	assert.Empty(t, row.SigningKey, "a schema 10 row carried its keys")
+	assert.Empty(t, row.AgeRecipient, "a schema 10 row carried its recipient")
+	identity, body := identityOnTarget(t, a.offsite, inst)
+	assert.Equal(t, domain.IdentityDigest(body), row.IdentityDigest)
+	assert.Equal(t, domain.FleetIdentity{
+		Schema: domain.FleetIdentitySchema, SigningKey: inst.Signing.PublicKey,
+		SigningKeys: []string{inst.Signing.PublicKey}, AgeRecipient: a.recipient,
+	}, identity)
+	idKey, err := domain.FleetIdentityKey(inst.Product, inst.ID)
+	require.NoError(t, err)
+	for _, ext := range []string{".minisig", ports.SignaturesExt} {
+		assert.NoFileExists(t, filepath.Join(a.offsite, filepath.FromSlash(idKey))+ext, "the identity was signed")
+	}
+
+	status := a.fleetRowStatus(t)
+	require.Empty(t, status.Problem)
+	assert.Equal(t, ops.FleetVerified, status.Signature)
+	require.NotNil(t, status.Row)
+	assert.Equal(t, inst.Signing.PublicKey, status.Row.SigningKey)
+	assert.Equal(t, a.recipient, status.Row.AgeRecipient)
+
+	report, err := a.publishSerial(t, 101, "parameters:\n  log_level: info\n")
+	require.NoError(t, err)
+	assert.Equal(t, a.recipient, report.Recipient)
+	assert.Equal(t, domain.SyncOK, a.syncOK(t).Result)
+	assert.Equal(t, "info", installation(t, a.h).Parameters["log_level"])
+
+	// What `fleet publish --json` reports is the row as a reader reads it:
+	// the keys a roster entry is copied from stay in it.
+	dry := fleetPublishTo(t, a.h, ops.FleetPublishOptions{TargetOptions: ops.TargetOptions{Options: ops.Options{DryRun: true}}})
+	assert.Equal(t, inst.Signing.PublicKey, dry.Row.SigningKey)
+	assert.Equal(t, row.IdentityDigest, dry.Row.IdentityDigest)
+}
+
+// The identity is written when the row on the target names another, as a key
+// rotation makes it, and otherwise once an hour, as facts are (#721), so one a
+// bucket's lifecycle rule took is back within the hour.
+func TestTheIdentityIsWrittenOnlyWhenItChanges(t *testing.T) {
+	a := schema10Rig(t)
+	at := time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC)
+	a.h.Deps.Now = func() time.Time { return at }
+	puts := 0
+	objects := a.h.Deps.Objects
+	a.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: []string{"/" + domain.IdentityFileName}, puts: &puts}
+	t.Cleanup(func() { a.h.Deps.Objects = objects })
+	publish := func() int {
+		t.Helper()
+		puts = 0
+		report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+		require.Len(t, report.Targets, 1)
+		require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+		return puts
+	}
+
+	assert.Equal(t, 1, publish(), "the first publish of the hour left the identity out")
+	for range 3 {
+		at = at.Add(time.Minute)
+		assert.Zero(t, publish(), "an identity the row on the target names was written again")
+	}
+
+	before, _ := identityOnTarget(t, a.offsite, a.inst)
+	a.h.Deps.Objects = objects
+	_, err := ops.RotateSigningKey(context.Background(), a.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	a.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: []string{"/" + domain.IdentityFileName}, puts: &puts}
+	at = at.Add(time.Minute)
+	assert.Equal(t, 1, publish(), "a rotated key did not reach the identity")
+	after, body := identityOnTarget(t, a.offsite, a.inst)
+	assert.NotEqual(t, before.SigningKey, after.SigningKey)
+	row, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, domain.IdentityDigest(body), row.IdentityDigest)
+	at = at.Add(time.Minute)
+	assert.Zero(t, publish())
+
+	at = time.Date(2026, 8, 3, 14, 0, 0, 0, time.UTC)
+	assert.Equal(t, 1, publish(), "the first publish of the next hour left the identity out")
+}
+
+// heartbeatRig is a schema 10 machine whose fleet timer runs every minute with
+// a heartbeat of fifteen, on a clock the test moves.
+func heartbeatRig(t *testing.T) (*authorityRig, *time.Time) {
+	t.Helper()
+	a := schema10Rig(t)
+	inst := installation(t, a.h)
+	inst.Policy.FleetInterval, inst.Policy.FleetHeartbeat = "1m0s", "15m0s"
+	require.NoError(t, a.h.Deps.State.SaveInstallation(context.Background(), inst))
+	at := time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC)
+	a.h.Deps.Now = func() time.Time { return at }
+	return a, &at
+}
+
+// A row nothing in which changed but published_at is left on the target until
+// the heartbeat would pass before the next run: one with a field changed is
+// written at once, and so is a forced one. A row of schema 9, whose readers
+// judge it by the interval, is never left.
+func TestAnUnchangedRowWaitsForItsHeartbeat(t *testing.T) {
+	a, at := heartbeatRig(t)
+	puts := 0
+	objects := a.h.Deps.Objects
+	a.h.Deps.Objects = putCounting{ObjectStore: objects, suffixes: []string{"/status.json", "/status.json.minisig"}, puts: &puts}
+	publish := func(when time.Duration, opts ops.FleetPublishOptions) ops.FleetPublishTarget {
+		t.Helper()
+		*at = time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC).Add(when)
+		puts = 0
+		report := fleetPublishTo(t, a.h, opts)
+		require.Len(t, report.Targets, 1)
+		return report.Targets[0]
+	}
+	written := func(t *testing.T, status ops.FleetPublishTarget) {
+		t.Helper()
+		assert.True(t, status.Published, "the row was not written")
+		assert.Empty(t, status.Unchanged)
+		assert.Equal(t, 2, puts, "the row and its signature were not both written")
+	}
+	left := func(t *testing.T, status ops.FleetPublishTarget) {
+		t.Helper()
+		assert.False(t, status.Published, "an unchanged row was written inside its heartbeat")
+		assert.NotEmpty(t, status.Unchanged)
+		assert.Zero(t, puts, "an unchanged row or its signature was written inside its heartbeat")
+	}
+
+	written(t, publish(0, ops.FleetPublishOptions{}))
+	row, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, "15m0s", row.Heartbeat)
+	left(t, publish(time.Minute, ops.FleetPublishOptions{}))
+	left(t, publish(13*time.Minute, ops.FleetPublishOptions{}))
+	// The next run would come after the heartbeat has passed.
+	written(t, publish(14*time.Minute, ops.FleetPublishOptions{}))
+	left(t, publish(15*time.Minute, ops.FleetPublishOptions{}))
+
+	inst := installation(t, a.h)
+	inst.Policy.RetainAttestations = 3
+	require.NoError(t, a.h.Deps.State.SaveInstallation(context.Background(), inst))
+	written(t, publish(16*time.Minute, ops.FleetPublishOptions{}))
+	left(t, publish(17*time.Minute, ops.FleetPublishOptions{}))
+	written(t, publish(18*time.Minute, ops.FleetPublishOptions{TargetOptions: ops.TargetOptions{Options: ops.Options{Force: true}}}))
+
+	authorityStates(t, a.h, a.key, domain.FleetSetsSchema)
+	for _, minute := range []time.Duration{19, 20} {
+		written(t, publish(minute*time.Minute, ops.FleetPublishOptions{}))
+	}
+	row, _ = publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, domain.FleetSetsSchema, row.Schema)
+	assert.Empty(t, row.Heartbeat, "a schema 9 row stated a heartbeat")
+}
+
+// targetRefusing refuses every write to the target whose URL holds dir, while
+// refuse is set.
+type targetRefusing struct {
+	ports.ObjectStore
+	dir    string
+	refuse *bool
+}
+
+func (s targetRefusing) PutObject(ctx context.Context, ref ports.TargetRef, key string, data []byte) error {
+	if *s.refuse && strings.Contains(ref.String(), s.dir) {
+		return assert.AnError
+	}
+	return s.ObjectStore.PutObject(ctx, ref, key, data)
+}
+
+// A row is left only on a target that took it: one that refused it is written
+// again at the next run, beside one that is left.
+func TestARowIsLeftOnlyWhereItWasWritten(t *testing.T) {
+	a, at := heartbeatRig(t)
+	other := filepath.Join(t.TempDir(), "other")
+	inst := installation(t, a.h)
+	inst.Backup.Targets = append(inst.Backup.Targets, domain.BackupTargetConfig{URL: "file://" + other})
+	require.NoError(t, a.h.Deps.State.SaveInstallation(context.Background(), inst))
+	refuse := true
+	a.h.Deps.Objects = targetRefusing{ObjectStore: a.h.Deps.Objects, dir: other, refuse: &refuse}
+	publish := func(when time.Duration) (first, second ops.FleetPublishTarget) {
+		t.Helper()
+		*at = time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC).Add(when)
+		report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+		require.Len(t, report.Targets, 2)
+		return report.Targets[0], report.Targets[1]
+	}
+
+	first, second := publish(0)
+	require.True(t, first.Published)
+	require.NotEmpty(t, second.Error)
+	first, second = publish(time.Minute)
+	assert.NotEmpty(t, first.Unchanged, "the row was written again where it was")
+	assert.Empty(t, second.Unchanged, "a target that refused the row was taken to hold it")
+	assert.NotEmpty(t, second.Error)
+
+	refuse = false
+	first, second = publish(2 * time.Minute)
+	assert.NotEmpty(t, first.Unchanged)
+	assert.True(t, second.Published, second.Error)
+	_, second = publish(3 * time.Minute)
+	assert.NotEmpty(t, second.Unchanged)
+}
+
+// fleet.heartbeat is a duration of at least a minute and of at least the
+// fleet interval, unset by default, which leaves every run writing the row.
+func TestTheFleetHeartbeatSetting(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	got, err := ops.GetSetting(context.Background(), h.Deps, "fleet.heartbeat")
+	require.NoError(t, err)
+	assert.Empty(t, got.Value)
+
+	err = setSettings(t, h, map[string]string{"fleet.heartbeat": "30s"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "is not a duration of at least 1m")
+	err = setSettings(t, h, map[string]string{"fleet.heartbeat": "soon"})
+	require.Error(t, err)
+
+	require.NoError(t, setSettings(t, h, map[string]string{"fleet.interval": "5m"}))
+	err = setSettings(t, h, map[string]string{"fleet.heartbeat": "2m"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "fleet.heartbeat 2m0s is shorter than the fleet interval, 5m0s")
+
+	require.NoError(t, setSettings(t, h, map[string]string{"fleet.heartbeat": "15m"}))
+	assert.Equal(t, "15m0s", installation(t, h).Policy.FleetHeartbeat)
+	got, err = ops.GetSetting(context.Background(), h.Deps, "fleet.heartbeat")
+	require.NoError(t, err)
+	assert.Equal(t, "15m0s", got.Value)
+
+	err = setSettings(t, h, map[string]string{"fleet.interval": "30m"})
+	require.Error(t, err, "the interval was moved past the heartbeat")
+	require.NoError(t, setSettings(t, h, map[string]string{"fleet.interval": "30m", "fleet.heartbeat": "1h"}))
+	// A setting the heartbeat does not touch is not refused for it.
+	inst := installation(t, h)
+	inst.Policy.FleetInterval = "2h0m0s"
+	require.NoError(t, h.Deps.State.SaveInstallation(context.Background(), inst))
+	require.NoError(t, setSettings(t, h, map[string]string{"update.check": "true"}))
+
+	_, err = ops.SetSettings(context.Background(), h.Deps, ops.SetSettingsOptions{Unset: []string{"fleet.heartbeat"}})
+	require.NoError(t, err)
+	assert.Empty(t, installation(t, h).Policy.FleetHeartbeat)
+}
+
+// Through git, each commit of the machine's fleet ref holds the identity, and
+// doctor reads the row's age against the heartbeat.
+func TestAGitFleetCommitKeepsTheIdentity(t *testing.T) {
+	r, g := newGitSyncRig(t)
+	ctx := context.Background()
+	r.h.Secrets.SetMachineRecipient(r.recipient)
+	authorityStates(t, r.h, r.key, domain.FleetIdentitySchema)
+	inst := installation(t, r.h)
+	inst.Policy.FleetInterval, inst.Policy.FleetHeartbeat = "1m0s", "15m0s"
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	key, err := domain.FleetKey(inst.Product, inst.ID)
+	require.NoError(t, err)
+	fleetRef := "refs/heads/" + strings.TrimSuffix(key, "/"+domain.FleetFileName)
+	idKey, err := domain.FleetIdentityKey(inst.Product, inst.ID)
+	require.NoError(t, err)
+
+	for i := range 2 {
+		if i > 0 {
+			inst.Policy.RetainAttestations = 3
+			require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+			r.h.Deps.Objects = freshObjects(t, r, g)
+			clockLater(r.h, time.Minute)
+		}
+		report := fleetPublishTo(t, r.h, ops.FleetPublishOptions{})
+		require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+		assert.Equal(t, "1", gitRun(t, g.dir, "rev-list", "--count", fleetRef))
+		assert.Contains(t, gitRun(t, g.dir, "ls-tree", "-r", "--name-only", fleetRef), idKey,
+			"commit %d of the fleet ref left the identity out", i+1)
+	}
+
+	list, err := ops.FleetList(ctx, r.h.Deps, ops.FleetListOptions{
+		TargetOptions: ops.TargetOptions{URL: g.url()}, StaleAfter: -1,
+		Roster: domain.FleetRoster{Schema: 1, Installations: []domain.FleetRosterEntry{{
+			Product: inst.Product, ID: inst.ID, PublicKey: inst.Signing.PublicKey,
+		}}},
+	})
+	require.NoError(t, err)
+	require.Len(t, list.Rows, 1)
+	require.NotNil(t, list.Rows[0].Row, list.Rows[0].Problem)
+	assert.Equal(t, r.recipient, list.Rows[0].Row.AgeRecipient)
+
+	// Ten minutes is past two one-minute periods and inside the heartbeat.
+	clockLater(r.h, 10*time.Minute)
+	assert.Equal(t, events.CheckOK, doctorCheck(t, r.h, "network.sync_repository").Status,
+		"doctor warned of a row its heartbeat leaves in place")
+	clockLater(r.h, 7*time.Minute)
+	assert.Equal(t, events.CheckWarn, doctorCheck(t, r.h, "network.sync_repository").Status,
+		"doctor passed a row older than its heartbeat and a period")
+}
