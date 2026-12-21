@@ -432,7 +432,7 @@ func (d *Deps) everConverged(ctx context.Context) (bool, error) {
 			continue
 		}
 		switch rec.Type {
-		case domain.OpTypeApply, domain.OpTypeUpdate, domain.OpTypeRollback, domain.OpTypeRestore:
+		case domain.OpTypeApply, domain.OpTypeStart, domain.OpTypeUpdate, domain.OpTypeRollback, domain.OpTypeRestore:
 			return true, nil
 		}
 	}

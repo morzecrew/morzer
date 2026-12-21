@@ -106,13 +106,13 @@ func TestAReleaseZeroTwentySevenConvergedOnWindowsRenderedNothingHere(t *testing
 	ctx := context.Background()
 	paths := domain.PathsUnder(t.TempDir(), "demo")
 	d := &Deps{Paths: paths, State: state.New(paths), Platform: "windows"}
-	converged := func(by string) {
+	converged := func(op domain.OperationType, by string) {
 		require.NoError(t, d.State.AppendOperation(ctx, domain.OperationRecord{
-			SchemaVersion: 1, ID: "op_" + by, Type: domain.OpTypeApply, Status: domain.StatusSucceeded,
+			SchemaVersion: 1, ID: "op_" + by, Type: op, Status: domain.StatusSucceeded,
 			StartedAt: domain.NewTime(time.Now()), ManagerVersion: by,
 		}))
 	}
-	converged("0.27.0")
+	converged(domain.OpTypeApply, "0.27.0")
 	got, err := d.everConverged(ctx)
 	require.NoError(t, err)
 	assert.False(t, got, "0.27.0's render counted as this manager's on Windows")
@@ -129,8 +129,8 @@ func TestAReleaseZeroTwentySevenConvergedOnWindowsRenderedNothingHere(t *testing
 	d.TargetPrefix = ""
 
 	d.Platform = "windows"
-	converged("0.27.1")
+	converged(domain.OpTypeStart, "0.27.1")
 	got, err = d.everConverged(ctx)
 	require.NoError(t, err)
-	assert.True(t, got, "a later manager's render did not count")
+	assert.True(t, got, "a later manager's start, which renders, did not count")
 }
