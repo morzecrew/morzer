@@ -790,7 +790,7 @@ func (d *Deps) readFleetIdentity(
 	}
 	if domain.IdentityDigest(body) != row.IdentityDigest {
 		return domain.ValidationError(nil, "its identity object is not the one the row names").
-			WithHint("the machine rewrites both on its next publish")
+			WithHint("the machine rewrites both when it next writes its row, and at once on `morzer fleet publish --force`")
 	}
 	var identity domain.FleetIdentity
 	if err := json.Unmarshal(body, &identity); err != nil {

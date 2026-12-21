@@ -279,39 +279,51 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 	// interval.
 	beat, every := inst.FleetHeartbeatInForce(), inst.FleetIntervalInForce().Value
 	next := every + every/3
-	var record map[string]fleetRowWrite
+	heartbeat := written.Heartbeat != ""
+	record := d.fleetRowWrites()
 	var content string
-	if written.Heartbeat != "" {
-		record, content = d.fleetRowWrites(), unchangedRowDigest(written, len(sig) > 0, len(set) > 0)
+	if heartbeat {
+		content = unchangedRowDigest(written, len(sig) > 0, len(set) > 0)
+	}
+	statuses := make([]FleetPublishTarget, len(targets))
+	left := make([]bool, len(targets))
+	forgot := false
+	for i, target := range targets {
+		last, ok := record[domain.BackupPushKey(target.Canonical())]
+		if !ok {
+			continue
+		}
+		if age := written.PublishedAt.Sub(last.At.Time); heartbeat && !opts.Force && last.Digest == content &&
+			age >= 0 && age+next < beat {
+			statuses[i], left[i] = FleetPublishTarget{URL: target.String(), Unchanged: fmt.Sprintf(
+				"the row there is this one, written %s, and its heartbeat of %s has not passed",
+				last.At.Time.UTC().Format("2006-01-02T15:04:05Z"), beat)}, true
+			continue
+		}
+		// Forgotten before the target is written, by a row with a
+		// heartbeat or without one: a write cut off part way may leave
+		// it holding part of this row beside part of the last.
+		delete(record, domain.BackupPushKey(target.Canonical()))
+		forgot = true
+	}
+	if forgot {
+		d.noteFleetRowWrites(ctx, record)
 	}
 	noted := false
-	for _, target := range targets {
-		at := domain.BackupPushKey(target.Canonical())
-		if last, ok := record[at]; ok && !opts.Force && last.Digest == content {
-			if age := written.PublishedAt.Sub(last.At.Time); age >= 0 && age+next < beat {
-				report.Targets = append(report.Targets, FleetPublishTarget{URL: target.String(), Unchanged: fmt.Sprintf(
-					"the row there is this one, written %s, and its heartbeat of %s has not passed",
-					last.At.Time.UTC().Format("2006-01-02T15:04:05Z"), beat)})
-				continue
-			}
+	for i, target := range targets {
+		if left[i] {
+			continue
 		}
-		// A write that did not complete may have left the target holding
-		// part of this row beside part of the last, so the last is
-		// forgotten there and the next run writes it whole.
-		status := publishTo(target)
-		if _, had := record[at]; record != nil && (had || status.Published && status.Error == "") {
-			if status.Published && status.Error == "" {
-				record[at] = fleetRowWrite{Digest: content, At: written.PublishedAt}
-			} else {
-				delete(record, at)
-			}
+		statuses[i] = publishTo(target)
+		if heartbeat && statuses[i].Published && statuses[i].Error == "" {
+			record[domain.BackupPushKey(target.Canonical())] = fleetRowWrite{Digest: content, At: written.PublishedAt}
 			noted = true
 		}
-		report.Targets = append(report.Targets, status)
 	}
 	if noted {
 		d.noteFleetRowWrites(ctx, record)
 	}
+	report.Targets = append(report.Targets, statuses...)
 
 	return Result{Summary: fleetPublishSummary(report, false), Data: report}, nil
 }

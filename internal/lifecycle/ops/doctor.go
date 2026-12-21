@@ -1806,12 +1806,14 @@ func (d *Deps) checkSyncRepository(inst domain.Installation) preflight.Check {
 			}
 			// A row that states a heartbeat is left there unchanged until
 			// it could pass before the next run (#723); one that states
-			// none is written at every run.
-			limit, ago := 2*period, "two fleet periods"
+			// none is written at every run. Compared by subtracting, as
+			// a heartbeat may be as long as a duration holds.
+			age := d.now().Sub(row.PublishedAt.Time)
+			late, ago := age/2 > period, "two fleet periods"
 			if beat := row.StatedHeartbeat(); beat > 0 {
-				limit, ago = beat+period, "its heartbeat and a fleet period"
+				late, ago = age-period > beat, "its heartbeat and a fleet period"
 			}
-			if d.now().Sub(row.PublishedAt.Time) > limit {
+			if late {
 				return preflight.Warn("run `morzer fleet publish`, which says what the host answers",
 					"the row on the repository was published at %s, more than %s ago",
 					row.PublishedAt.Time.UTC().Format(time.RFC3339), ago)

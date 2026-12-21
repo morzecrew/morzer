@@ -374,6 +374,35 @@ func TestARewriteThatFailsForgetsTheRowBeforeIt(t *testing.T) {
 	assert.Equal(t, ops.FleetVerified, a.fleetRowStatus(t).Signature)
 }
 
+// A run that writes a row stating no heartbeat forgets the row written before
+// it, so a heartbeat set again does not leave in place a row the target no
+// longer holds.
+func TestARowWrittenWithoutAHeartbeatForgetsTheRowBeforeIt(t *testing.T) {
+	a, at := heartbeatRig(t)
+	set := func(beat string, retain int) {
+		t.Helper()
+		inst := installation(t, a.h)
+		inst.Policy.FleetHeartbeat, inst.Policy.RetainAttestations = beat, retain
+		require.NoError(t, a.h.Deps.State.SaveInstallation(context.Background(), inst))
+	}
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+
+	set("", 3)
+	*at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	require.Empty(t, report.Row.Heartbeat)
+
+	set("15m0s", 0)
+	*at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	assert.Empty(t, report.Targets[0].Unchanged, "a row the target no longer held was left in place")
+	assert.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	row, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, "15m0s", row.Heartbeat)
+}
+
 // A row that went unsigned because signing failed is written again once it
 // can be signed, though nothing in it changed.
 func TestARowThatWentUnsignedIsSignedAtTheNextRun(t *testing.T) {
@@ -485,11 +514,22 @@ func TestAGitFleetCommitKeepsTheIdentity(t *testing.T) {
 	assert.Equal(t, events.CheckWarn, doctorCheck(t, r.h, "network.sync_repository").Status,
 		"doctor passed a row older than its heartbeat and a period")
 
+	// The longest heartbeat a duration holds is no reason to warn of a row
+	// written this instant.
+	inst = installation(t, r.h)
+	inst.Policy.FleetHeartbeat = time.Duration(1<<63 - 1).Round(time.Second).String()
+	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
+	r.h.Deps.Objects = freshObjects(t, r, g)
+	report := fleetPublishTo(t, r.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	assert.Equal(t, events.CheckOK, doctorCheck(t, r.h, "network.sync_repository").Status,
+		"doctor warned of a row written this instant")
+
 	// A row of schema 9 states no heartbeat and is written at every run, so
 	// doctor allows it two periods, whatever the machine's heartbeat.
 	authorityStates(t, r.h, r.key, domain.FleetSetsSchema)
 	r.h.Deps.Objects = freshObjects(t, r, g)
-	report := fleetPublishTo(t, r.h, ops.FleetPublishOptions{})
+	report = fleetPublishTo(t, r.h, ops.FleetPublishOptions{})
 	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
 	require.Empty(t, report.Row.Heartbeat)
 	clockLater(r.h, 10*time.Minute)
