@@ -605,8 +605,9 @@ wrote whole to each target, and when, in `fleet-rows.json` beside its state,
 with a heartbeat or without one; deleting it costs one write of the row, the
 facts and the identity to each. Two publishes at once, the timer's and one
 typed, take turns with it, the second waiting up to 30 seconds. A publish
-that cannot update it does not write to a target it names, since the next
-run would take that target to hold whatever this one left there.
+that cannot update it does not write to an object store it names, since the
+next run would take that target to hold whatever this one left there; a git
+target, whose commit lands whole or not at all, is written regardless.
 
 The heartbeat is a duration of at least `1m` and of at least the fleet
 interval, a document's included when it is set; unset, as by default, every run
