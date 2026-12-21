@@ -240,6 +240,45 @@ else
 		fail "cannot pull the volume helper ${HELPER_IMAGE}; volumes are read through it, so backup cannot run without it"
 fi
 
+# The restart's installation is the Mac's own demo (see "The restart, on a
+# Mac" below), so a Mac that holds one, or a Docker Desktop that cannot see
+# /opt, is refused here rather than at that stage, twenty minutes in. The tree
+# is checked again there, in case the run itself put something in it.
+restart_tree_is_free() {
+	local job dir
+	for job in "" -backup -update -fleet -sync -doctor -metrics; do
+		[ ! -e "/Library/LaunchDaemons/dev.morzer.demo${job}.plist" ] ||
+			fail "/Library/LaunchDaemons/dev.morzer.demo${job}.plist is installed already; remove that installation's jobs first"
+	done
+	# acceptance-reboot.sh takes the installation away once the run is over,
+	# and only the one whose id the run recorded once init had made it on a
+	# Mac that held none.
+	for dir in /etc/demo /var/lib/demo /opt/demo; do
+		[ ! -e "${dir}" ] || fail "${dir} is there: this Mac holds an installation of demo; remove it first"
+	done
+	[ ! -e "${ACCEPTANCE_REBOOT_DIR}" ] ||
+		fail "${ACCEPTANCE_REBOOT_DIR} is left from an earlier run: finish it with --after-reboot, or remove it"
+}
+
+if [ "${OS}" = Darwin ] && [ -n "${ACCEPTANCE_REBOOT_DIR:-}" ]; then
+	restart_tree_is_free
+	# A path Docker Desktop does not share is one its engine cannot see, so a
+	# bind mount of it fails; the 0.27.0 run found that only as a preflight
+	# warning, since demo's own containers mount nothing under /opt.
+	[ -d /opt ] ||
+		fail "/opt does not exist: create it, and add it in Docker Desktop's settings under Resources, File sharing"
+	share=$(mktemp -d /opt/.morzer-acceptance.XXXXXX)
+	shared=""
+	# --mount, not --volume: --volume makes a source it cannot find, inside the
+	# engine's VM, and the check would pass.
+	docker run --rm --mount "type=bind,source=${share},target=/share,readonly" "${HELPER_IMAGE}" true \
+		>/dev/null 2>&1 && shared=1
+	rmdir -- "${share}"
+	[ -n "${shared}" ] ||
+		fail "Docker Desktop does not share /opt, where the restart's installation keeps its releases: add it in its settings under Resources, File sharing"
+	info "no installation of demo on this Mac, and Docker Desktop shares /opt"
+fi
+
 # ----------------------------------------------------------------------------
 # A registry, so images can be pinned by digest
 #
@@ -1987,7 +2026,8 @@ fi
 # anything. It is the Mac's own installation of demo, in /etc, /var/lib and
 # /opt, as the run on Windows uses the machine's tree: a tree under --root gets
 # no jobs (#821). So the Mac must hold no installation of demo, and Docker
-# Desktop must share /opt, as the installation guide has it. It is run by a
+# Desktop must share /opt, as the installation guide has it; the checking
+# prerequisites step refuses the run otherwise. It is run by a
 # copy of the manager only root can replace, since launchd runs it as root.
 # Its containers come down, and its run directory goes, as a restart leaves
 # them, so the start at boot has both to bring back. After the restart and a
@@ -2000,18 +2040,7 @@ if [ "${OS}" = Darwin ] && [ -n "${ACCEPTANCE_REBOOT_DIR:-}" ]; then
 	DAEMONS=/Library/LaunchDaemons
 
 	step "an installation with real jobs, for the restart"
-	for job in "" -backup -update -fleet -sync -doctor -metrics; do
-		[ ! -e "${DAEMONS}/dev.morzer.demo${job}.plist" ] ||
-			fail "${DAEMONS}/dev.morzer.demo${job}.plist is installed already; remove that installation's jobs first"
-	done
-	# acceptance-reboot.sh takes the installation away once the run is over,
-	# and only the one whose id the run recorded once init had made it on a
-	# Mac that held none.
-	for dir in /etc/demo /var/lib/demo /opt/demo; do
-		[ ! -e "${dir}" ] || fail "${dir} is there: this Mac holds an installation of demo; remove it first"
-	done
-	[ ! -e "${REBOOT_DIR}" ] ||
-		fail "${REBOOT_DIR} is left from an earlier run: finish it with --after-reboot, or remove it"
+	restart_tree_is_free
 	install -d -m 0755 -o root -g wheel "${REBOOT_DIR}" "${REBOOT_DIR}/bin"
 	install -m 0755 -o root -g wheel "${MORZER}" "${REBOOT_MORZER}"
 	REBOOT_INSTALLED=1
