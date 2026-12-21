@@ -107,3 +107,24 @@ entries:
   - |-
     refuse in the engine: a resume past the stop would fail with the services down
   lean: refuse before the stop, outside the engine
+- n: 9
+  decision: 24
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-21T01:44:47Z"
+  attempt: 1
+  claim: |-
+    the gate names a record's resume only when that resume continues it, the newest record of its type, and every clear it names carries the record's id (#875, #877, fixed in #879)
+  evidence: internal/lifecycle/preflight/preflight.go:732-736
+  action: departed
+  proposal: |-
+    ASSUMED: the gate holds an interrupted record whose journal shows a step that passed the point of no return, and names its resume only where that resume continues it (the newest record of its type, as latestResumable picks it; apply, update, stop, start, a restore whose journal lets it start again, a signing-key rotation, a secret migration or its --finish); a rotation being abandoned, and the rotation such an abandonment names, are sent to --abandon instead; otherwise it names morzer doctor and morzer status --clear-intervention=<id>, which gives it up
+  options:
+  - |-
+    --resume=<id> on every resume path: a new flag form to validate across nine paths
+  lean: |-
+    name the resume only where it continues the record, decided by the owner on 2026-12-21
+- n: 10
+  at: "2026-12-21T01:44:47Z"
+  note: |-
+    Fix #876 and #877 (#879): doctor's config.operations reports exactly what status lists, read from the lock before the journal, so a resume running now is not counted, with status's remedy for the first record; secrets.identity-aside names only the unfinished import whose record says it moved the file found aside. No row governs either.
