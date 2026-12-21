@@ -311,6 +311,8 @@ func (r *Runtime) ReleaseHost(ctx context.Context, product string) error {
 // jobsLeft says launchd holds, or loads at boot, a job of product's after an
 // installation's own are down: another tree's, under --root or the machine's,
 // whose services run as the users and groups the product's mark names (#857).
+// A service's label is dev.morzer.<product>.<service>; the manager's own boot
+// job, dev.morzer.<product>, runs as root and is no service's (#881).
 func (r *Runtime) jobsLeft(ctx context.Context, product string) (bool, error) {
 	prefix := labelPrefix + product + "."
 	entries, err := os.ReadDir(r.daemonDir)
@@ -318,7 +320,7 @@ func (r *Runtime) jobsLeft(ctx context.Context, product string) (bool, error) {
 		return false, domain.Internal(err, "cannot list %s", r.daemonDir)
 	}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), prefix) && strings.HasSuffix(e.Name(), ".plist") {
+		if label, ok := strings.CutSuffix(e.Name(), ".plist"); ok && strings.HasPrefix(label, prefix) {
 			return true, nil
 		}
 	}
