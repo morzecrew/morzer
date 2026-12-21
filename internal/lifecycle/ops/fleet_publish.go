@@ -292,11 +292,13 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		return Result{}, err
 	}
 	defer unlock()
-	record := d.fleetRowWrites()
+	// A record that is there and cannot be read may hold any target's note,
+	// so it is taken back as a whole.
+	record, read := d.fleetRowWrites()
 	content := unchangedRowDigest(written, len(sig) > 0, len(set) > 0)
 	statuses := make([]FleetPublishTarget, len(targets))
 	left, whole := make([]bool, len(targets)), make([]bool, len(targets))
-	forgot := false
+	forgot := !read
 	for i, target := range targets {
 		last, ok := record[domain.BackupPushKey(target.Canonical())]
 		if !ok {
@@ -325,10 +327,9 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		// a git target included.
 		if err := os.Remove(d.Paths.FleetRowsFile()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			for i, target := range targets {
-				if whole[i] && !left[i] {
-					statuses[i], left[i] = FleetPublishTarget{URL: target.String(), Error: "the record of the rows " +
-						"this machine wrote could not be updated, so the row was not written there: " +
-						domain.AsError(err).Message}, true
+				if (whole[i] || !read) && !left[i] {
+					statuses[i], left[i] = FleetPublishTarget{URL: target.String(),
+						Error: fleetRowsRefused + domain.AsError(err).Message}, true
 				}
 			}
 		} else {
@@ -514,16 +515,25 @@ func unchangedRowDigest(row domain.FleetRow, signed, set bool) string {
 // fleetRowWrites reads the record noteFleetRowWrites keeps, keyed by the
 // target's canonical URL hashed, as RFC 0061's push record is. A record that
 // cannot be read is empty: every target is written to.
-func (d *Deps) fleetRowWrites() map[string]fleetRowWrite {
+// It reports whether the record could be read: one that is there and cannot
+// be, or cannot be decoded, holds notes nobody can see.
+func (d *Deps) fleetRowWrites() (map[string]fleetRowWrite, bool) {
 	record := map[string]fleetRowWrite{}
-	if data, err := os.ReadFile(d.Paths.FleetRowsFile()); err == nil {
-		// A fault can leave the entries decoded before it: none of them count.
-		if json.Unmarshal(data, &record) != nil || record == nil {
-			return map[string]fleetRowWrite{}
-		}
+	data, err := os.ReadFile(d.Paths.FleetRowsFile())
+	if errors.Is(err, fs.ErrNotExist) {
+		return record, true
 	}
-	return record
+	// A fault can leave the entries decoded before it: none of them count.
+	if err != nil || json.Unmarshal(data, &record) != nil || record == nil {
+		return map[string]fleetRowWrite{}, false
+	}
+	return record, true
 }
+
+// fleetRowsRefused begins the error of a target not written because the
+// record of rows written could not be updated, so the summary can name the
+// record rather than the target.
+const fleetRowsRefused = "the record of the rows this machine wrote could not be updated, so the row was not written there: "
 
 // noteFleetRowWrites keeps the record.
 func (d *Deps) noteFleetRowWrites(record map[string]fleetRowWrite) error {
@@ -657,7 +667,7 @@ func fleetPublishSummary(r FleetPublishReport, dry bool) string {
 	// putFleetRow -- and a switch that treated any error as "not published"
 	// would put the summary back at odds with the field it is summarising.
 	var published, declined, unchanged int
-	var silent, unsigned, noFacts []string
+	var silent, unsigned, noFacts, unrecorded []string
 
 	for _, t := range r.Targets {
 		switch {
@@ -674,6 +684,8 @@ func fleetPublishSummary(r FleetPublishReport, dry bool) string {
 			noFacts = append(noFacts, t.URL)
 		case t.Error != "" && t.Published:
 			unsigned = append(unsigned, t.URL)
+		case strings.HasPrefix(t.Error, fleetRowsRefused):
+			unrecorded = append(unrecorded, t.URL)
 		case t.Error != "":
 			silent = append(silent, t.URL)
 		}
@@ -700,6 +712,10 @@ func fleetPublishSummary(r FleetPublishReport, dry bool) string {
 	}
 	if len(noFacts) > 0 {
 		summary += "; " + strings.Join(noFacts, ", ") + " refused the facts, so the row was not written there"
+	}
+	if len(unrecorded) > 0 {
+		summary += "; the record of the rows this machine wrote could not be updated, so the row was not written to " +
+			strings.Join(unrecorded, ", ")
 	}
 	return summary
 }

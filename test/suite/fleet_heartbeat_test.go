@@ -3,6 +3,7 @@ package suite
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -777,4 +778,66 @@ func TestAGitTargetWhoseNoteStaysIsNotWritten(t *testing.T) {
 	require.NotNil(t, list.Rows[0].Row, list.Rows[0].Problem)
 	assert.Equal(t, r.recipient, list.Rows[0].Row.AgeRecipient,
 		"the target was left holding a row this machine no longer publishes")
+}
+
+// A record this run cannot read is taken back before any target is written,
+// as a note it can read is: read again by a later run, it would stand for
+// the write this one cut off.
+func TestARecordThatCannotBeReadIsTakenBack(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads through a file's mode")
+	}
+	a := schema10Rig(t)
+	at := time.Date(2026, 8, 3, 13, 5, 0, 0, time.UTC)
+	a.h.Deps.Now = func() time.Time { return at }
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+
+	other, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	secrets, objects := a.h.Deps.Secrets, a.h.Deps.Objects
+	a.h.Deps.Secrets = recipientSwapped{SecretStore: secrets, recipient: other.Recipient().String()}
+	a.h.Deps.Objects = putFailing{ObjectStore: objects, suffix: "/" + domain.FleetFileName}
+	rows := a.h.Paths.FleetRowsFile()
+	require.NoError(t, os.Chmod(rows, 0))
+	at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.False(t, report.Targets[0].Published, "the row was written")
+	if err := os.Chmod(rows, 0o640); err != nil {
+		require.ErrorIs(t, err, fs.ErrNotExist)
+	}
+
+	a.h.Deps.Secrets, a.h.Deps.Objects = secrets, objects
+	at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	assert.Empty(t, a.fleetRowStatus(t).Problem, "a note the last run could not read stood for its write")
+}
+
+// A record that can be neither read nor removed refuses every target, and the
+// summary names the record rather than the targets.
+func TestARecordThatCanBeNeitherReadNorRemovedRefusesEveryTarget(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads through a file's mode")
+	}
+	a := schema10Rig(t)
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	before, _ := publishedRow(t, a.offsite, a.inst)
+
+	rows, manager := a.h.Paths.FleetRowsFile(), a.h.Paths.ManagerDir()
+	require.NoError(t, os.Chmod(rows, 0))
+	require.NoError(t, os.Chmod(manager, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(manager, 0o750); _ = os.Chmod(rows, 0o640) })
+	clockLater(a.h, time.Minute)
+	result, err := ops.FleetPublish(context.Background(), a.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(manager, 0o750))
+	report, ok := result.Data.(ops.FleetPublishReport)
+	require.True(t, ok)
+	assert.Contains(t, report.Targets[0].Error, "could not be updated")
+	assert.NotContains(t, result.Summary, "did not answer")
+	assert.Contains(t, result.Summary, "could not be updated")
+	after, _ := publishedRow(t, a.offsite, a.inst)
+	assert.Equal(t, before.PublishedAt, after.PublishedAt, "a target was written beside a note the run could not read")
 }
