@@ -782,7 +782,7 @@ func (d *Deps) refuseOpenIntervention(ctx context.Context) error {
 	if len(open) == 0 {
 		return nil
 	}
-	res := preflight.NoUnfinishedOperation(open).Run(ctx)
+	res := preflight.NoUnfinishedOperation(open, nil).Run(ctx)
 	return domain.Preflight(nil, "%s", res.Message).WithHint("%s", res.Remedy)
 }
 

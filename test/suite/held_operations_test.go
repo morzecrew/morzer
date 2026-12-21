@@ -191,6 +191,20 @@ func TestWhatTheGateHoldsNeedsAttention(t *testing.T) {
 				assert.NotEqual(t, rec.ID, summary.Running.ID, "the console drew a held operation as running")
 			}
 
+			// Doctor reports what status lists, a resume running now
+			// included, with the remedy status gives it (#876, #877).
+			doctor, err := ops.Doctor(ctx, h.Deps)
+			require.NoError(t, err)
+			check := findCheck(t, doctor, "config.operations")
+			if want == 0 {
+				assert.Equal(t, "ok", check.Status, "doctor reported what status does not list: %s", check.Message)
+			} else {
+				assert.Equal(t, "fail", check.Status, "doctor")
+				assert.Contains(t, check.Message, rec.ID)
+				assert.Contains(t, check.Remedy, tc.remedy)
+				assert.Contains(t, check.Remedy, "`morzer status --clear-intervention="+rec.ID+"`")
+			}
+
 			// What is listed is what the gate holds, by its own refusal.
 			if want == 1 && tc.held == nil {
 				_, err = ops.Apply(ctx, h.Deps, ops.Options{})
@@ -259,47 +273,247 @@ func (s lockFlips) Operations(ctx context.Context, f ports.Filter) ([]domain.Ope
 	return recs, err
 }
 
-// An operation that finishes, or starts, while status reads the journal was
-// running all along, and is not one a crash left: read once, the lock says
-// nobody holds it beside a record that says it runs (#856).
+// unfinishedFlips is lockFlips for the read of the unfinished records, which
+// doctor's config.operations makes and no other check of its harness does.
+type unfinishedFlips struct {
+	ports.StateStore
+	flip func()
+}
+
+func (s unfinishedFlips) UnfinishedOperations(ctx context.Context) ([]domain.OperationRecord, error) {
+	recs, err := s.StateStore.UnfinishedOperations(ctx)
+	s.flip()
+	return recs, err
+}
+
+// An operation that finishes, or starts, while status or doctor reads the
+// journal was running all along, and is not one a crash left: read once, the
+// lock says nobody holds it beside a record that says it runs (#856, #876).
 func TestAnOperationThatEndsWhileTheJournalIsReadWasNotACrash(t *testing.T) {
-	for name, finishes := range map[string]bool{"finishes": true, "starts": false} {
-		t.Run(name, func(t *testing.T) {
-			h := fleetHarness(t)
-			h.withFleetTarget(t)
-			ctx := context.Background()
-			owner := ports.LockOwner{OperationID: "op_live", Type: string(domain.OpTypeApply)}
-			require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
-				SchemaVersion: domain.OperationSchemaVersion, ID: "op_live", Type: domain.OpTypeApply,
-				Status: domain.StatusRunning, StartedAt: domain.NewTime(time.Now()),
-			}))
-			var release func() error
-			take := func() {
-				var err error
-				release, err = h.Locker.Acquire(ctx, "deployment", ports.LockOptions{Owner: owner})
+	readers := map[string]struct {
+		wrap func(state ports.StateStore, flip func()) ports.StateStore
+		held func(t *testing.T, d *ops.Deps) string
+	}{
+		"status": {
+			wrap: func(state ports.StateStore, flip func()) ports.StateStore { return lockFlips{state, flip} },
+			held: func(t *testing.T, d *ops.Deps) string {
+				status, err := ops.GetStatus(context.Background(), d)
 				require.NoError(t, err)
-			}
-			if finishes {
-				take()
-			}
-			state := h.Deps.State
-			flipped := false
-			h.Deps.State = lockFlips{StateStore: state, flip: func() {
-				if flipped {
-					return
+				if len(status.NeedsAttention) == 0 {
+					return ""
 				}
-				flipped = true
+				return status.NeedsAttention[0].ID
+			},
+		},
+		"doctor": {
+			wrap: func(state ports.StateStore, flip func()) ports.StateStore { return unfinishedFlips{state, flip} },
+			held: func(t *testing.T, d *ops.Deps) string {
+				doctor, err := ops.Doctor(context.Background(), d)
+				require.NoError(t, err)
+				if check := findCheck(t, doctor, "config.operations"); check.Status != "ok" {
+					return check.Message
+				}
+				return ""
+			},
+		},
+	}
+	for name, finishes := range map[string]bool{"finishes": true, "starts": false} {
+		for reader, read := range readers {
+			t.Run(reader+", "+name, func(t *testing.T) {
+				h := fleetHarness(t)
+				h.withFleetTarget(t)
+				ctx := context.Background()
+				owner := ports.LockOwner{OperationID: "op_live", Type: string(domain.OpTypeApply)}
+				require.NoError(t, h.Deps.State.AppendOperation(ctx, domain.OperationRecord{
+					SchemaVersion: domain.OperationSchemaVersion, ID: "op_live", Type: domain.OpTypeApply,
+					Status: domain.StatusRunning, StartedAt: domain.NewTime(time.Now()),
+				}))
+				var release func() error
+				take := func() {
+					var err error
+					release, err = h.Locker.Acquire(ctx, "deployment", ports.LockOptions{Owner: owner})
+					require.NoError(t, err)
+				}
 				if finishes {
-					require.NoError(t, release())
-				} else {
 					take()
 				}
-			}}
+				state := h.Deps.State
+				flipped := false
+				h.Deps.State = read.wrap(state, func() {
+					if flipped {
+						return
+					}
+					flipped = true
+					if finishes {
+						require.NoError(t, release())
+					} else {
+						take()
+					}
+				})
 
-			status, err := ops.GetStatus(ctx, h.Deps)
-			require.NoError(t, err)
-			require.True(t, flipped)
-			assert.Empty(t, status.NeedsAttention, "an operation in flight was listed as a crash's")
-		})
+				held := read.held(t, h.Deps)
+				require.True(t, flipped)
+				assert.Empty(t, held, "an operation in flight was listed as a crash's")
+			})
+		}
 	}
+}
+
+// `--resume` continues the newest record of its type, when that one is
+// unfinished, and no other (findResumable). Status, the gate's refusal and
+// doctor offer it only for that record; any other held record is offered
+// `morzer doctor` and its named clear. Status offered the resume to every held
+// record of a type that has one, which for all but the newest continues
+// another record or is refused (#875).
+func TestOnlyTheRecordAResumeContinuesIsOfferedIt(t *testing.T) {
+	notOffered := func(t *testing.T, where, id, remedy string) {
+		t.Helper()
+		assert.NotContains(t, remedy, "--resume", "%s offered %s a resume that does not continue it", where, id)
+		assert.Contains(t, remedy, "morzer doctor", where)
+		assert.Contains(t, remedy, "`morzer status --clear-intervention="+id+"`", where)
+	}
+
+	t.Run("two interrupted restores", func(t *testing.T) {
+		h, inst, _ := restoreHarness(t)
+		older, _ := interruptRestore(t, h, inst, ports.RestoreVolumes, ops.RestoreOptions{})
+		newer, _ := interruptRestore(t, h, inst, ports.RestoreVolumes, ops.RestoreOptions{})
+		resume := "`morzer restore --resume --force --confirm " + inst.ID + "`"
+
+		status, err := ops.GetStatus(context.Background(), h.Deps)
+		require.NoError(t, err)
+		require.Len(t, status.NeedsAttention, 2)
+		for _, held := range status.NeedsAttention {
+			switch held.ID {
+			case newer.Record.ID:
+				assert.Contains(t, held.Remedy, resume)
+				assert.Contains(t, held.Remedy, "`morzer status --clear-intervention="+held.ID+"`")
+			case older.Record.ID:
+				notOffered(t, "status", held.ID, held.Remedy)
+			default:
+				t.Fatalf("status listed %s, neither restore", held.ID)
+			}
+		}
+
+		// Doctor lists both, and gives the first the remedy status gives it.
+		doctor, err := ops.Doctor(context.Background(), h.Deps)
+		require.NoError(t, err)
+		check := findCheck(t, doctor, "config.operations")
+		assert.Contains(t, check.Message, older.Record.ID)
+		assert.Contains(t, check.Message, newer.Record.ID)
+		assert.Contains(t, check.Remedy, resume)
+		assert.Contains(t, check.Remedy, "`morzer status` says what clears each of the others")
+
+		// And the resume continues the one it was offered for.
+		resumed, err := resumeRestore(h, inst)
+		require.NoError(t, err)
+		assert.Equal(t, newer.Record.ID, resumed.Record.ID)
+	})
+
+	// Status reads the journal in the order operations last ran, which is
+	// not the order they started in; a resume takes the newest by start.
+	t.Run("two crashed applies, the older written last", func(t *testing.T) {
+		h := appliedHarness(t)
+		at := time.Now().Add(time.Hour)
+		for _, rec := range []domain.OperationRecord{
+			{ID: "op_newer", StartedAt: domain.NewTime(at.Add(time.Minute))},
+			{ID: "op_older", StartedAt: domain.NewTime(at)},
+		} {
+			rec.SchemaVersion, rec.Type, rec.Status = domain.OperationSchemaVersion, domain.OpTypeApply, domain.StatusRunning
+			require.NoError(t, h.Deps.State.AppendOperation(context.Background(), rec))
+		}
+
+		status, err := ops.GetStatus(context.Background(), h.Deps)
+		require.NoError(t, err)
+		require.Len(t, status.NeedsAttention, 2)
+		for _, held := range status.NeedsAttention {
+			if held.ID == "op_newer" {
+				assert.Contains(t, held.Remedy, "`morzer apply --resume`")
+			} else {
+				notOffered(t, "status", held.ID, held.Remedy)
+			}
+		}
+
+		// The resume takes the newer, and the gate holds it back over the
+		// older, offering that one no resume.
+		_, err = ops.Apply(context.Background(), h.Deps, ops.Options{Resume: true})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "op_older")
+		notOffered(t, "the gate", "op_older", domain.AsError(err).Hint)
+	})
+
+	// The journal orders two that started in the same second by which
+	// reached it first, the order a resume reads; clearing the older writes
+	// it last, which puts it first in the order operations last ran.
+	t.Run("two crashed applies started in one second, the older cleared", func(t *testing.T) {
+		h := appliedHarness(t)
+		at := domain.NewTime(time.Now().Add(time.Hour))
+		for _, id := range []string{"op_older", "op_newer"} {
+			require.NoError(t, h.Deps.State.AppendOperation(context.Background(), domain.OperationRecord{
+				SchemaVersion: domain.OperationSchemaVersion, ID: id, Type: domain.OpTypeApply,
+				Status: domain.StatusRunning, StartedAt: at,
+			}))
+		}
+		_, err := ops.ClearIntervention(context.Background(), h.Deps, "op_older")
+		require.NoError(t, err)
+
+		status, err := ops.GetStatus(context.Background(), h.Deps)
+		require.NoError(t, err)
+		require.Len(t, status.NeedsAttention, 1)
+		require.Equal(t, "op_newer", status.NeedsAttention[0].ID)
+		assert.Contains(t, status.NeedsAttention[0].Remedy, "`morzer apply --resume`",
+			"status offered no resume to the record a resume continues")
+
+		// Which it does: the resume takes op_newer, and refuses it only
+		// for the steps a hand-built record lacks.
+		_, err = ops.Apply(context.Background(), h.Deps, ops.Options{Resume: true})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "operation op_newer journaled 0 steps")
+	})
+
+	t.Run("a crashed apply a newer one finished after", func(t *testing.T) {
+		h := appliedHarness(t)
+		at := time.Now().Add(time.Hour)
+		for _, rec := range []domain.OperationRecord{
+			{ID: "op_crashed", Status: domain.StatusRunning, StartedAt: domain.NewTime(at)},
+			{ID: "op_finished", Status: domain.StatusSucceeded, StartedAt: domain.NewTime(at.Add(time.Minute))},
+		} {
+			rec.SchemaVersion, rec.Type = domain.OperationSchemaVersion, domain.OpTypeApply
+			require.NoError(t, h.Deps.State.AppendOperation(context.Background(), rec))
+		}
+
+		status, err := ops.GetStatus(context.Background(), h.Deps)
+		require.NoError(t, err)
+		require.Len(t, status.NeedsAttention, 1)
+		notOffered(t, "status", "op_crashed", status.NeedsAttention[0].Remedy)
+	})
+
+	t.Run("a restore a newer one finished after", func(t *testing.T) {
+		h, inst, _ := restoreHarness(t)
+		held, _ := interruptRestore(t, h, inst, ports.RestoreVolumes, ops.RestoreOptions{})
+		_, err := ops.Restore(context.Background(), h.Deps, ops.RestoreOptions{
+			Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID,
+		})
+		require.NoError(t, err)
+		id := held.Record.ID
+
+		status, err := ops.GetStatus(context.Background(), h.Deps)
+		require.NoError(t, err)
+		require.Len(t, status.NeedsAttention, 1)
+		require.Equal(t, id, status.NeedsAttention[0].ID)
+		notOffered(t, "status", id, status.NeedsAttention[0].Remedy)
+
+		_, err = ops.Apply(context.Background(), h.Deps, ops.Options{})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), id)
+		notOffered(t, "the gate", id, domain.AsError(err).Hint)
+
+		doctor, err := ops.Doctor(context.Background(), h.Deps)
+		require.NoError(t, err)
+		notOffered(t, "doctor", id, findCheck(t, doctor, "config.operations").Remedy)
+
+		// What a resume would have done.
+		_, err = resumeRestore(h, inst)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "no interrupted restore operation to resume")
+	})
 }

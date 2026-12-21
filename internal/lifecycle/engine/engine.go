@@ -492,9 +492,9 @@ func (e *Engine) handleFailure(
 		}
 		rec.Error = domain.ManualIntervention(failure, format, args...).
 			WithOp(op.ID, stepIDAt(op, failedIdx)).
-			WithHint("the steps before it were left as they are rather than rolled back. Run " +
-				"`morzer doctor`, repair the cause, and clear the flag with " +
-				"`morzer status --clear-intervention`.")
+			WithHint("the steps before it were left as they are rather than rolled back. Run "+
+				"`morzer doctor`, repair the cause, and clear the flag with "+
+				"`morzer status --clear-intervention=%s`.", rec.ID)
 	}
 
 	switch {
@@ -509,8 +509,9 @@ func (e *Engine) handleFailure(
 				"step %q failed after making changes it cannot undo%s",
 				op.Steps[failedIdx].ID, alsoUndone(undone)).
 				WithOp(op.ID, op.Steps[failedIdx].ID).
-				WithHint("run `morzer doctor` for the current state, then repair manually. " +
-					"The operation stays flagged until you clear it with `morzer status --clear-intervention`.")
+				WithHint("run `morzer doctor` for the current state, then repair manually. "+
+					"The operation stays flagged until you clear it with "+
+					"`morzer status --clear-intervention=%s`.", rec.ID)
 		case noReturnIdx >= 0:
 			pastNoReturn(undone)
 		case compensated:
@@ -728,8 +729,8 @@ func (e *Engine) resumePoint(op Operation, opts Options, rec *domain.OperationRe
 			return 0, domain.Usage(
 				"cannot resume: step %q was %s when the operation stopped and is not safe to repeat",
 				op.Steps[idx].ID, prev.Status).
-				WithHint("run `morzer doctor`, repair manually, then acknowledge the record " +
-					"with `morzer status --clear-intervention` and start a fresh operation")
+				WithHint("run `morzer doctor`, repair manually, then acknowledge the record "+
+					"with `morzer status --clear-intervention=%s` and start a fresh operation", prior.ID)
 		}
 	}
 

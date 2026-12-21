@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -174,4 +175,51 @@ func TestDoctorDoesNotReportNoIdentityAsideWhenItCannotLook(t *testing.T) {
 		}
 	}
 	t.Fatal("doctor ran no secrets.identity-aside check")
+}
+
+// An import stopped after the move is finished by running it again, and doctor
+// names its record where it says to clear it: the bare clear acknowledges the
+// first record held, which beside another is not necessarily this one (#877).
+// The record named is the one whose journal says it moved a file found aside;
+// with none, doctor names no record and leaves it to status.
+func TestDoctorNamesTheImportItSaysToClear(t *testing.T) {
+	for name, tc := range map[string]struct {
+		moved  bool
+		remedy string
+	}{
+		"the import that moved it":   {moved: true, remedy: "`morzer status --clear-intervention=op_moved`"},
+		"no import that says it did": {remedy: "as `morzer status` names it"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.install()
+			ctx := context.Background()
+			aside := h.Deps.Paths.AgeIdentityFile() + ".lowered-20261210T000000Z"
+			require.NoError(t, os.WriteFile(aside, []byte("kept"), 0o400))
+			moved := domain.OperationRecord{
+				SchemaVersion: domain.OperationSchemaVersion, ID: "op_moved", Type: domain.OpTypeImport,
+				Status: domain.StatusInterrupted, StartedAt: domain.NewTime(time.Now()),
+				Steps: []domain.StepRecord{{ID: "move-identity-aside", Status: domain.StepSucceeded,
+					NoReturn: "the machine identity was moved aside to " + aside}},
+			}
+			if tc.moved {
+				moved.Flags = map[string]string{"identity_aside": aside}
+			}
+			// A newer import, stopped before any move, is the first held.
+			for _, rec := range []domain.OperationRecord{moved, {
+				SchemaVersion: domain.OperationSchemaVersion, ID: "op_other", Type: domain.OpTypeImport,
+				Status: domain.StatusRunning, StartedAt: domain.NewTime(time.Now().Add(time.Minute)),
+			}} {
+				require.NoError(t, h.Deps.State.AppendOperation(ctx, rec))
+			}
+
+			report, err := ops.Doctor(ctx, h.Deps)
+			require.NoError(t, err)
+			check := findCheck(t, report, "secrets.identity-aside")
+			assert.Equal(t, string(events.CheckWarn), check.Status, "%s", check.Message)
+			assert.Contains(t, check.Message, "did not finish")
+			assert.Contains(t, check.Remedy, tc.remedy)
+			assert.NotContains(t, check.Remedy, "op_other", "doctor named an import that moved nothing")
+		})
+	}
 }

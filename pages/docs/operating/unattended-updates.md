@@ -218,7 +218,7 @@ saying the release did not install until something changes:
 While an operation is flagged for manual intervention, a tick does nothing at
 all: it fetches nothing, installs nothing, and fails with the same refusal
 `update` gives, naming the operation. Clear the flag with `morzer status
---clear-intervention` once the machine is repaired.
+--clear-intervention=<id>` once the machine is repaired.
 
 ## Dev mode: a machine that is a sandbox from birth
 

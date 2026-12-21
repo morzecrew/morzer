@@ -777,9 +777,9 @@ func withUpdateParameters(inst domain.Installation, staged domain.Release, opts 
 			slices.Sort(changed)
 			return inst, nil, nil, domain.Usage("the values pending for %s changed since the interrupted update took them",
 				strings.Join(changed, ", ")).
-				WithHint("run `morzer update` without --resume to take the values pending now; " +
-					"if it is refused over the interrupted run, write that off first with " +
-					"`morzer status --clear-intervention`")
+				WithHint("run `morzer update` without --resume to take the values pending now; "+
+					"if it is refused over the interrupted run, write that off first with "+
+					"`morzer status --clear-intervention=%s`", prior.ID)
 		}
 	}
 	if len(given) == 0 {

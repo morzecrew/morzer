@@ -226,7 +226,8 @@ error: update failed at step "health-checks", after step "migrate" made it
 ```
 
 - **Forward.** Fix the cause, clear the flag with `morzer status
-  --clear-intervention`, and run `morzer update --to 1.3.0`. Its migrations find
+  --clear-intervention=<id>`, naming the update as its hint does, and run
+  `morzer update --to 1.3.0`. Its migrations find
   the database already current, and the update finishes.
 - **Back.** Restore the backup the update took before it started. That is a
   decision about your data, which is why the manager does not make it for you.

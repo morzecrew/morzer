@@ -987,7 +987,7 @@ func restoreLeftBehind(rec domain.OperationRecord, err error, installationID str
 	// Past the point, the restore holds either back until it is cleared
 	// (#810).
 	if rec.PointOfNoReturn() != "" {
-		command = "`morzer status --clear-intervention` and then " + command
+		command = "`morzer status --clear-intervention=" + rec.ID + "` and then " + command
 	}
 	recovery := fmt.Sprintf("Finish it with `morzer restore --resume --force --confirm %s`. "+
 		"%s starts the current release instead and abandons the restore, which cannot "+

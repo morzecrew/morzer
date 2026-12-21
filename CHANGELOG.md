@@ -201,6 +201,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `status` and the refusal of the next `apply` offered `--resume` for every
+  held operation of a type that has one, though `--resume` continues only the
+  newest operation of its type: beside a newer one, as with two interrupted
+  restores, or after a newer one finished, it continued the other or was
+  refused (#875). They now offer it only for the operation it continues, and
+  any other only `morzer doctor` and `morzer status --clear-intervention=<id>`
+  naming it, but a signing-key rotation beside an abandonment of it that did
+  not finish, which `rotate-signing-key --abandon` ends.
+- `doctor`'s `config.operations` reported the operation a resume was running
+  as unfinished, which `status` does not list (#876). It now reports what
+  `status` lists as needing attention, with the remedy `status` gives the
+  first it names, in place of `morzer <command> --resume`.
+- The messages of a failed or refused operation, of `update`, of a restore
+  that was interrupted and of `doctor`'s `config.operations` and
+  `secrets.identity-aside` told the operator to run the bare
+  `morzer status --clear-intervention`, which acknowledges the first record
+  held and, beside another, not necessarily the one the message is about
+  (#877). Each now names the record, as `--clear-intervention=<id>`.
 - `status` did not list two kinds of operation that hold back the next
   `apply`, `start` and `update` and the start at boot: one left running by a
   process that died, and one interrupted past its point of no return (#856).

@@ -1699,7 +1699,7 @@ func (d *Deps) gateUnfinishedOperations(ctx context.Context, exclude string) err
 	if len(others) == 0 {
 		return nil
 	}
-	res := preflight.NoUnfinishedOperation(others).Run(ctx)
+	res := preflight.NoUnfinishedOperation(others, d.resumes(ctx, nil, others)).Run(ctx)
 	if res.Status != events.CheckFail {
 		return nil
 	}
@@ -1776,6 +1776,57 @@ func (d *Deps) needingAttention(ctx context.Context, recs []domain.OperationReco
 		}
 	}
 	return out
+}
+
+// resumes holds, for each type among held, the record its --resume continues
+// (latestResumable). It is the record NoUnfinishedOperation offers a resume
+// to: one rule for the gate, status and doctor, so none offers a resume to a
+// record it does not continue (#875).
+//
+// recs is the journal as status read it, in the order operations last ran, or
+// nil for a caller that holds only the unfinished records. By start time it
+// names the newest record of a type the journal's own order names, which a
+// resume reads, but for two that started in the same second, which the
+// journal orders by which reached it first and recs does not keep: a clear
+// writes the older last. Only then, or without recs, is the journal read.
+func (d *Deps) resumes(ctx context.Context, recs, held []domain.OperationRecord) map[domain.OperationType]domain.OperationRecord {
+	out := map[domain.OperationType]domain.OperationRecord{}
+	for _, rec := range held {
+		if _, asked := out[rec.Type]; asked {
+			continue
+		}
+		out[rec.Type] = domain.OperationRecord{}
+		// The newest may be one a resume refuses, as it stopped short of
+		// nothing: finished, it is held by nothing, and flagged for a
+		// person, it is offered no resume (NoUnfinishedOperation).
+		next, sure := newestByStart(recs, rec.Type)
+		if !sure {
+			// Nil when the journal cannot be read: no resume offered,
+			// and the clear still is.
+			next, _ = d.latestResumable(ctx, rec.Type)
+		}
+		if next != nil {
+			out[rec.Type] = *next
+		}
+	}
+	return out
+}
+
+// newestByStart is the record of opType in recs that started last, and whether
+// it is the only one that started then; false when recs holds none.
+func newestByStart(recs []domain.OperationRecord, opType domain.OperationType) (*domain.OperationRecord, bool) {
+	var newest *domain.OperationRecord
+	only := false
+	for i := range recs {
+		switch {
+		case recs[i].Type != opType:
+		case newest == nil || recs[i].StartedAt.After(newest.StartedAt.Time):
+			newest, only = &recs[i], true
+		case recs[i].StartedAt.Equal(newest.StartedAt.Time):
+			only = false
+		}
+	}
+	return newest, only
 }
 
 // errUnfinishedOperation is the cause of gateUnfinished's refusal, for a caller

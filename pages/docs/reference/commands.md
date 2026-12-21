@@ -486,7 +486,7 @@ A service that does not come back healthy fails the restart, and nothing is put
 back. It files no attestation: it moves neither a version nor a configuration.
 
 An interrupted restart has no `--resume`. Clear it with
-`morzer status --clear-intervention` and run it again.
+`morzer status --clear-intervention=<id>` and run it again.
 
 To restart everything, use `stop` and `start`.
 
@@ -523,9 +523,14 @@ to stop an operator proceeding as though nothing happened.
 `status` lists, as needing attention, every operation that holds back the next
 `apply`, `start` and `update` and the start at boot: one that ended in exit 12,
 one left running by a process that died, and one interrupted past its point of
-no return. Each says what clears it: its resume where it has one, which
-continues the newest operation of its type, and, unless only a resume may end
-it, `morzer status --clear-intervention=<id>` naming it. An operation still
+no return. Each says what clears it: its resume where it has one, and,
+unless only a resume may end it, `morzer status --clear-intervention=<id>`
+naming it. A resume continues the newest operation of its type, so it is
+offered for that one only: an older one held beside it, or one a newer
+operation of its type finished after, is offered `morzer doctor` and the
+named clear, as the refusal of what it holds back says. A signing-key rotation
+beside the abandonment of it that did not finish is offered
+`rotate-signing-key --abandon`, which ends both. An operation still
 running is not listed, a resume included: the deployment lock names the
 operation a resume continues, as `resumes` in `lock_held_by`.
 `--json` carries them as `needs_attention`, each with `remedy`. The metrics
@@ -597,8 +602,10 @@ naming the checks that warn or fail. A run where every check passes notifies
 nothing. On a Mac, once the outbox is sent, it exits 7 while the engine does
 not answer, and the start at boot runs it once it does; see
 [what runs at boot](../explanation/platforms.md#what-runs-at-boot-and-on-schedule). Every run leaves out of `config.operations` the operation holding the
-deployment lock while it is running, so a backup in progress is not reported as
-unfinished.
+deployment lock while it is running, a resume's included, so a backup in
+progress is not reported as unfinished; `config.operations` reports what
+`status` lists as needing attention, and its remedy is the one `status` gives
+the first it names.
 
 Eleven checks are advisory by design, and warn rather than fail:
 
@@ -1003,7 +1010,7 @@ now has it. A PID that is still running keeps the record, unless its start time
 shows a later process, and so does a holder on another host.
 
 Any other task keeps its record until you clear it with
-`morzer status --clear-intervention`, which records it as `failed`. The task's
+`morzer status --clear-intervention=<id>`, which records it as `failed`. The task's
 container belongs to the runtime and is not stopped with the manager, so a
 restore or a reindex may still be running: check that it has exited first. An
 `apply`, `update`, `restore` or sync converge killed midway is still resumed or

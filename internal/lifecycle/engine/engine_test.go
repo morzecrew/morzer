@@ -1454,3 +1454,57 @@ func TestAFlagAStepSetsIsJournalledWithIt(t *testing.T) {
 		"the flag was not journalled with the operation that failed after it")
 	assert.Equal(t, map[string]string{"task": "restore"}, op.Flags, "the caller's map was written to")
 }
+
+// Every clear the engine says names the record it is about: the bare flag
+// acknowledges the first record held, which beside another is not necessarily
+// this one (#877). A resume keeps its record's id under an operation id of its
+// own, so the record is the one named, not the run.
+func TestEveryClearTheEngineSaysNamesTheRecord(t *testing.T) {
+	const clear = "`morzer status --clear-intervention=op_wreck`"
+	prior := func(status domain.StepStatus, idempotent bool) *domain.OperationRecord {
+		return &domain.OperationRecord{
+			ID: "op_wreck", Type: domain.OpTypeApply, Status: domain.StatusInterrupted,
+			StartedAt: domain.NewTime(time.Now()),
+			Steps:     []domain.StepRecord{{ID: "a", Status: status, Idempotent: idempotent}},
+		}
+	}
+	for name, tc := range map[string]struct {
+		step  func(tr *tracker) Step
+		prior *domain.OperationRecord
+	}{
+		"a step that cannot undo what it changed": {
+			step: func(tr *tracker) Step {
+				s := step(tr, "a", true, false)
+				s.RequiresInterventionOnFailure = true
+				return s
+			},
+			prior: prior(domain.StepPending, true),
+		},
+		"a step that fails past the point of no return": {
+			step: func(tr *tracker) Step {
+				s := step(tr, "a", false, false)
+				s.Execute = func(ctx context.Context, st *State) error {
+					st.PassPointOfNoReturn("the data is half written")
+					return errors.New("injected: the disk filled")
+				}
+				return s
+			},
+			prior: prior(domain.StepPending, true),
+		},
+		"a resume refused over a step not safe to repeat": {
+			step:  func(tr *tracker) Step { return step(tr, "a", false, true) },
+			prior: prior(domain.StepRunning, false),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			eng, _, _ := newEngine()
+			op := operation(tc.step(&tracker{}))
+			op.ID = "op_resume"
+
+			_, err := eng.Run(context.Background(), op, Options{Resume: true, Prior: tc.prior})
+
+			require.Error(t, err)
+			assert.Contains(t, domain.AsError(err).Hint, clear)
+		})
+	}
+}
