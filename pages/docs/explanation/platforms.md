@@ -309,8 +309,9 @@ A schedule takes the forms launchd runs exactly; see
 - **On the machine**, `doctor` warns `runtime.engine-version` when Docker
   Desktop is a release the acceptance run did not pass on.
 - **The launchd runtime** is tested on every change against stand-ins for
-  `launchctl` and `dscl`, which run nothing. No acceptance run on a Mac has
-  covered it yet, so no native installation is verified on Apple silicon.
+  `launchctl` and `dscl`, which run nothing. The acceptance run on a Mac also
+  installs a release launchd runs natively, and stops and starts it, once
+  with a service held by hand.
 - **On Windows**, every change runs the Windows halves of the unit tests, the
   Task Scheduler adapter and the scm runtime against a hosted Windows runner's
   real Task Scheduler and Service Control Manager, and `install.ps1`. Every
