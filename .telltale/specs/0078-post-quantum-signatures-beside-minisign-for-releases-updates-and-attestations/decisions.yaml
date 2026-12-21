@@ -422,3 +422,59 @@ decisions:
   text: |-
     Refines decisions 24 and 33 for a product bundle. Where an installation requires a signature (require_signature, or init's --signing-key) and trusts a key of an ML-DSA suite, init and update refuse a bundle with no signature of that suite that verifies against a trusted key: 'a signature is required and a <suite> release key is trusted, but there is no PQSUMS.sigs' (or '... but PQSUMS.sigs carries no <suite> signature'), exit as a validation error, the hint naming release trust remove. With require_signature off, or no ML-DSA key trusted, an absent set changes nothing. The channel index and the release.require_pq setting of decision 10 are unchanged.
   from: p0#3
+- id: 105
+  grade: ASSUMED
+  text: |-
+    refines decision 100: a machine writes identity.json with no .minisig or .sigs beside it; readers check it only through the row's identity_digest, which the row's signature covers.
+  from: p0#5
+- id: 106
+  grade: ASSUMED
+  text: |-
+    refines decision 102: a schema 10 row unchanged but for published_at, and with the same signatures beside it, is left on a target only while its age plus the interval plus a third of the interval is less than the heartbeat, and never with --force; a row of schema 9 or older is written at every run.
+  from: p0#6
+- id: 107
+  grade: ASSUMED
+  text: |-
+    on an object store, identity.json is written before the row that names it when the row on the target names another identity or was written by another schema or in an earlier UTC hour, with --force, or when the row there could not be read, and a target that refuses it does not get the row; facts are sent the same way, and only with a row write, so under a heartbeat they are refreshed at the first row write of each hour. On a git target the facts and the identity are in every commit of a machine's fleet ref, which costs nothing on the wire once the repository holds them.
+  from: p0#13
+- id: 108
+  grade: ASSUMED
+  text: |-
+    A machine writes one identity object, `fleet/<product>/<installation-id>/identity.json`, not one per digest. A row write that fails after the identity changed leaves the row on that target naming a digest the new identity does not match, so that row is a problem until the target's next successful publish, at the next timer run at the earliest. If the identity changes back within the same UTC hour, that publish does not send it again, since the row there still names it from that hour, and writes the row beside the newer identity object; the mismatch then lasts until a row write in a later UTC hour sends the identity, later still while a heartbeat leaves the row in place. Naming identities by their digest, which needs a new schema, a reader a release ahead (RFC 0076 decision 2) and pruning, waits until such a failure is seen to matter.
+  from: p0#14
+  history:
+  - at: "2026-12-21T06:03:04Z"
+    field: text
+    was: |-
+      A machine writes one identity object, `fleet/<product>/<installation-id>/identity.json`, not one per digest. A row write that fails after the identity changed leaves the row on that target naming a digest the new identity does not match, so that row is a problem until the target's next successful publish, at the next timer run at the earliest. Naming identities by their digest, which needs a new schema, a reader a release ahead (RFC 0076 decision 2) and pruning, waits until such a failure is seen to matter.
+    why: |-
+      corrected to what the code does, from #888's review: a same-hour revert leaves the mismatch until a later hour; the author's ruling of 2026-12-21 stands
+- id: 109
+  grade: ASSUMED
+  text: |-
+    fleet.heartbeat is a local setting only, with no field in the desired-state document; it is kept as policy.fleet_heartbeat in installation schema 32, migrated from 31; it is a duration of at least 1m and of at least the fleet interval, checked when a command changes the heartbeat or the interval; it is in force only while the fleet timer runs on an interval shorter than it, and only a schema 10 row states it.
+  from: p0#8
+- id: 110
+  grade: ASSUMED
+  text: |-
+    network.sync_repository allows a row that states a heartbeat its heartbeat plus a fleet period before it warns, and a row that states none two periods, as before; it compares by subtracting, so a long heartbeat cannot overflow.
+  from: p0#9
+- id: 111
+  grade: ASSUMED
+  text: |-
+    for a schema 10 row, fleet ls takes the key it names a row signed by another key with from the identity object its identity_digest names; a 0.26.0 reader reports such a row as unverifiable.
+  from: p0#10
+- id: 112
+  grade: ASSUMED
+  text: |-
+    fleet publish --json gives a target whose row was left in place an unchanged reason (when that row was written, and the heartbeat), and its row carries the keys filled in beside identity_digest, so the documented roster pipeline that reads them keeps working.
+  from: p0#12
+declined:
+- from: p0#7
+  at: "2026-12-21T05:53:20Z"
+  why: |-
+    superseded by p0#13: a git target gets the facts and the identity in every commit; accepted by the author on 2026-12-21
+- from: p0#11
+  at: "2026-12-21T05:53:21Z"
+  why: |-
+    superseded by p0#14, which states the recovery correctly; accepted by the author on 2026-12-21
