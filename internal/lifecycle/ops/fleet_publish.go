@@ -272,29 +272,39 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 
 	// A row that states a heartbeat is left on each target that took it
 	// whole, while nothing in it changed but published_at, until the
-	// heartbeat would pass before the next run (#723). Judged per target
-	// from this machine's record, so one that refused it is written again.
-	// Never a row that states none: its readers judge it by the interval.
+	// heartbeat could pass before the next run (#723), which may come an
+	// interval and a random delay of up to a third of it later. Judged per
+	// target from this machine's record, so one that refused it is written
+	// again. Never a row that states none: its readers judge it by the
+	// interval.
 	beat, every := inst.FleetHeartbeatInForce(), inst.FleetIntervalInForce().Value
+	next := every + every/3
 	var record map[string]fleetRowWrite
 	var content string
 	if written.Heartbeat != "" {
-		record, content = d.fleetRowWrites(), unchangedRowDigest(written)
+		record, content = d.fleetRowWrites(), unchangedRowDigest(written, len(sig) > 0, len(set) > 0)
 	}
 	noted := false
 	for _, target := range targets {
 		at := domain.BackupPushKey(target.Canonical())
 		if last, ok := record[at]; ok && !opts.Force && last.Digest == content {
-			if age := written.PublishedAt.Sub(last.At.Time); age >= 0 && age+every < beat {
+			if age := written.PublishedAt.Sub(last.At.Time); age >= 0 && age+next < beat {
 				report.Targets = append(report.Targets, FleetPublishTarget{URL: target.String(), Unchanged: fmt.Sprintf(
 					"the row there is this one, written %s, and its heartbeat of %s has not passed",
 					last.At.Time.UTC().Format("2006-01-02T15:04:05Z"), beat)})
 				continue
 			}
 		}
+		// A write that did not complete may have left the target holding
+		// part of this row beside part of the last, so the last is
+		// forgotten there and the next run writes it whole.
 		status := publishTo(target)
-		if record != nil && status.Published && status.Error == "" {
-			record[at] = fleetRowWrite{Digest: content, At: written.PublishedAt}
+		if _, had := record[at]; record != nil && (had || status.Published && status.Error == "") {
+			if status.Published && status.Error == "" {
+				record[at] = fleetRowWrite{Digest: content, At: written.PublishedAt}
+			} else {
+				delete(record, at)
+			}
 			noted = true
 		}
 		report.Targets = append(report.Targets, status)
@@ -443,12 +453,16 @@ type fleetRowWrite struct {
 }
 
 // unchangedRowDigest is the digest of the row's bytes as they are written,
-// published_at aside: two rows with the same one differ in nothing else.
-func unchangedRowDigest(row domain.FleetRow) string {
+// published_at aside, and of which of its signatures went with them: two rows
+// with the same one differ in nothing else, and a row that went without a
+// signature because signing failed is written again once it can be signed.
+func unchangedRowDigest(row domain.FleetRow, signed, set bool) string {
 	row.PublishedAt = domain.Time{}
 	body, _ := json.Marshal(row) // a row always serialises; FleetPublish just did
-	sum := sha256.Sum256(body)
-	return "sha256:" + hex.EncodeToString(sum[:])
+	sum := sha256.New()
+	sum.Write(body)
+	fmt.Fprintf(sum, "\x00signed=%t set=%t", signed, set)
+	return "sha256:" + hex.EncodeToString(sum.Sum(nil))
 }
 
 // fleetRowWrites reads the record noteFleetRowWrites keeps, keyed by the

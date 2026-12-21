@@ -138,7 +138,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fleet.heartbeat`, a machine's own setting: the longest a fleet row that
   changed in nothing but `published_at` is left on a target (#723). The
   timer still runs at `fleet.interval`, and writes such a row, and its
-  signatures, only once the heartbeat would pass before the next run, so a
+  signatures, only once the heartbeat could pass before the next run, so a
   one-minute interval with a fifteen-minute heartbeat writes an unchanged row
   about four times an hour instead of sixty. Each target is judged on its own, and `fleet publish` reports a
   row left in place as `unchanged`; `--force` writes it anyway. It is a

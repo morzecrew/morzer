@@ -232,9 +232,10 @@ func TestAnUnchangedRowWaitsForItsHeartbeat(t *testing.T) {
 	row, _ := publishedRow(t, a.offsite, a.inst)
 	assert.Equal(t, "15m0s", row.Heartbeat)
 	left(t, publish(time.Minute, ops.FleetPublishOptions{}))
-	left(t, publish(13*time.Minute, ops.FleetPublishOptions{}))
-	// The next run would come after the heartbeat has passed.
-	written(t, publish(14*time.Minute, ops.FleetPublishOptions{}))
+	left(t, publish(13*time.Minute+39*time.Second, ops.FleetPublishOptions{}))
+	// The next run may come an interval and a random delay of up to a
+	// third of it later, after the heartbeat has passed.
+	written(t, publish(13*time.Minute+41*time.Second, ops.FleetPublishOptions{}))
 	left(t, publish(15*time.Minute, ops.FleetPublishOptions{}))
 
 	inst := installation(t, a.h)
@@ -350,6 +351,48 @@ func TestARowWhoseSignatureFailedIsWrittenAgain(t *testing.T) {
 	assert.Equal(t, ops.FleetVerified, a.fleetRowStatus(t).Signature)
 }
 
+// A rewrite that does not complete forgets the row written before it: the
+// target may now hold the new row beside the old signature, so the next run
+// writes both rather than calling the row unchanged.
+func TestARewriteThatFailsForgetsTheRowBeforeIt(t *testing.T) {
+	a, at := heartbeatRig(t)
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+
+	objects := a.h.Deps.Objects
+	a.h.Deps.Objects = putFailing{ObjectStore: objects, suffix: "/status.json.minisig"}
+	*at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{TargetOptions: ops.TargetOptions{Options: ops.Options{Force: true}}})
+	require.True(t, report.Targets[0].Published, "the forced row did not reach the target")
+	require.NotEmpty(t, report.Targets[0].Error, "the signature was not refused")
+
+	a.h.Deps.Objects = objects
+	*at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	assert.Empty(t, report.Targets[0].Unchanged, "the row before a failed rewrite was taken to be there")
+	assert.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	assert.Equal(t, ops.FleetVerified, a.fleetRowStatus(t).Signature)
+}
+
+// A row that went unsigned because signing failed is written again once it
+// can be signed, though nothing in it changed.
+func TestARowThatWentUnsignedIsSignedAtTheNextRun(t *testing.T) {
+	a, at := heartbeatRig(t)
+	signer := a.h.Deps.Signer
+	a.h.Deps.Signer = onSign{Signer: signer, comment: "morzer fleet " + a.inst.Product + " " + a.inst.ID,
+		hook: func() error { return assert.AnError }}
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{TargetOptions: ops.TargetOptions{Options: ops.Options{Force: true}}})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	require.False(t, report.Signed, "the row was signed")
+
+	a.h.Deps.Signer = signer
+	*at = at.Add(time.Minute)
+	report = fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	assert.Empty(t, report.Targets[0].Unchanged, "a row that went unsigned was left unsigned")
+	assert.True(t, report.Signed)
+	assert.Equal(t, ops.FleetVerified, a.fleetRowStatus(t).Signature)
+}
+
 // fleet.heartbeat is a duration of at least a minute and of at least the
 // fleet interval, unset by default, which leaves every run writing the row.
 func TestTheFleetHeartbeatSetting(t *testing.T) {
@@ -441,4 +484,15 @@ func TestAGitFleetCommitKeepsTheIdentity(t *testing.T) {
 	clockLater(r.h, 7*time.Minute)
 	assert.Equal(t, events.CheckWarn, doctorCheck(t, r.h, "network.sync_repository").Status,
 		"doctor passed a row older than its heartbeat and a period")
+
+	// A row of schema 9 states no heartbeat and is written at every run, so
+	// doctor allows it two periods, whatever the machine's heartbeat.
+	authorityStates(t, r.h, r.key, domain.FleetSetsSchema)
+	r.h.Deps.Objects = freshObjects(t, r, g)
+	report := fleetPublishTo(t, r.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	require.Empty(t, report.Row.Heartbeat)
+	clockLater(r.h, 10*time.Minute)
+	assert.Equal(t, events.CheckWarn, doctorCheck(t, r.h, "network.sync_repository").Status,
+		"doctor allowed a row that states no heartbeat the machine's")
 }

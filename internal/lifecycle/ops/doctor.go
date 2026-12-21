@@ -1804,10 +1804,11 @@ func (d *Deps) checkSyncRepository(inst domain.Installation) preflight.Check {
 			if period <= 0 {
 				period = time.Hour
 			}
-			// An unchanged row is left there until its heartbeat would
-			// pass before the next run (#723).
+			// A row that states a heartbeat is left there unchanged until
+			// it could pass before the next run (#723); one that states
+			// none is written at every run.
 			limit, ago := 2*period, "two fleet periods"
-			if beat := inst.FleetHeartbeatInForce(); beat > 0 {
+			if beat := row.StatedHeartbeat(); beat > 0 {
 				limit, ago = beat+period, "its heartbeat and a fleet period"
 			}
 			if d.now().Sub(row.PublishedAt.Time) > limit {

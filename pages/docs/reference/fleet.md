@@ -288,10 +288,11 @@ do, so a row re-sent each minute no longer re-sends them.
 
 The machine writes it before the row that names it, and only when the row
 already on the target names another one, as a key rotation makes it, or at the
-first publish of each hour, as it does [facts](desired-state.md#facts), so one
-deleted by hand or by a bucket's lifecycle rule is back within the hour. A
-target whose row could not be read, or a `--force` publish, gets it every
-time. It carries no signature: a reader trusts it through the row's digest
+first write of the row in each hour, as it does [facts](desired-state.md#facts),
+so one deleted by hand or by a bucket's lifecycle rule is back within the hour,
+or within the hour and the [heartbeat](#a-heartbeat) while one leaves the row
+unchanged. A target whose row could not be read, or a `--force` publish, gets
+it every time. It carries no signature: a reader trusts it through the row's digest
 alone. In a [git repository](desired-state.md#in-a-git-repository) it is in
 every commit of the machine's ref, which sends nothing once the repository
 holds it.
@@ -592,11 +593,13 @@ morzer config set fleet.heartbeat=15m
 
 The timer still runs at the interval, and the facts are still refreshed. A row
 is written to a target when anything in it but `published_at` changed since the
-row this machine last wrote there, or when the heartbeat would pass before the
-next run; otherwise `fleet publish` reports the target as `unchanged`, which is
-not an error. Each target is judged on its own, so one that refused the row is
-written to at the next run, and `--force` writes it regardless. The facts go
-with the row, never without it. The machine keeps the digest of what it last
+row this machine last wrote there, when one of its signatures went without it
+then because signing failed, or when the heartbeat could pass before the next
+run, which may come an interval and a random delay of up to a third of it
+later; otherwise `fleet publish` reports the target as `unchanged`, which is
+not an error. Each target is judged on its own, so one that refused the row,
+or took only part of it, is written to at the next run, and `--force` writes
+it regardless. The facts and the identity go with the row, never without it. The machine keeps the digest of what it last
 wrote to each target, and when, in `fleet-rows.json` beside its state;
 deleting it costs one write to each.
 
@@ -606,8 +609,8 @@ writes the row. It is in force only while the timer runs on an interval shorter
 than it, never on `fleet.schedule`, and only in a row of
 [schema 10](#the-authoritys-schema), which states it as `heartbeat`. A reader
 calls such a row stale only once it is older than both its own threshold and
-the heartbeat, and `doctor`'s check of a git `sync.target` allows a row its
-heartbeat and a period old. A row of an older schema is written at every run,
+the heartbeat, and `doctor`'s check of a git `sync.target` allows a row that
+states a heartbeat to be that and a period old, and any other two periods. A row of an older schema is written at every run,
 as its readers judge it by the interval. It is this machine's own setting: no
 document sets it.
 

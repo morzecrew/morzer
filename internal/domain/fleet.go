@@ -1150,7 +1150,7 @@ func (r FleetRow) Bounded() FleetRow {
 	r.IdentityDigest = boundedText(r.IdentityDigest)
 	// Read before it is bounded, so removing a control character cannot turn
 	// text that is no duration into one; kept as the duration it read as.
-	beat := r.heartbeat()
+	beat := r.StatedHeartbeat()
 	r.Heartbeat = ""
 	if beat > 0 {
 		r.Heartbeat = beat.String()
@@ -1216,12 +1216,12 @@ func (r FleetRow) Age(now time.Time) time.Duration {
 // heartbeat too: its machine re-sends a row nothing in which changed only that
 // often (#723).
 func (r FleetRow) Stale(now time.Time, after time.Duration) bool {
-	return after > 0 && r.Age(now) > max(after, r.heartbeat())
+	return after > 0 && r.Age(now) > max(after, r.StatedHeartbeat())
 }
 
-// heartbeat is the row's Heartbeat, zero when it is not a duration of at least
-// MinFleetInterval.
-func (r FleetRow) heartbeat() time.Duration {
+// StatedHeartbeat is the row's Heartbeat, zero when it is not a duration of at
+// least MinFleetInterval.
+func (r FleetRow) StatedHeartbeat() time.Duration {
 	d, err := time.ParseDuration(r.Heartbeat)
 	if err != nil || d < MinFleetInterval {
 		return 0
