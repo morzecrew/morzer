@@ -647,8 +647,16 @@ decisions:
 - id: 139
   grade: ASSUMED
   text: |-
-    Down removes the copies of morzer.exe with the definitions once SCM holds no service of the installation, since nothing runs them then
+    Down removes the copies of morzer.exe with the definitions once SCM holds no service of this installation's tree; another tree's services of the product, and services that have gone, do not keep them
   from: p8#4
+  history:
+  - at: "2026-12-21T01:48:43Z"
+    field: text
+    was: |-
+      Down removes the copies of morzer.exe with the definitions once SCM holds no service of the installation, since nothing runs them then
+    why: |-
+      a removed tree's files must not outlive it while another tree runs the product (#874); accepted by the author on 2026-12-21
+    from: p0#31
 - id: 140
   grade: ASSUMED
   text: |-
@@ -669,6 +677,21 @@ decisions:
   text: |-
     ExitResult.Output is both streams' last lines in the order they arrived where the runtime reads them as they are written (Compose, Quadlet), and stdout's last lines, then stderr's, under a native runtime, whose process writes each stream to its own file; the port's contract says so, and no runtime records the order (#833)
   from: p0#24
+- id: 144
+  grade: ASSUMED
+  text: |-
+    ReleaseHost keeps Morzer.<product> while SCM holds any Morzer.<product>. service.
+  from: p0#27
+- id: 145
+  grade: ASSUMED
+  text: |-
+    ReleaseHost keeps marked users and groups while launchd lists a dev.morzer.<product>. job or such a plist is in /Library/LaunchDaemons.
+  from: p0#28
+- id: 146
+  grade: ASSUMED
+  text: |-
+    a registration whose definition is a file in another installation's tree is that tree's; Up and task runs refuse it (exit 3, naming the tree), and the listings that Down, Stop, Restart, Status, logs and doctor read omit it; a definition in no installation's tree counts as this one's.
+  from: p0#29
 declined:
 - from: p5#10
   at: "2026-12-19T03:07:15Z"

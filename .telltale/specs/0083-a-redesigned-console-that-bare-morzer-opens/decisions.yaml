@@ -489,6 +489,11 @@ decisions:
   text: |-
     Refines decision 33. With a service's log open, moving the Services list's cursor to another service, by key or by click, shows that service's facts and its log, read then, and the breadcrumb names it. Every service's log (opened with l outside the list) stays as it is. On a one-off run's row the preview shows its facts and says its output is not in its service's log. Esc pops to where the log was opened from.
   from: p0#3
+- id: 86
+  grade: ASSUMED
+  text: |-
+    the review names a restore point by what it keeps (its description), and says 'a backup is taken first' only for the pre-update backup.
+  from: p0#14
 declined:
 - from: p3#4
   at: "2026-12-13T19:54:54Z"

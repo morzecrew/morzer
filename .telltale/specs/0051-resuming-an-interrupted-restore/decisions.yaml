@@ -115,7 +115,7 @@ decisions:
 - id: 24
   grade: ASSUMED
   text: |-
-    the gate holds an interrupted record whose journal shows a step that passed the point of no return, and names its resume where that operation has one (apply, update, stop, start, a restore whose journal lets it start again, a signing-key rotation, a secret migration or its --finish); a rotation being abandoned is sent to --abandon instead; otherwise it names morzer doctor and morzer status --clear-intervention, which gives it up.
+    the gate holds an interrupted record whose journal shows a step that passed the point of no return, and names its resume only where that resume continues it (the newest record of its type, as latestResumable picks it; apply, update, stop, start, a restore whose journal lets it start again, a signing-key rotation, a secret migration or its --finish); a rotation being abandoned, and the rotation such an abandonment names, are sent to --abandon instead; otherwise it names morzer doctor and morzer status --clear-intervention=<id>, which gives it up
   from: p0#7
   history:
   - at: "2026-12-20T21:46:40Z"
@@ -124,6 +124,13 @@ decisions:
       the gate holds an interrupted record whose journal shows a step that passed the point of no return, and names its resume where that operation has one (apply, update, stop, start, a restore whose journal lets it start again, a signing-key rotation, a secret migration); otherwise it names morzer doctor and morzer status --clear-intervention, which gives it up.
     why: |-
       corrected to what the code does, from #870's review; the author's ruling of 2026-12-20 stands
+  - at: "2026-12-21T01:48:06Z"
+    field: text
+    was: |-
+      the gate holds an interrupted record whose journal shows a step that passed the point of no return, and names its resume where that operation has one (apply, update, stop, start, a restore whose journal lets it start again, a signing-key rotation, a secret migration or its --finish); a rotation being abandoned is sent to --abandon instead; otherwise it names morzer doctor and morzer status --clear-intervention, which gives it up.
+    why: |-
+      the author chose on 2026-12-21 that status offers --resume only for the record it continues (#875)
+    from: p0#9
 - id: 25
   grade: ASSUMED
   text: |-
@@ -146,6 +153,18 @@ decisions:
   text: |-
     a plain restore refuses another installation's backup before the stop and before the key is asked about, as a return does.
   from: p0#6
+- id: 28
+  grade: ASSUMED
+  text: |-
+    a restore of a backup with no product data restores nothing and exits 0, as spec 63 decision 10 has it; otherwise a restore whose selected components put back nothing of the backup (no held volumes selected, and no database or files selected that a declared restore operation puts back) is refused before anything stops as a backup error (exit 10), naming what the backup holds and the --component that puts it back; a resume that stopped nothing is refused likewise, naming the fresh restore, or none when nothing is restorable; the engine does not ask it, so a resume past the stop finishes.
+  from: p0#8
+  history:
+  - at: "2026-12-21T02:01:08Z"
+    field: text
+    was: |-
+      a restore whose selected components put back nothing of the backup (no held volumes selected, and no database or files selected that a declared restore operation puts back) is refused before anything stops as a backup error (exit 10), naming what the backup holds and the --component that puts it back; a resume that stopped nothing is refused likewise, naming the fresh restore, or none when nothing is restorable; the engine does not ask it, so a resume past the stop finishes.
+    why: |-
+      corrected to what the code does, from #882's review; the author's ruling of 2026-12-21 stands
 declined:
 - from: p0#3
   at: "2026-12-20T20:10:57Z"

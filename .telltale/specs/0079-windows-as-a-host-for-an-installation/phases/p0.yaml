@@ -464,3 +464,35 @@ entries:
   action: departed
   proposal: |-
     ASSUMED: on Windows apply --startup's --timeout bounds its attempts and the waits between them; a retryable failure once the deadline has passed times out as one in the wait (exit 130), never as the attempt's own code.
+- n: 43
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T01:44:47Z"
+  attempt: 1
+  claim: |-
+    a --root tree and the machine's installation of one product shared every runtime-level name: the SCM group and services, launchd labels and their disable overrides, the compose project, the Quadlet unit directory (#871, #872, #873)
+  evidence: internal/adapters/nativehost/held.go:83
+  action: decided
+  proposal: |-
+    ASSUMED: a host runs a product from one tree only: init and each command that brings it up (apply, start, update, rollback, restore, task run), and every render of secrets or configuration, refuse with exit 3 while the runtime (launchd, scm, compose or Quadlet) holds the product for another tree, naming that tree; stop, restart, status, remove, backup, import and configuration reads are not refused, so either tree can always be removed. Decided by the owner on 2026-12-21
+  options:
+  - |-
+    name each registration after its tree under --root: a new persisted naming scheme in four runtimes
+  lean: one tree per product
+- n: 44
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-21T01:44:47Z"
+  attempt: 1
+  claim: |-
+    preflight is a journaled step, and validation runs after render-secrets has created the SCM group, so a refusal of another tree there comes after something was written (#880)
+  evidence: internal/lifecycle/ops/ops.go:1015-1021
+  action: decided
+  proposal: |-
+    ASSUMED: the refusal of another tree runs before the lock, the plan and the journal, at the top of each command that brings the product up, and again in the render of secrets once per operation; a probe that cannot run refuses nothing
+  options:
+  - |-
+    refuse in preflight: the SCM group and the journal entry are already written
+  lean: before the lock

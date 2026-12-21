@@ -482,6 +482,8 @@ ignore it.
 | 8 | Port collisions between installations are a `doctor` warning, not a refusal | Two installations on one machine is supported. Failing `doctor` on a supported configuration teaches operators to ignore `doctor`. |
 | 9 | `ls` at the top level, `installation list` as the alias | The short name is what someone types on an unfamiliar machine; the long one is where the noun hierarchy puts it. Both, because the cost is one line. |
 
+Rows decided after this table are in [decisions.yaml](decisions.yaml), numbered on their own: its row 1 is not decision 1 above.
+
 ## 12. Phasing
 
 - **P1 — The refusal.** Return the candidate list from discovery, refuse with it,
