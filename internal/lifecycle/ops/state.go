@@ -133,6 +133,18 @@ func readsFleetSchema(managerVersion string) bool {
 	return err == nil && v.GreaterThan(lastManagerWithoutFleetSchema)
 }
 
+// firstManagerReadingCompressed is the first release that reads a document
+// compressed before it was encrypted (#748).
+var firstManagerReadingCompressed = domain.MustParseVersion("0.26.0")
+
+// readsCompressedDocuments reports whether a row's manager reads a compressed
+// document. A version that does not parse, a dev build's 0.0.0, and a
+// prerelease of 0.26.0 are taken not to: a plain document reads everywhere.
+func readsCompressedDocuments(managerVersion string) bool {
+	v, err := domain.ParseVersion(managerVersion)
+	return err == nil && !v.LessThan(firstManagerReadingCompressed)
+}
+
 // StatePublish encrypts a document to one installation and writes it, with its
 // signature, where that installation looks.
 func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (StatePublishReport, error) {
@@ -256,6 +268,13 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 		report.FleetSchema, opts.Document)
 	if _, _, err := ParseDesiredState(plain); err != nil {
 		return report, err
+	}
+	// Compressed only for a manager whose row shows it reads it, a release
+	// after the one that shipped the reader (RFC 0076 decision 2, #726).
+	if readsCompressedDocuments(row.ManagerVersion) {
+		if plain, err = compressedDocument(plain); err != nil {
+			return report, err
+		}
 	}
 	var sealed bytes.Buffer
 	if err := agecrypt.Encrypt(&sealed, bytes.NewReader(plain), append([]string{row.AgeRecipient}, opts.Recipients...)); err != nil {

@@ -138,6 +138,19 @@ func decompressedDocument(data []byte) ([]byte, error) {
 	return out, nil
 }
 
+// compressedDocument is a document as `state publish` writes it to a manager
+// that reads one compressed: one zstd frame, written whole, which states its
+// content's size and asks for no window past it, the content ParseDesiredState
+// has held to ChangeDocumentLimit.
+func compressedDocument(plain []byte) ([]byte, error) {
+	enc, err := zstd.NewWriter(nil, zstd.WithEncoderConcurrency(1))
+	if err != nil {
+		return nil, domain.Internal(err, "cannot start a zstd encoder")
+	}
+	defer func() { _ = enc.Close() }()
+	return enc.EncodeAll(plain, nil), nil
+}
+
 // ParseDesiredState reads a decrypted desired-state document: the envelope,
 // and the change, which is a change document's body and is read by the same
 // rules. Every envelope field but fleet_schema is required. A document

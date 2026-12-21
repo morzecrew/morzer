@@ -71,8 +71,9 @@ state/<product>/<installation-id>/<serial>.age.minisig
   [fleet row](fleet.md#what-the-row-carries) carries. A machine on 0.26 or
   later also reads a document compressed with zstd before it was encrypted,
   held to the same 1 MiB once decompressed, and refuses one that does not
-  decompress as invalid. `state publish` does not compress yet: it will, a
-  release later, only for machines whose row shows a manager that reads it.
+  decompress as invalid. `state publish` compresses the document before it
+  encrypts it when the machine's row shows a manager at 0.26.0 or later, and
+  writes it plain to any other.
 - **`<serial>.age.minisig`** is a minisign signature over the ciphertext, whose
   trusted comment names the document in the clear:
 

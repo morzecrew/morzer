@@ -138,6 +138,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `state publish` compresses a desired-state document with zstd before it
+  encrypts it, for a machine whose fleet row shows a manager at 0.26.0 or
+  later, the first that reads one; any other gets it plain, as before (#726).
+  A document of long text parameters takes a few times less room on the
+  target, and one near 1 MiB that was refused as over the 1 MiB a machine
+  reads can now be sent.
 - A command the console runs, a backup, a restart, an update or a rollback,
   runs in the console instead of taking over the terminal: a panel shows its
   steps as they go, how far it is and about how long is left, and at the end

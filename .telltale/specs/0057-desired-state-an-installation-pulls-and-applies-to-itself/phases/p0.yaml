@@ -7,3 +7,21 @@ entries:
 - n: 1
   at: "2026-12-13T00:59:33Z"
   audit: "8 LOCKED rows: 8 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 2
+  decision: 60
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T02:23:01Z"
+  attempt: 1
+  claim: |-
+    row 60 ships the reader alone and leaves #726 open for the writer; the reader shipped in 0.26.0, so the writer lands a release after it, as RFC 0076 decision 2 asks
+  evidence: internal/lifecycle/ops/state.go:268-275
+  action: departed
+  proposal: |-
+    ASSUMED: state publish compresses the document with zstd, one frame stating its content's size, before it encrypts it, when the machine's row shows a manager at 0.26.0 or later; a version that does not parse, a dev build's 0.0.0 and a 0.26.0 prerelease get it plain, as does any older manager
+  options:
+  - |-
+    compress only when it makes the document smaller: a branch for a frame overhead of a few bytes
+  - |-
+    gate on the row's fleet schema: no schema was bumped for the reader, so the version is what says it reads one
+  lean: compress for 0.26.0 and later
