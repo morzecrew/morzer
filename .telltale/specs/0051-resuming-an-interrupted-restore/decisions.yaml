@@ -156,8 +156,15 @@ decisions:
 - id: 28
   grade: ASSUMED
   text: |-
-    a restore whose selected components put back nothing of the backup (no held volumes selected, and no database or files selected that a declared restore operation puts back) is refused before anything stops as a backup error (exit 10), naming what the backup holds and the --component that puts it back; a resume that stopped nothing is refused likewise, naming the fresh restore, or none when nothing is restorable; the engine does not ask it, so a resume past the stop finishes.
+    a restore of a backup with no product data restores nothing and exits 0, as spec 63 decision 10 has it; otherwise a restore whose selected components put back nothing of the backup (no held volumes selected, and no database or files selected that a declared restore operation puts back) is refused before anything stops as a backup error (exit 10), naming what the backup holds and the --component that puts it back; a resume that stopped nothing is refused likewise, naming the fresh restore, or none when nothing is restorable; the engine does not ask it, so a resume past the stop finishes.
   from: p0#8
+  history:
+  - at: "2026-12-21T02:01:08Z"
+    field: text
+    was: |-
+      a restore whose selected components put back nothing of the backup (no held volumes selected, and no database or files selected that a declared restore operation puts back) is refused before anything stops as a backup error (exit 10), naming what the backup holds and the --component that puts it back; a resume that stopped nothing is refused likewise, naming the fresh restore, or none when nothing is restorable; the engine does not ask it, so a resume past the stop finishes.
+    why: |-
+      corrected to what the code does, from #882's review; the author's ruling of 2026-12-21 stands
 declined:
 - from: p0#3
   at: "2026-12-20T20:10:57Z"

@@ -7,13 +7,27 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    a plain rollback sets CompensateInterrupted and has a restore-point after preflight and load-secrets and before point-to-previous; its undo renders the newer release's secrets and, once the older release's services were touched, brings the newer release up and waits for its health checks; a failed bring-back ends at requires-manual-intervention (exit 12).
+    a plain rollback sets CompensateInterrupted and has a restore-point after preflight and load-secrets and before point-to-previous; its undo puts the newer release's secrets back when its services were running (with nothing running, the render's undo removes the rendered secrets and the restore point renders none) and, once the older release's services were touched, brings the newer release up and waits for its health checks; a failed bring-back ends at requires-manual-intervention (exit 12).
   from: p0#1
+  history:
+  - at: "2026-12-21T02:01:07Z"
+    field: text
+    was: |-
+      a plain rollback sets CompensateInterrupted and has a restore-point after preflight and load-secrets and before point-to-previous; its undo renders the newer release's secrets and, once the older release's services were touched, brings the newer release up and waits for its health checks; a failed bring-back ends at requires-manual-intervention (exit 12).
+    why: |-
+      corrected to what the code does, from #882's review; the author's ruling of 2026-12-21 stands
 - id: 2
   grade: ASSUMED
   text: |-
-    a plain rollback keeps its render's copies in memory only: it never resumes, and point-to-previous writes the operation's own ID into the record before the render, which record-state writes again, so copies on disk would outlive the commit.
+    a plain rollback keeps its undo copies of what its render replaces in memory only: it never resumes, and point-to-previous writes the operation's own ID into the record before the render, which record-state writes again, so copies on disk would outlive the commit. The copy RFC 0048 keeps of a file no installed release rendered is separate, and is written under the data directory as before.
   from: p0#2
+  history:
+  - at: "2026-12-21T02:01:07Z"
+    field: text
+    was: |-
+      a plain rollback keeps its render's copies in memory only: it never resumes, and point-to-previous writes the operation's own ID into the record before the render, which record-state writes again, so copies on disk would outlive the commit.
+    why: |-
+      corrected to what the code does, from #882's review; the author's ruling of 2026-12-21 stands
 - id: 3
   grade: ASSUMED
   text: |-

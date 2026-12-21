@@ -128,3 +128,7 @@ entries:
   at: "2026-12-21T01:44:47Z"
   note: |-
     Fix #876 and #877 (#879): doctor's config.operations reports exactly what status lists, read from the lock before the journal, so a resume running now is not counted, with status's remedy for the first record; secrets.identity-aside names only the unfinished import whose record says it moved the file found aside. No row governs either.
+- n: 11
+  at: "2026-12-21T02:01:13Z"
+  note: |-
+    Correction to p0#10 (#882's review): doctor's config.operations reports from the records status lists, not all of them: those that require manual intervention when any is held, and otherwise those that did not finish (internal/lifecycle/ops/doctor.go, checkUnfinishedOperations); status lists both.
