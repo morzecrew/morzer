@@ -4286,7 +4286,7 @@ one behind an inactive profile; the refusal lists the services it does start.
 A service that does not come back healthy fails the restart, and nothing is put
 back. It files no attestation: it moves neither a version nor a configuration.</p>
 <p>An interrupted restart has no <code>--resume</code>. Clear it with
-<code>morzer status --clear-intervention</code> and run it again.</p>
+<code>morzer status --clear-intervention=&lt;id&gt;</code> and run it again.</p>
 <p>To restart everything, use <code>stop</code> and <code>start</code>.</p>
 <h2 id="status">status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h2>
 <p>Shows what is deployed, which services are up, the last backup, the last
@@ -4331,9 +4331,14 @@ to stop an operator proceeding as though nothing happened.</p>
 <p><code>status</code> lists, as needing attention, every operation that holds back the next
 <code>apply</code>, <code>start</code> and <code>update</code> and the start at boot: one that ended in exit 12,
 one left running by a process that died, and one interrupted past its point of
-no return. Each says what clears it: its resume where it has one, which
-continues the newest operation of its type, and, unless only a resume may end
-it, <code>morzer status --clear-intervention=&lt;id&gt;</code> naming it. An operation still
+no return. Each says what clears it: its resume where it has one, and,
+unless only a resume may end it, <code>morzer status --clear-intervention=&lt;id&gt;</code>
+naming it. A resume continues the newest operation of its type, so it is
+offered for that one only: an older one held beside it, or one a newer
+operation of its type finished after, is offered <code>morzer doctor</code> and the
+named clear, as the refusal of what it holds back says. A signing-key rotation
+beside the abandonment of it that did not finish is offered
+<code>rotate-signing-key --abandon</code>, which ends both. An operation still
 running is not listed, a resume included: the deployment lock names the
 operation a resume continues, as <code>resumes</code> in <code>lock_held_by</code>.
 <code>--json</code> carries them as <code>needs_attention</code>, each with <code>remedy</code>. The metrics
@@ -4392,8 +4397,10 @@ naming the checks that warn or fail. A run where every check passes notifies
 nothing. On a Mac, once the outbox is sent, it exits 7 while the engine does
 not answer, and the start at boot runs it once it does; see
 <a href="../../explanation/platforms/#what-runs-at-boot-and-on-schedule">what runs at boot</a>. Every run leaves out of <code>config.operations</code> the operation holding the
-deployment lock while it is running, so a backup in progress is not reported as
-unfinished.</p>
+deployment lock while it is running, a resume's included, so a backup in
+progress is not reported as unfinished; <code>config.operations</code> reports what
+<code>status</code> lists as needing attention, and its remedy is the one <code>status</code> gives
+the first it names.</p>
 <p>Eleven checks are advisory by design, and warn rather than fail:</p>
 <table>
 <thead>
@@ -4995,7 +5002,7 @@ process running it has exited: its PID is no longer running, or a later process
 now has it. A PID that is still running keeps the record, unless its start time
 shows a later process, and so does a holder on another host.</p>
 <p>Any other task keeps its record until you clear it with
-<code>morzer status --clear-intervention</code>, which records it as <code>failed</code>. The task's
+<code>morzer status --clear-intervention=&lt;id&gt;</code>, which records it as <code>failed</code>. The task's
 container belongs to the runtime and is not stopped with the manager, so a
 restore or a reindex may still be running: check that it has exited first. An
 <code>apply</code>, <code>update</code>, <code>restore</code> or sync converge killed midway is still resumed or

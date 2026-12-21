@@ -3058,7 +3058,8 @@ that match the database. The error names the two ways on:</p>
 </code></pre></div>
 <ul>
 <li><strong>Forward.</strong> Fix the cause, clear the flag with <code>morzer status
-  --clear-intervention</code>, and run <code>morzer update --to 1.3.0</code>. Its migrations find
+  --clear-intervention=&lt;id&gt;</code>, naming the update as its hint does, and run
+  <code>morzer update --to 1.3.0</code>. Its migrations find
   the database already current, and the update finishes.</li>
 <li><strong>Back.</strong> Restore the backup the update took before it started. That is a
   decision about your data, which is why the manager does not make it for you.</li>

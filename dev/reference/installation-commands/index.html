@@ -3370,7 +3370,8 @@ migration: remove them once no backup you keep needs them.</p>
 operation needing intervention, and every other operation waits. Run the same
 import again with <code>--force</code>: it finds no identity to move, makes the key in the
 export's suite and adopts the state. Then clear the flag with
-<code>morzer status --clear-intervention</code>.</p>
+<code>morzer status --clear-intervention=&lt;id&gt;</code>, naming the import that stopped, as
+<code>doctor</code> does.</p>
 <h4 id="what-it-does-not-do">What it does not do<a class="headerlink" href="#what-it-does-not-do" title="Permanent link">&para;</a></h4>
 <p>It restores identity, not software, and not data. After importing:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>update<span class="w"> </span>&lt;bundle&gt;<span class="w">                        </span><span class="c1"># the export records which version</span>

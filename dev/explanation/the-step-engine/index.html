@@ -2683,7 +2683,7 @@ its reason. A later failure then undoes only what came after it, ends at
 <code>requires-manual-intervention</code>, and the reason is in the error and the journal.
 An operation interrupted past it is journaled <code>interrupted</code>, as any is, but
 holds the next one back, as a crashed one does, until <code>--resume</code> finishes it or
-<code>status --clear-intervention</code> gives it up.</p>
+<code>status --clear-intervention=&lt;id&gt;</code> gives it up.</p>
 <h2 id="the-distinction-that-matters-most">The distinction that matters most<a class="headerlink" href="#the-distinction-that-matters-most" title="Permanent link">&para;</a></h2>
 <p>Three outcomes that a lesser design would collapse into "error":</p>
 <table>

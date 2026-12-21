@@ -2794,7 +2794,7 @@ as a restore's does, and one interrupted there, or whose process died, is
 finished with <code>morzer restore --resume --force --confirm &lt;installation-id&gt;</code>.
 Until then, <code>apply</code>, <code>start</code> and the start at boot are held back, since they
 would start the release the pointer names over the older data; <code>morzer status
---clear-intervention</code> gives the return up. The journal records it as a
+--clear-intervention=&lt;id&gt;</code> gives the return up. The journal records it as a
 <code>restore</code> that names the release it returned to.</p>
 <p>A plain <code>morzer restore</code> is the other way: it puts a backup back under the
 <em>currently installed</em> release and runs that release's migrations over it, so the
