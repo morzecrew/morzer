@@ -307,8 +307,15 @@ decisions:
 - id: 72
   grade: ASSUMED
   text: |-
-    a --root tree's system.boot-steps passes and states it runs none of the release's steps, naming them, and apply does not warn.
+    a --root tree's system.boot-steps passes and states it runs none of the release's steps, naming those that apply to the installation's selected profiles and platform, and apply does not warn.
   from: p0#7
+  history:
+  - at: "2026-12-21T02:02:03Z"
+    field: text
+    was: |-
+      a --root tree's system.boot-steps passes and states it runs none of the release's steps, naming them, and apply does not warn.
+    why: |-
+      corrected to what the code does, from #882's review; the author's ruling of 2026-12-21 stands
 declined:
 - from: p0#2
   at: "2026-12-13T01:36:54Z"

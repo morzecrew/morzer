@@ -7,12 +7,18 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    ls --json gives the installation_id of each installation whose state can be read (a row whose state will not load has none), and the table has an id column that is never dropped or shortened; on a terminal too narrow for it the row runs long, and at 80 columns the path is left out.
+    ls --json gives the installation_id of each installation whose state can be read (a row whose state will not load has none), and the table has an id column that is never dropped or shortened; on a terminal too narrow for it the row runs long, and the path is left out when the table does not fit.
   from: p0#1
   history:
   - at: "2026-12-21T02:01:07Z"
     field: text
     was: |-
       ls --json gives each installation's installation_id, and the table has an id column that is never dropped or shortened; on a terminal too narrow for it the row runs long, and at 80 columns the path is left out.
+    why: |-
+      corrected to what the code does, from #882's review; the author's ruling of 2026-12-21 stands
+  - at: "2026-12-21T02:02:02Z"
+    field: text
+    was: |-
+      ls --json gives the installation_id of each installation whose state can be read (a row whose state will not load has none), and the table has an id column that is never dropped or shortened; on a terminal too narrow for it the row runs long, and at 80 columns the path is left out.
     why: |-
       corrected to what the code does, from #882's review; the author's ruling of 2026-12-21 stands

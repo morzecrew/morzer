@@ -31,5 +31,12 @@ decisions:
 - id: 3
   grade: ASSUMED
   text: |-
-    in a plain rollback, preflight and load-secrets run before the pointer moves; a refusal there changes nothing and exits with its own code.
+    in a plain rollback, preflight and load-secrets run before the pointer moves; a refusal there leaves the release pointer and the running release as they were, and exits with its own code; a runtime baseline the installation lacked may already be recorded.
   from: p0#3
+  history:
+  - at: "2026-12-21T02:02:02Z"
+    field: text
+    was: |-
+      in a plain rollback, preflight and load-secrets run before the pointer moves; a refusal there changes nothing and exits with its own code.
+    why: |-
+      corrected to what the code does, from #882's review; the author's ruling of 2026-12-21 stands
