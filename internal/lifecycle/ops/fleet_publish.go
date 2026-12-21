@@ -252,13 +252,13 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		// The facts and the identity before the row that names their
 		// digests, so a row never vouches for objects not beside it (RFC
 		// 0057 decision 28). A target that refuses either gets no new row.
-		if haveFacts && !(whole && besideAlreadyThere(verdict.prior, written, rowFacts)) {
+		if haveFacts && (!whole || !besideAlreadyThere(verdict.prior, written, rowFacts)) {
 			if err := d.putFacts(ctx, target, inst, signedObject{facts, factsSet, factsSig}); err != nil {
 				status.FactsError = domain.AsError(err).Message
 				return status
 			}
 		}
-		if identity != nil && !(whole && besideAlreadyThere(verdict.prior, written, rowIdentity)) {
+		if identity != nil && (!whole || !besideAlreadyThere(verdict.prior, written, rowIdentity)) {
 			if err := d.Objects.PutObject(ctx, target, idKey, identity); err != nil {
 				status.Error = "the identity object did not reach it, so the row was not written there: " +
 					domain.AsError(err).Message
