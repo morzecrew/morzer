@@ -320,11 +320,12 @@ func FleetPublish(ctx context.Context, d *Deps, opts FleetPublishOptions) (Resul
 		// The notes are taken back by removing the record, which a full disk
 		// still allows, and the rest kept again after: a note this run could
 		// not take back would read, at the next run, as a write it cut off
-		// that finished, so a target whose note stays is not written. A git
-		// target is: its commit lands whole or not at all.
+		// that finished, or as the row the target holds when deciding to
+		// leave it in place, so a target whose note stays is not written,
+		// a git target included.
 		if err := os.Remove(d.Paths.FleetRowsFile()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			for i, target := range targets {
-				if whole[i] && !left[i] && !domain.IsGitScheme(target.Scheme) {
+				if whole[i] && !left[i] {
 					statuses[i], left[i] = FleetPublishTarget{URL: target.String(), Error: "the record of the rows " +
 						"this machine wrote could not be updated, so the row was not written there: " +
 						domain.AsError(err).Message}, true

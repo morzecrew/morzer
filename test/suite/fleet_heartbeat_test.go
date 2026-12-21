@@ -727,10 +727,10 @@ func TestTakingANoteBackKeepsTheOthers(t *testing.T) {
 	assert.NotEmpty(t, second.Unchanged, "taking one target's note back lost another's")
 }
 
-// A git target is written though the record cannot be updated: its commit
-// carries the facts, the identity and the row together, so no note of it can
-// stand for a write cut off.
-func TestAGitTargetIsWrittenThoughTheRecordCannotBeUpdated(t *testing.T) {
+// A git target whose note this run could not take back is not written either:
+// the note also decides whether the next run leaves the row in place, and it
+// would describe the row before this one (#890).
+func TestAGitTargetWhoseNoteStaysIsNotWritten(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes through a read-only directory")
 	}
@@ -741,18 +741,40 @@ func TestAGitTargetIsWrittenThoughTheRecordCannotBeUpdated(t *testing.T) {
 	inst := installation(t, r.h)
 	inst.Policy.FleetInterval, inst.Policy.FleetHeartbeat = "1m0s", "15m0s"
 	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
-	report := fleetPublishTo(t, r.h, ops.FleetPublishOptions{})
-	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
-	require.FileExists(t, r.h.Paths.FleetRowsFile())
+	publish := func() ops.FleetPublishTarget {
+		t.Helper()
+		r.h.Deps.Objects = freshObjects(t, r, g)
+		report := fleetPublishTo(t, r.h, ops.FleetPublishOptions{})
+		require.Len(t, report.Targets, 1)
+		return report.Targets[0]
+	}
+	require.True(t, publish().Published)
 
-	inst.Policy.RetainAttestations = 3
-	require.NoError(t, r.h.Deps.State.SaveInstallation(ctx, inst))
-	r.h.Deps.Objects = freshObjects(t, r, g)
-	clockLater(r.h, time.Minute)
+	// Another row, while the record cannot be updated.
+	other, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	r.h.Secrets.SetMachineRecipient(other.Recipient().String())
 	manager := r.h.Paths.ManagerDir()
 	require.NoError(t, os.Chmod(manager, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(manager, 0o750) })
-	report = fleetPublishTo(t, r.h, ops.FleetPublishOptions{})
+	clockLater(r.h, time.Minute)
+	refused := publish()
 	require.NoError(t, os.Chmod(manager, 0o750))
-	assert.True(t, report.Targets[0].Published, "a git target was refused for a record it does not need: %s", report.Targets[0].Error)
+	assert.Contains(t, refused.Error, "could not be updated")
+
+	// Back to the first row, inside the heartbeat: what the target holds is it.
+	r.h.Secrets.SetMachineRecipient(r.recipient)
+	clockLater(r.h, time.Minute)
+	publish()
+	list, err := ops.FleetList(ctx, r.h.Deps, ops.FleetListOptions{
+		TargetOptions: ops.TargetOptions{URL: g.url()}, StaleAfter: -1,
+		Roster: domain.FleetRoster{Schema: 1, Installations: []domain.FleetRosterEntry{{
+			Product: inst.Product, ID: inst.ID, PublicKey: inst.Signing.PublicKey,
+		}}},
+	})
+	require.NoError(t, err)
+	require.Len(t, list.Rows, 1)
+	require.NotNil(t, list.Rows[0].Row, list.Rows[0].Problem)
+	assert.Equal(t, r.recipient, list.Rows[0].Row.AgeRecipient,
+		"the target was left holding a row this machine no longer publishes")
 }

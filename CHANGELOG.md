@@ -237,7 +237,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not finish now gets the facts and the identity again at the next publish.
   Two publishes at once now take turns with the machine's record of rows
   written, and a publish that cannot update that record does not write to
-  the object stores it names.
+  the targets it names.
 - On a Mac, removing one tree of a product kept the launchd users and groups
   its services ran as while another installation of the product kept only
   the manager's own boot job, `dev.morzer.<product>.plist`, which runs as
