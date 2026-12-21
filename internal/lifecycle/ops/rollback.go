@@ -573,10 +573,16 @@ func (d *Deps) keptCopiesNote(rel domain.Release) string {
 		if err != nil {
 			return nil
 		}
-		// The first element is the operation that kept it. The target was
-		// kept without its drive, which is the copies' own on Windows.
-		_, target, ok := strings.Cut(rest, string(filepath.Separator))
-		if target = filepath.VolumeName(root) + string(filepath.Separator) + target; ok && !declared[target] {
+		// The first element is the operation that kept it. A Windows
+		// target's drive follows, kept as a folder of its letter.
+		sep := string(filepath.Separator)
+		_, target, ok := strings.Cut(rest, sep)
+		if drive, tail, cut := strings.Cut(target, sep); cut && filepath.VolumeName(drive+":") == drive+":" {
+			target = drive + ":" + sep + tail
+		} else {
+			target = sep + target
+		}
+		if ok && !declared[target] {
 			notes = append(notes, fmt.Sprintf("%s, which %s does not render, is left as it is; "+
 				"the file that was there is kept at %s", target, rel.Version(), path))
 		}

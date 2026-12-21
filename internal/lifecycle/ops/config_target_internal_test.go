@@ -62,3 +62,19 @@ func TestAKeptCopyOfATargetUnderItsTreeIsFoundAgain(t *testing.T) {
 	rel := domain.Release{Manifest: domain.Manifest{Configuration: []domain.ConfigurationFile{{Target: "/etc/demo/x.json"}}}}
 	assert.Empty(t, d.keptCopiesNote(rel), "rollback reported a target it renders as one it leaves")
 }
+
+// A copy keeps its target's drive, so rollback names the target on that drive
+// and not on the copies' own: --config may name a tree on one drive while the
+// configuration is under the machine's root on another.
+func TestAKeptCopyKeepsItsTargetsDrive(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("only Windows paths have a drive")
+	}
+	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo"), TargetPrefix: `Z:\`}
+	target := d.configTarget("/etc/demo/x.json")
+	require.Equal(t, `Z:\etc\demo\x.json`, target)
+	require.NoError(t, d.keepReplaced(&engine.State{OpID: "op_1"}, target, configBackup{Content: []byte("x")}))
+	assert.FileExists(t, filepath.Join(d.replacedDir("op_1"), "Z", "etc", "demo", "x.json"))
+	rel := domain.Release{Manifest: domain.Manifest{Configuration: []domain.ConfigurationFile{{Target: "/etc/demo/x.json"}}}}
+	assert.Empty(t, d.keptCopiesNote(rel), "rollback named the target on the copies' drive")
+}
