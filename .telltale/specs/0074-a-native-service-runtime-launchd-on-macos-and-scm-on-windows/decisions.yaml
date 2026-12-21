@@ -685,8 +685,16 @@ decisions:
 - id: 145
   grade: ASSUMED
   text: |-
-    ReleaseHost keeps marked users and groups while launchd lists a dev.morzer.<product>. job or such a plist is in /Library/LaunchDaemons.
+    ReleaseHost keeps marked users and groups while launchd lists a dev.morzer.<product>.<service> job or such a service's plist is in /Library/LaunchDaemons; the manager's own jobs, its boot plist dev.morzer.<product>.plist among them, run as root and keep none
   from: p0#28
+  history:
+  - at: "2026-12-21T03:57:46Z"
+    field: text
+    was: |-
+      ReleaseHost keeps marked users and groups while launchd lists a dev.morzer.<product>. job or such a plist is in /Library/LaunchDaemons.
+    why: |-
+      the manager's boot job runs as root and is no service's, so it keeps no service identity (#881); accepted by the author on 2026-12-21
+    from: p0#32
 - id: 146
   grade: ASSUMED
   text: |-

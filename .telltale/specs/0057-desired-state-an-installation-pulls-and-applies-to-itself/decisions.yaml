@@ -242,3 +242,8 @@ decisions:
   grade: ASSUMED
   text: |-
     A machine reads a desired-state document whose plaintext is a zstd frame as the frame's content, held to 1 MiB with the window it asks for, and any other plaintext as it is. One that opens as zstd and does not decompress within the bound is refused as invalid. Authorities write compressed documents only to machines whose manager reads them. zstd's magic, `28 b5 2f fd`, opens no YAML document, since 0xb5 starts no character in UTF-8, so every document written before reads as it did. The bound is decision 20's, after decryption, whatever the frame declares. A refused document is refused at `parse`, as one that does not parse is, and its row says so. This ships the reader alone: `state publish` still encrypts the plaintext as it is, and no authority compresses a document before a release after the one carrying this reader, under RFC 0076 decision 2, as #734 did for #722 and #723. #726 stays open for the writer (`internal/lifecycle/ops/change_document.go:120`, `:147`; `internal/lifecycle/ops/state.go:261`). Added by execution 2026-12-12 in #748, accepted 2026-12-13 — see .telltale/logs/issue-726-parts-2-3.md (unlisted, 2026-12-12T20:54:30Z; RFC 0076 decision 2, 2026-12-12T20:55:00Z, resolved).
+- id: 61
+  grade: ASSUMED
+  text: |-
+    state publish compresses the document with zstd, one frame stating its content's size, before it encrypts it, when the machine's row shows a manager at 0.26.0 or later; a version that does not parse, a dev build's 0.0.0 and a 0.26.0 prerelease get it plain, as does any older manager
+  from: p0#2
