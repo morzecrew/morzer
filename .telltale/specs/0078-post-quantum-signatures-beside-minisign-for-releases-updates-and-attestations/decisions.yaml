@@ -440,8 +440,15 @@ decisions:
 - id: 108
   grade: ASSUMED
   text: |-
-    A machine writes one identity object, `fleet/<product>/<installation-id>/identity.json`, not one per digest. A row write that fails after the identity changed leaves the row on that target naming a digest the new identity does not match, so that row is a problem until the target's next successful publish, at the next timer run at the earliest. Naming identities by their digest, which needs a new schema, a reader a release ahead (RFC 0076 decision 2) and pruning, waits until such a failure is seen to matter.
+    A machine writes one identity object, `fleet/<product>/<installation-id>/identity.json`, not one per digest. A row write that fails after the identity changed leaves the row on that target naming a digest the new identity does not match, so that row is a problem until the target's next successful publish, at the next timer run at the earliest. If the identity changes back within the same UTC hour, that publish does not send it again, since the row there still names it from that hour, and writes the row beside the newer identity object; the mismatch then lasts until a row write in a later UTC hour sends the identity, later still while a heartbeat leaves the row in place. Naming identities by their digest, which needs a new schema, a reader a release ahead (RFC 0076 decision 2) and pruning, waits until such a failure is seen to matter.
   from: p0#14
+  history:
+  - at: "2026-12-21T06:03:04Z"
+    field: text
+    was: |-
+      A machine writes one identity object, `fleet/<product>/<installation-id>/identity.json`, not one per digest. A row write that fails after the identity changed leaves the row on that target naming a digest the new identity does not match, so that row is a problem until the target's next successful publish, at the next timer run at the earliest. Naming identities by their digest, which needs a new schema, a reader a release ahead (RFC 0076 decision 2) and pruning, waits until such a failure is seen to matter.
+    why: |-
+      corrected to what the code does, from #888's review: a same-hour revert leaves the mismatch until a later hour; the author's ruling of 2026-12-21 stands
 - id: 109
   grade: ASSUMED
   text: |-
