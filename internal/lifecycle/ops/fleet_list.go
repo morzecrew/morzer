@@ -859,7 +859,7 @@ func (d *Deps) fleetVerdict(
 		return FleetVerified, ""
 	}
 
-	if own := embeddedSigningKey(body); own != "" && own != anchor && d.Checker.Check(body, sig, own) {
+	if own := d.claimedSigningKey(ctx, target, key, body); own != "" && own != anchor && d.Checker.Check(body, sig, own) {
 		return FleetSignedByAnotherKey, "signed by a key the roster does not name"
 	}
 
@@ -926,6 +926,27 @@ func (d *Deps) judgeRosterSet(
 		}
 	}
 	return coverage, "", ""
+}
+
+// claimedSigningKey is the public key a row claims for itself: its own, or from
+// schema 10 the one in the identity object its digest names (#722). Read as
+// embeddedSigningKey is, only to characterise a failure already found; an
+// identity that cannot be read, or is not the one named, claims nothing.
+func (d *Deps) claimedSigningKey(ctx context.Context, target ports.TargetRef, key string, body []byte) string {
+	if own := embeddedSigningKey(body); own != "" {
+		return own
+	}
+	var claim struct {
+		IdentityDigest string `json:"identity_digest"`
+	}
+	if json.Unmarshal(body, &claim) != nil || claim.IdentityDigest == "" {
+		return ""
+	}
+	identity, err := d.Objects.GetObject(ctx, target, path.Join(path.Dir(key), domain.IdentityFileName))
+	if err != nil || domain.IdentityDigest(identity) != claim.IdentityDigest {
+		return ""
+	}
+	return embeddedSigningKey(identity)
 }
 
 // embeddedSigningKey reads the public key a row claims for itself.

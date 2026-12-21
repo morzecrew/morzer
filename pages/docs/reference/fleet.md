@@ -457,7 +457,7 @@ The `signature` column now answers a question rather than reporting a fact:
 | Verdict | What it means |
 | --- | --- |
 | `verified` | the key the roster binds to this installation produced these bytes |
-| `signed-by-another-key` | the signature is valid, and made by the key the *row* carries, which the roster does not name — this is what one machine overwriting another's row looks like |
+| `signed-by-another-key` | the signature is valid, and made by the key the *row* carries, or from schema 10 the identity object it names, which the roster does not name — this is what one machine overwriting another's row looks like |
 | `missing-signature` | the roster says this installation signs, and this row arrived without a signature |
 | `unverifiable` | a signature is there and no key available accounts for it |
 | `signed` | a signature is there and nothing checked it: no roster, or none that names this installation, or no key bound to it |

@@ -112,6 +112,35 @@ func TestASchema10RowCarriesItsKeysInItsIdentity(t *testing.T) {
 	assert.Equal(t, row.IdentityDigest, dry.Row.IdentityDigest)
 }
 
+// A schema 10 row signed by a key the roster does not name, as after a rotation
+// the roster has not heard of, is named as such: the key it claims is in its
+// identity object, not in the row.
+func TestASchema10RowSignedByAnotherKeyIsNamed(t *testing.T) {
+	a := schema10Rig(t)
+	_, err := ops.RotateSigningKey(context.Background(), a.h.Deps, ops.Options{})
+	require.NoError(t, err)
+	clockLater(a.h, time.Minute)
+	report := fleetPublishTo(t, a.h, ops.FleetPublishOptions{})
+	require.True(t, report.Targets[0].Published, report.Targets[0].Error)
+	row, _ := publishedRow(t, a.offsite, a.inst)
+	require.NotEmpty(t, row.IdentityDigest)
+	require.Empty(t, row.SigningKey)
+
+	status := a.fleetRowStatus(t)
+	assert.Equal(t, ops.FleetSignedByAnotherKey, status.Signature, status.Problem)
+	assert.Contains(t, status.Problem, "the roster does not name")
+
+	// An identity that is not the one the row names claims no key.
+	identity, _ := identityOnTarget(t, a.offsite, a.inst)
+	identity.SigningKeys = nil
+	other, err := json.Marshal(identity)
+	require.NoError(t, err)
+	idKey, err := domain.FleetIdentityKey(a.inst.Product, a.inst.ID)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(a.offsite, filepath.FromSlash(idKey)), other, 0o644))
+	assert.Equal(t, ops.FleetUnverifiable, a.fleetRowStatus(t).Signature)
+}
+
 // The identity is written when the row on the target names another, as a key
 // rotation makes it, and otherwise once an hour, as facts are (#721), so one a
 // bucket's lifecycle rule took is back within the hour.
