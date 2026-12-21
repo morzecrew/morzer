@@ -311,3 +311,19 @@ entries:
   - |-
     keep them while any service of the product is listed: a removed tree's files stay while the other tree runs
   lean: "only this tree's services keep them"
+- n: 32
+  decision: 145
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-21T02:11:31Z"
+  attempt: 1
+  claim: |-
+    jobsLeft counted the manager's own boot plist, dev.morzer.<product>.plist, as a job of the product's services, since its name begins with dev.morzer.<product>. (#881)
+  evidence: internal/adapters/runtime/launchd/identities.go:322-326
+  action: departed
+  proposal: |-
+    ASSUMED: ReleaseHost keeps marked users and groups while launchd lists a dev.morzer.<product>.<service> job or such a service's plist is in /Library/LaunchDaemons; the manager's own jobs, its boot plist dev.morzer.<product>.plist among them, run as root and keep none
+  options:
+  - |-
+    keep counting the boot plist: another installation's manager keeps identities its services may not use, such as one on compose
+  lean: service plists only
