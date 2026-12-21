@@ -264,3 +264,21 @@ entries:
   - |-
     keep the record only with a heartbeat: every run of a machine without one would send the facts and the identity
   lean: a record of whole writes, kept with or without a heartbeat
+- n: 18
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-21T07:03:01Z"
+  attempt: 1
+  claim: |-
+    #890's review found two ways a stale note of a whole write survives a write cut off: a save of the record that fails after the run dropped a target's note, and two publishers clearing and keeping the record at once; the publish took no lock and kept the record best effort
+  evidence: test/suite/fleet_heartbeat_test.go:648-728
+  action: decided
+  proposal: |-
+    ASSUMED: a publish holds the fleet-rows lock from its read of manager/fleet-rows.json to its last note, waiting up to 30 seconds for another publish to finish with it; it takes a target's note back by removing the record before it writes, then keeps the other notes again, and where the record cannot be removed it writes no target whose note stays, reporting that the record of the rows this machine wrote could not be updated.
+  options:
+  - |-
+    keep the record best effort: a full or read-only disk, or two publishes at once, can leave a note that a cut-off write finished
+  - |-
+    fail the whole publish when the record cannot be updated: a full disk would hide the machine from the fleet view
+  lean: a lock, and refusing only the targets whose note stays
