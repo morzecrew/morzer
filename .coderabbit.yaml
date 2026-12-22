@@ -14,3 +14,6 @@ reviews:
     - "internal/**"
     - ".telltale/specs/**"
     - "tools/**"
+    # The console's golden screens: written by a test, and enough of them to put
+    # a change to the console over the limit of files a review takes.
+    - "!internal/ui/tty/testdata/**"
