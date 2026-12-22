@@ -126,7 +126,7 @@ func TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver(t *testing.T) {
 	assert.Equal(t, []string{"update", "--to=1.3.0"}, f.reviewed[0].Args)
 	view = shown(m)
 	assert.Contains(t, view, "create-backup")
-	assert.Contains(t, view, "▸ Update to 1.3.0  enter", "the command is the review's first button")
+	assert.Contains(t, view, "› Update to 1.3.0  enter", "the command is the review's first button")
 	assert.Empty(t, f.handed)
 
 	next := press(m, "y")

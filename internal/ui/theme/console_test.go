@@ -46,6 +46,9 @@ func TestEveryRoleThatCarriesTextMeetsItsContrastOnTheGround(t *testing.T) {
 		for _, role := range []ConsoleRole{RoleText, RoleSecondary, RoleAccent, RoleOK, RoleWarn, RoleFail} {
 			assert.GreaterOrEqual(t, contrast(t, values[role], ground), 4.5, "%s %s", name, role)
 		}
+		for _, role := range []ConsoleRole{RoleButton, RoleOver} {
+			assert.GreaterOrEqual(t, contrast(t, values[RoleText], values[role]), 4.5, "%s text on %s", name, role)
+		}
 		assert.Less(t, contrast(t, values[RoleFaint], ground), 4.5,
 			"%s faint meets 4.5:1: §5.7 then lets it carry text", name)
 	}
@@ -169,4 +172,13 @@ func TestAConsoleThemeIsReadByItsName(t *testing.T) {
 		assert.False(t, ok, s)
 	}
 	assert.Equal(t, []ConsoleTheme{ThemeSystem, ThemeDark, ThemeLight}, ConsoleThemes)
+}
+
+// Spec 0085 row 20: bars for words and the lines as they are, a cell for a
+// cell; blank without the colour or the block to draw it.
+func TestTheShadeDrawsBarsForWords(t *testing.T) {
+	c := NewConsoleOn(true, true, colorprofile.TrueColor)
+	assert.Equal(t, "│ ▄▄▄▄▄ ▄▄▄▄ ▄ ──╮", ansi.Strip(c.Shade("│ hello 世界 ● ──╮")))
+	assert.Equal(t, "           ", NewConsoleOn(false, true, colorprofile.TrueColor).Shade("| hello   |"))
+	assert.Equal(t, "           ", NewConsoleOn(true, true, colorprofile.ANSI).Shade("│ hello   │"))
 }

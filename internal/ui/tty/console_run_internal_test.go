@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -22,6 +24,7 @@ import (
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
 // Spec 0085 P2: a reviewed command runs in place, as the console's child,
@@ -123,8 +126,8 @@ func TestARunIsDrawnFromItsStream(t *testing.T) {
 			{ID: "take", Status: domain.StepSucceeded, DurationMS: 3000}, {ID: "verify", Status: domain.StepSucceeded, DurationMS: 5000}}}}}, nil)
 	screen := shown(m)
 	assert.Contains(t, screen, "Backing up · demo")
-	assert.Contains(t, screen, "Hide  h")
-	assert.Contains(t, screen, "Copy log  y")
+	assert.Contains(t, screen, "Hide      h")
+	assert.Contains(t, screen, "Copy log      y")
 	assert.Contains(t, screen, "starting · 0:00", "no step yet, so none is counted")
 	assert.Contains(t, screen, "· Verify it", "the reviewed plan, pending, until the stream lists its steps")
 
@@ -158,7 +161,7 @@ func TestARunIsDrawnFromItsStream(t *testing.T) {
 	screen = shown(m)
 	assert.Contains(t, screen, "Backed up · demo")
 	assert.Contains(t, screen, "Close  enter")
-	assert.Contains(t, screen, "Read the log  l")
+	assert.Contains(t, screen, "Read the log      l")
 	for _, f := range []string{stream, result} {
 		_, err := os.Stat(f)
 		assert.True(t, errors.Is(err, os.ErrNotExist), "row 11: %s is removed once read", f)
@@ -180,7 +183,7 @@ func TestAFailedRunSaysWhy(t *testing.T) {
 	assert.Contains(t, screen, "failed at step 2")
 	assert.Contains(t, screen, "checksum mismatch", "the step's own error")
 	assert.Contains(t, screen, "take another with morzer backup", "the envelope's hint")
-	for _, b := range []string{"Read the log  l", "Copy error  y", "Close  esc"} {
+	for _, b := range []string{"[› Read the log  enter]", "Copy error      y", "Close    esc"} {
 		assert.Contains(t, screen, b)
 	}
 	press(m, "y")
@@ -295,7 +298,7 @@ func TestQuittingWhileItRunsAsks(t *testing.T) {
 	require.True(t, m.run.asking)
 	screen := shown(m)
 	assert.Contains(t, screen, "Wait  enter")
-	assert.Contains(t, screen, "Leave it running  q")
+	assert.Contains(t, screen, "Leave it running      q")
 	press(m, "esc")
 	assert.False(t, m.run.asking)
 	assert.Nil(t, press(m, "ctrl+c"), "ctrl+c asks as q does")
@@ -321,16 +324,16 @@ func TestQuittingWhileItRunsAsks(t *testing.T) {
 func TestTheReviewsButtons(t *testing.T) {
 	m, f := reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
 	screen := shown(m)
-	assert.Contains(t, screen, "▸ Back up  enter")
-	assert.Contains(t, screen, "Copy command  c")
-	assert.Contains(t, screen, "Cancel  esc")
+	assert.Contains(t, screen, "› Back up  enter")
+	assert.Contains(t, screen, "Copy command      c")
+	assert.Contains(t, screen, "Cancel    esc")
 	assert.Contains(t, screen, "Back up demo", "the title is the action and the installation")
 
 	press(m, "tab")
 	assert.Equal(t, 1, m.reviewButton())
 	screen = shown(m)
-	assert.Contains(t, screen, "[› Copy command  c]", "the button tab is on is marked")
-	assert.Contains(t, screen, "[▸ Back up  enter]", "the command is still the primary")
+	assert.Contains(t, screen, "[› Copy command  enter]", "the light is on the one Enter presses")
+	assert.Contains(t, screen, "[  Back up      y]", "and off the command, whose key is y meanwhile")
 	press(m, "enter")
 	assert.Equal(t, "copied: "+backup.Line, m.acting.note, "enter presses the button tab is on")
 	assert.Empty(t, f.handed)
@@ -357,19 +360,83 @@ func TestTheReviewsButtons(t *testing.T) {
 	m.acting.review.Action.Label = "backup into the offsite bucket"
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
 	screen = shown(m)
-	assert.Contains(t, screen, "▸ Back up into the offsite bucket  enter")
-	assert.Contains(t, screen, "Cancel  esc", "Cancel is not cut")
+	assert.Contains(t, screen, "› Back up into the offsite bucket  enter")
+	assert.Contains(t, screen, "Cancel    esc", "Cancel is not cut")
 	d = m.reviewBox()
 	assert.Greater(t, d.spans[2][0], d.spans[0][0], "Cancel on the row below")
 	pressAt(m, d.spans[2][1], d.spans[2][0])
 	assert.Nil(t, m.acting, "a click on the second row presses Cancel")
 
 	m, _ = reviewed(t, ConsoleReview{Plan: "error: the lock is held"})
-	assert.NotContains(t, shown(m), "▸ Back up  enter", "a review that did not pass has no command")
-	assert.Contains(t, shown(m), "[› Copy command  c]", "nor a primary: tab is on Copy")
-	for _, b := range m.reviewButtons() {
-		assert.False(t, b.main, b.label)
+	assert.NotContains(t, shown(m), "› Back up  enter", "a review that did not pass has no command")
+	assert.Contains(t, shown(m), "[› Copy command  enter]", "the light is on Copy")
+}
+
+// Row 61: the light is on the button Enter presses, in every box, and it alone
+// says enter; the keys and the pointer move it or light what they are over.
+func TestTheLightIsOnTheButtonEnterPresses(t *testing.T) {
+	on := func(t *testing.T, m *consoleModel) string {
+		t.Helper()
+		lit := regexp.MustCompile(`\[› (.*?)  enter\]`).FindAllStringSubmatch(shown(m), -1)
+		require.LessOrEqual(t, len(lit), 1, "one light")
+		if len(lit) == 0 {
+			return ""
+		}
+		return lit[0][1]
 	}
+	m, _ := reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
+	width := func() int { d := m.reviewBox(); return d.spans[2][2] - d.spans[0][1] }
+	wide := width()
+	for _, tc := range [][2]string{{"right", "Copy command"}, {"right", "Cancel"}, {"right", "Back up"}, {"left", "Cancel"}} {
+		press(m, tc[0])
+		assert.Equal(t, tc[1], on(t, m))
+		assert.Equal(t, wide, width(), "nothing shifts")
+	}
+
+	m, _ = runningConsole(t, backupPlan)
+	assert.Empty(t, on(t, m), "none while it runs, until it is moved")
+	press(m, "enter")
+	assert.False(t, m.run.hidden, "so a second Enter does nothing")
+	press(m, "right")
+	assert.Equal(t, "Hide", on(t, m))
+	press(m, "q")
+	assert.Equal(t, "Wait", on(t, m), "the question starts on Wait")
+	press(m, "right")
+	assert.Equal(t, "Leave it running", on(t, m))
+	cmd := press(m, "enter")
+	require.NotNil(t, cmd)
+	assert.IsType(t, tea.QuitMsg{}, cmd())
+	press(m, "esc")
+	ended(t, m, `{"ok":true}`, nil)
+	assert.Equal(t, "Close", on(t, m))
+	press(m, "right")
+	assert.Equal(t, "Read the log", on(t, m))
+	press(m, "enter")
+	assert.True(t, m.run.reading, "and not Close, whose own key is enter")
+	assert.Equal(t, "Back", on(t, m))
+	press(m, "enter")
+	assert.False(t, m.run.reading)
+	press(m, "enter")
+	assert.Nil(t, m.run, "back on Close")
+}
+
+// A box's buttons answer the pointer: the one under it on a ground of its own,
+// the light where it was. Only a box asks the terminal for the motion.
+func TestAButtonUnderThePointerIsLighter(t *testing.T) {
+	m, _ := reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+	over := "48;2;69;70;122"
+	assert.Equal(t, tea.MouseModeAllMotion, m.View().MouseMode)
+	assert.NotContains(t, m.View().Content, over)
+	s := m.reviewBox().spans[1]
+	m.Update(tea.MouseMotionMsg{X: s[1], Y: s[0]})
+	assert.Contains(t, m.View().Content, over)
+	assert.Equal(t, 0, m.reviewButton(), "Enter presses what it did")
+	m.Update(tea.MouseMotionMsg{X: s[1], Y: s[0] - 1})
+	assert.NotContains(t, m.View().Content, over)
+	press(m, "esc")
+	require.Nil(t, m.acting)
+	assert.Equal(t, tea.MouseModeCellMotion, m.View().MouseMode)
 }
 
 // Row 12: a command that needs root has sudo's credentials first; a failed

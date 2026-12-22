@@ -3,9 +3,11 @@ package theme
 import (
 	"image/color"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Console is the console's palette: the roles of RFC 0083 §5.7, modelled on
@@ -27,9 +29,10 @@ type Console struct {
 
 	text, bold, secondary, faint, accent, brand lipgloss.Style
 	ok, warn, fail, border, rule, shade         lipgloss.Style
-	button, buttonMain, buttonFaint             lipgloss.Style
+	button, buttonMain, buttonOver, buttonFaint lipgloss.Style
 	ground, selected, textColor                 color.Color
-	// shaded says shade has a colour to draw in: not on 16 colours or none.
+	// shaded says shade has a colour and a block to draw with: not on 16
+	// colours or none, nor in ASCII.
 	shaded bool
 	// grounded says a button's ground can be drawn: not without colours, as
 	// under NO_COLOR.
@@ -74,9 +77,11 @@ const (
 	RoleWarn      ConsoleRole = "warn"
 	RoleFail      ConsoleRole = "fail"
 	// RoleShade draws the screen behind an overlay, its own colours
-	// stripped (spec 0085 row 20); RoleButton is a button's ground (p1#6).
+	// stripped (spec 0085 row 20); RoleButton is a button's ground (p1#6),
+	// and RoleOver one's under the pointer.
 	RoleShade  ConsoleRole = "shade"
 	RoleButton ConsoleRole = "button"
+	RoleOver   ConsoleRole = "over"
 )
 
 // ConsoleDark and ConsoleLight are §5.7's values, decision 19's for light.
@@ -85,13 +90,13 @@ var (
 		RoleGround: "#171728", RoleText: "#E2E1ED", RoleSecondary: "#8A8FC9", RoleFaint: "#5D6190",
 		RoleBorder: "#383B5B", RoleRule: "#2A2C48", RoleSelected: "#39386B", RoleAccent: "#A6A3FF",
 		RoleOK: "#3DF294", RoleWarn: "#F2C94C", RoleFail: "#F23D5C",
-		RoleShade: "#34354F", RoleButton: "#2C2D4A",
+		RoleShade: "#2B2D48", RoleButton: "#2C2D4A", RoleOver: "#45467A",
 	}
 	ConsoleLight = map[ConsoleRole]string{
 		RoleGround: "#F7F7FB", RoleText: "#1E1D33", RoleSecondary: "#54588F", RoleFaint: "#767AA3",
 		RoleBorder: "#CFD0E3", RoleRule: "#E1E2EE", RoleSelected: "#E3E2F8", RoleAccent: "#5B57D6",
 		RoleOK: "#0A7A45", RoleWarn: "#8A5D00", RoleFail: "#C01D39",
-		RoleShade: "#D0D1E0", RoleButton: "#E4E4F0",
+		RoleShade: "#DCDDE9", RoleButton: "#E4E4F0", RoleOver: "#CFCEF0",
 	}
 )
 
@@ -101,7 +106,7 @@ var (
 var consoleSixteen = map[ConsoleRole][2]string{
 	RoleSecondary: {"7", "8"}, RoleFaint: {"8", "7"}, RoleBorder: {"8", "7"}, RoleRule: {"8", "7"},
 	RoleSelected: {"8", "7"}, RoleAccent: {"12", "4"}, RoleOK: {"10", "2"}, RoleWarn: {"11", "3"},
-	RoleFail: {"9", "1"}, RoleButton: {"8", "7"},
+	RoleFail: {"9", "1"}, RoleButton: {"8", "7"}, RoleOver: {"8", "7"},
 }
 
 // ConsoleTheme is the console's theme, as the operator chose it: the
@@ -192,13 +197,14 @@ func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Conso
 	c.text, c.secondary, c.faint, c.accent = fg(RoleText), fg(RoleSecondary), fg(RoleFaint), fg(RoleAccent)
 	c.ok, c.warn, c.fail = fg(RoleOK), fg(RoleWarn), fg(RoleFail)
 	c.border, c.rule, c.shade = fg(RoleBorder), fg(RoleRule), fg(RoleShade)
-	c.shaded = profile > colorprofile.ANSI
+	c.shaded = unicode && profile > colorprofile.ANSI
 	c.bold = c.text.Bold(true)
 	c.brand = c.accent.Bold(true)
 	c.ground, c.selected, c.textColor = pick(RoleGround), pick(RoleSelected), pick(RoleText)
-	c.button, c.buttonFaint = c.text, c.faint
+	c.button, c.buttonOver, c.buttonFaint = c.text, c.text, c.faint
 	if bg := pick(RoleButton); bg != nil {
 		c.button, c.buttonFaint, c.grounded = c.text.Background(bg), c.faint.Background(bg), true
+		c.buttonOver = c.text.Background(pick(RoleOver))
 		if profile == colorprofile.ANSI {
 			// The faint slot is the button's ground there: the label
 			// keeps the button's width, on no ground.
@@ -223,13 +229,27 @@ func (c *Console) Fail(s string) string      { return c.fail.Render(s) }
 func (c *Console) Border(s string) string    { return c.border.Render(s) }
 func (c *Console) Rule(s string) string      { return c.rule.Render(s) }
 
-// Shade is s as the screen behind an overlay draws it: in the shade role, or
-// blank where there is no colour to draw it in (spec 0085 row 20).
+// Shade is s, plain text, as the screen behind an overlay draws it: a bar for
+// each word and the lines as they are, in the shade role, or blank where there
+// is no colour or no block to draw it in (spec 0085 row 20). Not the words in a
+// dark colour: a terminal with a least contrast, VS Code's 4.5:1 by default,
+// lifts them back to it. It leaves U+2500 to U+259F alone, lines and blocks.
 func (c *Console) Shade(s string) string {
 	if !c.shaded {
 		return strings.Repeat(" ", lipgloss.Width(s))
 	}
-	return c.shade.Render(s)
+	var b strings.Builder
+	for s != "" {
+		cluster, w := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
+		s = s[len(cluster):]
+		switch r, _ := utf8.DecodeRuneInString(cluster); {
+		case r == ' ' || r >= 0x2500 && r <= 0x257F:
+			b.WriteString(cluster)
+		default:
+			b.WriteString(strings.Repeat("▄", w))
+		}
+	}
+	return c.shade.Render(b.String())
 }
 
 // Ground and Selected are the backgrounds: the console's own, and a selected
@@ -247,6 +267,14 @@ func (c *Console) Press(s string, main bool) string {
 		return c.buttonMain.Render(" " + s + " ")
 	}
 	return c.button.Render(" " + s + " ")
+}
+
+// PressOver draws s as a button under the pointer.
+func (c *Console) PressOver(s string) string {
+	if !c.grounded {
+		return c.Press(s, false)
+	}
+	return c.buttonOver.Render(" " + s + " ")
 }
 
 // PressFaint draws s as a button that does nothing now: in the faint role
