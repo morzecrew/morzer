@@ -1039,6 +1039,11 @@ const RuntimeDataMinManagerVersion = "0.25.0"
 // field (.telltale/logs/issue-697.md).
 const RuntimeToolsMinManagerVersion = "0.26.0"
 
+// UnnamedRuntimesMinManagerVersion is the manager release that takes three or
+// more runtimes with no `providers.runtime.name`, which an older one requires
+// of any count but two (#899).
+const UnnamedRuntimesMinManagerVersion = "0.28.0"
+
 // RuntimeRequirements is what one runtime's installations need.
 type RuntimeRequirements struct {
 	// Tools add to the release's requirements.tools, and one of the same
@@ -2187,13 +2192,25 @@ func (m *Manifest) Validate() error {
 	//
 	// Required only where a single value can be true. ApplyDefaults derives
 	// this field from a single declared runtime and deliberately leaves it
-	// empty for a release declaring two, because no one name is honest about
-	// the other -- so requiring it unconditionally made every two-runtime
-	// manifest unvalidatable, and the shape decision 8 settled unreachable.
-	// The field stays required for the single-runtime case, where it is what
-	// it has always been.
-	if m.Providers.Runtime.Name == "" && len(declaredRuntimes) != 2 {
-		v.add("providers.runtime.name", "is required")
+	// empty for a release declaring several, because no one name is honest
+	// about the others -- so requiring it unconditionally made every
+	// two-runtime manifest unvalidatable, and the shape decision 8 settled
+	// unreachable. The field stays required for the single-runtime case, where
+	// it is what it has always been.
+	//
+	// Three were refused as one was until 0.28.0 (#899), so a release that
+	// names none of its three states the manager that takes it.
+	if m.Providers.Runtime.Name == "" {
+		minimum := MustParseVersion(UnnamedRuntimesMinManagerVersion)
+		switch {
+		case len(declaredRuntimes) < 2:
+			v.add("providers.runtime.name", "is required")
+		case len(declaredRuntimes) > 2 && m.Compatibility.MinManagerVersion.LessThan(minimum):
+			v.add("compatibility.min_manager_version",
+				"must be at least %s, because the release declares %d runtimes and "+
+					"providers.runtime.name names none, which an older manager refuses",
+				minimum, len(declaredRuntimes))
+		}
 	}
 
 	// runtimes

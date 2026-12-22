@@ -122,6 +122,10 @@ morzer release archive ./my-product
 **same content digest**, so a digest you record from the directory verifies the
 archive and vice versa — publishing does not change what a release *is*.
 
+Pack a release that runs on Linux or a Mac on one of them. Windows keeps no
+executable bit, so an archive written there records none, and the hosts refuse
+its hooks and `release:` programs. `release archive` warns about it.
+
 Two archives of the same tree are byte-identical, and `SOURCE_DATE_EPOCH` is
 honoured. See [entry order and reproducibility](../reference/release-commands.md#release-archive)
 for what that costs and what it buys.

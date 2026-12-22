@@ -312,6 +312,37 @@ func TestATwoRuntimeManifestValidatesAfterItsOwnDefaulting(t *testing.T) {
 	assert.Empty(t, m.Providers.Runtime.Name)
 }
 
+// Three runtimes are as two are: no one name is true of the others, so none is
+// asked for. A manager before 0.28.0 asked, so a release leaving it out states
+// the one that does not (#899).
+func TestAThreeRuntimeManifestNamesNoneOfThem(t *testing.T) {
+	m := validManifest()
+	m.Runtime = RuntimeSpec{}
+	m.Providers.Runtime.Name = ""
+	m.Runtimes = Runtimes{
+		"compose": {Files: []RuntimeFile{{File: "compose.yaml"}}},
+		"launchd": {Files: []RuntimeFile{{File: "launchd.yaml"}}},
+		"scm":     {Files: []RuntimeFile{{File: "scm.yaml"}}},
+	}
+	m.ApplyDefaults()
+	require.Empty(t, m.Providers.Runtime.Name)
+
+	m.Compatibility.MinManagerVersion = MustParseVersion("0.27.0")
+	err := m.Validate()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "compatibility.min_manager_version: must be at least "+
+		UnnamedRuntimesMinManagerVersion+", because the release declares 3 runtimes")
+	assert.NotContains(t, err.Error(), "providers.runtime.name: is required")
+
+	m.Compatibility.MinManagerVersion = MustParseVersion(UnnamedRuntimesMinManagerVersion)
+	require.NoError(t, m.Validate())
+
+	// Naming one is what a release for an older manager does.
+	m.Compatibility.MinManagerVersion = MustParseVersion("0.27.0")
+	m.Providers.Runtime.Name = "compose"
+	require.NoError(t, m.Validate())
+}
+
 // A single-runtime release still has to name its provider, because there the
 // field means what it always meant and a missing one is a vendor's omission.
 func TestASingleRuntimeManifestStillRequiresTheProviderName(t *testing.T) {

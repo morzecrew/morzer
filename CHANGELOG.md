@@ -33,6 +33,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   could be written outside the tree `--root` names, and now on Windows outside
   `%ProgramData%\morzer`. It is cleaned as a rooted path, with a backslash read
   as a separator on Windows, so it stays under the tree.
+- On Windows, `apply` stopped at `render-secrets` for a secret that declares
+  an `owner`: "has the wrong owner: owner is -1:-1" (#898). A Windows file has
+  no uid, so the owner is no longer compared there, as it was already not set.
+  `doctor`'s `secrets.owner` still says it is not enforced.
+- A release that declares three or more runtimes had to name one of them in
+  `providers.runtime.name` (#899). It may leave the name out, as one declaring
+  two may, once `compatibility.min_manager_version` is at least `0.28.0`: an
+  older manager still requires it.
+- On Windows, `release verify` refused a release whose launchd service runs a
+  file of the release: "is not executable (mode 0666)" (#900). Windows keeps no
+  executable bit, so it is no longer checked there. An archive written on
+  Windows records none, and `release archive` now warns when the release also
+  runs on Linux or a Mac.
 
 ## [0.27.0] - 2026-12-21
 

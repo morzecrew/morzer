@@ -514,3 +514,32 @@ entries:
   - |-
     doctor checks each rendered target's folder is writable only by SYSTEM and Administrators: a warning after the file is already exposed, and moot once every target is inside the protected tree
   lean: "under the machine's root"
+- n: 46
+  decision: 4
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-22T00:37:47Z"
+  attempt: 1
+  claim: |-
+    touched the owner check after a render (#898): on Windows a declared owner is neither set nor compared, as decided; the check still compared it, so every apply with an owned secret failed
+  evidence: |-
+    `acceptance.exe`, then `acceptance.exe --after-reboot`, on Windows 11 with a secret of owner 65532:65532: the acceptance run passed; with main's check it stops at "rendered secret token has the wrong owner: owner is -1:-1, expected 65532:65532"
+  action: decided
+- n: 47
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-22T00:37:47Z"
+  attempt: 1
+  claim: |-
+    RFC 0074 decision 128 asks no execute bit of a Windows runtime's program; a Windows host shows none on any file, so release verify there refused every launchd service that runs a release file (#900)
+  evidence: internal/adapters/nativeplan/bundle.go:57
+  action: decided
+  proposal: |-
+    ASSUMED: on a Windows host, release verify asks no release program for an execute bit, whichever runtime runs it, as it asks no hook; release archive there warns that the archive records no execute bit when the release also runs on Linux or a Mac
+  options:
+  - |-
+    read the mode from the git index: verify then needs a repository, and a bundle unpacked elsewhere has none
+  - |-
+    refuse release archive on Windows for a release that runs elsewhere: one with no hook and no program archives there well today
+  lean: skip the check, warn at the archive

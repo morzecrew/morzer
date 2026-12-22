@@ -159,7 +159,8 @@ morzer release verify ./demo-1.0.0
 `release verify` reads the service files, refuses what launchd cannot hold,
 checks that each `release:` program is there and executable, and reads each
 payload's index for a `darwin/arm64` manifest marked native. It runs no
-program. Then install the release on a Mac, as
+program. On Windows it does not check that a program is executable, since
+Windows keeps no executable bit. Then install the release on a Mac, as
 [running natively on a Mac](../operating/running-natively-on-a-mac.md) has it,
 run `sudo morzer doctor`, and bring about each event above before you publish.
 Under launchd `doctor` runs no Docker Desktop check, so a Mac with no docker

@@ -425,3 +425,18 @@ func TestInstallPs1MakesTheRootInitMakes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(body), "$RootSddl = '"+protectedRootSDDL+"'")
 }
+
+// A uid owns no file here, so one a secret declares is not compared, as it is
+// not set (#898, RFC 0079 decision 4). A file that is not there is still said.
+func TestWindowsComparesNoOwner(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "secret")
+	require.NoError(t, os.WriteFile(path, []byte("x"), 0o400))
+	ok, detail, err := CheckOwner(path, 65532, 65532)
+	require.NoError(t, err)
+	assert.True(t, ok, detail)
+
+	ok, detail, err = CheckOwner(path+"-missing", 65532, 65532)
+	require.NoError(t, err)
+	assert.False(t, ok)
+	assert.Equal(t, "does not exist", detail)
+}

@@ -83,7 +83,7 @@ the core.
 
 | Field | Default | Accepted |
 | --- | --- | --- |
-| `runtime` | `compose` | `compose` |
+| `runtime` | the declared runtime, when there is one | a runtime the release declares |
 | `secrets` | `sops-age` | `sops-age` |
 | `backup` | `hooks` | `hooks` |
 | `health` | | `http` |
@@ -92,6 +92,11 @@ the core.
 `backup` or `health` name outside the Accepted column. `init` and `update` only
 warn about one: a release that names it has always run on the accepted
 provider, and refusing it would strand an installation that is running.
+
+Leave `runtime` out. With one runtime declared it is that one, and with several
+no one name is true of the others. A release that declares three or more and
+leaves it out needs `compatibility.min_manager_version` of at least `0.28.0`,
+because an older manager requires a name there.
 
 ## runtimes
 
