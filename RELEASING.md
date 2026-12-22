@@ -26,6 +26,12 @@ decision 14).
    `just windows-acceptance-record <version> <record>` checks it ran this
    version at this commit and passed, and keeps it.
 
+   Before the macOS run, compare the Mac's Docker Desktop (`docker version`)
+   with `Verified` in `internal/adapters/dockerdesktop/cli.go` and with
+   `pages/docs/explanation/platforms.md`. When it has moved to another
+   major.minor, set both to it in the pull request first: `doctor` warns on a
+   Docker Desktop that list does not name.
+
    Each record names the commit its run tested. The Release workflow fetches
    that commit, which a squash merge leaves off `main`, and fails unless the
    tag's tree is that commit's apart from the records, naming the files that
