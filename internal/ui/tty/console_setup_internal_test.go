@@ -161,7 +161,7 @@ func TestAMachineWithNoInstallationOpensSetup(t *testing.T) {
 		"the checks ran again for the runtime chosen")
 	screen = shown(m)
 	assert.Contains(t, screen, "Review: set up demo")
-	assert.Contains(t, screen, "▸ Set up demo  enter")
+	assert.Contains(t, screen, "› Set up demo  enter")
 	assert.Empty(t, f.handed, "nothing runs before y")
 	assertFits(t, m)
 

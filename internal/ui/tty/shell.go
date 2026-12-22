@@ -157,6 +157,13 @@ func (m *consoleModel) View() tea.View {
 	v := tea.NewView(m.content())
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
+	if m.acting != nil || m.runShown() {
+		// A box's buttons answer the pointer over them.
+		v.MouseMode = tea.MouseModeAllMotion
+	} else {
+		// Nothing says where the pointer goes until the next box.
+		m.pointer = [2]int{-1, -1}
+	}
 	if !m.railFits() && len(m.host) > 0 {
 		// The host strip may have no room in the header (§5.3).
 		v.WindowTitle = clean(m.hostStrip())
@@ -235,28 +242,23 @@ func (m *consoleModel) actOverlay(screen []string) []string {
 }
 
 // reviewBox is the review: its plan, which scrolls, and its buttons, which
-// stay (row 9). The primary is the command alone; the button tab has moved
-// to, any other, is marked.
+// stay (row 9), the light on the one tab is on.
 func (m *consoleModel) reviewBox() drawnBox {
 	a, dot := m.acting, " "+m.g().dot+" "
 	w := min(m.width-4, 100)
 	lines := m.reviewLines(w - 2)
-	bs := m.reviewButtons()
-	if at := m.reviewButton(); !bs[at].main {
-		mark := "› "
-		if !m.palette.Unicode {
-			mark = "> "
-		}
-		bs[at].label = mark + bs[at].label
-	}
+	bs := m.lit(m.reviewButtons(), m.reviewLit())
 	h := min(m.height-2, len(lines)+4)
 	rows := max(1, h-4)
 	// The plan scrolls, never past its end.
 	a.scroll = max(0, min(a.scroll, len(lines)-rows))
 	lines = lines[a.scroll:]
-	footer := "tab moves"
+	footer := ""
+	if m.reviewLit() >= 0 {
+		footer = "tab moves"
+	}
 	if len(lines) > rows {
-		footer = "j/k scroll" + dot + footer
+		footer = strings.TrimSuffix("j/k scroll"+dot+footer, dot)
 	}
 	return m.boxed(w, m.reviewTitle(), true, append(m.fit(lines, w-2, rows), "", ""), bs, m.palette.Secondary(footer))
 }

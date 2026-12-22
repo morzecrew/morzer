@@ -140,17 +140,12 @@ func (m *consoleModel) reviewButtons() []button {
 	if a.stage == actTyping {
 		// Row 37: what was typed is reviewed, not run.
 		if a.field != "" {
-			out = append(out, button{label: "Review", key: "enter", main: true, press: m.typedReview})
+			out = append(out, button{label: "Review", key: "enter", press: m.typedReview})
 		}
 		return append(out, button{label: "Cancel", key: "esc", press: func() tea.Cmd { return m.actKey("esc") }})
 	}
 	if a.stage == actReview && a.review.Passed && a.err == nil {
-		mark := m.palette.Symbols.Active + " "
-		if !m.palette.Unicode {
-			// The ASCII '>' is the mark of the button tab is on (row 61).
-			mark = ""
-		}
-		out = append(out, button{label: mark + actionTitle(a.review.Action.Label), key: "enter", main: true, press: m.confirm})
+		out = append(out, button{label: actionTitle(a.review.Action.Label), key: "enter", unlit: "y", press: m.confirm})
 	}
 	out = append(out, button{label: "Copy command", key: "c", press: func() tea.Cmd { return m.copyLine(a.review.Action.Line) }})
 	if m.launching() {
@@ -158,6 +153,15 @@ func (m *consoleModel) reviewButtons() []button {
 		return out
 	}
 	return append(out, button{label: "Cancel", key: "esc", press: func() tea.Cmd { return m.actKey("esc") }})
+}
+
+// reviewLit is the button the light is on, -1 where Enter presses none: while
+// the dry run is read, and over an empty field.
+func (m *consoleModel) reviewLit() int {
+	if a := m.acting; a.stage == actReview || a.stage == actTyping && a.field != "" {
+		return m.reviewButton()
+	}
+	return -1
 }
 
 // reviewButton is the button tab is on: the first, until it moves.

@@ -237,8 +237,9 @@ checked. Then the console says what it can read for itself: the backup the plan
 takes first, the release an update can roll back to, and who holds the lock.
 The dry run runs as you, without `sudo`. If it refuses, its reason is shown and
 there is nothing to run. Otherwise the review's first button runs the command:
-`Enter` on it, a click, or `y`. `Tab` and the arrows move between the buttons,
-`c` copies the command, and `Esc` cancels. The command runs as you would type
+`Enter` on it, a click, or `y`. `Tab` and the left and right arrows move between
+the buttons: the lit one is the one `Enter` presses. `c` copies the command, and
+`Esc` cancels. The command runs as you would type
 it: the same `morzer`, with the console's `--root` and `--config` or
 `--product`, and no `--yes`, `--skip-backup` or `--wait`; `--force` only on a
 restore, beside the id you typed. It runs
@@ -265,8 +266,10 @@ it took, or where it failed, with the command's error and its hint; done, a
 check says what it found and a download what it staged, and then it shows
 what now holds: the release, the services, the newest backup, and `z` to
 roll back where a release was kept. `l` reads its log, as the command prints it
-plain, and `y` copies the log, or the error. The console then reads everything
-it shows again.
+plain, and `y` copies the log, or the error. `Tab` and the left and right arrows
+move between its buttons too; while the command runs none is lit until you move,
+so a second `Enter` does nothing. The console then reads everything it shows
+again.
 
 `q` while a command runs asks first: `Enter` keeps the console open on the
 command, so you can read how it ended and then quit; `q` quits now. Either way

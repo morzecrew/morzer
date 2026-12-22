@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- In the console, what is behind a box is drawn as bars, not as dark words.
+  Terminals with a least contrast, VS Code's among them, lift dark words back to
+  a readable grey, so the screen behind a box was hardly dimmed there.
+
+### Fixed
+
+- In the console's review, `Tab` and the arrows move the highlight with them:
+  the button `Enter` presses is the lit one, and it alone says `enter`. The main
+  button used to stay lit wherever you were. The panel of a running command, its
+  log and its question about quitting take the same keys, and a button under the
+  pointer is drawn lighter.
+- `apply` keeps the date the release was installed on. It used to write its own,
+  so the console and `status --json`'s `installed_at` said when the release last
+  converged. A date already written over stays until the next update.
+
 ## [0.28.0] - 2026-12-22
 
 One release can now run on Linux, a Mac and Windows: Windows takes a secret

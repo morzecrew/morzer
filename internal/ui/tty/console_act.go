@@ -401,6 +401,9 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 	case "c":
 		return m.copyLine(a.review.Action.Line)
 	case "tab", "right", "shift+tab", "left":
+		if m.reviewLit() < 0 {
+			return nil
+		}
 		step := 1
 		if k == "shift+tab" || k == "left" {
 			step = -1
