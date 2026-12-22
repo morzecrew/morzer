@@ -330,6 +330,37 @@ func TestApplyRunsEveryStepAndConverges(t *testing.T) {
 	assert.FileExists(t, schemaMarker, "the migrate hook must have run")
 }
 
+// An apply of the installed release installs nothing: the console and status say
+// when the release came, not when it last converged.
+func TestAnApplyKeepsTheDateTheReleaseWasInstalledOn(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	ctx := context.Background()
+	installed := h.Deps.Now()
+	h.Deps.Now = func() time.Time { return installed }
+	date := func() time.Time {
+		current, err := h.Deps.State.CurrentRelease(ctx)
+		require.NoError(t, err)
+		return current.InstalledAt.UTC()
+	}
+	_, err := ops.Apply(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	was := date()
+
+	h.Deps.Now = func() time.Time { return installed.Add(48 * time.Hour) }
+	result, err := ops.Apply(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	assert.Equal(t, was, date(), "an apply is not an installation")
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, result.Record.ID, current.OperationID, "the record is still this operation's")
+
+	_, err = ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: stageUpgradeSource(t, h)})
+	require.NoError(t, err)
+	assert.Equal(t, installed.Add(48*time.Hour).UTC().Truncate(time.Second), date().Truncate(time.Second), "an update is")
+}
+
 func TestApplyIsIdempotent(t *testing.T) {
 	h := newHarness(t)
 	h.install()

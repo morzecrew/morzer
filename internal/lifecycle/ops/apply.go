@@ -1533,6 +1533,12 @@ func stepRecordState(d *Deps, inst domain.Installation, rel domain.Release, opts
 			if record.SourceRef == "" {
 				record.SourceRef = d.recordedSourceRef(ctx, rel.Root)
 			}
+			// A re-converge installs nothing: the release keeps the date it
+			// was installed on.
+			if current, err := d.State.CurrentRelease(ctx); err == nil &&
+				current.Root == rel.Root && current.Digest == rel.Digest && !current.InstalledAt.IsZero() {
+				record.InstalledAt = current.InstalledAt
+			}
 			// A re-converge whose migrations reported nothing has not
 			// moved the schema, and a migration service never reports
 			// one (#143). Only the current release's, though: an update
