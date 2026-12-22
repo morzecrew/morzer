@@ -30,7 +30,7 @@ type Console struct {
 	text, bold, secondary, faint, accent, brand lipgloss.Style
 	ok, warn, fail, border, rule, shade         lipgloss.Style
 	button, buttonMain, buttonOver, buttonFaint lipgloss.Style
-	ground, selected, textColor                 color.Color
+	ground, selected, textColor, places, detail color.Color
 	// shaded says shade has a colour and a block to draw with: not on 16
 	// colours or none, nor in ASCII.
 	shaded bool
@@ -82,21 +82,27 @@ const (
 	RoleShade  ConsoleRole = "shade"
 	RoleButton ConsoleRole = "button"
 	RoleOver   ConsoleRole = "over"
+	// RolePlaces and RoleDetail are the grounds of the console's outer
+	// columns; its list is on RoleGround (spec 0086 row 2).
+	RolePlaces ConsoleRole = "places"
+	RoleDetail ConsoleRole = "detail"
 )
 
 // ConsoleDark and ConsoleLight are §5.7's values, decision 19's for light.
 var (
 	ConsoleDark = map[ConsoleRole]string{
-		RoleGround: "#171728", RoleText: "#E2E1ED", RoleSecondary: "#8A8FC9", RoleFaint: "#5D6190",
+		RoleGround: "#171728", RoleText: "#E2E1ED", RoleSecondary: "#A3A5BF", RoleFaint: "#5D6190",
 		RoleBorder: "#383B5B", RoleRule: "#2A2C48", RoleSelected: "#39386B", RoleAccent: "#A6A3FF",
-		RoleOK: "#3DF294", RoleWarn: "#F2C94C", RoleFail: "#F23D5C",
+		RoleOK: "#3DF294", RoleWarn: "#F2C94C", RoleFail: "#FF6B81",
 		RoleShade: "#2B2D48", RoleButton: "#2C2D4A", RoleOver: "#45467A",
+		RolePlaces: "#11111E", RoleDetail: "#1F2036",
 	}
 	ConsoleLight = map[ConsoleRole]string{
 		RoleGround: "#F7F7FB", RoleText: "#1E1D33", RoleSecondary: "#54588F", RoleFaint: "#767AA3",
 		RoleBorder: "#CFD0E3", RoleRule: "#E1E2EE", RoleSelected: "#E3E2F8", RoleAccent: "#5B57D6",
 		RoleOK: "#0A7A45", RoleWarn: "#8A5D00", RoleFail: "#C01D39",
 		RoleShade: "#DCDDE9", RoleButton: "#E4E4F0", RoleOver: "#CFCEF0",
+		RolePlaces: "#ECECF4", RoleDetail: "#FFFFFF",
 	}
 )
 
@@ -107,6 +113,14 @@ var consoleSixteen = map[ConsoleRole][2]string{
 	RoleSecondary: {"7", "8"}, RoleFaint: {"8", "7"}, RoleBorder: {"8", "7"}, RoleRule: {"8", "7"},
 	RoleSelected: {"8", "7"}, RoleAccent: {"12", "4"}, RoleOK: {"10", "2"}, RoleWarn: {"11", "3"},
 	RoleFail: {"9", "1"}, RoleButton: {"8", "7"}, RoleOver: {"8", "7"},
+}
+
+// console256 is the roles whose nearest of 256 colours is another role's or
+// another hue, or too faint on the light columns, dark then light: the dark
+// detail and its buttons both became #00005F, and light's fail a grey.
+var console256 = map[ConsoleRole][2]string{
+	RolePlaces: {"233", "254"}, RoleDetail: {"235", "255"}, RoleButton: {"238", "189"}, RoleOver: {"60", "146"},
+	RoleShade: {"237", "252"}, RoleFail: {"204", "124"}, RoleAccent: {"147", "56"}, RoleOK: {"84", "22"},
 }
 
 // ConsoleTheme is the console's theme, as the operator chose it: the
@@ -186,6 +200,9 @@ func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Conso
 			}
 			return nil
 		}
+		if s, ok := console256[role]; ok && profile == colorprofile.ANSI256 {
+			return lipgloss.Color(s[variant])
+		}
 		return profile.Convert(lipgloss.Color(values[role]))
 	}
 	fg := func(role ConsoleRole) lipgloss.Style {
@@ -201,6 +218,7 @@ func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Conso
 	c.bold = c.text.Bold(true)
 	c.brand = c.accent.Bold(true)
 	c.ground, c.selected, c.textColor = pick(RoleGround), pick(RoleSelected), pick(RoleText)
+	c.places, c.detail = pick(RolePlaces), pick(RoleDetail)
 	c.button, c.buttonOver, c.buttonFaint = c.text, c.text, c.faint
 	if bg := pick(RoleButton); bg != nil {
 		c.button, c.buttonFaint, c.grounded = c.text.Background(bg), c.faint.Background(bg), true
@@ -259,6 +277,17 @@ func (c *Console) Shade(s string) string {
 // row's. Nil when colour is off, or the ground on a 16-colour terminal.
 func (c *Console) Ground() color.Color   { return c.ground }
 func (c *Console) Selected() color.Color { return c.selected }
+
+// Places and Detail are the grounds of the outer columns. Nil on 16 colours
+// and with colour off, where a line stands between the columns.
+func (c *Console) Places() color.Color { return c.places }
+func (c *Console) Detail() color.Color { return c.detail }
+
+// Lit is s, plain text, as the row Enter acts on: on the accent, the terminal's
+// ground its text, its label bold (spec 0086 row 4).
+func (c *Console) Lit(label, rest string) string {
+	return c.buttonMain.Render(label) + c.accent.Reverse(true).Render(rest)
+}
 
 // Press draws s as a button: on the button ground, or the accent's where
 // main, the tab's own action (row 6); bracketed where no ground can be drawn.

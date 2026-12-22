@@ -1,7 +1,9 @@
 package theme
 
 import (
+	"fmt"
 	"math"
+	"regexp"
 	"strconv"
 	"testing"
 
@@ -192,4 +194,48 @@ func TestAButtonUnderThePointerIsToldApart(t *testing.T) {
 			assert.NotEqual(t, c.Press("Cancel", false), c.PressOver("Cancel"), "%v dark=%v", p, dark)
 		}
 	}
+}
+
+// Spec 0086 rows 2 and 3: what carries text reads on all three columns, and on
+// each number of colours the columns, a button on the detail and a bar are
+// told apart.
+func TestTheColumnsAreToldApartAndRead(t *testing.T) {
+	for _, dark := range []bool{true, false} {
+		values := ConsoleLight
+		if dark {
+			values = ConsoleDark
+		}
+		for _, p := range []colorprofile.Profile{colorprofile.ANSI256, colorprofile.TrueColor} {
+			c := NewConsoleOn(true, dark, p)
+			grounds := map[string]bool{hexOf(t, c.Ground()): true, hexOf(t, c.Places()): true, hexOf(t, c.Detail()): true}
+			assert.Len(t, grounds, 3, "%v dark=%v", p, dark)
+			for g := range grounds {
+				for name, s := range map[string]string{"text": c.Text("x"), "secondary": c.Secondary("x"), "accent": c.Accent("x"),
+					"ok": c.OK("x"), "warn": c.Warn("x"), "fail": c.Fail("x")} {
+					assert.GreaterOrEqual(t, contrast(t, drawnIn(t, s, "38"), g), 4.5, "%v dark=%v %s on %s", p, dark, name, g)
+				}
+			}
+			button := drawnIn(t, c.Press("x", false), "48")
+			assert.GreaterOrEqual(t, contrast(t, button, hexOf(t, c.Detail())), 1.12, "%v dark=%v: a button on the detail", p, dark)
+			assert.NotContains(t, grounds, drawnIn(t, c.Shade("x"), "38"), "%v dark=%v: a bar", p, dark)
+		}
+		assert.GreaterOrEqual(t, contrast(t, values[RoleText], values[RoleSelected]), 4.5)
+	}
+	assert.Nil(t, NewConsoleOn(true, true, colorprofile.ANSI).Detail(), "16 colours have none")
+}
+
+// drawnIn is the colour, #rrggbb, that s, one styled run, sets with which: 38
+// its text, 48 its ground.
+func drawnIn(t *testing.T, s, which string) string {
+	t.Helper()
+	m := regexp.MustCompile(`(?:^\x1b\[|;)` + which + `;(?:5;(\d+)|2;(\d+);(\d+);(\d+))`).FindStringSubmatch(s)
+	require.NotNil(t, m, "%q", s)
+	if m[1] != "" {
+		return hexOf(t, lipgloss.Color(m[1]))
+	}
+	n := make([]int, 3)
+	for i := range n {
+		n[i], _ = strconv.Atoi(m[i+2])
+	}
+	return fmt.Sprintf("#%02x%02x%02x", n[0], n[1], n[2])
 }
