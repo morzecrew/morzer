@@ -36,3 +36,34 @@ entries:
   options:
   - "scroll it: one more thing the arrows can be in"
   lean: a third
+- n: 3
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T22:32:06Z"
+  attempt: 1
+  claim: |-
+    the channel's report has a read of its own, which needs no service, so it can be read while the status cannot
+  evidence: internal/ui/tty/overview.go:91-92
+  action: departed
+  proposal: |-
+    ASSUMED: while its status is not read, an installation's Overview has Channel too, beside Release, Status, Config, Doctor and Installation. Adds to p1's proposal on row 8.
+  options:
+  - "leave it out: sync cannot be looked at while Docker is down"
+  lean: keep it
+- n: 4
+  decision: 22
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T22:32:06Z"
+  attempt: 1
+  claim: |-
+    setup takes the screen of a machine with no installation, and morzer's place was listed there and did nothing
+  evidence: internal/ui/tty/console.go:784-787
+  action: departed
+  proposal: |-
+    ASSUMED: morzer's place opens with no installation too, the setup's answers kept for when its place is chosen again; no other place does.
+  options:
+  - |-
+    list only the setup there: morzer cannot be updated or themed before the first installation
+  lean: open it

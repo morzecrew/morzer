@@ -272,3 +272,7 @@ entries:
   evidence: |-
     `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking"` 3 passed
   action: decided
+- n: 28
+  at: "2026-12-22T22:32:07Z"
+  note: |-
+    Beside p0's close-out of row 2: TestTheSetupFormAsksForNoSecret holds the setup form to it; the restore's field and the filters are held by reading them.

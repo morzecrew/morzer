@@ -775,6 +775,8 @@ func TestAWholeDetailSaysItsReadFailed(t *testing.T) {
 	assert.Contains(t, shown(m), "the store did not answer")
 	assert.Regexp(t, `as of \d\d:\d\d:\d\d . not current`, shown(m))
 	assertFits(t, m)
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 30})
+	assert.NotContains(t, columnText(m, panePreview), "the store did not answer", "said once, above the list")
 }
 
 // What a step left word of is beside it: where a replaced identity went, why the
@@ -784,11 +786,13 @@ func TestAnOperationsStepsSayTheirMessages(t *testing.T) {
 	lines := strings.Join(m.stepLines([]domain.StepRecord{
 		{ID: "pull", Status: domain.StepSkipped, Message: "already satisfied"},
 		{ID: "migrate", Status: domain.StepSucceeded, DurationMS: 1200, Message: "the database was migrated: going back needs a restore", NoReturn: "the database was migrated: going back needs a restore"},
+		{ID: "identity", Status: domain.StepSucceeded, DurationMS: 200, Message: "the identity it replaced is kept at /var/lib/demo/old.key"},
 		{ID: "replace", Status: domain.StepFailed, DurationMS: 300, Error: "disk full", NoReturn: "the volumes were replaced"},
 	}, 70), "\n")
 	lines = stripped(lines)
 	assert.Equal(t, 1, strings.Count(lines, "going back needs a restore"))
 	assert.Contains(t, lines, "disk full")
 	assert.Contains(t, lines, "the volumes were replaced")
+	assert.Contains(t, lines, "kept at /var/lib/demo/old.key")
 	assert.NotContains(t, lines, "already satisfied", "counted instead")
 }
