@@ -172,3 +172,21 @@ func report[T any](t *testing.T, reports []uitest.Report, name string) T {
 	var zero T
 	return zero
 }
+
+// Spec 0086 row 11: times and releases as the console writes them.
+func TestTimesAndReleasesAreWrittenShort(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		0: "<1 s", 999 * time.Millisecond: "<1 s", time.Second: "1 s", 16*time.Second + 40*time.Millisecond: "16 s",
+		59*time.Second + 700*time.Millisecond: "1:00", 255 * time.Second: "4:15", 2*time.Hour + 10*time.Minute: "2 h 10 m",
+	} {
+		assert.Equal(t, want, lasted(d), d)
+	}
+	m := newTestConsole(t, 170, 30, nil)
+	one, two := domain.MustParseVersion("1.0.0"), domain.MustParseVersion("1.1.0")
+	for _, tc := range []struct {
+		from, to domain.Version
+		want     string
+	}{{want: ""}, {to: one, want: "1.0.0"}, {from: one, want: "1.0.0"}, {from: one, to: one, want: "1.0.0"}, {from: one, to: two, want: "1.0.0 → 1.1.0"}} {
+		assert.Equal(t, tc.want, m.opRelease(domain.OperationRecord{From: tc.from, To: tc.to}))
+	}
+}

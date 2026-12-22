@@ -135,12 +135,47 @@ func TestAClickFocusesAndSelects(t *testing.T) {
 	answer(m, panelStatus, ops.Status{Product: "gamma", InstallationID: "inst_gamma", CurrentRelease: release("1.0.0")}, nil)
 	require.Equal(t, rowRelease, m.overviewRow())
 	require.True(t, m.listRows(overviewList)[1].blank)
-	x, y = rowAt(m, 1)
-	click(m, x, y)
-	assert.Equal(t, rowRelease, m.overviewRow())
 	x, y = rowAt(m, 2)
 	click(m, x, y)
+	require.Equal(t, prefixService, m.overviewRow())
+	x, y = rowAt(m, 1)
+	click(m, x, y)
 	assert.Equal(t, prefixService, m.overviewRow())
+
+	// Another installation's line opens it on the view shown.
+	m.key("2")
+	pressPlace(t, m, "beta")
+	assert.Equal(t, "beta", m.selected)
+	assert.Equal(t, viewServices, m.nav.view)
+}
+
+// A list longer than its column says how many rows are below, and the last row
+// is reached.
+func TestALongListSaysHowManyMore(t *testing.T) {
+	m := newTestConsole(t, 170, 27, nil)
+	listed(m, manyEntries(40), nil)
+	visible := m.paneRows(paneTable)
+	assert.Contains(t, columnText(m, paneTable), fmt.Sprintf("     %d more", 40-visible))
+	assert.NotContains(t, columnText(m, paneTable), fmt.Sprintf("p%02d", visible+1), "counted, not drawn")
+	m.key("G")
+	assert.Contains(t, tableLine(t, m, "p40"), "› ")
+	assert.NotContains(t, columnText(m, paneTable), " more")
+	assertFits(t, m)
+}
+
+// The configuration and sync are read once their row is chosen, not before.
+func TestAnOverviewRowReadsWhatItDraws(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.0.0")}, nil)
+	settle(m)
+	assert.True(t, m.peek(panelKey{"demo", panelConfig}).tried.IsZero())
+	for m.overviewRow() != rowConfig {
+		m.key("j")
+	}
+	assert.True(t, m.peek(panelKey{"demo", panelConfig}).pending)
+	answer(m, panelConfig, ConsoleConfig{Drift: ops.ConfigDiffReport{ServicesCompared: true}}, nil)
+	assert.Contains(t, tableLine(t, m, "Config"), "no drift", "and its row keeps what it said")
 }
 
 // Each button is pressed where it is drawn, at every size (row 9).
@@ -153,7 +188,9 @@ func TestAClickPressesTheButtonUnderIt(t *testing.T) {
 			require.NotEmpty(t, d.spans)
 			for i, s := range d.spans {
 				line := []rune(strings.Split(shown(m), "\n")[s[0]])
-				assert.Contains(t, string(line[s[1]:s[2]]), strings.TrimSpace(d.buttons[i].label), "drawn where it is pressed")
+				drawn := string(line[s[1]:s[2]])
+				assert.Contains(t, drawn, strings.TrimSpace(d.buttons[i].label), "drawn where it is pressed")
+				assert.Regexp(t, `^\[.*\]$`, drawn, "all of it, and nothing beside it")
 			}
 			last := d.spans[len(d.spans)-1]
 			click(m, last[1]+2, last[0])
