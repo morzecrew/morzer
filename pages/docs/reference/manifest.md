@@ -1039,11 +1039,27 @@ A list of templates rendered onto the host.
 | Field | Type | Required | Meaning |
 | --- | --- | :---: | --- |
 | `template` | path | ✅ | Release-relative template file. |
-| `target` | path | ✅ | Absolute destination on the host. On Windows it is under `%ProgramData%\morzer`: `/etc/<product>/x.json` is written to `%ProgramData%\morzer\etc\<product>\x.json`. Two entries may not name one file, however it is spelled, unless no platform renders both. |
+| `target` | path | ✅ | Absolute destination on the host, [under the installation's root](#where-a-target-is-written) where it has one. Two entries may not name one file, however it is spelled, unless no platform renders both. |
 | `mode` | quoted octal | | File mode. Default `"0640"`. |
 | `platforms` | list | | The platforms the entry is rendered on. Absent, every platform the release runs on. See [Files for some platforms](#files-for-some-platforms). |
 
 Rendered files contain *paths* to secrets, never secret values.
+
+### Where a target is written
+
+A target is written under the root of the tree the installation lives in:
+
+| Installation | `/etc/<product>/x.json` is written to |
+| --- | --- |
+| The system's, on Linux or a Mac | `/etc/<product>/x.json`, as the manifest names it |
+| The system's, on Windows | `%ProgramData%\morzer\etc\<product>\x.json` |
+| [Your own user's](../operating/running-as-your-own-user.md) | `$XDG_DATA_HOME/morzer/etc/<product>/x.json`, where `$XDG_DATA_HOME` is `~/.local/share` when it is unset |
+| One `--config` names as `<tree>/etc/<product>/installation.yaml` | `<tree>/etc/<product>/x.json`, on every platform |
+
+So a service should not count on the path the manifest names. For
+`/etc/<product>/application.yaml`, mount
+[`<PRODUCT>_CONFIG_FILE`](variables.md), which is that file in any
+installation.
 
 A target the installed release does not declare may already hold a file the
 operator wrote. The update keeps a copy before replacing it, and an unattended

@@ -1285,7 +1285,6 @@ func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, r
 		// The only key a self-update trusts is the one compiled in.
 		ManagerUnpacker: signed.New(runner),
 		Redactor:        redactor,
-		TargetPrefix:    a.Flags.root,
 		// What the CLI found on the machine and whether the operator
 		// named one, so a lookup that comes back empty can say which of
 		// several situations it is in.

@@ -309,7 +309,6 @@ func TestAFailedIngestDuringInitUnwindsTheInstallation(t *testing.T) {
 	// A release directory the init will stage from, with its images bundled.
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, h.Root)
 	bundleImageIn(t, src)
 
 	h.Runtime.Fail["IngestImages"] = domain.RuntimeError(nil, "injected: the layout is unreadable")

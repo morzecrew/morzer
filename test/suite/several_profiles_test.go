@@ -220,7 +220,6 @@ func TestInitChecksTheSelectionAgainstTheRelease(t *testing.T) {
 		realIdentity(t, h)
 		src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 		copyBundle(t, testBundlePath(t), src)
-		retargetManifest(t, src, h.Root)
 		if combinable {
 			withCombinableProfiles(t, src, true)
 		}

@@ -147,7 +147,6 @@ func TestInitRecordsTheSignatureItVerified(t *testing.T) {
 
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, h.Root)
 	key := signBundle(t, src)
 
 	result, err := ops.Init(ctx, h.Deps, ops.InitOptions{
@@ -212,7 +211,6 @@ func TestARepairKeepsTheCheckRecordedForTheSameRelease(t *testing.T) {
 
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, h.Root)
 	key := signBundle(t, src)
 
 	first, err := ops.Init(ctx, h.Deps, ops.InitOptions{

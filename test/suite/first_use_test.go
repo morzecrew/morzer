@@ -67,7 +67,6 @@ func releaseFrom(t *testing.T, h *harness, fixture string, v vendor, what shippe
 	t.Helper()
 	src := filepath.Join(t.TempDir(), fixture)
 	copyBundle(t, filepath.Join(testBundlePath(t), "..", fixture), src)
-	retargetManifest(t, src, h.Root)
 	switch what {
 	case signedShippingItsKey:
 		shipKey(t, src, v.pub)

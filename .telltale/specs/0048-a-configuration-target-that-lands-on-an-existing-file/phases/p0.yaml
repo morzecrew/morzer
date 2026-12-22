@@ -1,0 +1,61 @@
+# telltale: the log of spec 0048 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 48
+phase: 0
+entries:
+- n: 1
+  at: "2026-12-22T00:46:50Z"
+  note: |-
+    Fix #897: a configuration target in a tree --config names, or in a user's own, was written outside it. Widens spec 79 p0#45, which put a target under --root's prefix or else the machine's root.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-22T00:46:50Z"
+  attempt: 1
+  claim: |-
+    a target went under --root's prefix or the machine's root alone, so a tree --config names, or a user's own (RFC 0023 row 30), had its configuration written to the machine's /etc, while <PRODUCT>_CONFIG_FILE named it inside the tree (#897)
+  evidence: internal/lifecycle/ops/ops.go:258
+  action: decided
+  proposal: |-
+    ASSUMED: a configuration target is written under the root of the tree its installation lives in (Paths.Root()), whichever of --root, --config, the user's own layout and Windows' machine layout gave it; a system installation on Linux or a Mac has no root and uses the target as written
+  options:
+  - |-
+    leave a user's targets as written: a user cannot write /etc/<product>, so the release does not apply
+  - |-
+    keep --root's prefix as a field beside the paths: it always equals the paths' root where it is set
+  lean: "the paths' own root"
+- n: 3
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T00:46:50Z"
+  attempt: 1
+  claim: |-
+    decision 1 has the installed release own the targets it renders; one that 0.27.0 or older converged in a tree under a root rendered them outside it, so it owns nothing at the paths this manager writes, and its operation records do not say whether --root was given
+  evidence: internal/lifecycle/ops/config_diff.go:446
+  action: departed
+  proposal: |-
+    ASSUMED: in a tree under a root, an operation 0.27.0 or older ran does not count as having rendered here, --root's trees among them; the first attended apply keeps a copy of a differing file, and a development build's 0.0.0 counts as this manager
+  options:
+  - |-
+    tell --root's trees apart by the flag given now: it is not proof of the flag given then, and wrong it replaces a file with no copy
+  lean: count none of them, at the cost of one spare copy
+- n: 4
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T02:38:59Z"
+  attempt: 1
+  claim: |-
+    decision 1 does not say what converging is; the code counted apply, start, update, rollback and restore by type, and a plain restore renders no configuration, so after one the next apply replaced a file at a target without a copy
+  evidence: internal/lifecycle/ops/config_diff.go:437
+  action: departed
+  proposal: |-
+    ASSUMED: a release has converged for decision 1 once an operation whose journal lists the render-configuration step has succeeded, whatever its type; a plain restore lists none, a rollback --restore does
+  options:
+  - |-
+    keep the list of types and except a plain restore: every new operation that renders has to be added to it, as start had to be
+  lean: the journaled step

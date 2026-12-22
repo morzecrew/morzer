@@ -578,19 +578,21 @@ func renderTemplates(ctx context.Context, d *Deps, rel domain.Release, data port
 	// second render would replace the first unseen; spelled two ways,
 	// the file would be written, kept and put back twice, and the
 	// second copy would hold the first render, not the file it replaced.
+	// Compared as the manifest spells them, since under a root both
+	// spellings are already the one path.
 	files := make(map[string]string, len(entries))
 	for _, cfg := range entries {
 		target := d.configTarget(cfg.Target)
 		switch other, ok := files[filepath.Clean(target)]; {
-		case ok && other == target:
+		case ok && other == cfg.Target:
 			return nil, domain.ValidationError(nil, "configuration target %s is declared twice", target).
 				WithHint("the release's manifest declares that file twice; its vendor can fix the release")
 		case ok:
 			return nil, domain.ValidationError(nil,
-				"configuration targets %s and %s are the same file", other, target).
+				"configuration targets %s and %s are the same file", other, cfg.Target).
 				WithHint("the release's manifest declares that file twice; its vendor can fix the release")
 		}
-		files[filepath.Clean(target)] = target
+		files[filepath.Clean(target)] = cfg.Target
 		// Checked here as well as inside the renderer: this refuses
 		// the "../" spelling with a message about the manifest,
 		// while os.Root refuses what only an open can see.
@@ -606,6 +608,10 @@ func renderTemplates(ctx context.Context, d *Deps, rel domain.Release, data port
 	}
 	return out, nil
 }
+
+// renderConfigurationStep is stepRenderConfiguration's id in the journal, which
+// everConverged reads.
+const renderConfigurationStep = "render-configuration"
 
 // stepRenderConfiguration renders the release's configuration templates.
 //
@@ -635,7 +641,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 	}
 
 	return engine.Step{
-		ID:          "render-configuration",
+		ID:          renderConfigurationStep,
 		Description: "render configuration",
 		Idempotent:  true,
 		OnFailure:   engine.Compensate,

@@ -67,18 +67,17 @@ func TestAMacLeavesOutARuntimeFileMadeForLinux(t *testing.T) {
 // renders its own entry, with its own mode, leaves the other file alone, and
 // neither the drift check nor the attestation counts it (decision 11).
 func TestAMacRendersOnlyTheConfigurationMadeForIt(t *testing.T) {
-	var resolv, killswitch string
+	const resolvTarget, killswitchTarget = "/etc/demo/resolv.conf", "/etc/demo/killswitch.conf"
 	h := verifying(withPlatformFiles(t, func(h *harness) {
-		resolv = filepath.Join(h.Root, "etc", "demo", "resolv.conf")
-		killswitch = filepath.Join(h.Root, "etc", "demo", "killswitch.conf")
 		patchManifest(t, h.Release.Root, "configuration:\n", "configuration:\n"+
-			"  - {template: templates/resolv.darwin.tmpl, target: "+resolv+`, mode: "0600", platforms: [darwin]}`+"\n"+
-			"  - {template: templates/resolv.linux.tmpl, target: "+resolv+", platforms: [linux]}\n"+
-			"  - {template: templates/killswitch.tmpl, target: "+killswitch+", platforms: [linux]}\n")
+			"  - {template: templates/resolv.darwin.tmpl, target: "+resolvTarget+`, mode: "0600", platforms: [darwin]}`+"\n"+
+			"  - {template: templates/resolv.linux.tmpl, target: "+resolvTarget+", platforms: [linux]}\n"+
+			"  - {template: templates/killswitch.tmpl, target: "+killswitchTarget+", platforms: [linux]}\n")
 		writeBundleFile(t, h.Release.Root, "templates/resolv.darwin.tmpl", "nameserver darwin\n")
 		writeBundleFile(t, h.Release.Root, "templates/resolv.linux.tmpl", "nameserver linux\n")
 		writeBundleFile(t, h.Release.Root, "templates/killswitch.tmpl", "killswitch on\n")
 	}))
+	resolv, killswitch := filepath.Join(h.Root, resolvTarget), filepath.Join(h.Root, killswitchTarget)
 	h.Deps.Platform = "darwin"
 	ctx := context.Background()
 	writeOperatorFile(t, killswitch, "the operator's own file\n")
@@ -109,16 +108,17 @@ func TestAMacRendersOnlyTheConfigurationMadeForIt(t *testing.T) {
 // render (RFC 0048 decisions 1 and 6, which read a release's targets on this
 // host).
 func TestATargetMadeForLinuxIsNotTheReleasesOnAMac(t *testing.T) {
-	var target string
 	h := withPlatformFiles(t, func(h *harness) {
-		target = addTarget(t, h.Release.Root)
-		patchManifest(t, h.Release.Root, "    target: "+target+"\n", "    target: "+target+"\n    platforms: [linux]\n")
+		addTarget(t, h.Release.Root)
+		patchManifest(t, h.Release.Root, "    target: "+addedTarget+"\n",
+			"    target: "+addedTarget+"\n    platforms: [linux]\n")
 	})
+	target := filepath.Join(h.Root, addedTarget)
 	h.Deps.Platform = "darwin"
 	ctx := context.Background()
 	applyBaseline(t, h)
 	src := madeForDarwin(t, stageRecoverableUpgradeSource(t, h))
-	require.Equal(t, target, addTarget(t, src))
+	addTarget(t, src)
 	writeOperatorFile(t, target, "the operator's own block\n")
 
 	res, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})

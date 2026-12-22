@@ -18,9 +18,9 @@ import (
 // characters of hex, every one of which is a decimal digit or a-f, so a decimal
 // value like a port number appears inside one by chance. It is not a rare
 // enough chance to ignore: a four-digit value has 61 places it could land in a
-// 64-character digest, which is about one run in a thousand, and the test
-// bundle's digest changes every run because `retargetManifest` rewrites the
-// manifest with the test's own temporary path.
+// 64-character digest, which is about one run in a thousand for a digest that
+// changes every run, as the test bundle's did while the harness wrote its own
+// temporary path into the manifest.
 //
 // It has now happened once, on CI, to `TestAConfigChangeFilesAStatement`: the
 // digest was 3f563ced…2a41df59000c6455…, and `df59000c` contains `9000`.

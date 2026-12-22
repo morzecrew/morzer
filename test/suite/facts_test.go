@@ -559,7 +559,6 @@ func TestInitRunsNoFactsTask(t *testing.T) {
 	realIdentity(t, h)
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, h.Root)
 	path := filepath.Join(src, "manifest.yaml")
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)

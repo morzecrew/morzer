@@ -52,7 +52,6 @@ func TestInitTakesTheOneRuntimeThatRunsOnThisPlatform(t *testing.T) {
 		h.Deps.KnownRuntimes = everyAdapter()
 		src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 		copyBundle(t, testBundlePath(t), src)
-		retargetManifest(t, src, h.Root)
 		runningOn(t, src, "[linux]")
 		patchManifest(t, src, "\nrequirements:\n", "  launchd:\n    files: [compose/compose.yaml]\n\nrequirements:\n")
 		return h, src
@@ -95,7 +94,6 @@ func TestTwoRuntimesOnLinuxAskForRootAndForAUser(t *testing.T) {
 		}
 		src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 		copyBundle(t, testBundlePath(t), src)
-		retargetManifest(t, src, h.Root)
 		patchManifest(t, src, "\nrequirements:\n", "  quadlet:\n    files: [compose/compose.yaml]\n\nrequirements:\n")
 
 		for _, dryRun := range []bool{true, false} {

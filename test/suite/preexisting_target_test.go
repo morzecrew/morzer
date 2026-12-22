@@ -22,32 +22,22 @@ import (
 
 const proxyRendered = "server_name demo;\n"
 
-// addTarget declares a new configuration target in a retargeted bundle, at
-// a path under the same test root as the bundle's own target, and returns it.
-func addTarget(t *testing.T, bundle string) string {
+// addedTarget is the configuration target addTarget declares, as a manifest
+// names it: a harness renders it under its Root.
+const addedTarget = "/etc/nginx/conf.d/demo.conf"
+
+// addTarget declares addedTarget in a bundle.
+func addTarget(t *testing.T, bundle string) {
 	t.Helper()
 	path := filepath.Join(bundle, "manifest.yaml")
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
-	// The bundle's own target, already retargeted under the test root: the
-	// value of its `target:` line, whatever the root's path holds.
-	const own = "/etc/demo/application.yaml"
-	var root string
-	for _, line := range strings.Split(string(data), "\n") {
-		if value, ok := strings.CutPrefix(strings.TrimSpace(line), "target: "); ok && strings.HasSuffix(value, own) {
-			root = strings.TrimSuffix(value, own)
-		}
-	}
-	require.NotEmpty(t, root, "the bundle no longer declares its own target")
-	target := filepath.Join(root, "etc", "nginx", "conf.d", "demo.conf")
-
-	block := "  - template: templates/proxy.conf.tmpl\n    target: " + target + "\n"
+	block := "  - template: templates/proxy.conf.tmpl\n    target: " + addedTarget + "\n"
 	out := strings.Replace(string(data), "configuration:\n", "configuration:\n"+block, 1)
 	require.NotEqual(t, string(data), out, "manifest has no configuration block")
 	require.NoError(t, os.WriteFile(path, []byte(out), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(bundle, "templates", "proxy.conf.tmpl"),
 		[]byte(proxyRendered), 0o644))
-	return target
 }
 
 func writeOperatorFile(t *testing.T, path, content string) {
@@ -76,7 +66,8 @@ func TestAnUpdateKeepsAFileAtANewTargetAndSaysWhere(t *testing.T) {
 	applyBaseline(t, h)
 	ctx := context.Background()
 	src := stageRecoverableUpgradeSource(t, h)
-	target := addTarget(t, src)
+	addTarget(t, src)
+	target := filepath.Join(h.Root, addedTarget)
 	writeOperatorFile(t, target, "the operator's own block\n")
 
 	_, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src, Options: ops.Options{DryRun: true}})
@@ -108,7 +99,8 @@ func TestAnUpdateLeavesAFileThatAlreadyMatches(t *testing.T) {
 	applyBaseline(t, h)
 	ctx := context.Background()
 	src := stageUpgradeSource(t, h)
-	target := addTarget(t, src)
+	addTarget(t, src)
+	target := filepath.Join(h.Root, addedTarget)
 	writeOperatorFile(t, target, proxyRendered)
 
 	res, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
@@ -126,7 +118,8 @@ func TestAFailedUpdateRestoresTheFileAndKeepsNoCopy(t *testing.T) {
 	applyBaseline(t, h)
 	ctx := context.Background()
 	src := stageUpgradeSource(t, h)
-	target := addTarget(t, src)
+	addTarget(t, src)
+	target := filepath.Join(h.Root, addedTarget)
 	writeOperatorFile(t, target, "the operator's own block\n")
 	h.Runtime.Fail["Pull"] = domain.RuntimeError(nil, "injected: registry unreachable")
 
@@ -139,11 +132,11 @@ func TestAFailedUpdateRestoresTheFileAndKeepsNoCopy(t *testing.T) {
 // Decision 4: an unattended tick holds, as it does for drift, and installs once
 // the file is gone.
 func TestAFileAtANewTargetHoldsAnUnattendedUpdate(t *testing.T) {
-	var target string
 	h, _, _, _ := followingHarnessWith(t, func(t *testing.T, dir string) {
 		recoverableUpdate(t, dir)
-		target = addTarget(t, dir)
+		addTarget(t, dir)
 	})
+	target := filepath.Join(h.Root, addedTarget)
 	h.setHookEnv()
 	applyBaseline(t, h)
 	armAutoApply(t, h)
@@ -186,6 +179,43 @@ func TestTheFirstApplyKeepsAFileAtItsTarget(t *testing.T) {
 	assert.NotContains(t, res.Summary, "kept at")
 }
 
+// A plain restore puts back data and renders no configuration, so it is not
+// what makes the release own its targets: after one, over an apply an older
+// manager rendered outside the tree (#897), a file at a target is still kept.
+// A start renders them, and the release owns them from there.
+func TestARestoreDoesNotMakeATargetTheReleases(t *testing.T) {
+	h := newHarness(t)
+	inst := h.install()
+	h.setHookEnv()
+	ctx := context.Background()
+	current := h.Deps.ManagerVersion
+	h.Deps.ManagerVersion = domain.MustParseVersion("0.27.0")
+	applyBaseline(t, h)
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	h.Deps.ManagerVersion = current
+
+	_, err = ops.Stop(ctx, h.Deps, ops.StopOptions{})
+	require.NoError(t, err)
+	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options:                 ops.Options{Force: true},
+		ConfirmedInstallationID: inst.ID,
+	})
+	require.NoError(t, err)
+	target := applicationTarget(h)
+	writeOperatorFile(t, target, "there before the start\n")
+
+	res, err := ops.Start(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	assert.Equal(t, "there before the start\n",
+		readFile(t, filepath.Join(h.Paths.VarDir, "replaced", res.Record.ID, target)))
+
+	writeOperatorFile(t, target, "edited after\n")
+	res, err = ops.Apply(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	assert.NotContains(t, res.Summary, "kept at", "the start rendered the target and did not count")
+}
+
 // An undo that cannot put a file back keeps the copy: it may be the only one.
 func TestAFailedUpdateThatCannotRestoreKeepsTheCopy(t *testing.T) {
 	requireNonRoot(t)
@@ -195,7 +225,8 @@ func TestAFailedUpdateThatCannotRestoreKeepsTheCopy(t *testing.T) {
 	applyBaseline(t, h)
 	ctx := context.Background()
 	src := stageUpgradeSource(t, h)
-	target := addTarget(t, src)
+	addTarget(t, src)
+	target := filepath.Join(h.Root, addedTarget)
 	writeOperatorFile(t, target, "the operator's own block\n")
 	dir := filepath.Dir(target)
 	h.Runtime.Fail["Pull"] = domain.RuntimeError(nil, "injected: registry unreachable")
@@ -222,7 +253,8 @@ func TestAnUnattendedUpdateRefusesAFileThatAppearedAfterTheCheck(t *testing.T) {
 	h.setHookEnv()
 	applyBaseline(t, h)
 	src := stageUpgradeSource(t, h)
-	target := addTarget(t, src)
+	addTarget(t, src)
+	target := filepath.Join(h.Root, addedTarget)
 	writeOperatorFile(t, target, "written while the backup ran\n")
 
 	_, err := ops.Update(context.Background(), h.Deps,
@@ -235,11 +267,11 @@ func TestAnUnattendedUpdateRefusesAFileThatAppearedAfterTheCheck(t *testing.T) {
 // The tick passes that it is unattended, so a file that appears once its gate
 // has passed is refused by the render rather than replaced.
 func TestATickRefusesAFileThatAppearsAfterItsGate(t *testing.T) {
-	var target string
 	h, _, _, _ := followingHarnessWith(t, func(t *testing.T, dir string) {
 		recoverableUpdate(t, dir)
-		target = addTarget(t, dir)
+		addTarget(t, dir)
 	})
+	target := filepath.Join(h.Root, addedTarget)
 	h.setHookEnv()
 	applyBaseline(t, h)
 	armAutoApply(t, h)
@@ -275,15 +307,16 @@ func TestARenderRefusesTwoSpellingsOfOneTarget(t *testing.T) {
 			h.setHookEnv()
 			applyBaseline(t, h)
 			src := stageUpgradeSource(t, h)
-			target := addTarget(t, src)
+			addTarget(t, src)
+			target := filepath.Join(h.Root, addedTarget)
 			path := filepath.Join(src, "manifest.yaml")
 			data, err := os.ReadFile(path)
 			require.NoError(t, err)
-			other := filepath.Dir(target) + "/./" + filepath.Base(target)
+			other := filepath.Dir(addedTarget) + "/./" + filepath.Base(addedTarget)
 			block := "  - template: templates/other.conf.tmpl\n    target: " + other + "\n"
 			at, with := "configuration:\n", "configuration:\n"+block
 			if !otherFirst {
-				at = "    target: " + target + "\n"
+				at = "    target: " + addedTarget + "\n"
 				with = at + block
 			}
 			out := strings.Replace(string(data), at, with, 1)
@@ -309,11 +342,12 @@ func TestARenderRefusesOneTargetDeclaredTwice(t *testing.T) {
 	h.setHookEnv()
 	applyBaseline(t, h)
 	src := stageUpgradeSource(t, h)
-	target := addTarget(t, src)
+	addTarget(t, src)
+	target := filepath.Join(h.Root, addedTarget)
 	path := filepath.Join(src, "manifest.yaml")
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
-	block := "  - template: templates/other.conf.tmpl\n    target: " + target + "\n"
+	block := "  - template: templates/other.conf.tmpl\n    target: " + addedTarget + "\n"
 	require.NoError(t, os.WriteFile(path,
 		[]byte(strings.Replace(string(data), "configuration:\n", "configuration:\n"+block, 1)), 0o644))
 	require.NoError(t, os.WriteFile(filepath.Join(src, "templates", "other.conf.tmpl"), []byte("other\n"), 0o644))
@@ -340,7 +374,8 @@ func TestARollbackKeepsAFileTheReleaseItLeavesDoesNotRender(t *testing.T) {
 	applyBaseline(t, h)
 	ctx := context.Background()
 	src := stageRecoverableUpgradeSource(t, h)
-	target := addTarget(t, src)
+	addTarget(t, src)
+	target := filepath.Join(h.Root, addedTarget)
 	_, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: src})
 	require.NoError(t, err)
 	// 1.4.0 stops rendering the target, and the file stays.

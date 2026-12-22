@@ -27,7 +27,6 @@ func renumberedArchive(t *testing.T, h *harness, version string) []byte {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "bundle-"+version)
 	copyBundle(t, filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"), dir)
-	retargetManifest(t, dir, h.Root)
 	recoverableUpdate(t, dir)
 	for file, line := range map[string]string{"manifest.yaml": "  version: 1.3.0\n", "VERSION": "1.3.0\n"} {
 		path := filepath.Join(dir, file)
@@ -91,7 +90,6 @@ func TestAnUpdateOlderThanTheInstalledReleaseIsRefused(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), path)
-	retargetManifest(t, path, h.Root)
 	for name, opts := range map[string]ops.UpdateOptions{
 		"from the store": {To: "1.2.0"},
 		"from a path":    {Ref: path},
@@ -304,7 +302,6 @@ func TestAResumeKeepsAllowOlderOnlyForTheSameRelease(t *testing.T) {
 
 	other := filepath.Join(t.TempDir(), "bundle-1.1.0")
 	copyBundle(t, testBundlePath(t), other)
-	retargetManifest(t, other, h.Root)
 	for file, pair := range map[string][2]string{"manifest.yaml": {"version: 1.2.0", "version: 1.1.0"}, "VERSION": {"1.2.0", "1.1.0"}} {
 		path := filepath.Join(other, file)
 		raw, err := os.ReadFile(path)

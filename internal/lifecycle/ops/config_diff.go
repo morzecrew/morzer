@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -376,8 +377,8 @@ func (o ownedTargets) owns(target string) bool {
 // ownedTargetsFor reads what the installed release renders when it is asked,
 // so a resume past the new release's record finds it owning its own files. A
 // release recorded and never converged, as `init --release` leaves one, has
-// rendered nothing: until an apply, update, rollback or restore succeeds, no
-// release is installed for this purpose (RFC 0048 decision 1). Rollback moves
+// rendered nothing: until an operation that renders the configuration succeeds,
+// no release is installed for this purpose (RFC 0048 decision 1). Rollback moves
 // the pointer before its render and does not resume, so it passes the release
 // it leaves as leaving.
 func (d *Deps) ownedTargetsFor(
@@ -413,30 +414,40 @@ func (d *Deps) ownedTargetsFor(
 	return owned, nil
 }
 
-// everConverged is whether any operation that renders the configuration has
-// succeeded here. Unlike neverApplied, an operation still running does not
-// count: the first apply is the one asking.
+// everConverged is whether any operation that rendered the configuration has
+// succeeded here, by the step its journal lists: an apply does, and a plain
+// restore puts back data alone. Unlike neverApplied, an operation still running
+// does not count: the first apply is the one asking.
 //
-// On Windows one that 0.27.0 ran without --root does not count: it wrote
-// each target where the manifest names it, \etc on the current drive, not
-// under the machine's root (#895), so it rendered nothing where this manager
-// writes, and a file there is kept rather than taken as the release's own.
-// Under --root it wrote under the prefix, as this manager does.
+// In a tree under a root, one that 0.27.0 or older ran does not count: without
+// --root it wrote each target where the manifest names it, not under the root
+// (#895, #897), so it rendered nothing where this manager writes, and a file
+// there is kept rather than taken as the release's own. A record does not say
+// whether --root was given, and one that was costs a copy, once: a tree under
+// --root has no timers whose updates that would hold.
 func (d *Deps) everConverged(ctx context.Context) (bool, error) {
 	recs, err := d.State.Operations(ctx, ports.Filter{Status: domain.StatusSucceeded})
 	if err != nil {
 		return false, err
 	}
 	for _, rec := range recs {
-		if d.TargetPrefix == "" && d.platform() == "windows" && rec.ManagerVersion == "0.27.0" {
+		if d.Paths.Root() != "" && renderedBesideTheTree(rec.ManagerVersion) {
 			continue
 		}
-		switch rec.Type {
-		case domain.OpTypeApply, domain.OpTypeStart, domain.OpTypeUpdate, domain.OpTypeRollback, domain.OpTypeRestore:
+		if slices.ContainsFunc(rec.Steps, func(s domain.StepRecord) bool { return s.ID == renderConfigurationStep }) {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// renderedBesideTheTree reports whether a manager of this version wrote a
+// target where the manifest names it, whatever root its tree is under. A
+// development build has no version to tell by, and counts as this one.
+func renderedBesideTheTree(manager string) bool {
+	v, err := domain.ParseVersion(manager)
+	return err == nil && v.Compare(domain.MustParseVersion("0.0.0")) > 0 &&
+		v.Compare(domain.MustParseVersion("0.27.0")) <= 0
 }
 
 // existingTargetsFor is the one list the plan and the tick use (RFC 0048

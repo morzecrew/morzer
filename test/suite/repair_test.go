@@ -596,7 +596,6 @@ func TestARefusedRepairLeavesTheInstalledReleaseUntouched(t *testing.T) {
 
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, h.Root)
 	key := signBundle(t, src)
 	_, err := ops.Init(ctx, h.Deps, ops.InitOptions{
 		Product: "demo", NoRecoveryKey: true, ReleasePath: src, SigningKeys: []string{key},
@@ -674,7 +673,6 @@ func TestARepairWithTheSameBundleLeavesTheReleaseDirectoryInPlace(t *testing.T) 
 	realIdentity(t, h)
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, h.Root)
 	_, err := ops.Init(ctx, h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true, ReleasePath: src})
 	require.NoError(t, err)
 	installed, err := h.Deps.State.CurrentRelease(ctx)
@@ -715,7 +713,6 @@ func TestARepairWithABundleWithoutTheInstallationsRuntimeLeavesTheInstalledRelea
 	realIdentity(t, h)
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, h.Root)
 	_, err := ops.Init(ctx, h.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true, ReleasePath: src})
 	require.NoError(t, err)
 	installed, err := h.Deps.State.CurrentRelease(ctx)

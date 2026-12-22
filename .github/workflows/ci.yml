@@ -331,9 +331,10 @@ jobs:
       # The journal: appends and the trim share its lock, and the trim and a
       # removal replace or delete it while it is held. The start at boot,
       # which tries again itself where Task Scheduler does not. And
-      # self-update's two renames over a manager that is running.
+      # self-update's two renames over a manager that is running. And where a
+      # configuration target and the copy of what it replaces go, on a drive.
       - run: >-
-          go test -run "Trim|Append|JournalReplaced|RacingATrim|RemovedJournalIsCompressed|StartAtBoot|ExitTwelveAtBoot|ReplaceableManager|Swap|Undo|Remedies|AsideStill"
+          go test -run "Trim|Append|JournalReplaced|RacingATrim|RemovedJournalIsCompressed|StartAtBoot|ExitTwelveAtBoot|ReplaceableManager|Swap|Undo|Remedies|AsideStill|ConfigurationTarget|CopyOfATarget|TargetsDrive|CopyKeptWithout"
           ./internal/infra/state/
           ./internal/lifecycle/ops/
 

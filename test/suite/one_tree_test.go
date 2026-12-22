@@ -49,7 +49,6 @@ func TestInitIsRefusedWhileAnotherTreeRunsTheProduct(t *testing.T) {
 	late.Runtime.Fail["ProbeTrees"] = anotherTree
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, late.Root)
 	_, err = ops.Init(ctx, late.Deps, ops.InitOptions{Product: "demo", NoRecoveryKey: true, ReleasePath: src})
 	require.ErrorIs(t, err, domain.ErrPreflight)
 	exists, err = late.Deps.State.InstallationExists(ctx)

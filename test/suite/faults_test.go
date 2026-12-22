@@ -513,7 +513,6 @@ func TestUpdateRefusesABundleThatFailsVerification(t *testing.T) {
 
 	bundle := filepath.Join(t.TempDir(), "bundle")
 	copyBundle(t, testBundlePath(t), bundle)
-	retargetManifest(t, bundle, h.Root)
 
 	_, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{
 		Ref:          bundle,

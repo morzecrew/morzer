@@ -109,7 +109,6 @@ func newMachine(t *testing.T, root string) *machine {
 		Engine:         engine.New(stateStore, bus),
 		ManagerVersion: domain.MustParseVersion("1.0.0"),
 		Redactor:       redactor,
-		TargetPrefix:   root,
 		Now:            func() time.Time { return time.Date(2026, 8, 3, 12, 0, 0, 0, time.UTC) },
 	}
 
@@ -925,10 +924,6 @@ func stageRelease(t *testing.T, ctx context.Context, m *machine) {
 	t.Helper()
 
 	dest := m.Paths.ReleaseDir("1.2.0")
-	// Not retargeted, unlike the shared harness: these machines set
-	// TargetPrefix, which is the production mechanism for relocating a
-	// manifest's absolute targets. Rewriting the manifest as well would
-	// apply the prefix twice.
 	copyBundle(t, testBundlePath(t), dest)
 
 	rel, err := release.Load(dest)

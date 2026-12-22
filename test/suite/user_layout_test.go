@@ -174,7 +174,6 @@ func TestInitAsksTheEngineOfTheRuntimeItInstallsWith(t *testing.T) {
 		h.Deps.Runtimes = []ports.Runtime{h.Runtime, runtimeNamingTools{fakes.NewRuntime(), "quadlet", nil}}
 		src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 		copyBundle(t, testBundlePath(t), src)
-		retargetManifest(t, src, h.Root)
 		manifest := filepath.Join(src, "manifest.yaml")
 		raw, err := os.ReadFile(manifest)
 		require.NoError(t, err)
@@ -228,7 +227,6 @@ func TestInitIsAskedAboutTheEngineAgainOnceItHoldsTheLock(t *testing.T) {
 	realIdentity(t, h)
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, h.Root)
 	h.Runtime.OnCall = func(method string) {
 		if method == "ProbeEngineScope" {
 			h.Runtime.Fail[method] = domain.Preflight(nil, "the Docker daemon is the system's")
