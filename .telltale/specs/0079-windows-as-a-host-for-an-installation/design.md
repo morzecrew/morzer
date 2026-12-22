@@ -1,6 +1,6 @@
 # RFC 0079 — Windows as a host for an installation
 
-- **Status:** 🚧 In progress. Spikes S1–S5 ran on windows-latest and on
+- **Status:** ✅ Implemented. Spikes S1–S5 ran on windows-latest and on
   Windows 11 Home and Pro under QEMU, merged in #808; P1 (the build
   and its host primitives) merged in #812; P2 (the protected tree, elevation and the windows platform) merged
   in #817; P3 (secrets, hooks and doctor) merged in #818; P4 (the
@@ -8,9 +8,8 @@
   the same day: decisions 1 and 3–14, each its lean. Decision 2 is `LOCKED`.
   Rows from 24 on were proposed by review of #554 and ruled as leaned. A
   Windows machine runs a release on RFC 0074's SCM adapter, shipped in #832
-  and #836. The first release to ship the Windows archive is the first whose
-  release PR commits `.github/windows-acceptance/v<version>.txt`; #534 stays
-  open until then.
+  and #836. v0.27.0 was the first release to ship the Windows archive (#892),
+  which closed #534.
 - **Scope:** Makes Windows a host morzer runs on, as RFC 0055 did for macOS:
   a windows/amd64 build, its archive and installer, and `self-update`; a
   layout under ProgramData; the host primitives the code takes from POSIX

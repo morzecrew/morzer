@@ -49,13 +49,35 @@ decisions:
   text: |-
     **One floor per phase**, `RuntimePlatformsMinManagerVersion` and `RuntimeDataMinManagerVersion`, each the minor that ships it and equal if both ship together. `Validate` requires each when its key is present.
 - id: 12
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    **Where `init` learns the platforms of a runtime this host does not drive.** Lean: the inert adapters the CLI builds for `release verify` (`root.go:1092`), handed to `Deps` and to `RuntimeForManifest`, which then takes the platform and that list as arguments. Settled by whichever keeps `ops` free of adapter imports.
+    **Where `init` learns the platforms of a runtime this host does not drive.** From the inert adapters the CLI builds for `release verify`, handed to `Deps` as `KnownRuntimes` and to `RuntimeForManifest` with the platform, so `ops` imports no adapter.
+  history:
+  - at: "2026-12-22T03:38:55Z"
+    field: text
+    was: |-
+      **Where `init` learns the platforms of a runtime this host does not drive.** Lean: the inert adapters the CLI builds for `release verify` (`root.go:1092`), handed to `Deps` and to `RuntimeForManifest`, which then takes the platform and that list as arguments. Settled by whichever keeps `ops` free of adapter imports.
+    why: "P1 built the lean, shipped in 0.25.0; the owner's ruling of 2026-12-22"
+  - at: "2026-12-22T03:38:55Z"
+    field: grade
+    was: OPEN
+    why: "P1 built the lean, shipped in 0.25.0; the owner's ruling of 2026-12-22"
 - id: 13
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    **The wording of the zero- and many-runtime refusals,** and whether `release show` prints `runs_on` per runtime or per platform. Settled in P1 against the existing messages in `runtimeForRelease`.
+    **The wording of the zero- and many-runtime refusals.** None left is "this release runs none of the runtimes it declares on <platform>". Two or more keep "choose one with --runtime", counting only the runtimes that run on this platform. `release show` prints `runs_on` per runtime, as "compose (linux only)".
+  history:
+  - at: "2026-12-22T03:38:55Z"
+    field: text
+    was: |-
+      **The wording of the zero- and many-runtime refusals,** and whether `release show` prints `runs_on` per runtime or per platform. Settled in P1 against the existing messages in `runtimeForRelease`.
+    why: |-
+      P1 decided it against the existing messages, shipped in 0.25.0; the owner's ruling of 2026-12-22
+  - at: "2026-12-22T03:38:55Z"
+    field: grade
+    was: OPEN
+    why: |-
+      P1 decided it against the existing messages, shipped in 0.25.0; the owner's ruling of 2026-12-22
 - id: 14
   grade: ASSUMED
   text: |-
