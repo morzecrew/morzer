@@ -781,8 +781,9 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch s := m.settingUp; {
 		case s != nil && s.waiting:
 			cmds = append(cmds, m.setupMade())
-		case s == nil && len(m.entries) == 0:
-			// No installation: the setup screen is the console.
+		case s == nil && len(m.entries) == 0 && m.nav.view != viewMorzer:
+			// No installation: the setup screen is the console, but for
+			// morzer's own place.
 			cmds = append(cmds, m.openSetup())
 		}
 		if m.selected != "" && !slices.ContainsFunc(m.entries, func(e ops.InstallationEntry) bool { return e.Product == m.selected }) {

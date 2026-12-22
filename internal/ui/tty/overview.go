@@ -88,6 +88,8 @@ func (m *consoleModel) overviewRows() []row {
 		gap()
 		m.configRow(add)
 		m.doctorRow(add)
+		// Its report has a read of its own, which needs no service.
+		add(rowChannel, levelUnknown, "Channel", p.Secondary("not read"), m.checkedNote())
 		m.aboutRow(add)
 		return rows
 	}

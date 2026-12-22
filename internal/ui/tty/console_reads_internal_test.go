@@ -743,3 +743,52 @@ func TestTheListStartsOnTheInstallationOpened(t *testing.T) {
 	presses(m, "right", "k")
 	assert.Equal(t, "demo", cursorKey(m, int(viewOverview)), "k moves up from it")
 }
+
+// The channel's report has a read of its own, so its row stays while the status
+// cannot be read, as when Docker is down.
+func TestTheChannelIsReachedWithNoStatus(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, nil, errors.New("cannot connect to the Docker daemon"))
+	for m.overviewRow() != rowChannel {
+		at := m.overviewRow()
+		m.key("j")
+		require.NotEqual(t, at, m.overviewRow(), "no Channel row:\n%s", shown(m))
+	}
+	assert.NotContains(t, tableLine(t, m, "Channel"), "none", "not read is not none")
+	answer(m, panelSync, ops.SyncStatusReport{}, nil)
+	assert.Contains(t, columnText(m, panePreview), "sync is off for this installation")
+}
+
+// A narrow terminal's whole detail takes the list's place, and what its read
+// says of itself with it.
+func TestAWholeDetailSaysItsReadFailed(t *testing.T) {
+	m := newTestConsole(t, 80, 24, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.0.0")}, nil)
+	m.key("4")
+	answer(m, panelBackups, []ports.BackupRef{{ID: "bkp_1", At: at(time.Hour)}}, nil)
+	m.key("enter")
+	require.Zero(t, m.layout().list.w)
+	assert.NotContains(t, shown(m), "not current")
+	answer(m, panelBackups, nil, errors.New("the store did not answer"))
+	assert.Contains(t, shown(m), "the store did not answer")
+	assert.Regexp(t, `as of \d\d:\d\d:\d\d . not current`, shown(m))
+	assertFits(t, m)
+}
+
+// What a step left word of is beside it: where a replaced identity went, why the
+// way back needs a restore.
+func TestAnOperationsStepsSayTheirMessages(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	lines := strings.Join(m.stepLines([]domain.StepRecord{
+		{ID: "pull", Status: domain.StepSkipped, Message: "already satisfied"},
+		{ID: "migrate", Status: domain.StepSucceeded, DurationMS: 1200, Message: "the database was migrated: going back needs a restore", NoReturn: "the database was migrated: going back needs a restore"},
+		{ID: "replace", Status: domain.StepFailed, DurationMS: 300, Error: "disk full", NoReturn: "the volumes were replaced"},
+	}, 70), "\n")
+	lines = stripped(lines)
+	assert.Equal(t, 1, strings.Count(lines, "going back needs a restore"))
+	assert.Contains(t, lines, "disk full")
+	assert.Contains(t, lines, "the volumes were replaced")
+	assert.NotContains(t, lines, "already satisfied", "counted instead")
+}

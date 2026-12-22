@@ -15,9 +15,12 @@ import (
 func (m *consoleModel) detail(width int) (title, right string, lines []string) {
 	p := m.palette
 	defer func() {
-		if m.outcome != "" && m.layout().list.w == 0 {
-			// No list to say it over: a narrow terminal's whole detail.
-			lines = append([]string{m.outcomeLine(), ""}, lines...)
+		if lay := m.layout(); lay.list.w == 0 {
+			// A narrow terminal's whole detail has no list above it to
+			// say what the last thing pressed did, or a read that failed.
+			if head := m.listHead(width, max(1, lay.detail.h/3)); len(head) > 0 {
+				lines = append(append(head, ""), lines...)
+			}
 		}
 	}()
 	if m.nav.view == viewServices && m.nav.logs {

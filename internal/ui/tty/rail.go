@@ -92,7 +92,8 @@ func (m *consoleModel) placeMove(step int) tea.Cmd {
 }
 
 // goTo shows a place, the arrows left where they are: the setup in the list's
-// and the detail's columns, or a view. With no installation, the setup stays.
+// and the detail's columns, or a view. With no installation, only morzer's place
+// takes the setup's.
 func (m *consoleModel) goTo(to place) tea.Cmd {
 	focus := m.nav.focus
 	if to.setup {
@@ -101,7 +102,7 @@ func (m *consoleModel) goTo(to place) tea.Cmd {
 		}
 		return m.openSetup()
 	}
-	if !m.leaveSetup() {
+	if !m.leaveSetupFor(to.view) {
 		return nil
 	}
 	cmd := m.choose(to.product)

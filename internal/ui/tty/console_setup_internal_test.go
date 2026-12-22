@@ -494,3 +494,26 @@ func TestTheSetupFormTakesAPaste(t *testing.T) {
 	send(m, enter)
 	assert.Contains(t, shown(m), "./pasted-bundle")
 }
+
+// morzer's place is there with no installation: it takes the setup's columns,
+// a later read of the machine leaves it there, and the setup comes back as it
+// was.
+func TestMorzersPlaceOpensWithNoInstallation(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
+	require.NotNil(t, m.settingUp)
+	m.settingUp.fields.product = "wiki"
+	m.nav.focus = paneRail
+	drain(m, m.key("down"))
+	require.Nil(t, m.settingUp, "the place under the setup's")
+	assert.Equal(t, viewMorzer, m.nav.view)
+	assert.Contains(t, columnText(m, paneTable), "Version")
+	m.readInventory()
+	send(m, inventoryMsg{slot: m.inventory.slot, at: consoleClock})
+	assert.Nil(t, m.settingUp, "the next read of the machine does not take it back")
+	m.key("1")
+	assert.Equal(t, viewMorzer, m.nav.view, "no installation has an Overview")
+
+	drain(m, m.key("up"))
+	require.NotNil(t, m.settingUp)
+	assert.Equal(t, "wiki", m.settingUp.fields.product)
+}

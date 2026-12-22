@@ -46,7 +46,7 @@ func (m *consoleModel) jumpNames() []jumpName {
 // jumpTo shows tab v with its list focused, as its number key does, in
 // the setup's place where it is open.
 func (m *consoleModel) jumpTo(v viewKind) {
-	if !m.leaveSetup() {
+	if !m.leaveSetupFor(v) {
 		return
 	}
 	m.nav.crumbs, m.nav.logs, m.nav.service = nil, false, ""

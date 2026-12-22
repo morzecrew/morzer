@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -336,6 +337,10 @@ func (m *consoleModel) stepLines(steps []domain.StepRecord, width int) []string 
 		lines = append(lines, line)
 		if s.Error != "" {
 			lines = append(lines, "   "+p.Fail(clean(oneLine(s.Error))))
+		}
+		// What it left word of, or why nothing goes back past it.
+		if said := cmp.Or(s.Message, s.NoReturn); said != "" {
+			lines = append(lines, "   "+p.Secondary(clean(oneLine(said))))
 		}
 	}
 	if idle > 0 {

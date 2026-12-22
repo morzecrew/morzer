@@ -104,7 +104,7 @@ show in the detail what a command prints:
 | Channel | `morzer sync status` |
 
 While the status cannot be read, as when Docker is down, the rows that do not
-need it stay, `Doctor` among them.
+need it stay, `Doctor` and `Channel` among them.
 
 ### All installations
 
