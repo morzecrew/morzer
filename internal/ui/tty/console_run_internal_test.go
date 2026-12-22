@@ -429,6 +429,26 @@ func TestTheLightIsOnTheButtonEnterPresses(t *testing.T) {
 	assert.Nil(t, m.run, "back on Close")
 }
 
+// Where Enter presses nothing, no button says it does: while the dry run is
+// read, and over a restore's empty field.
+func TestNoButtonIsLitWhereEnterPressesNothing(t *testing.T) {
+	m, _ := reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
+	m.acting.stage = actReviewing
+	screen := shown(m)
+	assert.Contains(t, screen, "[  Copy command      c]")
+	assert.NotContains(t, screen, "  enter]")
+	assert.NotContains(t, screen, "tab moves")
+	press(m, "tab")
+	m.acting.stage = actReview
+	assert.Contains(t, shown(m), "[› Back up  enter]", "a tab before the light was there moved nothing")
+
+	m.acting.stage, m.acting.field = actTyping, ""
+	assert.Contains(t, shown(m), "[  Cancel    esc]")
+	assert.NotContains(t, shown(m), "  enter]")
+	m.acting.field = "i"
+	assert.Contains(t, shown(m), "[› Review  enter]")
+}
+
 // A box's buttons answer the pointer: the one under it on a ground of its own,
 // the light where it was. Only a box asks the terminal for the motion.
 func TestAButtonUnderThePointerIsLighter(t *testing.T) {

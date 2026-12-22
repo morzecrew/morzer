@@ -204,7 +204,9 @@ func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Conso
 	c.button, c.buttonOver, c.buttonFaint = c.text, c.text, c.faint
 	if bg := pick(RoleButton); bg != nil {
 		c.button, c.buttonFaint, c.grounded = c.text.Background(bg), c.faint.Background(bg), true
-		c.buttonOver = c.text.Background(pick(RoleOver))
+		over := pick(RoleOver)
+		// On few colours the two grounds can be one: the label says it.
+		c.buttonOver = c.text.Background(over).Underline(over == bg)
 		if profile == colorprofile.ANSI {
 			// The faint slot is the button's ground there: the label
 			// keeps the button's width, on no ground.
@@ -233,7 +235,8 @@ func (c *Console) Rule(s string) string      { return c.rule.Render(s) }
 // each word and the lines as they are, in the shade role, or blank where there
 // is no colour or no block to draw it in (spec 0085 row 20). Not the words in a
 // dark colour: a terminal with a least contrast, VS Code's 4.5:1 by default,
-// lifts them back to it. It leaves U+2500 to U+259F alone, lines and blocks.
+// lifts them back to it. Such a terminal lifts neither lines nor blocks, U+2500
+// to U+259F. A block on the screen, as in a progress bar, is a word's bar too.
 func (c *Console) Shade(s string) string {
 	if !c.shaded {
 		return strings.Repeat(" ", lipgloss.Width(s))

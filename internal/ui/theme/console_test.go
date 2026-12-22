@@ -182,3 +182,14 @@ func TestTheShadeDrawsBarsForWords(t *testing.T) {
 	assert.Equal(t, "           ", NewConsoleOn(false, true, colorprofile.TrueColor).Shade("| hello   |"))
 	assert.Equal(t, "           ", NewConsoleOn(true, true, colorprofile.ANSI).Shade("│ hello   │"))
 }
+
+// A button under the pointer is told apart on every terminal that draws a
+// button's ground, 16 colours among them.
+func TestAButtonUnderThePointerIsToldApart(t *testing.T) {
+	for _, p := range []colorprofile.Profile{colorprofile.ANSI, colorprofile.ANSI256, colorprofile.TrueColor} {
+		for _, dark := range []bool{true, false} {
+			c := NewConsoleOn(true, dark, p)
+			assert.NotEqual(t, c.Press("Cancel", false), c.PressOver("Cancel"), "%v dark=%v", p, dark)
+		}
+	}
+}

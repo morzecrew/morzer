@@ -155,6 +155,15 @@ func (m *consoleModel) reviewButtons() []button {
 	return append(out, button{label: "Cancel", key: "esc", press: func() tea.Cmd { return m.actKey("esc") }})
 }
 
+// reviewLit is the button the light is on, -1 where Enter presses none: while
+// the dry run is read, and over an empty field.
+func (m *consoleModel) reviewLit() int {
+	if a := m.acting; a.stage == actReview || a.stage == actTyping && a.field != "" {
+		return m.reviewButton()
+	}
+	return -1
+}
+
 // reviewButton is the button tab is on: the first, until it moves.
 func (m *consoleModel) reviewButton() int {
 	return min(m.acting.button, len(m.reviewButtons())-1)

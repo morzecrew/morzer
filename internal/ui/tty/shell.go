@@ -244,15 +244,18 @@ func (m *consoleModel) reviewBox() drawnBox {
 	a, dot := m.acting, " "+m.g().dot+" "
 	w := min(m.width-4, 100)
 	lines := m.reviewLines(w - 2)
-	bs := m.lit(m.reviewButtons(), m.reviewButton())
+	bs := m.lit(m.reviewButtons(), m.reviewLit())
 	h := min(m.height-2, len(lines)+4)
 	rows := max(1, h-4)
 	// The plan scrolls, never past its end.
 	a.scroll = max(0, min(a.scroll, len(lines)-rows))
 	lines = lines[a.scroll:]
-	footer := "tab moves"
+	footer := ""
+	if m.reviewLit() >= 0 {
+		footer = "tab moves"
+	}
 	if len(lines) > rows {
-		footer = "j/k scroll" + dot + footer
+		footer = strings.TrimSuffix("j/k scroll"+dot+footer, dot)
 	}
 	return m.boxed(w, m.reviewTitle(), true, append(m.fit(lines, w-2, rows), "", ""), bs, m.palette.Secondary(footer))
 }
