@@ -354,6 +354,8 @@ type drawnDetail struct {
 	drawnBox
 	// rows is how many lines of its text show.
 	rows int
+	// first is which of the row's buttons the first one drawn is.
+	first int
 }
 
 // detailText is the detail's text under its title, each line wrapped to width:
@@ -451,6 +453,9 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	out := drawnDetail{rows: rows, drawnBox: drawnBox{at: r, lines: m.fit(lines, r.w, r.h)}}
 	for i, s := range spans {
 		if s[0] >= 0 && s[0] < len(grid) {
+			if len(out.buttons) == 0 {
+				out.first = i
+			}
 			out.buttons = append(out.buttons, bs[i])
 			out.spans = append(out.spans, [3]int{r.y + top + s[0], r.x + 2 + s[1], r.x + 2 + s[2]})
 		}

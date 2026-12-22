@@ -907,6 +907,16 @@ func TestTheButtonsFollowTheLightWhereTheyDoNotFit(t *testing.T) {
 		assert.Contains(t, on[0].text, clean(bs[m.buttonAt()].label)[:7])
 		m.key("right")
 	}
+
+	// The first scrolled off, a click lights the button it pressed.
+	d := m.drawDetail(m.layout().detail)
+	require.NotEqual(t, clean(bs[0].label), clean(strings.TrimSpace(d.buttons[0].label)))
+	for i, s := range d.spans[:len(d.spans)-1] { // the last, Open it, leaves the row
+		m.nav.button = len(bs) - 1
+		m.click(tea.Mouse{X: s[1] + 1, Y: s[0], Button: tea.MouseLeft})
+		assert.Equal(t, strings.TrimSpace(d.buttons[i].label), bs[m.buttonAt()].label)
+		m.closeAct()
+	}
 }
 
 // A flexible column gives up its width down to its least, so the columns after

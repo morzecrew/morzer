@@ -982,7 +982,7 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 		d := m.drawDetail(lay.detail)
 		for i, s := range d.spans {
 			if at.Y == s[0] && at.X >= s[1] && at.X < s[2] {
-				m.nav.focus, m.nav.button = panePreview, i
+				m.nav.focus, m.nav.button = panePreview, d.first+i
 				return d.buttons[i].press()
 			}
 		}
