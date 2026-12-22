@@ -9,6 +9,7 @@
 package ops
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -229,7 +231,8 @@ type Deps struct {
 	// It backs the hidden --root flag. Manifest targets are required to be
 	// absolute, so without this a "relocated" installation would still
 	// write its configuration to the real /etc, and --root would be a flag
-	// that only half works. Empty in production.
+	// that only half works. Empty in production, where configTarget puts a
+	// target under the machine's root instead.
 	TargetPrefix string
 
 	// MachineProducts is every product with installation state on this
@@ -251,13 +254,21 @@ type Deps struct {
 	ProductNamed    bool
 }
 
-// configTarget resolves a manifest configuration target, honouring the
-// relocation prefix.
+// configTarget resolves a manifest configuration target under the tree it
+// belongs to: --root's prefix, or else the machine's root. That is "" on Linux
+// and a Mac, and %ProgramData%\morzer on Windows, where a target used as
+// written would land in \etc on the current drive, outside the tree's
+// protection, in a folder any user may make first (#895).
+//
+// Under a root the target is cleaned as a rooted path first, with a backslash
+// read as the separator it is on Windows, so no spelling of it climbs out:
+// "/../../etc/x" is "/etc/x" under the root, not beside it.
 func (d *Deps) configTarget(target string) string {
-	if d.TargetPrefix == "" {
+	prefix := cmp.Or(d.TargetPrefix, domain.MachineRoot())
+	if prefix == "" {
 		return target
 	}
-	return filepath.Join(d.TargetPrefix, target)
+	return filepath.Join(prefix, filepath.FromSlash(path.Clean("/"+filepath.ToSlash(target))))
 }
 
 // Options are the flags an operation honours. They come from the CLI layer and

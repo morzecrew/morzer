@@ -496,3 +496,21 @@ entries:
   - |-
     refuse in preflight: the SCM group and the journal entry are already written
   lean: before the lock
+- n: 45
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-21T20:51:33Z"
+  attempt: 1
+  claim: |-
+    configTarget prefixed a configuration target only with --root, so on Windows /etc/<product>/x.json was written to \etc on the current drive, outside %ProgramData%\morzer and its DACL, in a folder any user may create first (#895); section 5.2 puts EtcDir under the machine's root but no row said where a target goes
+  evidence: internal/lifecycle/ops/ops.go:254-266
+  action: decided
+  proposal: |-
+    ASSUMED: a configuration target is written under the tree's root: --root's prefix, or else the machine's root, which is "" on Linux and a Mac and %ProgramData%\morzer on Windows, so /etc/<product>/x.json is %ProgramData%\morzer\etc\<product>\x.json there; a file 0.27.0 rendered under \etc is left where it is
+  options:
+  - |-
+    refuse at load a release that names windows and declares a configuration target: no configuration on Windows at all, since every POSIX target is outside the root
+  - |-
+    doctor checks each rendered target's folder is writable only by SYSTEM and Administrators: a warning after the file is already exposed, and moot once every target is inside the protected tree
+  lean: "under the machine's root"

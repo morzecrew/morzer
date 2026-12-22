@@ -1034,7 +1034,7 @@ A list of templates rendered onto the host.
 | Field | Type | Required | Meaning |
 | --- | --- | :---: | --- |
 | `template` | path | ✅ | Release-relative template file. |
-| `target` | path | ✅ | Absolute destination on the host. Two entries may not name one file, however it is spelled, unless no platform renders both. |
+| `target` | path | ✅ | Absolute destination on the host. On Windows it is under `%ProgramData%\morzer`: `/etc/<product>/x.json` is written to `%ProgramData%\morzer\etc\<product>\x.json`. Two entries may not name one file, however it is spelled, unless no platform renders both. |
 | `mode` | quoted octal | | File mode. Default `"0640"`. |
 | `platforms` | list | | The platforms the entry is rendered on. Absent, every platform the release runs on. See [Files for some platforms](#files-for-some-platforms). |
 

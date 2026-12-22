@@ -416,14 +416,23 @@ func (d *Deps) ownedTargetsFor(
 // everConverged is whether any operation that renders the configuration has
 // succeeded here. Unlike neverApplied, an operation still running does not
 // count: the first apply is the one asking.
+//
+// On Windows one that 0.27.0 ran without --root does not count: it wrote
+// each target where the manifest names it, \etc on the current drive, not
+// under the machine's root (#895), so it rendered nothing where this manager
+// writes, and a file there is kept rather than taken as the release's own.
+// Under --root it wrote under the prefix, as this manager does.
 func (d *Deps) everConverged(ctx context.Context) (bool, error) {
 	recs, err := d.State.Operations(ctx, ports.Filter{Status: domain.StatusSucceeded})
 	if err != nil {
 		return false, err
 	}
 	for _, rec := range recs {
+		if d.TargetPrefix == "" && d.platform() == "windows" && rec.ManagerVersion == "0.27.0" {
+			continue
+		}
 		switch rec.Type {
-		case domain.OpTypeApply, domain.OpTypeUpdate, domain.OpTypeRollback, domain.OpTypeRestore:
+		case domain.OpTypeApply, domain.OpTypeStart, domain.OpTypeUpdate, domain.OpTypeRollback, domain.OpTypeRestore:
 			return true, nil
 		}
 	}
