@@ -93,7 +93,6 @@ func TestInitRequiresTheTrustedPostQuantumSuite(t *testing.T) {
 
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, h.Root)
 	mk, pk := strippedBundle(t, src)
 
 	_, err := ops.Init(ctx, h.Deps, ops.InitOptions{

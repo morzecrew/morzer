@@ -65,7 +65,6 @@ func TestBackupEngineContract_Hookbackup(t *testing.T) {
 
 		releaseRoot := filepath.Join(paths.ReleasesDir(), "1.2.0")
 		copyBundle(t, testBundlePath(t), releaseRoot)
-		retargetManifest(t, releaseRoot, root)
 
 		rel, err := release.Load(releaseRoot)
 		require.NoError(t, err)

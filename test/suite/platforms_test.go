@@ -70,7 +70,6 @@ func TestInitRefusesAReleaseNotMadeForThisPlatform(t *testing.T) {
 		h.Deps.Platform = "darwin"
 		src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 		copyBundle(t, testBundlePath(t), src)
-		retargetManifest(t, src, h.Root)
 		if declares {
 			madeForDarwin(t, src)
 		}
@@ -127,7 +126,6 @@ func TestARefusedRepairKeepsTheInstallation(t *testing.T) {
 	realIdentity(t, h)
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, h.Root)
 
 	_, err := ops.Init(ctx, h.Deps, ops.InitOptions{
 		Product: "demo", ReleasePath: src, Profiles: []string{"undeclared"}, Repair: true,
@@ -324,7 +322,6 @@ func TestAMacInstallsAReleaseThatCarriesItsImages(t *testing.T) {
 		h.Deps.Platform = "darwin"
 		src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 		copyBundle(t, testBundlePath(t), src)
-		retargetManifest(t, src, h.Root)
 		ref, _ := bundleImageIn(t, madeForDarwin(t, src))
 
 		_, err := ops.Init(ctx, h.Deps, ops.InitOptions{

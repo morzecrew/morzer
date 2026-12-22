@@ -25,7 +25,6 @@ func (r *syncRig) followsAChannelToo(t *testing.T) {
 	ctx := context.Background()
 	staged := filepath.Join(t.TempDir(), "bundle-1.3.0")
 	copyBundle(t, filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"), staged)
-	retargetManifest(t, staged, r.h.Root)
 	for _, edit := range [][3]string{
 		{"manifest.yaml", `min_manager_version: "0.0.0"`, `min_manager_version: "0.16.0"`},
 		{"manifest.yaml", "database_schema_produces: 14", "database_schema_produces: 12"},

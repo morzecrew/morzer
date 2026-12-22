@@ -57,7 +57,7 @@ func TestVolumeCoverageLeavesOutMorzersOwnBindMounts(t *testing.T) {
 	rel := domain.Release{Root: t.TempDir(), Manifest: domain.Manifest{
 		Metadata:      domain.Metadata{Name: "demo", Version: domain.MustParseVersion("1.0.0")},
 		Runtimes:      domain.Runtimes{"compose": {Files: []domain.RuntimeFile{{File: "compose.yaml"}}}},
-		Configuration: []domain.ConfigurationFile{{Template: "a.json.tmpl", Target: rendered}},
+		Configuration: []domain.ConfigurationFile{{Template: "a.json.tmpl", Target: "/etc/demo/a.json"}},
 	}}
 	run := func() events.CheckResult { return d.checkVolumeCoverage(inst, rel).Run(context.Background()) }
 	bind := func(sources ...string) {

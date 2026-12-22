@@ -9,7 +9,6 @@
 package ops
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -225,16 +224,6 @@ type Deps struct {
 	// supervisor units so they do not depend on PATH.
 	ManagerPath string
 
-	// TargetPrefix relocates the absolute paths a manifest declares --
-	// configuration targets above all -- underneath a prefix.
-	//
-	// It backs the hidden --root flag. Manifest targets are required to be
-	// absolute, so without this a "relocated" installation would still
-	// write its configuration to the real /etc, and --root would be a flag
-	// that only half works. Empty in production, where configTarget puts a
-	// target under the machine's root instead.
-	TargetPrefix string
-
 	// MachineProducts is every product with installation state on this
 	// machine, as the caller found it, sorted. Empty means either a bare
 	// machine or a caller that did not look -- an embedder, a test -- and
@@ -254,21 +243,23 @@ type Deps struct {
 	ProductNamed    bool
 }
 
-// configTarget resolves a manifest configuration target under the tree it
-// belongs to: --root's prefix, or else the machine's root. That is "" on Linux
-// and a Mac, and %ProgramData%\morzer on Windows, where a target used as
-// written would land in \etc on the current drive, outside the tree's
-// protection, in a folder any user may make first (#895).
+// configTarget resolves a manifest configuration target under the root of the
+// tree the installation lives in, whichever of --root, --config and the user's
+// own tree named it (#897): <PRODUCT>_CONFIG_FILE names the file there. The
+// machine's root is "" on Linux and a Mac, where a target is used as written,
+// and %ProgramData%\morzer on Windows, where one used as written would land in
+// \etc on the current drive, outside the tree's protection, in a folder any
+// user may make first (#895).
 //
 // Under a root the target is cleaned as a rooted path first, with a backslash
 // read as the separator it is on Windows, so no spelling of it climbs out:
 // "/../../etc/x" is "/etc/x" under the root, not beside it.
 func (d *Deps) configTarget(target string) string {
-	prefix := cmp.Or(d.TargetPrefix, domain.MachineRoot())
-	if prefix == "" {
+	root := d.Paths.Root()
+	if root == "" {
 		return target
 	}
-	return filepath.Join(prefix, filepath.FromSlash(path.Clean("/"+filepath.ToSlash(target))))
+	return filepath.Join(root, filepath.FromSlash(path.Clean("/"+filepath.ToSlash(target))))
 }
 
 // Options are the flags an operation honours. They come from the CLI layer and

@@ -23,7 +23,7 @@ import (
 // (#895). On Linux and a Mac the machine's root is "", and the target is the
 // path the manifest names.
 func TestAConfigurationTargetIsUnderTheMachinesRoot(t *testing.T) {
-	got := (&Deps{}).configTarget("/etc/demo/app/10-main.json")
+	got := (&Deps{Paths: domain.DefaultPaths("demo")}).configTarget("/etc/demo/app/10-main.json")
 	if runtime.GOOS != "windows" {
 		assert.Equal(t, "/etc/demo/app/10-main.json", got)
 		return
@@ -33,18 +33,25 @@ func TestAConfigurationTargetIsUnderTheMachinesRoot(t *testing.T) {
 	assert.Equal(t, filepath.Join(root, "etc", "demo", "app", "10-main.json"), got)
 }
 
-// --root's prefix outranks the machine's root, on every OS.
-func TestRootsPrefixOutranksTheMachinesRoot(t *testing.T) {
-	prefix := t.TempDir()
-	assert.Equal(t, filepath.Join(prefix, "etc", "demo", "x.json"),
-		(&Deps{TargetPrefix: prefix}).configTarget("/etc/demo/x.json"))
+// A tree of its own holds its targets, whichever flag named it, and a user's
+// tree does too: <PRODUCT>_CONFIG_FILE names the file there (#897).
+func TestAConfigurationTargetIsUnderItsInstallationsTree(t *testing.T) {
+	dir := t.TempDir()
+	for _, paths := range []domain.Paths{
+		domain.PathsUnder(dir, "demo"),
+		domain.UserPaths(filepath.Join(dir, "data"), filepath.Join(dir, "run"), "demo"),
+	} {
+		d := &Deps{Paths: paths}
+		assert.Equal(t, paths.ApplicationFile(), d.configTarget("/etc/demo/application.yaml"))
+		assert.Equal(t, filepath.Join(paths.Root(), "etc", "nginx", "x.conf"), d.configTarget("/etc/nginx/x.conf"))
+	}
 }
 
 // No spelling of a target climbs out of its tree: ".." is cleaned as a rooted
 // path, and a backslash is a separator where Windows reads it as one.
 func TestAConfigurationTargetDoesNotClimbOutOfItsTree(t *testing.T) {
 	tree := t.TempDir()
-	d := &Deps{TargetPrefix: tree}
+	d := &Deps{Paths: domain.PathsUnder(tree, "demo")}
 	assert.Equal(t, filepath.Join(tree, "etc", "demo", "x.json"), d.configTarget("/../../etc/demo/x.json"))
 	for _, target := range []string{`/a\..\..\..\escape.json`, `/etc/../../../escape.json`, `//server/share/x.json`} {
 		got := d.configTarget(target)
@@ -60,7 +67,7 @@ func TestAConfigurationTargetDoesNotClimbOutOfItsTree(t *testing.T) {
 // has one, the machine's included (#895).
 func TestAKeptCopyOfATargetUnderItsTreeIsFoundAgain(t *testing.T) {
 	tree := t.TempDir()
-	d := &Deps{Paths: domain.PathsUnder(tree, "demo"), TargetPrefix: tree}
+	d := &Deps{Paths: domain.PathsUnder(tree, "demo")}
 	target := d.configTarget("/etc/demo/x.json")
 	require.NoError(t, d.keepReplaced(&engine.State{OpID: "op_1"}, target, configBackup{Content: []byte("x")}))
 	rel := domain.Release{Manifest: domain.Manifest{Configuration: []domain.ConfigurationFile{{Target: "/etc/demo/x.json"}}}}
@@ -68,19 +75,16 @@ func TestAKeptCopyOfATargetUnderItsTreeIsFoundAgain(t *testing.T) {
 }
 
 // A copy keeps its target's drive, so rollback names the target on that drive
-// and not on the copies' own: --config may name a tree on one drive while the
-// configuration is under the machine's root on another.
+// and not on the copies' own.
 func TestAKeptCopyKeepsItsTargetsDrive(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("only Windows paths have a drive")
 	}
-	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo"), TargetPrefix: `Z:\`}
-	target := d.configTarget("/etc/demo/x.json")
-	require.Equal(t, `Z:\etc\demo\x.json`, target)
-	require.NoError(t, d.keepReplaced(&engine.State{OpID: "op_1"}, target, configBackup{Content: []byte("x")}))
+	d := &Deps{Paths: domain.PathsUnder(t.TempDir(), "demo")}
+	require.NoError(t, d.keepReplaced(&engine.State{OpID: "op_1"}, `Z:\etc\demo\x.json`, configBackup{Content: []byte("x")}))
 	assert.FileExists(t, filepath.Join(d.replacedDir("op_1"), "Z$", "etc", "demo", "x.json"))
-	rel := domain.Release{Manifest: domain.Manifest{Configuration: []domain.ConfigurationFile{{Target: "/etc/demo/x.json"}}}}
-	assert.Empty(t, d.keptCopiesNote(rel), "rollback named the target on the copies' drive")
+	assert.Contains(t, d.keptCopiesNote(domain.Release{}), `Z:\etc\demo\x.json, which`,
+		"rollback named the target on the copies' drive")
 }
 
 // A copy 0.27.0 kept has no drive, as its target had none: a first folder of
@@ -98,39 +102,41 @@ func TestACopyKeptWithoutADriveNamesATargetWithoutOne(t *testing.T) {
 	assert.NotContains(t, note, `c:\x.json`)
 }
 
-// On Windows 0.27.0 wrote a target where the manifest named it, not under the
-// machine's root (#895). What it converged rendered nothing where this
-// manager writes, so a file there is not the release's own until a later
-// manager converges; under --root, and off Windows, both wrote the same path.
-func TestAReleaseZeroTwentySevenConvergedOnWindowsRenderedNothingHere(t *testing.T) {
+// 0.27.0 and older wrote a target where the manifest named it, whatever root
+// the tree was under (#895, #897). What one of them converged there rendered
+// nothing where this manager writes, so a file there is not the release's own
+// until a later manager converges. With no root, both write the same path.
+func TestAReleaseAnOlderManagerConvergedUnderARootRenderedNothingThere(t *testing.T) {
 	ctx := context.Background()
-	paths := domain.PathsUnder(t.TempDir(), "demo")
-	d := &Deps{Paths: paths, State: state.New(paths), Platform: "windows"}
+	under, machine := domain.PathsUnder(t.TempDir(), "demo"), domain.PathsUnder("", "demo")
+	d := &Deps{State: state.New(under)}
+	at := time.Now()
 	converged := func(op domain.OperationType, by string) {
+		at = at.Add(time.Second)
 		require.NoError(t, d.State.AppendOperation(ctx, domain.OperationRecord{
 			SchemaVersion: 1, ID: "op_" + by, Type: op, Status: domain.StatusSucceeded,
-			StartedAt: domain.NewTime(time.Now()), ManagerVersion: by,
+			StartedAt: domain.NewTime(at), ManagerVersion: by,
 		}))
 	}
+	counts := func(paths domain.Paths) bool {
+		d.Paths = paths
+		got, err := d.everConverged(ctx)
+		require.NoError(t, err)
+		return got
+	}
+	converged(domain.OpTypeApply, "0.26.0")
 	converged(domain.OpTypeApply, "0.27.0")
-	got, err := d.everConverged(ctx)
-	require.NoError(t, err)
-	assert.False(t, got, "0.27.0's render counted as this manager's on Windows")
+	assert.False(t, counts(under), "an older manager's render counted as this one's")
+	assert.True(t, counts(machine), "an older manager's render wrote the same path with no root")
 
-	d.Platform = "linux"
-	got, err = d.everConverged(ctx)
-	require.NoError(t, err)
-	assert.True(t, got, "0.27.0's render wrote the same path on Linux")
-
-	d.Platform, d.TargetPrefix = "windows", t.TempDir()
-	got, err = d.everConverged(ctx)
-	require.NoError(t, err)
-	assert.True(t, got, "0.27.0's render wrote the same path under --root")
-	d.TargetPrefix = ""
-
-	d.Platform = "windows"
 	converged(domain.OpTypeStart, "0.27.1")
-	got, err = d.everConverged(ctx)
-	require.NoError(t, err)
-	assert.True(t, got, "a later manager's start, which renders, did not count")
+	assert.True(t, counts(under), "a later manager's start, which renders, did not count")
+}
+
+// A development build's records say 0.0.0, which is no older than this one.
+func TestADevelopmentBuildsRenderCounts(t *testing.T) {
+	assert.False(t, renderedBesideTheTree("0.0.0"))
+	assert.False(t, renderedBesideTheTree(""))
+	assert.True(t, renderedBesideTheTree("0.27.0"))
+	assert.False(t, renderedBesideTheTree("0.28.0-rc.1"))
 }

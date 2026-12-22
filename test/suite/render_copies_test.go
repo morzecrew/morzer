@@ -490,7 +490,8 @@ func TestAResumeKeepsAFileItsFirstRunNeverWrote(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := convergedHarness(t)
 			src := stageRecoverableUpgradeSource(t, h)
-			target := addTarget(t, src)
+			addTarget(t, src)
+			target := filepath.Join(h.Root, addedTarget)
 			crashAt(t, h, "Up", func() {
 				_, _ = ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: src})
 			})

@@ -109,7 +109,6 @@ func newHarnessAt(t *testing.T, product string, layout func(dir, product string)
 	if product != "demo" {
 		renameProduct(t, releaseRoot, product)
 	}
-	retargetManifestFor(t, releaseRoot, root, product)
 
 	rel, err := release.Load(releaseRoot)
 	require.NoError(t, err)
@@ -214,29 +213,6 @@ func copyBundle(t *testing.T, src, dst string) {
 		}
 		return os.WriteFile(target, data, info.Mode().Perm())
 	}))
-}
-
-// retargetManifest rewrites the bundle's absolute paths into the test root.
-//
-// It edits the manifest on disk rather than the loaded struct, because every
-// operation re-loads the release from disk: a rewrite held only in memory
-// would be silently discarded and the test would write to the real /etc.
-func retargetManifest(t *testing.T, releaseRoot, testRoot string) {
-	t.Helper()
-	retargetManifestFor(t, releaseRoot, testRoot, "demo")
-}
-
-func retargetManifestFor(t *testing.T, releaseRoot, testRoot, product string) {
-	t.Helper()
-
-	path := filepath.Join(releaseRoot, "manifest.yaml")
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-
-	rewritten := strings.ReplaceAll(string(data), " /etc/"+product+"/", " "+testRoot+"/etc/"+product+"/")
-	rewritten = strings.ReplaceAll(rewritten, " /run/"+product+"/", " "+testRoot+"/run/"+product+"/")
-
-	require.NoError(t, os.WriteFile(path, []byte(rewritten), 0o644))
 }
 
 // renameProduct renames the copied bundle's product everywhere it appears:

@@ -1034,11 +1034,27 @@ A list of templates rendered onto the host.
 | Field | Type | Required | Meaning |
 | --- | --- | :---: | --- |
 | `template` | path | ✅ | Release-relative template file. |
-| `target` | path | ✅ | Absolute destination on the host. On Windows it is under `%ProgramData%\morzer`: `/etc/<product>/x.json` is written to `%ProgramData%\morzer\etc\<product>\x.json`. Two entries may not name one file, however it is spelled, unless no platform renders both. |
+| `target` | path | ✅ | Absolute destination on the host, [under the installation's root](#where-a-target-is-written) where it has one. Two entries may not name one file, however it is spelled, unless no platform renders both. |
 | `mode` | quoted octal | | File mode. Default `"0640"`. |
 | `platforms` | list | | The platforms the entry is rendered on. Absent, every platform the release runs on. See [Files for some platforms](#files-for-some-platforms). |
 
 Rendered files contain *paths* to secrets, never secret values.
+
+### Where a target is written
+
+A system installation on Linux or a Mac writes a target where the manifest
+names it. Any other installation lives under a root of its own, and its targets
+are written under that root:
+
+| Installation | `/etc/<product>/x.json` is written to |
+| --- | --- |
+| On Windows | `%ProgramData%\morzer\etc\<product>\x.json` |
+| [Your own user's](../operating/running-as-your-own-user.md) | `$XDG_DATA_HOME/morzer/etc/<product>/x.json` |
+
+So a service should not count on the path the manifest names. For
+`/etc/<product>/application.yaml`, mount
+[`<PRODUCT>_CONFIG_FILE`](variables.md), which is that file in any
+installation.
 
 A target the installed release does not declare may already hold a file the
 operator wrote. The update keeps a copy before replacing it, and an unattended

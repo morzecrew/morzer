@@ -115,7 +115,7 @@ func (m *host) installOn(product, address string, hostPort int, patches ...func(
 	paths := domain.PathsUnder(m.Root, product)
 	releaseRoot := filepath.Join(paths.ReleasesDir(), "1.2.0")
 	copyBundle(m.t, testBundlePath(m.t), releaseRoot)
-	retargetForProduct(m.t, releaseRoot, m.Root, product)
+	renameBundleFor(m.t, releaseRoot, product)
 	if address != "" {
 		patchManifest(m.t, releaseRoot, `ports: ["{{ .Parameters.http_port }}"]`,
 			`ports: ["`+address+`:{{ .Parameters.http_port }}"]`)
@@ -151,14 +151,14 @@ func (m *host) installOn(product, address string, hostPort int, patches ...func(
 	require.NoError(m.t, store.SaveInstallation(ctx, inst))
 }
 
-// retargetForProduct rewrites the example bundle so it belongs to a second
+// renameBundleFor rewrites the example bundle so it belongs to a second
 // installation.
 //
 // The paths, and also the product name and the Compose project: two
 // installations on one machine have two project names by construction -- the
 // name is the product -- and a fixture that left both called `demo` would be
 // asking the runtime one question and reading it as two answers.
-func retargetForProduct(t *testing.T, releaseRoot, testRoot, product string) {
+func renameBundleFor(t *testing.T, releaseRoot, product string) {
 	t.Helper()
 
 	path := filepath.Join(releaseRoot, "manifest.yaml")
@@ -166,8 +166,8 @@ func retargetForProduct(t *testing.T, releaseRoot, testRoot, product string) {
 	require.NoError(t, err)
 
 	s := string(data)
-	s = strings.ReplaceAll(s, " /etc/demo/", " "+testRoot+"/etc/"+product+"/")
-	s = strings.ReplaceAll(s, " /run/demo/", " "+testRoot+"/run/"+product+"/")
+	s = strings.ReplaceAll(s, " /etc/demo/", " /etc/"+product+"/")
+	s = strings.ReplaceAll(s, " /run/demo/", " /run/"+product+"/")
 	s = strings.ReplaceAll(s, "name: demo", "name: "+product)
 	s = strings.ReplaceAll(s, "project: demo", "project: "+product)
 

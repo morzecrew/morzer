@@ -20,6 +20,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `\etc` stays where it is and is no longer updated; remove it by hand. The
   first apply after 0.27.0 keeps a copy of any file already at the new path,
   as a first apply does.
+- A tree that `--config` names without `--root`, and an installation of your
+  own user's, wrote `configuration[].target` where the manifest names it,
+  `/etc/<product>/x.yaml`, outside the tree (#897). `<PRODUCT>_CONFIG_FILE`
+  names it inside, so a service that mounts that path found no file, and an
+  ordinary user could not write to `/etc` at all. A target is now written under
+  the root of the tree its installation lives in, as `--root` had it. A file an
+  older manager rendered outside stays where it is and is no longer updated;
+  remove it by hand. The first apply keeps a copy of any file already at the new
+  path. A system installation on Linux or a Mac is unchanged.
 - A configuration target spelled with `..`, such as `/../../etc/x.json`,
   could be written outside the tree `--root` names, and now on Windows outside
   `%ProgramData%\morzer`. It is cleaned as a rooted path, with a backslash read

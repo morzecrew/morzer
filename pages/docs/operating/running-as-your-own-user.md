@@ -101,6 +101,12 @@ is yours. `morzer ls` says which you are looking at: each row carries
   `net.ipv4.ip_unprivileged_port_start` is lowered to them, or the engine has
   `CAP_NET_BIND_SERVICE`.
 - **Hooks run as you**, with your permissions and nobody else's.
+- **A release's configuration is written in your tree.** A file it declares at
+  `/etc/<product>/application.yaml` is at
+  `$XDG_DATA_HOME/morzer/etc/<product>/application.yaml`, where
+  `<PRODUCT>_CONFIG_FILE` points. A bundle that mounts a literal `/etc` path
+  instead does not find it. See
+  [where a target is written](../reference/manifest.md#where-a-target-is-written).
 - **A release's boot steps are refused.** A [boot
   step](../reference/manifest.md#boot) runs as root under the system's systemd,
   before the network or the services, and your own manager has no order

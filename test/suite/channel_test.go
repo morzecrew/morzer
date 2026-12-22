@@ -75,7 +75,6 @@ func followingHarnessWith(
 	// is a release this machine could really install.
 	staged := filepath.Join(t.TempDir(), "bundle-1.3.0")
 	copyBundle(t, filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"), staged)
-	retargetManifest(t, staged, h.Root)
 	if patch != nil {
 		patch(t, staged)
 	}
@@ -549,7 +548,6 @@ func TestInitFromARegistryRecordsWhereTheReleaseCameFrom(t *testing.T) {
 
 	staged := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), staged)
-	retargetManifest(t, staged, h.Root)
 	archivePath := filepath.Join(t.TempDir(), "bundle.tar.zst")
 	writeTarZst(t, staged, archivePath)
 	archive, err := os.ReadFile(archivePath)

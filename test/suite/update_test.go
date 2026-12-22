@@ -24,7 +24,6 @@ func stageUpgradeSource(t *testing.T, h *harness) string {
 	t.Helper()
 	src := filepath.Join(t.TempDir(), "bundle-1.3.0")
 	copyBundle(t, filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"), src)
-	retargetManifest(t, src, h.Root)
 	return src
 }
 
@@ -586,10 +585,10 @@ func TestAPartlyWrittenConfigurationIsPutBack(t *testing.T) {
 	path := filepath.Join(src, "manifest.yaml")
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
-	first := "    target: " + config + "\n    mode: \"0640\"\n"
+	const first = "    target: /etc/demo/application.yaml\n    mode: \"0640\"\n"
 	patched := strings.Replace(string(raw), first, first+
 		"  - template: templates/application.yaml.tmpl\n"+
-		"    target: "+filepath.Join(locked, "extra.yaml")+"\n"+
+		"    target: /etc/zz/extra.yaml\n"+
 		"    mode: \"0640\"\n", 1)
 	require.NotEqual(t, string(raw), patched, "the fixture's configuration entry is not the one this extends")
 	require.NoError(t, os.WriteFile(path, []byte(patched), 0o644))
@@ -732,10 +731,10 @@ func TestAConfigurationFileOnlyTheNewReleaseHadIsRemoved(t *testing.T) {
 	manifest := filepath.Join(src, "manifest.yaml")
 	raw, err := os.ReadFile(manifest)
 	require.NoError(t, err)
-	existing := "    target: " + h.Root + "/etc/demo/application.yaml\n    mode: \"0640\"\n"
+	existing := "    target: /etc/demo/application.yaml\n    mode: \"0640\"\n"
 	added := strings.Replace(string(raw), existing, existing+
 		"  - template: templates/application.yaml.tmpl\n"+
-		"    target: "+h.Root+"/etc/demo/extra.yaml\n    mode: \"0640\"\n", 1)
+		"    target: /etc/demo/extra.yaml\n    mode: \"0640\"\n", 1)
 	require.NotEqual(t, string(raw), added, "the fixture's configuration block is not the one this extends")
 	require.NoError(t, os.WriteFile(manifest, []byte(added), 0o644))
 	extra := filepath.Join(h.Root, "etc", "demo", "extra.yaml")
@@ -1294,7 +1293,6 @@ func TestUpdateRefusesWhenTheCurrentReleaseTreeIsUnreadable(t *testing.T) {
 	// A same-version bundle, so the staged path is the live release's own.
 	src := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), src)
-	retargetManifest(t, src, h.Root)
 
 	// The live tree stops loading, the way a transient I/O fault looks.
 	live := filepath.Join(h.Paths.ReleasesDir(), "1.2.0")

@@ -129,7 +129,6 @@ func TestInitFromAServerThatWantsACredentialKeepsIt(t *testing.T) {
 
 	staged := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), staged)
-	retargetManifest(t, staged, h.Root)
 	srv := protectedServer(t, packedRelease(t, staged))
 	creds := withCredentialedHTTPS(t, h, srv)
 	ref := srv.URL + "/bundle-1.2.0.tar.zst"
@@ -184,7 +183,6 @@ func TestInitRefusesACredentialSecretTheReleaseDeclares(t *testing.T) {
 
 	staged := filepath.Join(t.TempDir(), "bundle-1.2.0")
 	copyBundle(t, testBundlePath(t), staged)
-	retargetManifest(t, staged, h.Root)
 	srv := protectedServer(t, packedRelease(t, staged))
 	creds := withCredentialedHTTPS(t, h, srv)
 	ref := srv.URL + "/bundle-1.2.0.tar.zst"

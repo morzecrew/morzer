@@ -354,7 +354,6 @@ func TestAnUpdateFilesAStatementThatJoinsTheChain(t *testing.T) {
 	// really run.
 	next := filepath.Join(t.TempDir(), "bundle-1.3.0")
 	copyBundle(t, filepath.Join(testBundlePath(t), "..", "bundle-1.3.0"), next)
-	retargetManifest(t, next, h.Root)
 
 	_, err := ops.Update(context.Background(), h.Deps, ops.UpdateOptions{Ref: next})
 	require.NoError(t, err)
