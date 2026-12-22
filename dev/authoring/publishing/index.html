@@ -2939,6 +2939,9 @@ nobody listed. <code>release build</code> produces a complete list by constructi
 <p><code>tar.zst</code> is the format the manager reads. A bundle and its archive produce the
 <strong>same content digest</strong>, so a digest you record from the directory verifies the
 archive and vice versa — publishing does not change what a release <em>is</em>.</p>
+<p>Pack a release that runs on Linux or a Mac on one of them. Windows keeps no
+executable bit, so an archive written there records none, and the hosts refuse
+its hooks and <code>release:</code> programs. <code>release archive</code> warns about it.</p>
 <p>Two archives of the same tree are byte-identical, and <code>SOURCE_DATE_EPOCH</code> is
 honoured. See <a href="../../reference/release-commands/#release-archive">entry order and reproducibility</a>
 for what that costs and what it buys.</p>

@@ -3955,8 +3955,8 @@ the core.</p>
 <tbody>
 <tr>
 <td><code>runtime</code></td>
-<td><code>compose</code></td>
-<td><code>compose</code></td>
+<td>the declared runtime, when there is one</td>
+<td>a runtime the release declares</td>
 </tr>
 <tr>
 <td><code>secrets</code></td>
@@ -3979,6 +3979,10 @@ the core.</p>
 <code>backup</code> or <code>health</code> name outside the Accepted column. <code>init</code> and <code>update</code> only
 warn about one: a release that names it has always run on the accepted
 provider, and refusing it would strand an installation that is running.</p>
+<p>Leave <code>runtime</code> out. With one runtime declared it is that one, and with several
+no one name is true of the others. A release that declares three or more and
+leaves it out needs <code>compatibility.min_manager_version</code> of at least <code>0.28.0</code>,
+because an older manager requires a name there.</p>
 <h2 id="runtimes">runtimes<a class="headerlink" href="#runtimes" title="Permanent link">&para;</a></h2>
 <p>Which runtimes this release supports. The keys are the declaration: a release
 declaring one runtime installs only where that runtime is present, and one
