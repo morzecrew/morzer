@@ -1,0 +1,38 @@
+# telltale: the log of spec 0086 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 86
+phase: 0
+entries:
+- n: 1
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T22:25:44Z"
+  attempt: 1
+  claim: |-
+    a service's name can be longer than the detail, and an installation can need more buttons than the detail has rows
+  evidence: internal/ui/tty/columns.go:411-423
+  action: departed
+  proposal: |-
+    ASSUMED: a button wider than the detail gives up the end of its label and keeps its key; where the buttons do not fit without their blank rows, the ones drawn are those around the lit one.
+  options:
+  - "wrap the label: buttons of two heights"
+  - "drop the buttons that do not fit: the light goes where nothing is drawn"
+  lean: cut the label, follow the light
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-22T22:25:44Z"
+  attempt: 1
+  claim: |-
+    a read's error is as long as what failed says, and drawn whole above a list it can take every row of it
+  evidence: internal/ui/tty/table.go:401-406
+  action: decided
+  proposal: |-
+    ASSUMED: what is said above a list, an error or an outcome, takes at most a third of its column, its end cut with '…'.
+  options:
+  - "scroll it: one more thing the arrows can be in"
+  lean: a third
