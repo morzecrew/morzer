@@ -403,13 +403,8 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	} else {
 		lines = append(lines, m.sides("  "+p.Bold(title), right, r.w))
 	}
-	// The buttons, then as much text as is left: a row of it at least, and one
-	// between them, before the blank rows between the buttons.
-	need := len(grid)
-	if len(text) > 0 {
-		need += 2
-	}
-	if need > room {
+	// The buttons, then as much text as is left.
+	if len(grid) > room {
 		grid, spans = m.buttonGrid(bs, inner, false)
 	}
 	if len(grid) > room {

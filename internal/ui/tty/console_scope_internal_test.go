@@ -823,6 +823,13 @@ func TestARowAskedForByNameIsNotFiltered(t *testing.T) {
 				press(m, k)
 			}
 			require.Equal(t, rowRelease, m.overviewRow())
+			if name == "d" {
+				m.nav.filter[overviewList] = "o"
+				ask(m)
+				require.Equal(t, rowDoctor, m.overviewRow())
+				assert.Equal(t, "o", m.nav.filter[overviewList], "a filter that keeps the row stays")
+				m.nav.filter[overviewList] = "release"
+			}
 			ask(m)
 			want := rowDoctor
 			if name == ":cfg" {
@@ -878,6 +885,39 @@ func TestEveryButtonTheLightReachesIsDrawn(t *testing.T) {
 			assertFits(t, m)
 		}
 	}
+}
+
+// An installation can need more buttons than the detail has rows: the ones drawn
+// follow the light.
+func TestTheButtonsFollowTheLightWhereTheyDoNotFit(t *testing.T) {
+	down := svcDown
+	down.Name = "customer-notification-background-worker-of-the-second-region"
+	m := everyConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
+	answer(m, panelSummaries, perInstallation[ops.Summary]{values: map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "1.1.0")}}, nil)
+	answer(m, panelAllStatus, perInstallation[ops.Status]{values: map[string]ops.Status{"alpha": {Product: "alpha",
+		Services: []ports.ServiceState{down}, LastBackup: stored, BackupOverdue: true}}}, nil)
+	m.Update(tea.WindowSizeMsg{Width: 110, Height: 16})
+	m.key("g")
+	m.key("enter")
+	bs := m.buttons()
+	require.Greater(t, len(bs), len(m.drawDetail(m.layout().detail).spans), "the case this is about: %v", buttonsOf(m))
+	for range bs {
+		on := litOff(m)
+		require.Len(t, on, 1, shown(m))
+		assert.Contains(t, on[0].text, clean(bs[m.buttonAt()].label)[:7])
+		m.key("right")
+	}
+}
+
+// A flexible column gives up its width down to its least, so the columns after
+// it start where they do on every other list, before the others give up any.
+func TestAColumnKeepsItsLeast(t *testing.T) {
+	m := newTestConsole(t, 180, 44, nil)
+	cols := []column{{least: firstCol, flex: true}, {least: secondCol}, {flex: true}}
+	rows := []row{{cells: []string{"app", "running", strings.Repeat("x", 90)}}}
+	widths := m.columnWidths(cols, rows, 56)
+	assert.Equal(t, firstCol, widths[0])
+	assert.Equal(t, secondCol, widths[1])
 }
 
 // What the console says above a list leaves the list room for the chosen row.
