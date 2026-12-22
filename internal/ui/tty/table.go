@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/morzecrew/morzer/internal/ui"
 )
@@ -349,7 +350,11 @@ func widest(cols []column, widths []int) int {
 	best := -1
 	for _, flexOnly := range []bool{true, false} {
 		for i := range cols {
-			if (cols[i].flex || !flexOnly) && widths[i] > 4 && (best < 0 || widths[i] > widths[best]) {
+			least := 4
+			if flexOnly {
+				least = max(least, cols[i].least)
+			}
+			if (cols[i].flex || !flexOnly) && widths[i] > least && (best < 0 || widths[i] > widths[best]) {
 				best = i
 			}
 		}
@@ -364,7 +369,7 @@ func widest(cols []column, widths []int) int {
 // did, a read that failed, the fleet's notes, an installation a machine read
 // could not read, and a failed read's line while what it read before is kept,
 // so nothing read before the failure is drawn as current.
-func (m *consoleModel) listHead(width int) []string {
+func (m *consoleModel) listHead(width, height int) []string {
 	var head []string
 	if s := m.headStrip(); s != "" {
 		head = append(head, s)
@@ -391,6 +396,11 @@ func (m *consoleModel) listHead(width int) []string {
 			continue
 		}
 		out = append(out, l)
+	}
+	if len(out) > height {
+		// Cut, so the rows below keep their place.
+		more := m.g().more
+		out = append(out[:height-1], ansi.Truncate(out[height-1], max(0, width-ui.Width(more)), "")+more)
 	}
 	return out
 }
@@ -489,7 +499,9 @@ func (m *consoleModel) viewColumns() ([]column, string, *observation) {
 		return []column{{least: firstCol}, {least: secondCol}, {flex: true}}, "", nil
 	}
 	if m.selected != "" {
-		return []column{{least: firstCol}, {least: secondCol}, {flex: true}}, "", m.peek(panelKey{m.selected, panelStatus})
+		// A long service's name gives up its end before what is said of the
+		// release does.
+		return []column{{least: firstCol, flex: true}, {least: secondCol}, {flex: true}}, "", m.peek(panelKey{m.selected, panelStatus})
 	}
 	return m.installationsTable()
 }

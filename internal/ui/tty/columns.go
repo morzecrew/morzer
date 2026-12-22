@@ -284,7 +284,7 @@ func (m *consoleModel) listTop(r rect) []string {
 			out = append(out, "")
 		}
 	}
-	head := m.listHead(r.w - 4)
+	head := m.listHead(r.w-4, max(1, (r.h-len(out))/3))
 	for _, l := range head {
 		out = append(out, "  "+l)
 	}
@@ -403,10 +403,25 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	} else {
 		lines = append(lines, m.sides("  "+p.Bold(title), right, r.w))
 	}
-	// The buttons, then as much text as is left.
-	if len(grid) > room {
+	// The buttons, then as much text as is left: a row of it at least, and one
+	// between them, before the blank rows between the buttons.
+	need := len(grid)
+	if len(text) > 0 {
+		need += 2
+	}
+	if need > room {
 		grid, spans = m.buttonGrid(bs, inner, false)
-		grid = grid[:min(len(grid), max(0, room))]
+	}
+	if len(grid) > room {
+		// The rows that hold the light, where not even those fit.
+		from := 0
+		if at := m.litButton(); at >= 0 {
+			from = max(0, spans[at][0]-max(0, room-1))
+		}
+		grid = grid[from:min(len(grid), from+max(0, room))]
+		for i := range spans {
+			spans[i][0] -= from
+		}
 	}
 	gap := 0
 	if len(text) > 0 && len(grid) > 0 {
@@ -417,7 +432,9 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	}
 	rows := max(0, room-len(grid)-gap)
 	shown := text
-	if len(text) > rows {
+	if rows == 0 {
+		shown, gap = nil, 0
+	} else if len(text) > rows {
 		// One row says how much more there is.
 		rows = max(0, rows-1)
 		from := max(0, min(m.nav.preview, len(text)-rows))
@@ -438,7 +455,7 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	}
 	out := drawnDetail{rows: rows, drawnBox: drawnBox{at: r, lines: m.fit(lines, r.w, r.h)}}
 	for i, s := range spans {
-		if s[0] < len(grid) {
+		if s[0] >= 0 && s[0] < len(grid) {
 			out.buttons = append(out.buttons, bs[i])
 			out.spans = append(out.spans, [3]int{r.y + top + s[0], r.x + 2 + s[1], r.x + 2 + s[2]})
 		}
@@ -459,10 +476,20 @@ func (m *consoleModel) buttonGrid(bs []button, width int, apart bool) ([]string,
 	}
 	cells := make([]string, len(bs))
 	w := 0
-	for i, b := range bs {
-		b.label = clean(b.label) + strings.Repeat(" ", label-ui.Width(clean(b.label)))
-		cells[i] = m.press(b)
-		w = max(w, ui.Width(cells[i]))
+	draw := func() {
+		w = 0
+		for i, b := range bs {
+			b.label = ui.Truncate(clean(b.label), label, m.g().more)
+			b.label += strings.Repeat(" ", label-ui.Width(b.label))
+			cells[i] = m.press(b)
+			w = max(w, ui.Width(cells[i]))
+		}
+	}
+	draw()
+	if w > width {
+		// A long name gives up its end, not the button its key.
+		label = max(1, label-(w-width))
+		draw()
 	}
 	n := max(1, (width+2)/(w+2))
 	var rows []string

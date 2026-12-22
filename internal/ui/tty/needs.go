@@ -154,7 +154,7 @@ func (m *consoleModel) openKey() string {
 // readLogIn is a failed service's log, in its installation's Services.
 func (m *consoleModel) readLogIn(product string, svc ports.ServiceState) tea.Cmd {
 	cmd := m.openIn(product, viewServices)
-	m.nav.list(int(viewServices)).key = serviceKey(svc)
+	m.goRow(int(viewServices), serviceKey(svc))
 	logs := m.showLogs(svc.Name, svc.Name)
 	m.nav.logRow = serviceKey(svc)
 	return tea.Batch(cmd, logs)

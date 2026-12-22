@@ -809,3 +809,88 @@ func TestEnterOnAnEmptyListPressesItsButton(t *testing.T) {
 	assert.True(t, m.peek(panelKey{"demo", panelFleet}).tried.IsZero(), "nothing off the screen is pressed")
 	assert.Contains(t, shown(m), "[› Read the rows  enter]")
 }
+
+// A row asked for by name is shown, though the list's filter leaves it out.
+func TestARowAskedForByNameIsNotFiltered(t *testing.T) {
+	for name, ask := range map[string]func(m *consoleModel){
+		"d":    func(m *consoleModel) { m.key("d") },
+		":doc": func(m *consoleModel) { _, miss := m.jump("doc"); assert.Empty(t, miss) },
+		":cfg": func(m *consoleModel) { _, miss := m.jump("cfg"); assert.Empty(t, miss) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := overviewWith(t, &fakeAct{}, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
+			for _, k := range []string{"/", "r", "e", "l", "e", "a", "s", "e", "enter"} {
+				press(m, k)
+			}
+			require.Equal(t, rowRelease, m.overviewRow())
+			ask(m)
+			want := rowDoctor
+			if name == ":cfg" {
+				want = rowConfig
+			}
+			assert.Equal(t, want, m.overviewRow())
+		})
+	}
+}
+
+// So is a service whose log is opened from the Overview.
+func TestALogOpenedFromTheOverviewShowsItsService(t *testing.T) {
+	m := overviewWith(t, &fakeAct{}, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0"),
+		Services: []ports.ServiceState{{Name: "app", State: "running"}, {Name: "worker", State: "running"}}})
+	m.nav.filter[int(viewServices)] = "worker"
+	m.key("j")
+	require.Contains(t, m.overviewRow(), "app")
+	m.key("l")
+	require.True(t, m.nav.logs)
+	r, ok := m.currentRow(int(viewServices))
+	require.True(t, ok)
+	assert.Equal(t, "app", r.label)
+}
+
+// Every button the light can reach is on the screen, whole and with its key,
+// however little room the detail has and however long a name is.
+func TestEveryButtonTheLightReachesIsDrawn(t *testing.T) {
+	const long = "customer-notification-background-worker-of-the-second-region"
+	update := ConsoleAction{Label: "update to 1.3.0", Args: []string{"update", "--to=1.3.0"}}
+	for _, size := range [][2]int{{110, 16}, {110, 17}, {120, 18}, {150, 16}, {150, 27}, {170, 16}, {80, 24}, {60, 16}, {60, 24}} {
+		for _, key := range []string{rowRelease, prefixService} {
+			m := overviewWith(t, &fakeAct{actions: []ConsoleAction{backup, update}}, ops.Status{Product: "demo", InstallationID: "inst_demo",
+				CurrentRelease: release("1.2.0"), PreviousRelease: release("1.1.0"),
+				StagedRelease: &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")},
+				Services:      []ports.ServiceState{{Name: long, State: "running", Image: "registry.example/worker:1"}}})
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			for overviewKind(m.overviewRow()) != key {
+				at := m.overviewRow()
+				m.key("j")
+				require.NotEqual(t, at, m.overviewRow(), "no %s row", key)
+			}
+			if m.placesFit() {
+				assert.Contains(t, columnText(m, paneTable), "1.3.0 is ready", "%v: a long name hides no other row's note", size)
+			}
+			m.key("enter")
+			for i, b := range m.buttons() {
+				m.nav.button = i
+				on := litOff(m)
+				require.Len(t, on, 1, "%v: %s is not drawn:\n%s", size, b.label, shown(m))
+				assert.True(t, strings.HasSuffix(on[0].text, " enter"), "%v: %q lost its key", size, on[0].text)
+				assert.Contains(t, on[0].text, clean(b.label)[:11])
+			}
+			assertFits(t, m)
+		}
+	}
+}
+
+// What the console says above a list leaves the list room for the chosen row.
+func TestALongErrorLeavesTheListItsRows(t *testing.T) {
+	for _, size := range [][2]int{{60, 16}, {80, 20}, {110, 16}, {170, 16}, {170, 27}} {
+		m := overviewWith(t, &fakeAct{}, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		answer(m, panelStatus, nil, errors.New("cannot connect: "+strings.Repeat("the daemon at this socket did not answer in time ", 40)))
+		assert.Contains(t, shown(m), "can't read demo", "%v", size)
+		m.key("G")
+		assert.Contains(t, litOff(m)[0].text, "Installation", "%v: the chosen row is drawn:\n%s", size, shown(m))
+		m.key("g")
+		assert.Contains(t, litOff(m)[0].text, "Release", "%v", size)
+		assertFits(t, m)
+	}
+}

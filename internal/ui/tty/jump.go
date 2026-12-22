@@ -101,7 +101,7 @@ func (m *consoleModel) jump(typed string) (tea.Cmd, string) {
 		return m.openDoctor(), ""
 	case "config":
 		m.jumpTo(viewOverview)
-		m.nav.list(overviewList).key, m.nav.preview = rowConfig, 0
+		m.goRow(overviewList, rowConfig)
 		return m.readVisible(false), ""
 	}
 	for v := range viewCount {

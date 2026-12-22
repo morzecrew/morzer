@@ -799,9 +799,18 @@ func (m *consoleModel) openDoctor() tea.Cmd {
 		m.push("doctor")
 		m.setView(viewOverview)
 	}
-	l := m.nav.list(overviewList)
-	l.key, l.follow, m.nav.preview = rowDoctor, true, 0
+	m.goRow(overviewList, rowDoctor)
 	return m.request(panelDoctor)
+}
+
+// goRow puts a list's cursor on the row key names, and drops the list's filter
+// where it leaves that row out.
+func (m *consoleModel) goRow(id int, key string) {
+	l := m.nav.list(id)
+	l.key, l.follow, m.nav.preview, m.nav.button = key, true, 0, 0
+	if m.nav.filter[id] != "" && !slices.ContainsFunc(m.listRows(id), func(r row) bool { return r.key == key }) {
+		delete(m.nav.filter, id)
+	}
 }
 
 // request asks for a read made only on request, when the terminal can show

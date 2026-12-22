@@ -235,7 +235,8 @@ func (m *consoleModel) serviceButtons(product string, svc ports.ServiceState) []
 				return m.openLogIn(svc)
 			}
 			cmd := m.showLogs(name, name)
-			m.nav.list(int(viewServices)).key, m.nav.logRow = serviceKey(svc), serviceKey(svc)
+			m.nav.logRow = serviceKey(svc)
+			m.goRow(int(viewServices), serviceKey(svc))
 			return cmd
 		}})
 	}
