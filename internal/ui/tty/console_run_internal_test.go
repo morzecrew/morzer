@@ -237,6 +237,7 @@ func TestAHiddenRunIsChippedAndOpenedAgain(t *testing.T) {
 	press(m, "h")
 	assert.True(t, m.run.hidden)
 	assert.Regexp(t, `Backup +1 of 2`, columnText(m, paneRail))
+	assert.Contains(t, m.hints(), "o open the run")
 
 	m.jumpTo(viewActivity)
 	answer(m, panelHistory, ops.History{Total: 2, Operations: []domain.OperationRecord{

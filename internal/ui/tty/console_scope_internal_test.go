@@ -798,4 +798,14 @@ func TestEnterOnAnEmptyListPressesItsButton(t *testing.T) {
 	assert.True(t, m.peek(panelKey{"demo", panelFleet}).pending, "it read the rows")
 	m.key("left")
 	assert.Equal(t, paneRail, m.focused(), "and the places are one step back")
+
+	// Too short to draw the button under the list: Enter opens it first.
+	m = newTestConsole(t, 80, 18, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.0.0")}, nil)
+	m.key("6")
+	assert.NotContains(t, shown(m), "Read the rows")
+	m.key("enter")
+	assert.True(t, m.peek(panelKey{"demo", panelFleet}).tried.IsZero(), "nothing off the screen is pressed")
+	assert.Contains(t, shown(m), "[› Read the rows  enter]")
 }

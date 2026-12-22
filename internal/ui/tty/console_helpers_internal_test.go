@@ -181,6 +181,8 @@ func TestTimesAndReleasesAreWrittenShort(t *testing.T) {
 	} {
 		assert.Equal(t, want, clock(d), d)
 	}
+	assert.Equal(t, "<1 s", about(300*time.Millisecond), "not ~<1 s")
+	assert.Equal(t, "~8 s", about(8*time.Second))
 	m := newTestConsole(t, 170, 30, nil)
 	one, two := domain.MustParseVersion("1.0.0"), domain.MustParseVersion("1.1.0")
 	for _, tc := range []struct {
