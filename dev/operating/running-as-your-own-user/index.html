@@ -2715,6 +2715,12 @@ is yours. <code>morzer ls</code> says which you are looking at: each row carries
   <code>net.ipv4.ip_unprivileged_port_start</code> is lowered to them, or the engine has
   <code>CAP_NET_BIND_SERVICE</code>.</li>
 <li><strong>Hooks run as you</strong>, with your permissions and nobody else's.</li>
+<li><strong>A release's configuration is written in your tree.</strong> A file it declares at
+  <code>/etc/&lt;product&gt;/application.yaml</code> is at
+  <code>$XDG_DATA_HOME/morzer/etc/&lt;product&gt;/application.yaml</code>, where
+  <code>&lt;PRODUCT&gt;_CONFIG_FILE</code> points. A bundle that mounts a literal <code>/etc</code> path
+  instead does not find it. See
+  <a href="../../reference/manifest/#where-a-target-is-written">where a target is written</a>.</li>
 <li><strong>A release's boot steps are refused.</strong> A <a href="../../reference/manifest/#boot">boot
   step</a> runs as root under the system's systemd,
   before the network or the services, and your own manager has no order

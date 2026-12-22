@@ -2265,6 +2265,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#where-a-target-is-written" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Where a target is written
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3323,6 +3340,23 @@
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="configuration">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#where-a-target-is-written" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Where a target is written
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -5029,7 +5063,7 @@ credential failure on your customer's machine.</p>
 <td><code>target</code></td>
 <td>path</td>
 <td style="text-align: center;">✅</td>
-<td>Absolute destination on the host. On Windows it is under <code>%ProgramData%\morzer</code>: <code>/etc/&lt;product&gt;/x.json</code> is written to <code>%ProgramData%\morzer\etc\&lt;product&gt;\x.json</code>. Two entries may not name one file, however it is spelled, unless no platform renders both.</td>
+<td>Absolute destination on the host, <a href="#where-a-target-is-written">under the installation's root</a> where it has one. Two entries may not name one file, however it is spelled, unless no platform renders both.</td>
 </tr>
 <tr>
 <td><code>mode</code></td>
@@ -5046,6 +5080,38 @@ credential failure on your customer's machine.</p>
 </tbody>
 </table>
 <p>Rendered files contain <em>paths</em> to secrets, never secret values.</p>
+<h3 id="where-a-target-is-written">Where a target is written<a class="headerlink" href="#where-a-target-is-written" title="Permanent link">&para;</a></h3>
+<p>A target is written under the root of the tree the installation lives in:</p>
+<table>
+<thead>
+<tr>
+<th>Installation</th>
+<th><code>/etc/&lt;product&gt;/x.json</code> is written to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The system's, on Linux or a Mac</td>
+<td><code>/etc/&lt;product&gt;/x.json</code>, as the manifest names it</td>
+</tr>
+<tr>
+<td>The system's, on Windows</td>
+<td><code>%ProgramData%\morzer\etc\&lt;product&gt;\x.json</code></td>
+</tr>
+<tr>
+<td><a href="../../operating/running-as-your-own-user/">Your own user's</a></td>
+<td><code>$XDG_DATA_HOME/morzer/etc/&lt;product&gt;/x.json</code>, where <code>$XDG_DATA_HOME</code> is <code>~/.local/share</code> when it is unset</td>
+</tr>
+<tr>
+<td>One <code>--config</code> names as <code>&lt;tree&gt;/etc/&lt;product&gt;/installation.yaml</code></td>
+<td><code>&lt;tree&gt;/etc/&lt;product&gt;/x.json</code>, on every platform</td>
+</tr>
+</tbody>
+</table>
+<p>So a service should not count on the path the manifest names. For
+<code>/etc/&lt;product&gt;/application.yaml</code>, mount
+<a href="../variables/"><code>&lt;PRODUCT&gt;_CONFIG_FILE</code></a>, which is that file in any
+installation.</p>
 <p>A target the installed release does not declare may already hold a file the
 operator wrote. The update keeps a copy before replacing it, and an unattended
 update waits for an operator instead. Pick a target path that will not clash
