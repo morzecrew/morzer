@@ -1,5 +1,5 @@
 morzer 0.28.0, the acceptance run on Windows
-commit f21700ba63e0ffb1a266f8da8ee09b6e6952f8e9
+commit 183890a2352a11242d499ffaf4a41bd4ceb2467d
 Windows 11 Pro 26H2, build 26300.9457 (NT 10.0)
 
 == checking the machine ==
@@ -10,24 +10,24 @@ Windows 11 Pro 26H2, build 26300.9457 (NT 10.0)
 sops 3.13.3
 > morzer version
 morzer 0.28.0
-  commit        f21700ba63e0ffb1a266f8da8ee09b6e6952f8e9
-  built         2026-12-22T04:02:24Z
+  commit        183890a2352a11242d499ffaf4a41bd4ceb2467d
+  built         2026-12-22T04:19:26Z
   manifest api  selfhost/v1alpha1
   pq root       cddf7fd67c763fcf7c56ba98f4d8282ae69f116b407b09e92db13afa3c870551
-   morzer 0.28.0 at f21700ba63e0ffb1a266f8da8ee09b6e6952f8e9, as this program
+   morzer 0.28.0 at 183890a2352a11242d499ffaf4a41bd4ceb2467d, as this program
 
 == the releases: 1.0.0, and 1.1.0 changing worker alone ==
    1.0.0 in C:\ProgramData\morzer-acceptance\bundle-1.0.0
 > morzer release verify C:\ProgramData\morzer-acceptance\bundle-1.0.0
 mzaccept 1.0.0
-  digest      sha256:e586e2816ef3c94231f5fded777f285311620b9f41c82910c44b9bf2b8d3715d
+  digest      sha256:91c65a9a96b64c9d38adcd75f526736f46048c10ce914d5f03b5dee32b7556e6
   signatures  minisign absent, mldsa65 absent
 
 bundle is valid
    1.1.0 in C:\ProgramData\morzer-acceptance\bundle-1.1.0
 > morzer release verify C:\ProgramData\morzer-acceptance\bundle-1.1.0
 mzaccept 1.1.0
-  digest      sha256:391df138b0e6a65c526bc2021c7c572aa39c61538b1898af632b75615784a2b8
+  digest      sha256:edbad732e59af727fbf0c6981b7c18d82bbddf63e6eacefbf3dcac97dd63d9e9
   signatures  minisign absent, mldsa65 absent
 
 bundle is valid
@@ -35,32 +35,32 @@ bundle is valid
 == init and apply ==
 > morzer init --release C:\ProgramData\morzer-acceptance\bundle-1.0.0 --no-recovery-recipient
   [ok  ] required tool: sops: 3.13.3
-initialise mzaccept (9 steps)  op_01MADYN1JPZSMF7V2TAC74SSDF
+initialise mzaccept (9 steps)  op_01MADZKVM4Y73C6X8BTFECGE2Z
 [1/9] create system directories
-        ok (17ms)
+        ok (19ms)
 [2/9] create machine age identity
-        ok (12ms)
+        ok (13ms)
 [3/9] create machine signing key
-        ok (15ms)
+        ok (18ms)
 [4/9] stage release bundle
 warning: release 1.0.0 is not signed, so this installation trusts no signing key and will not check the releases after it either
-        ok (161ms)
+        ok (186ms)
 [5/9] write installation configuration
-        ok (12ms)
+        ok (14ms)
 [6/9] load images from the bundle
         skipped (already satisfied)
 [7/9] create secret state
-        ok (41ms)
+        ok (45ms)
 [8/9] add offline recovery recipient
         skipped (already satisfied)
 [9/9] register scheduled tasks
-        ok (91ms)
+        ok (99ms)
 done in 0s
 
-installation inst_01MADYN216Z29ESTDQ1B7N8M4B created for mzaccept
+installation inst_01MADZKW5KQZJSFD1NBCXNNDHG created for mzaccept
 nothing runs yet: `morzer --product mzaccept apply --dry-run` shows what would happen, `morzer --product mzaccept apply` starts it
 > morzer apply
-apply 1.0.0 (11 steps)  op_01MADYN28EQMFAHV0X80EZEB9A
+apply 1.0.0 (11 steps)  op_01MADZKWDHYX73J0Z01HKN3FCZ
 [1/11] preflight checks
   [ok  ] CPU architecture is supported by the release: amd64
   [ok  ] the release is made for this operating system: windows
@@ -72,38 +72,38 @@ apply 1.0.0 (11 steps)  op_01MADYN28EQMFAHV0X80EZEB9A
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
   [ok  ] required ports are available: the release requires no specific ports
-        ok (11ms)
+        ok (12ms)
 [2/11] decrypt secrets
-        ok (36ms)
+        ok (41ms)
 [3/11] render secrets to C:\ProgramData\morzer\run\mzaccept\secrets
-        ok (301ms)
+        ok (321ms)
 [4/11] render configuration
         skipped (already satisfied)
 [5/11] validate compose configuration
-        ok (10ms)
+        ok (13ms)
 [6/11] pull images
-        ok (11ms)
+        ok (12ms)
 [7/11] run migrations
         skipped (already satisfied)
 [8/11] start services
-        ok (8.7s)
+        ok (8.4s)
 [9/11] wait for health checks
         skipped (already satisfied)
 [10/11] smoke test
         skipped (already satisfied)
 [11/11] record installed release
-        ok (11ms)
+        ok (12ms)
 done in 9s
 
 mzaccept 1.0.0 applied
-   app     running  pid 1176   automatic "Morzer.mzaccept.app"
-   worker  running  pid 4908   manual    "Morzer.mzaccept.worker"
-   extra   running  pid 4332   automatic "Morzer.mzaccept.extra"
+   app     running  pid 4644   automatic "Morzer.mzaccept.app"
+   worker  running  pid 3528   manual    "Morzer.mzaccept.worker"
+   extra   running  pid 2460   automatic "Morzer.mzaccept.extra"
 
 == status ==
 > morzer status
 mzaccept
-  installation  inst_01MADYN216Z29ESTDQ1B7N8M4B
+  installation  inst_01MADZKW5KQZJSFD1NBCXNNDHG
   release       1.0.0
 
   services
@@ -112,38 +112,38 @@ mzaccept
     + worker  running
 
   last backup     none
-  last operation  apply succeeded (op_01MADYN28EQMFAHV0X80EZEB9A)
+  last operation  apply succeeded (op_01MADZKWDHYX73J0Z01HKN3FCZ)
 
 == a task, as a service of its own ==
 > morzer task run hello --output
-run task hello (5 steps)  op_01MADYNBCP0BFT60TW07YB1JXV
+run task hello (5 steps)  op_01MADZM5BAW991Y3BNWDF5QPE3
 [1/5] decrypt secrets
-        ok (36ms)
+        ok (34ms)
 [2/5] render secrets to C:\ProgramData\morzer\run\mzaccept\secrets
-        ok (278ms)
+        ok (268ms)
 [3/5] render configuration
         skipped (already satisfied)
 [4/5] validate compose configuration
-        ok (11ms)
+        ok (8ms)
 [5/5] run task hello in worker
-        ok (401ms)
-done in 0s
+        ok (402ms)
+done in 1s
 hello from the task
    the task printed its line, and its service is gone
 
 == an update restarts only what changed ==
 > morzer update C:\ProgramData\morzer-acceptance\bundle-1.1.0
-update 1.0.0 → 1.1.0 (20 steps)  op_01MADYNC7BNVQT4GQQFT4HM1EY
+update 1.0.0 → 1.1.0 (20 steps)  op_01MADZM65JVXHEC25P65PJTRTB
 [1/20] verify bundle
-        ok (13ms)
+        ok (11ms)
 [2/20] check compatibility
-        ok (9ms)
-[3/20] pre-update backup
-        ok (46ms)
-[4/20] keep 1.0.0 to bring back on failure
         ok (8ms)
+[3/20] pre-update backup
+        ok (53ms)
+[4/20] keep 1.0.0 to bring back on failure
+        ok (9ms)
 [5/20] stage release 1.1.0
-        ok (151ms)
+        ok (149ms)
 [6/20] load images from the bundle
         skipped (already satisfied)
 [7/20] generate secrets the release adds
@@ -158,41 +158,41 @@ update 1.0.0 → 1.1.0 (20 steps)  op_01MADYNC7BNVQT4GQQFT4HM1EY
   [ok  ] every required parameter has a value: all required parameters are set
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
-        ok (12ms)
+        ok (13ms)
 [9/20] decrypt secrets
-        ok (39ms)
+        ok (34ms)
 [10/20] render secrets to C:\ProgramData\morzer\run\mzaccept\secrets
-        ok (304ms)
+        ok (275ms)
 [11/20] render configuration
         skipped (already satisfied)
 [12/20] validate compose configuration
-        ok (13ms)
+        ok (9ms)
 [13/20] pull images
-        ok (8ms)
+        ok (10ms)
 [14/20] run migrations
         skipped (already satisfied)
 [15/20] start services
-        ok (654ms)
+        ok (668ms)
 [16/20] wait for health checks
         skipped (already satisfied)
 [17/20] smoke test
         skipped (already satisfied)
 [18/20] record installed release
-        ok (16ms)
+        ok (14ms)
 [19/20] retire parameters the release does not declare
         skipped (already satisfied)
 [20/20] apply retention policy
-        ok (16ms)
+        ok (17ms)
 done in 2s
 
 updated mzaccept from 1.0.0 to 1.1.0
-   app     running  pid 1176   automatic "Morzer.mzaccept.app"
-   worker  running  pid 6040   manual    "Morzer.mzaccept.worker"
-   extra   running  pid 4332   automatic "Morzer.mzaccept.extra"
+   app     running  pid 4644   automatic "Morzer.mzaccept.app"
+   worker  running  pid 1556   manual    "Morzer.mzaccept.worker"
+   extra   running  pid 2460   automatic "Morzer.mzaccept.extra"
    worker alone restarted
 > morzer status
 mzaccept
-  installation  inst_01MADYN216Z29ESTDQ1B7N8M4B
+  installation  inst_01MADZKW5KQZJSFD1NBCXNNDHG
   release       1.1.0
   previous      1.0.0
 
@@ -201,14 +201,14 @@ mzaccept
     + app     running
     + worker  running
 
-  last backup     20261222T040258Z (0s ago)
-  last operation  update succeeded (op_01MADYNC7BNVQT4GQQFT4HM1EY)
+  last backup     20261222T041948Z (0s ago)
+  last operation  update succeeded (op_01MADZM65JVXHEC25P65PJTRTB)
 
 == rollback ==
 > morzer rollback
 rollback 1.1.0 → 1.0.0: containers reversible: yes, schema compatible: yes, restore required: no
 warning: database schema version is unknown, so schema compatibility was not checked
-rollback 1.1.0 → 1.0.0 (14 steps)  op_01MADYNDVSBKQ2DT5YGYE5PZAH
+rollback 1.1.0 → 1.0.0 (14 steps)  op_01MADZM7S97K7ATYESQ5DW45S4
 [1/14] preflight checks
   [ok  ] CPU architecture is supported by the release: amd64
   [ok  ] the release is made for this operating system: windows
@@ -219,25 +219,25 @@ rollback 1.1.0 → 1.0.0 (14 steps)  op_01MADYNDVSBKQ2DT5YGYE5PZAH
   [ok  ] every required parameter has a value: all required parameters are set
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
-        ok (12ms)
+        ok (13ms)
 [2/14] decrypt secrets
         ok (38ms)
 [3/14] keep 1.1.0 to bring back on failure
-        ok (9ms)
+        ok (10ms)
 [4/14] point at 1.0.0
-        ok (13ms)
+        ok (16ms)
 [5/14] render secrets to C:\ProgramData\morzer\run\mzaccept\secrets
-        ok (266ms)
+        ok (313ms)
 [6/14] render configuration
         skipped (already satisfied)
 [7/14] validate compose configuration
-        ok (12ms)
-[8/14] pull images
         ok (10ms)
+[8/14] pull images
+        ok (8ms)
 [9/14] run migrations
         skipped (already satisfied)
 [10/14] start services
-        ok (645ms)
+        ok (641ms)
 [11/14] wait for health checks
         skipped (already satisfied)
 [12/14] smoke test
@@ -249,13 +249,13 @@ rollback 1.1.0 → 1.0.0 (14 steps)  op_01MADYNDVSBKQ2DT5YGYE5PZAH
 done in 1s
 
 rolled mzaccept back from 1.1.0 to 1.0.0
-   app     running  pid 1176   automatic "Morzer.mzaccept.app"
-   worker  running  pid 5376   manual    "Morzer.mzaccept.worker"
-   extra   running  pid 4332   automatic "Morzer.mzaccept.extra"
+   app     running  pid 4644   automatic "Morzer.mzaccept.app"
+   worker  running  pid 4012   manual    "Morzer.mzaccept.worker"
+   extra   running  pid 2460   automatic "Morzer.mzaccept.extra"
    worker alone restarted
 > morzer status
 mzaccept
-  installation  inst_01MADYN216Z29ESTDQ1B7N8M4B
+  installation  inst_01MADZKW5KQZJSFD1NBCXNNDHG
   release       1.0.0
   previous      1.1.0
 
@@ -264,8 +264,8 @@ mzaccept
     + app     running
     + worker  running
 
-  last backup     20261222T040258Z (0s ago)
-  last operation  rollback succeeded (op_01MADYNDVSBKQ2DT5YGYE5PZAH)
+  last backup     20261222T041948Z (0s ago)
+  last operation  rollback succeeded (op_01MADZM7S97K7ATYESQ5DW45S4)
 
 == doctor ==
 > morzer doctor
@@ -304,13 +304,13 @@ mzaccept
 
 == stop disables and marks each service; start takes both away ==
 > morzer stop
-stop mzaccept (3 steps)  op_01MADYNG6A3Z7W4DCS262YW0CG
+stop mzaccept (3 steps)  op_01MADZMA71J9H1FP60VS9HNF34
 [1/3] record the stop
-        ok (14ms)
+        ok (13ms)
 [2/3] stop every service
         ok (798ms)
 [3/3] stop the boot steps running
-        ok (10ms)
+        ok (9ms)
 done in 1s
 
 mzaccept stopped; it stays down until `morzer start`
@@ -318,7 +318,7 @@ mzaccept stopped; it stays down until `morzer start`
    worker  stopped  pid 0      disabled  "Morzer.mzaccept.worker (stopped by morzer)"
    extra   stopped  pid 0      disabled  "Morzer.mzaccept.extra (stopped by morzer)"
 > morzer start
-start 1.0.0 (12 steps)  op_01MADYNH2KDHGSPQT9YH6AJSHB
+start 1.0.0 (12 steps)  op_01MADZMB3BJ0BPGF85RRQR6A0K
 [1/12] preflight checks
   [ok  ] CPU architecture is supported by the release: amd64
   [ok  ] the release is made for this operating system: windows
@@ -330,52 +330,52 @@ start 1.0.0 (12 steps)  op_01MADYNH2KDHGSPQT9YH6AJSHB
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
   [ok  ] required ports are available: the release requires no specific ports
-        ok (12ms)
+        ok (14ms)
 [2/12] decrypt secrets
-        ok (37ms)
+        ok (36ms)
 [3/12] render secrets to C:\ProgramData\morzer\run\mzaccept\secrets
-        ok (284ms)
+        ok (279ms)
 [4/12] render configuration
         skipped (already satisfied)
 [5/12] validate compose configuration
-        ok (8ms)
+        ok (10ms)
 [6/12] pull images
-        ok (8ms)
+        ok (10ms)
 [7/12] run migrations
         skipped (already satisfied)
 [8/12] start services
-        ok (946ms)
+        ok (952ms)
 [9/12] wait for health checks
         skipped (already satisfied)
 [10/12] smoke test
         skipped (already satisfied)
 [11/12] record installed release
-        ok (13ms)
+        ok (12ms)
 [12/12] clear the stop
         ok (12ms)
 done in 2s
 
 mzaccept 1.0.0 started
-   app     running  pid 488    automatic "Morzer.mzaccept.app"
-   worker  running  pid 1312   manual    "Morzer.mzaccept.worker"
-   extra   running  pid 6012   automatic "Morzer.mzaccept.extra"
+   app     running  pid 3212   automatic "Morzer.mzaccept.app"
+   worker  running  pid 5912   manual    "Morzer.mzaccept.worker"
+   extra   running  pid 5976   automatic "Morzer.mzaccept.extra"
 
 == a service disabled by hand stays held through stop and start ==
 > sc.exe config Morzer.mzaccept.extra start= disabled
 [SC] ChangeServiceConfig SUCCESS
 > morzer stop
-stop mzaccept (3 steps)  op_01MADYNJJREM6PRMK0BCE2AXHN
+stop mzaccept (3 steps)  op_01MADZMCKBP54KGF452NFA4FW4
 [1/3] record the stop
-        ok (14ms)
+        ok (12ms)
 [2/3] stop every service
-        ok (798ms)
+        ok (801ms)
 [3/3] stop the boot steps running
-        ok (9ms)
-done in 1s
+        ok (18ms)
+done in 0s
 
 mzaccept stopped; it stays down until `morzer start`
 > morzer start
-start 1.0.0 (12 steps)  op_01MADYNKF2XXC8R4C53Q4TZZ04
+start 1.0.0 (12 steps)  op_01MADZMDHN2AJ88MPY9W0JYTHT
 [1/12] preflight checks
   [ok  ] CPU architecture is supported by the release: amd64
   [ok  ] the release is made for this operating system: windows
@@ -387,44 +387,44 @@ start 1.0.0 (12 steps)  op_01MADYNKF2XXC8R4C53Q4TZZ04
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
   [ok  ] required ports are available: the release requires no specific ports
-        ok (13ms)
+        ok (32ms)
 [2/12] decrypt secrets
-        ok (37ms)
+        ok (75ms)
 [3/12] render secrets to C:\ProgramData\morzer\run\mzaccept\secrets
-        ok (297ms)
+        ok (759ms)
 [4/12] render configuration
         skipped (already satisfied)
 [5/12] validate compose configuration
-        ok (12ms)
+        ok (19ms)
 [6/12] pull images
-        ok (9ms)
+        ok (18ms)
 [7/12] run migrations
         skipped (already satisfied)
 [8/12] start services
-        ok (678ms)
+        ok (777ms)
 [9/12] wait for health checks
         skipped (already satisfied)
 [10/12] smoke test
         skipped (already satisfied)
 [11/12] record installed release
-        ok (12ms)
+        ok (26ms)
 [12/12] clear the stop
-        ok (11ms)
-done in 1s
+        ok (21ms)
+done in 2s
 
 mzaccept 1.0.0 started
-   app     running  pid 2924   automatic "Morzer.mzaccept.app"
-   worker  running  pid 5564   manual    "Morzer.mzaccept.worker"
+   app     running  pid 3832   automatic "Morzer.mzaccept.app"
+   worker  running  pid 5560   manual    "Morzer.mzaccept.worker"
    extra   stopped  pid 0      disabled  "Morzer.mzaccept.extra"
 
 == after the restart ==
 
 == Windows restarted since the first phase ==
-   Windows started at 2026-12-22T04:03:18Z, after the first phase ended at 2026-12-22T04:03:07Z
+   Windows started at 2026-12-22T04:20:10Z, after the first phase ended at 2026-12-22T04:19:58Z
 
 == the restart brought back what was running, and kept the hold ==
-   app     running  pid 3500   automatic "Morzer.mzaccept.app"
-   worker  running  pid 4600   manual    "Morzer.mzaccept.worker"
+   app     running  pid 3556   automatic "Morzer.mzaccept.app"
+   worker  running  pid 4612   manual    "Morzer.mzaccept.worker"
    extra   stopped  pid 0      disabled  "Morzer.mzaccept.extra"
    SCM started app, and the start at boot started worker, which depends on it
 
@@ -474,33 +474,33 @@ mzaccept 1.0.0 started
   55 ok, 5 warning, 0 failed
 
 == installation remove ==
-> morzer installation remove --purge --force --confirm inst_01MADYN216Z29ESTDQ1B7N8M4B
+> morzer installation remove --purge --force --confirm inst_01MADZKW5KQZJSFD1NBCXNNDHG
 warning: cannot resolve where this installation's fleet row is published: this installation configures no backup targets
-remove mzaccept (8 steps)  op_01MADYPQAQ6ABKETKEDDY95G9C
+remove mzaccept (8 steps)  op_01MADZNKVHW9ZKRJ7DG2M7VVWB
 [1/8] remove systemd units
-        ok (477ms)
+        ok (496ms)
 [2/8] take the project down
         ok (574ms)
 [3/8] remove the users and groups the runtime created
-        ok (11ms)
+        ok (18ms)
 [4/8] remove releases and their images
 warning: no image was removed: this runtime cannot remove images
-        ok (14ms)
+        ok (18ms)
 [5/8] remove rendered secrets
-        ok (10ms)
+        ok (12ms)
 [6/8] remove data, backups and attestations
-        ok (13ms)
+        ok (17ms)
 [7/8] remove configuration and keys
         ok (11ms)
 [8/8] forget the installation
-        ok (10ms)
+        ok (11ms)
 done in 1s
 
 mzaccept removed, and its data with it
   KEPT:
     C:\ProgramData\morzer\var\lib\mzaccept\attestations
     C:\ProgramData\morzer\var\lib\mzaccept\manager\operations-removed-
-    op_01MADYPQAQ6ABKETKEDDY95G9C.jsonl.zst
+    op_01MADZNKVHW9ZKRJ7DG2M7VVWB.jsonl.zst
    no service, group, scheduled task or folder of it is left, but the removal's own record
 
 the acceptance run passed
