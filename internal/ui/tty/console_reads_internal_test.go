@@ -308,6 +308,17 @@ func TestRReadsNoLogTheScreenHides(t *testing.T) {
 	assert.False(t, m.peek(panelKey{"demo", panelLogs}).pending, "r read a log nothing shows")
 }
 
+// Every service's log is drawn where none runs: what stopped them is in it.
+func TestTheLogsAreDrawnWithNoServiceRunning(t *testing.T) {
+	m := newTestConsole(t, 160, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo"}, nil)
+	m.key("l")
+	require.True(t, m.nav.logs)
+	answer(m, panelLogs, logTail{text: "app-1 | cannot bind port 443"}, nil)
+	assert.Contains(t, columnText(m, panePreview), "app-1 | cannot bind port 443")
+}
+
 // The match drawn is the hit the preview is on, after what it shows changes.
 func TestTheMatchCountFollowsThePreview(t *testing.T) {
 	m := newTestConsole(t, 140, 40, nil)

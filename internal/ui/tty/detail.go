@@ -20,6 +20,14 @@ func (m *consoleModel) detail(width int) (title, right string, lines []string) {
 			lines = append([]string{m.outcomeLine(), ""}, lines...)
 		}
 	}()
+	if m.nav.view == viewServices && m.nav.logs {
+		// Every service's has no row, and none may run.
+		title = "Logs"
+		if m.nav.service != "" {
+			title = clean(m.nav.service)
+		}
+		return title, m.freshness(m.peek(panelKey{m.selected, panelLogs}), ""), m.serviceLines()
+	}
 	r, ok := m.currentRow(m.listID())
 	if !ok {
 		return "", "", nil
@@ -32,14 +40,7 @@ func (m *consoleModel) detail(width int) (title, right string, lines []string) {
 		}
 		return title, "", m.installationLines(r.product)
 	case viewServices:
-		if m.nav.logs {
-			title = "Logs"
-			if m.nav.service != "" {
-				title = clean(m.nav.service)
-			}
-			right = m.freshness(m.peek(panelKey{m.selected, panelLogs}), "")
-		}
-		return title, right, m.serviceLines()
+		return title, "", m.serviceLines()
 	case viewReleases:
 		t, lines := m.releaseLines(r)
 		return t, "", lines
