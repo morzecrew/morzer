@@ -1042,14 +1042,14 @@ Rendered files contain *paths* to secrets, never secret values.
 
 ### Where a target is written
 
-A system installation on Linux or a Mac writes a target where the manifest
-names it. Any other installation lives under a root of its own, and its targets
-are written under that root:
+A target is written under the root of the tree the installation lives in:
 
 | Installation | `/etc/<product>/x.json` is written to |
 | --- | --- |
-| On Windows | `%ProgramData%\morzer\etc\<product>\x.json` |
-| [Your own user's](../operating/running-as-your-own-user.md) | `$XDG_DATA_HOME/morzer/etc/<product>/x.json` |
+| The system's, on Linux or a Mac | `/etc/<product>/x.json`, as the manifest names it |
+| The system's, on Windows | `%ProgramData%\morzer\etc\<product>\x.json` |
+| [Your own user's](../operating/running-as-your-own-user.md) | `$XDG_DATA_HOME/morzer/etc/<product>/x.json`, where `$XDG_DATA_HOME` is `~/.local/share` when it is unset |
+| One `--config` names as `<tree>/etc/<product>/installation.yaml` | `<tree>/etc/<product>/x.json`, on every platform |
 
 So a service should not count on the path the manifest names. For
 `/etc/<product>/application.yaml`, mount
