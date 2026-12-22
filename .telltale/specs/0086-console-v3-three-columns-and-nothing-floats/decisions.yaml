@@ -1,0 +1,167 @@
+# telltale: the graded decision rows of spec 0086. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 86
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    the screen is three columns: places, a list, and the detail of the list's row with its buttons. From 150 columns wide, places take 28, the detail 40% of the rest and at least 56, the list what is left. From 110 to 149 the detail is under the list, as tall as it needs and at most 45% of the height. Below 110 it is there too, as its title with one line of its facts beside it, then its buttons, and the places are not drawn; ← opens them over the left 28 columns. Under 20 rows the detail opens in the list's place with Enter. The least size is 60x16. Supersedes spec 0085 rows 3, 44 and 48.
+  paths:
+  - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-22T20:22:17Z"
+    field: text
+    was: |-
+      the screen is three columns: places, a list, and the detail of the list's row with its buttons. From 150 columns wide, places take 28, the detail 40% of the rest and at least 56, the list what is left. From 110 to 149 the detail is under the list, taking 18 rows or 45% of the height, whichever is less. Below 110 the places are not drawn; ← opens them over the left 28 columns. The least size is 60x16. Supersedes spec 0085 rows 3, 44 and 48.
+    why: the 80x24 board keeps its detail to six rows
+- id: 2
+  grade: ASSUMED
+  text: |-
+    columns have grounds and no borders: places dark #11111E, light #ECECF4; the list the theme's ground; the detail dark #1F2036, light #FFFFFF. On 16 colours and with colour off no ground is drawn and a '│' ('|' in ASCII) stands between columns.
+  paths:
+  - internal/ui/theme/console.go
+- id: 3
+  grade: ASSUMED
+  text: |-
+    the secondary role is dark #A3A5BF and the fail role dark #FF6B81, so both read at 4.5:1 or more on all three grounds; light keeps its values.
+  paths:
+  - internal/ui/theme/console.go
+- id: 4
+  grade: ASSUMED
+  text: |-
+    one thing on the screen is on the accent ground, and Enter acts on it: the chosen row of the column the arrows are in, or a button. The chosen row of any other column is on the selected ground.
+  paths:
+  - "internal/ui/tty/**"
+- id: 5
+  grade: ASSUMED
+  text: |-
+    ← → move between places, list and buttons, ↑ ↓ between rows; in the buttons ← → move between them, and ← from the first or Esc goes back to the list. Tab and Shift+Tab move as → and ←. Enter on a row goes to its first button; on a place, to its list. A letter key presses its button from any column.
+  paths:
+  - "internal/ui/tty/**"
+- id: 6
+  grade: ASSUMED
+  text: |-
+    Esc closes a question or a view, then goes from the buttons to the list, then from the list to the places, then from an installation to All installations where there are several. Supersedes spec 0085 row 5.
+  paths:
+  - "internal/ui/tty/**"
+- id: 7
+  grade: ASSUMED
+  text: |-
+    places are, for one installation: its name, Overview, Services, Releases, Backups, Activity, Fleet; with several, All installations first with Overview, Services, Releases, Backups, Activity, then each installation in the inventory's order, only the open one with its places under it; then 'Set up another' and 'morzer <version>'. A place shows a count, and an installation the mark ✗, ! or ↑. Digits 1 to 6 choose the open scope's places. Supersedes spec 0085 rows 4, 22 and 23.
+  paths:
+  - "internal/ui/tty/**"
+- id: 8
+  grade: ASSUMED
+  text: |-
+    one installation's Overview is a list: Release, each service, each health check, Backup, Config, Doctor, Channel, a blank line between groups. The detail of Config, Doctor and Channel is what the Config, Doctor and Sync sub-tabs showed. The console opens on the first row marked ✗ or !, else on Release. Supersedes spec 0085 row 43.
+  paths:
+  - "internal/ui/tty/**"
+- id: 9
+  grade: ASSUMED
+  text: |-
+    a detail is a title, at most one line under it, facts as a label in 10 cells and a value, then the buttons. A set of buttons has one width, the widest label's and 9 cells, as many to a row as fit, 2 cells apart, a blank row between rows. The row's own action is first. '⋯ More' is not drawn: ctrl+p is in the last row. Supersedes spec 0085 row 6.
+  paths:
+  - "internal/ui/tty/**"
+- id: 10
+  grade: ASSUMED
+  text: |-
+    the last row, under the list and the detail, lists the keys that work now, a key in the text role and its verb in the secondary one, three spaces apart, those that do not fit dropped from the end. No other row lists keys. Supersedes spec 0085 row 24.
+  paths:
+  - "internal/ui/tty/**"
+- id: 11
+  grade: ASSUMED
+  text: |-
+    a time under one second is '<1 s', under a minute whole seconds, then m:ss, then '2 h 10 m'. An operation shows '<from> → <to>' only where both are known and differ, else the one it has.
+  paths:
+  - "internal/ui/tty/**"
+- id: 12
+  grade: ASSUMED
+  text: |-
+    golden screens are every place of one installation and of several, a review, a run going, done and failed, a restore's question, the palette, the keys and setup, each at 80x24, 120x40 and 170x27, colour off. A test asserts on each that exactly one thing is lit. Supersedes spec 0085 row 57.
+  paths:
+  - "internal/ui/tty/**"
+- id: 13
+  grade: ASSUMED
+  text: |-
+    ctrl+p puts the commands in the list under a filter line, in today's groups, and in the detail what the one under the cursor does, costs and runs. The places are bars. Enter reviews it, Tab copies it, Esc goes back to where the list was.
+  paths:
+  - internal/ui/tty/palette.go
+- id: 14
+  grade: ASSUMED
+  text: |-
+    ? puts the keys in the list, in two columns of groups, places and detail as bars; typing filters them.
+  paths:
+  - internal/ui/tty/help.go
+- id: 15
+  grade: ASSUMED
+  text: |-
+    while a question holds the keys, each column it cannot reach is drawn as bars, as spec 0085 row 20 draws the screen behind a box. A question is a review, a restore's field, and whether to quit while a command runs.
+  paths:
+  - "internal/ui/tty/**"
+- id: 16
+  grade: ASSUMED
+  text: |-
+    a review puts the plan in the list, in the groups Prepare ('services stay up'), Switch ('services down') and Check, from phases(); a plan it cannot place is one group with no name. A step has its time in the last run of the same action, and a bar of 3 cells a second, at most 30, the scale shrunk so the longest fits. Steps that will not run are one line: '<n> more have nothing to do'. The dry run as printed is shown by 's', in the log view. Amends spec 0073 row 41's presentation only.
+  paths:
+  - internal/ui/tty/review.go
+- id: 17
+  grade: ASSUMED
+  text: |-
+    a review's detail says: Takes, Down and whose services, Backup, Undo, and the lock's holder where one holds it, each only where it is known; then the command, and the buttons '<action> enter', 'Cancel esc', 'Show the dry run s', 'Copy the command c'. A dry run that did not pass says why in place of the facts, and has no first button. Supersedes spec 0085 row 9.
+  paths:
+  - internal/ui/tty/review.go
+- id: 18
+  grade: ASSUMED
+  text: |-
+    a run is a place after 'morzer', '⠹ <action>  N of M', then '✓ … done' or '✗ … failed' until Close removes it. The console opens on it when it starts. h and o go: any place can be opened while it runs, and this one again. Supersedes spec 0085 rows 14 to 16.
+  paths:
+  - internal/ui/tty/runpanel.go
+- id: 19
+  grade: ASSUMED
+  text: |-
+    a run's list is its review's plan, each step keeping its row, with ✓ and the time it took, ⠹ on the one running, ✗ on the one that failed and 'not reached' after it. A step the plan did not list is added at the end of its group.
+  paths:
+  - internal/ui/tty/runpanel.go
+- id: 20
+  grade: ASSUMED
+  text: |-
+    a run's detail is, going: the step, about how long is left, a bar of time, the last 5 lines printed, 'Read the log l' and 'Copy the log y', none of them lit until the arrows move there; done: what now holds, with 'Close enter' first; failed: the error, what was put back and what is kept, with 'Read the log enter' first.
+  paths:
+  - internal/ui/tty/runpanel.go
+- id: 21
+  grade: ASSUMED
+  text: |-
+    the log view takes the list and the detail's columns, places beside it: a service's or an installation's log, a run's, a dry run as printed, and doctor's report. ↑ ↓ scroll, / finds, y copies, r reads it again, Esc goes back.
+  paths:
+  - "internal/ui/tty/**"
+- id: 22
+  grade: ASSUMED
+  text: |-
+    'morzer' is a place: Version, Theme, Checks for updates and Runs from, each a row with its detail; Update morzer, Check again and the themes are its buttons. The Releases row, the header's mark and the palette's theme rows go; Needs you's line becomes ↑ on the place. Supersedes spec 0085 rows 29 (its first line), 36 and 105.
+  paths:
+  - internal/ui/tty/manager.go
+- id: 23
+  grade: ASSUMED
+  text: |-
+    All installations' Overview is one list: the installations, what needs you first, with Runs, Services, Checks and Backup; then 'Lately', the last operations of all of them. A row's detail says what needs you there, with the buttons that act on it, and 'Open it o'. The Needs you pane goes. Supersedes spec 0085 rows 26, 74, 75 and 85.
+  paths:
+  - "internal/ui/tty/**"
+- id: 24
+  grade: ASSUMED
+  text: |-
+    setup is a place: its questions and the answers so far are the list, with the command they build and the checks under them; the question at hand is the detail. What it asks, its four kinds and its hand-over stay as they are.
+  paths:
+  - internal/ui/tty/setup.go
+- id: 25
+  grade: OPEN
+  text: |-
+    whether the mouse lights what it is over outside a question, as it does a question's buttons
+  paths:
+  - "internal/ui/tty/**"
+  options:
+  - |-
+    light rows and buttons everywhere: the terminal reports every movement while the console is open, which over ssh is traffic for each
+  - "only a question's buttons, as today: a click still works everywhere"
+  lean: "only a question's buttons, as today: a click still works everywhere"
