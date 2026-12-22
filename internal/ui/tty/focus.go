@@ -545,12 +545,9 @@ func (m *consoleModel) toButton(at int) {
 	m.nav.focus, m.nav.button = panePreview, at
 }
 
-// opens says Enter does something on the list's row: it opens a run, or goes to
-// the row's buttons.
-func (m *consoleModel) opens() bool {
-	r, _ := m.currentRow(m.listID())
-	return r.key == runRowKey || len(m.buttons()) > 0
-}
+// opens says Enter does something on the list's row: a row has buttons to go to,
+// and a run's row one that opens it.
+func (m *consoleModel) opens() bool { return len(m.buttons()) > 0 }
 
 // listID is the list the view shows.
 func (m *consoleModel) listID() int {

@@ -29,13 +29,16 @@ func TestEnterPressesNothingBelowTheLeastSize(t *testing.T) {
 // A report kept from before a read that failed is not drawn as current on its
 // row, and is again once a read succeeds.
 func TestARowSaysItsReportIsNotCurrent(t *testing.T) {
+	var failing ops.DoctorReport
+	failing.Summary.Fail = 1
 	for _, tc := range []struct {
-		name, row string
-		kind      panelKind
-		value     any
+		name, row    string
+		kind         panelKind
+		value, found any
 	}{
-		{"config", "Config", panelConfig, ConsoleConfig{Drift: ops.ConfigDiffReport{ServicesCompared: true}}},
-		{"doctor", "Doctor", panelDoctor, ops.DoctorReport{}},
+		{"config", "Config", panelConfig, ConsoleConfig{Drift: ops.ConfigDiffReport{ServicesCompared: true}},
+			ConsoleConfig{Drift: ops.ConfigDiffReport{ServicesCompared: true, Drift: []ops.TargetDiff{{Target: "/etc/demo/app.yaml"}}}}},
+		{"doctor", "Doctor", panelDoctor, ops.DoctorReport{}, failing},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := overviewWith(t, &fakeAct{}, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
@@ -47,6 +50,11 @@ func TestARowSaysItsReportIsNotCurrent(t *testing.T) {
 			assert.Contains(t, line, "not current")
 			answer(m, tc.kind, tc.value, nil)
 			assert.Contains(t, tableLine(t, m, tc.row), "✓")
+			answer(m, tc.kind, tc.found, nil)
+			answer(m, tc.kind, nil, errors.New("the daemon did not answer"))
+			line = tableLine(t, m, tc.row)
+			assert.Contains(t, line, "✗", "what it found is worse than not current")
+			assert.Contains(t, line, "not current")
 		})
 		t.Run(tc.name+" never read", func(t *testing.T) {
 			m := overviewWith(t, &fakeAct{}, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
@@ -56,6 +64,21 @@ func TestARowSaysItsReportIsNotCurrent(t *testing.T) {
 			assert.Contains(t, line, "the daemon did not answer")
 		})
 	}
+}
+
+// While a failed read is made again its row says so where it was asked for, and
+// is not drawn as passing where it was not.
+func TestARetriedReportIsNotDrawnAsPassing(t *testing.T) {
+	m := overviewWith(t, &fakeAct{}, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
+	answer(m, panelConfig, ConsoleConfig{Drift: ops.ConfigDiffReport{ServicesCompared: true}}, nil)
+	answer(m, panelConfig, nil, errors.New("the daemon did not answer"))
+	m.observation(panelKey{"demo", panelConfig}).pending = true
+	assert.Contains(t, tableLine(t, m, "Config"), "not current")
+
+	answer(m, panelDoctor, ops.DoctorReport{}, nil)
+	answer(m, panelDoctor, nil, errors.New("the daemon did not answer"))
+	m.key("d")
+	assert.Contains(t, tableLine(t, m, "Doctor"), "running")
 }
 
 // The row the Overview opens on stays the row once its buttons are in use,

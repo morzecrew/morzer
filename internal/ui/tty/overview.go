@@ -207,7 +207,7 @@ func (m *consoleModel) aboutRow(add func(key string, lvl level, label, value, no
 // orNotCurrent is add for the row of a report whose last read failed: why, or
 // that what it found before is not current, which is never drawn as passing.
 func (m *consoleModel) orNotCurrent(o *observation, add func(key string, lvl level, label, value, note string)) func(key string, lvl level, label, value, note string) {
-	if o.err == nil || o.pending {
+	if o.err == nil {
 		return add
 	}
 	p := m.palette
@@ -249,7 +249,9 @@ func (m *consoleModel) doctorRow(add func(key string, lvl level, label, value, n
 	p := m.palette
 	o := m.peek(panelKey{m.selected, panelDoctor})
 	d, ok := o.value.(ops.DoctorReport)
-	add = m.orNotCurrent(o, add)
+	if !o.pending {
+		add = m.orNotCurrent(o, add)
+	}
 	when := ""
 	if ok {
 		when = p.Secondary("run " + m.when(o.ok))
