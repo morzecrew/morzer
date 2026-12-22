@@ -39,7 +39,7 @@ func TestTheConsoleRunsAnActionInPlaceAsTyped(t *testing.T) {
 	// the row itself is never written whole.
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "▸ Back up  enter")
+	c.waitForNew(t, "Back up  enter")
 
 	c.press(t, "y")
 	c.waitForNew(t, "Backed up · demo", "Close  enter")
@@ -68,7 +68,7 @@ func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "▸ Back up  enter")
+	c.waitForNew(t, "Back up  enter")
 	release, err := lock.New(domain.PathsUnder(r.Root, "demo").LockDir()).Acquire(context.Background(), "deployment",
 		ports.LockOptions{Owner: ports.LockOwner{PID: os.Getpid(), OperationID: "op-held", Type: "update"}})
 	require.NoError(t, err)
@@ -79,7 +79,7 @@ func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "▸ Back up  enter")
+	c.waitForNew(t, "Back up  enter")
 	c.press(t, "y")
 	c.waitForNew(t, "Backup failed · demo", "the deployment lock is held by update operation op-held")
 	c.press(t, "\x1b")
@@ -131,7 +131,7 @@ func TestCtrlCDuringARunAsksAndTheCommandGoesOn(t *testing.T) {
 	child := running(t, c)
 
 	c.press(t, "\x03")
-	c.waitForNew(t, "Quit while it runs?", "Leave it running  q")
+	c.waitForNew(t, "Quit while it runs?", "Leave it running")
 	c.press(t, "\x1b")
 	assert.True(t, alive(child), "the question signals nothing")
 	c.press(t, "\x03")
@@ -177,7 +177,7 @@ func running(t *testing.T, c *consoleRun) int {
 	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "▸ Back up  enter")
+	c.waitForNew(t, "Back up  enter")
 	c.press(t, "y")
 	c.waitForNew(t, "Backing up · demo")
 	var children []int

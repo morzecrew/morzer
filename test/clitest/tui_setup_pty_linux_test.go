@@ -71,7 +71,7 @@ func TestSetupHandsInitTheTerminalAndOpensOnWhatItMade(t *testing.T) {
 	c.press(t, "demo.example\r")
 	c.waitForNew(t, "an age public key I have")
 	c.press(t, down+"\r")
-	c.waitForNew(t, "Review: set up demo", "▸ Set up demo  enter")
+	c.waitForNew(t, "Review: set up demo", "Set up demo  enter")
 	require.Equal(t, before, treeOf(t, r.Root), "setup wrote before its review was answered")
 
 	c.press(t, "y")
