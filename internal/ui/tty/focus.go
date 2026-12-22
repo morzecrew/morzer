@@ -654,6 +654,9 @@ func (m *consoleModel) enter() tea.Cmd {
 	if row, ok := m.currentRow(m.listID()); ok && row.key == runRowKey {
 		return m.openRun()
 	}
+	if m.litButton() == 0 {
+		return m.buttons()[0].press()
+	}
 	m.enterDetail()
 	return nil
 }
@@ -917,11 +920,11 @@ func (m *consoleModel) searchWhere() string {
 	hits := m.searchHits()
 	switch i := slices.Index(hits, m.nav.preview); {
 	case i >= 0:
-		return fmt.Sprintf("match %d of %d, n/N", i+1, len(hits))
+		return fmt.Sprintf("match %d of %d", i+1, len(hits))
 	case len(hits) == 1:
-		return "1 match, n/N"
+		return "1 match"
 	case len(hits) > 0:
-		return fmt.Sprintf("%d matches, n/N", len(hits))
+		return fmt.Sprintf("%d matches", len(hits))
 	}
 	return "no match"
 }

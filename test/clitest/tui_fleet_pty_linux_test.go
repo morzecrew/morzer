@@ -47,7 +47,7 @@ func TestTheFleetPanelVerifiesWhatItReadsOnlyWhenAsked(t *testing.T) {
 	// Its Services are the only one's that runs any: sandbox's profile and
 	// demo's are drawn on the same cells, which the renderer writes once.
 	console.press(t, "6")
-	console.waitForNew(t, "not read yet: f reads the rows on this installation's targets")
+	console.waitForNew(t, "the rows on this installation's targets are not read yet")
 	console.press(t, "r")
 	console.waitForNew(t, "verified")
 	// Each row's problem in full, in the preview of the row under the

@@ -54,7 +54,7 @@ func TestNoMissingStaleOrInvalidFleetRowIsShownHealthy(t *testing.T) {
 	m := newTestConsole(t, 160, 60, nil)
 	listed(m, entries("demo"), nil)
 	press(m, "6")
-	assert.Contains(t, shown(m), "not read yet: f reads the rows on this installation's targets",
+	assert.Contains(t, shown(m), "the rows on this installation's targets are not read yet",
 		"opening the panel reads nothing (decision 15)")
 	m.readPanel(panelFleet)
 

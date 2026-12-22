@@ -147,10 +147,10 @@ func (m *consoleModel) failure() string {
 	p := m.palette
 	shown := "nothing was read before it"
 	if o.value != nil {
-		shown = fmt.Sprintf("showing what was read at %s, %s ago", o.ok.Format("15:04:05"), ui.Age(m.now().Sub(o.ok)))
+		shown = fmt.Sprintf("showing what was read at %s, %s", o.ok.Format("15:04:05"), ago(m.now().Sub(o.ok)))
 	}
 	return p.Fail(m.palette.Symbols.Fail+" can't read "+what) + "  " + p.Text(clean(oneLine(o.err.Error()))) +
-		"   " + p.Secondary(shown) + "   " + p.Accent("r") + p.Secondary(" retry")
+		"   " + p.Secondary(shown)
 }
 
 // headStrip is said above the list: a read that failed, else what the console
@@ -160,7 +160,7 @@ func (m *consoleModel) headStrip() string {
 		return s
 	}
 	p := m.palette
-	return p.Warn(p.Symbols.Warn+" "+clean(m.notice)) + "   " + p.Secondary("ctrl+p theme")
+	return p.Warn(p.Symbols.Warn + " " + clean(m.notice))
 }
 
 // failedRead is the read the strip and the status bar speak for: the
@@ -206,6 +206,25 @@ func (m *consoleModel) keyHint(keys, what string) string {
 	return m.palette.Text(keys) + " " + m.palette.Secondary(what)
 }
 
+// hintsNow are the keys that work because of what is on the screen: a run to
+// open again, and a read that failed.
+func (m *consoleModel) hintsNow(say func(keys, what string)) {
+	if m.run != nil && m.run.hidden {
+		say("o", "open the run")
+	}
+	if m.failure() != "" {
+		say("r", "read again")
+	}
+}
+
+// detailLonger says the detail beside or under the list has text below what it
+// draws.
+func (m *consoleModel) detailLonger() bool {
+	lay := m.layout()
+	return m.placesFit() && lay.list.w > 0 && lay.detail.w > 0 &&
+		m.nav.preview+m.paneRows(panePreview) < len(m.detailText(m.textWidth()))
+}
+
 // hints is the last row: the keys that work now and their verbs, from the same
 // bindings the keys are matched against, so they cannot drift (§5.4); those that
 // do not fit go, from the end (spec 0086 row 10).
@@ -215,6 +234,9 @@ func (m *consoleModel) hints() string {
 	say := func(keys, what string) { out = append(out, m.keyHint(keys, what)) }
 	bind := func(b binding, what string) { say(b.hint(), what) }
 	switch r, a, s := m.run, m.acting, m.settingUp; {
+	case m.nav.input != inputNone && !m.nav.help:
+		say("enter", map[inputKind]string{inputFilter: "keep it", inputSearch: "find", inputJump: "go"}[m.nav.input])
+		say("esc", "cancel")
 	case r != nil && (r.asking || a == nil && m.runShown()):
 		// The panel's buttons, which its keys press, and z where it
 		// rolls back, which a short panel may cut.
@@ -275,13 +297,25 @@ func (m *consoleModel) hints() string {
 		say("enter", "press")
 		bind(km.move, "scroll")
 		say("esc", "back to the list")
+		if m.nav.search != "" {
+			bind(km.next, "match")
+		}
+		m.hintsNow(say)
 		bind(km.filter, "find")
 		bind(km.palette, "commands")
 		bind(km.help, "keys")
 	default:
 		bind(km.focus, "column")
-		bind(km.move, "row")
-		say("enter", "buttons")
+		if m.litButton() == 0 {
+			say("enter", "press")
+		} else {
+			bind(km.move, "row")
+			say("enter", "buttons")
+		}
+		m.hintsNow(say)
+		if m.detailLonger() {
+			bind(km.scroll, "scroll the detail")
+		}
 		if m.nav.view == viewActivity {
 			bind(km.tabs, "filter")
 		}

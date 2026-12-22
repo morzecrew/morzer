@@ -416,18 +416,25 @@ func (m *consoleModel) historyOf(product string) []domain.OperationRecord {
 	return out
 }
 
-// about is a cost the journal measured, as §5.5 writes one: ~8 s, ~2:40.
-func about(d time.Duration) string { return "~" + clock(d, true) }
+// about is an estimate: a time some earlier run took.
+func about(d time.Duration) string {
+	if d < time.Second {
+		return clock(d)
+	}
+	return "~" + clock(d)
+}
 
-// clock is a time into a run: 0:00, 4:15; under a minute as 8 s where short
-// says so.
-func clock(d time.Duration, short bool) string {
-	d = d.Round(time.Second)
-	if short && d < time.Minute {
+// clock is a time as the console writes every one of them (spec 0086 row 11):
+// '<1 s', whole seconds, m:ss, then '2 h 10 m'.
+func clock(d time.Duration) string {
+	if d < time.Second {
+		return "<1 s"
+	}
+	switch d = d.Round(time.Second); {
+	case d < time.Minute:
 		return fmt.Sprintf("%d s", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%d:%02d", int(d.Minutes()), int(d.Seconds())%60)
 	}
-	if d >= time.Hour {
-		return fmt.Sprintf("%d:%02d:%02d", int(d.Hours()), int(d.Minutes())%60, int(d.Seconds())%60)
-	}
-	return fmt.Sprintf("%d:%02d", int(d.Minutes()), int(d.Seconds())%60)
+	return fmt.Sprintf("%d h %d m", int(d.Hours()), int(d.Minutes())%60)
 }

@@ -522,6 +522,10 @@ func TestTheButtonsAreOneWidthAndNoneIsCut(t *testing.T) {
 	for _, size := range [][2]int{{180, 44}, {150, 27}, {120, 40}, {110, 30}, {80, 24}, {60, 24}} {
 		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		if !m.placesFit() {
+			// Under the list first, where they give up the blank rows
+			// between them rather than a button.
+			assert.Len(t, m.drawDetail(m.layout().detail).spans, 4, "%v, under the list", size)
+			assertFits(t, m)
 			press(m, "enter")
 		}
 		lay := m.layout()
@@ -738,4 +742,60 @@ func TestBackToALogReadsItAgain(t *testing.T) {
 	}
 	require.Equal(t, web, m.nav.service)
 	assert.True(t, m.observation(panelKey{"demo", panelLogs}).pending, "the log restored is read")
+}
+
+// Spec 0086 row 10: what a key does now is said in the last row alone.
+func TestTheLastRowAloneSaysWhatTheKeysDo(t *testing.T) {
+	m := newTestConsole(t, 170, 27, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.0.0")}, nil)
+	last := func() (above, keys string) {
+		lines := strings.Split(shown(m), "\n")
+		return strings.Join(lines[:len(lines)-1], "\n"), lines[len(lines)-1]
+	}
+	_, keys := last()
+	assert.NotContains(t, keys, "read again", "nothing failed")
+	assert.NotContains(t, keys, "J/K", "the detail is whole")
+
+	answer(m, panelStatus, nil, errors.New("cannot connect to the Docker daemon"))
+	above, keys := last()
+	assert.Contains(t, above, "can't read demo")
+	assert.NotContains(t, above, "retry")
+	assert.NotContains(t, above, "now ago")
+	assert.Contains(t, keys, "r read again")
+
+	m.key("l")
+	answer(m, panelLogs, logTail{text: strings.Repeat("app-1 | a line\n", 60)}, nil)
+	m.nav.focus = paneTable
+	above, keys = last()
+	assert.Regexp(t, `\d+ more lines`, above)
+	assert.NotContains(t, above, "J scrolls")
+	assert.Contains(t, keys, "J/K scroll the detail")
+
+	press(m, "tab")
+	press(m, "/")
+	_, keys = last()
+	assert.Contains(t, keys, "enter find   esc cancel")
+	assert.NotContains(t, keys, "commands", "typed, not pressed")
+	for _, k := range []string{"l", "i", "n", "e", "enter"} {
+		press(m, k)
+	}
+	above, keys = last()
+	assert.Contains(t, above, "match 1 of 61", "the head's line and the log's")
+	assert.Contains(t, keys, "n N match")
+}
+
+// An empty list lights its first button, which Enter presses.
+func TestEnterOnAnEmptyListPressesItsButton(t *testing.T) {
+	m := newTestConsole(t, 170, 27, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.0.0")}, nil)
+	m.key("6")
+	require.Empty(t, m.listRows(m.listID()))
+	assert.Contains(t, shown(m), "[› Read the rows  enter]")
+	assert.Contains(t, m.hints(), "enter press")
+	m.key("enter")
+	assert.True(t, m.peek(panelKey{"demo", panelFleet}).pending, "it read the rows")
+	m.key("left")
+	assert.Equal(t, paneRail, m.focused(), "and the places are one step back")
 }

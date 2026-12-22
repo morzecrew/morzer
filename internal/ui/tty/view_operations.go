@@ -154,7 +154,7 @@ func (m *consoleModel) operationRows(chipped bool) []row {
 		}
 		took := ""
 		if lvl != levelRunning && !e.rec.FinishedAt.IsZero() {
-			took = m.palette.Secondary(lasted(e.rec.DurationAt(m.now())))
+			took = m.palette.Secondary(clock(e.rec.DurationAt(m.now())))
 		}
 		rows = append(rows, row{
 			key: e.product + "/" + e.rec.ID, product: e.product, label: string(e.rec.Type) + " " + clean(e.product), level: lvl, when: e.rec.StartedAt.Time,
@@ -269,7 +269,7 @@ func (m *consoleModel) operationLines(e journalEntry, width int) []string {
 	p, rec := m.palette, e.rec
 	when := m.when(rec.StartedAt.Time)
 	if !rec.FinishedAt.IsZero() {
-		when += ", took " + lasted(rec.DurationAt(m.now()))
+		when += ", took " + clock(rec.DurationAt(m.now()))
 	}
 	lines := []string{p.Secondary(when), ""}
 	if m.selected == "" {
@@ -326,7 +326,7 @@ func (m *consoleModel) stepLines(steps []domain.StepRecord, width int) []string 
 		d := time.Duration(s.DurationMS) * time.Millisecond
 		took := ""
 		if s.Status != domain.StepPending {
-			took = lasted(d)
+			took = clock(d)
 		}
 		id := ui.Truncate(clean(s.ID), name, g.more)
 		line := m.stepMark(s.Status) + "  " + p.Text(id) + strings.Repeat(" ", name-ui.Width(id)) + "  " + p.Secondary(fmt.Sprintf("%6s", took))

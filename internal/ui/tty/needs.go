@@ -101,9 +101,6 @@ func (m *consoleModel) installationLines(product string) []string {
 			}
 		}
 		lines = append(lines, m.fact("Runs", runs))
-		if s.Staged != nil {
-			lines = append(lines, m.fact("Ready", p.Accent(clean(s.Staged.Version.String()))))
-		}
 	}
 	if st := in.status; st != nil {
 		for _, svc := range st.Services {

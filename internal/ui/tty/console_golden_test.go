@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -215,42 +216,133 @@ func TestTheConsolesGoldenScreens(t *testing.T) {
 
 // Spec 0086 rows 4 and 12, the author's first note as a property: on every board
 // one thing is lit, by its mark with colour off and by its ground with colour on,
-// on the same row; none where Enter does nothing, as over a list with no row. The
-// palette and the keys are
-// boxes with a cursor of their own until P2, and the setup's form lights its own.
+// on the same cells; none where Enter does nothing, as while a run goes. The
+// palette and the keys are boxes with a cursor of their own until P2, and the
+// setup's form lights its own until P3.
 func TestExactlyOneThingIsLit(t *testing.T) {
-	marked := regexp.MustCompile(`(?:^|│|\[)› `)
-	none := map[string]bool{"palette": true, "keys": true, "setup": true, "run-going": true, "one-fleet": true}
+	none := map[string]bool{"palette": true, "keys": true, "setup": true, "run-going": true}
 	for name, board := range goldenBoards(t) {
 		for _, size := range goldenSizes {
 			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
 				m := board(t)
 				m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-				rows := func(screen string, lit func(string) bool) []int {
-					var out []int
-					for i, l := range strings.Split(screen, "\n") {
-						if lit(l) {
-							out = append(out, i)
-						}
-					}
-					return out
-				}
-				want := 1
+				off := litOff(m)
 				if none[name] {
-					want = 0
-				}
-				off := rows(shown(m), func(l string) bool { return len(marked.FindAllString(l, -1)) > 0 })
-				assert.Len(t, off, want, "with colour off:\n%s", shown(m))
-				for _, l := range strings.Split(shown(m), "\n") {
-					assert.LessOrEqual(t, len(marked.FindAllString(l, -1)), 1, "two on one row: %q", l)
+					assert.Empty(t, off, shown(m))
+				} else {
+					require.Len(t, off, 1, "with colour off:\n%s", shown(m))
 				}
 				for _, dark := range []bool{true, false} {
 					m.palette = theme.NewConsoleOn(true, dark, colorprofile.TrueColor)
-					open, _, _ := strings.Cut(m.palette.Lit("x"), "x")
-					on := rows(m.View().Content, func(l string) bool { return strings.Contains(l, open) })
-					assert.Equal(t, off, on, "with colour on, dark %t", dark)
+					open, end, _ := strings.Cut(m.palette.Lit("x"), "x")
+					var on []lit
+					for i, l := range strings.Split(m.View().Content, "\n") {
+						for before, rest, ok := strings.Cut(l, open); ok; before, rest, ok = strings.Cut(rest, open) {
+							text, after, _ := strings.Cut(rest, end)
+							on = append(on, lit{i, strings.Join(strings.Fields(stripped(text)), " ")})
+							_, rest = before, after
+						}
+					}
+					require.Len(t, on, len(off), "with colour on, dark %t", dark)
+					for i := range on {
+						assert.Equal(t, off[i].row, on[i].row)
+						assert.NotEmpty(t, on[i].text)
+						assert.True(t, strings.HasPrefix(off[i].text, on[i].text) || strings.HasPrefix(on[i].text, off[i].text),
+							"marked %q, on the accent ground %q", off[i].text, on[i].text)
+					}
 				}
 			})
+		}
+	}
+}
+
+// lit is what the screen marks as what Enter acts on: its row and its words.
+type lit struct {
+	row  int
+	text string
+}
+
+// litOff are the things marked with colour off, each with the words after its
+// mark, to the end of the button or of the column.
+func litOff(m *consoleModel) []lit {
+	marked := regexp.MustCompile(`(?:^|│|\[)› ([^│\]]*)`)
+	var out []lit
+	for i, l := range strings.Split(shown(m), "\n") {
+		for _, f := range marked.FindAllStringSubmatch(l, -1) {
+			out = append(out, lit{i, strings.Join(strings.Fields(f[1]), " ")})
+		}
+	}
+	return out
+}
+
+// What is lit is what Enter does (spec 0086 §6), on each place, on its list and
+// on every button of it: a place goes to its list, a row to its buttons, and a
+// button does what its key does.
+func TestEnterDoesWhatIsLit(t *testing.T) {
+	boxed := map[string]bool{"palette": true, "keys": true, "setup": true}
+	for name, board := range goldenBoards(t) {
+		if m := board(t); boxed[name] || m.acting != nil || m.runShown() {
+			continue // a box's buttons: TestTheLightIsOnTheButtonEnterPresses
+		}
+		for _, size := range goldenSizes {
+			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
+				open := func(focus paneKind, button int) (*consoleModel, string) {
+					m := board(t)
+					m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+					m.nav.focus, m.nav.button = focus, button
+					on := litOff(m)
+					require.Len(t, on, 1, shown(m))
+					return m, on[0].text
+				}
+				m, _ := open(paneRail, 0)
+				m.key("enter")
+				assert.Equal(t, paneTable, m.focused(), "a place goes to its list")
+
+				m, text := open(paneTable, 0)
+				if len(m.listRows(m.listID())) > 0 {
+					row, _ := m.currentRow(m.listID())
+					cell := row.cells[slices.IndexFunc(row.cells, func(c string) bool { return stripped(c) != "" })]
+					assert.Contains(t, text, strings.Fields(stripped(cell))[0])
+					m.key("enter")
+					assert.Equal(t, panePreview, m.focused(), "a row goes to its buttons")
+					assert.Contains(t, litOff(m)[0].text, clean(m.buttons()[0].label), "and lights the first")
+				} else {
+					assert.Contains(t, text, m.buttons()[0].label, "an empty list lights the first button")
+				}
+				for i, b := range m.buttons() {
+					m, text := open(panePreview, i)
+					assert.Contains(t, text, strings.TrimSpace(clean(b.label)))
+					if b.key == "" {
+						continue
+					}
+					m.key("enter")
+					by, _ := open(panePreview, i)
+					by.key(b.key)
+					assert.Equal(t, shown(by), shown(m), "%s is not what %s does", b.label, b.key)
+				}
+			})
+		}
+	}
+}
+
+// The columns start at the same cells on every place at one size (spec 0086
+// §6), so moving between places moves nothing but what they hold.
+func TestTheColumnsStayWhereTheyAre(t *testing.T) {
+	for _, size := range append(goldenSizes, [2]int{60, 16}, [2]int{149, 30}, [2]int{150, 30}) {
+		var first *layout
+		for name, board := range goldenBoards(t) {
+			m := board(t)
+			if m.settingUp != nil || m.empty() {
+				continue
+			}
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			m.nav.focus = paneTable
+			lay := m.layout()
+			lay.list.h, lay.detail.h, lay.detail.y, lay.strip = 0, 0, 0, rect{} // the line of what runs takes a row
+			if first == nil {
+				first = &lay
+			}
+			assert.Equal(t, *first, lay, "%s at %v", name, size)
 		}
 	}
 }

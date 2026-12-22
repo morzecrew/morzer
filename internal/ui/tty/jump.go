@@ -156,7 +156,7 @@ func (m *consoleModel) stripLine() string {
 			stale = p.Warn("not current " + g.dot + " ")
 		}
 		parts = append(parts, m.symbol(levelRunning)+" "+stale+p.Text(string(rec.Type)+" "+clean(product))+
-			p.Secondary(step+" "+g.dot+" "+clock(rec.DurationAt(m.now()), false)))
+			p.Secondary(step+" "+g.dot+" "+clock(rec.DurationAt(m.now()))))
 	}
 	if st, ok := m.status(); ok && st.LockHeldBy != nil && !running[m.selected] {
 		l := st.LockHeldBy

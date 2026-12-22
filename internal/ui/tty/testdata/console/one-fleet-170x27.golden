@@ -1,6 +1,6 @@
                            │                                                                               │
   ▬ ▬ morzer               │  Fleet                                                      read at 12:31:08  │
-  web-1                    │                                                                               │ [  Read the rows      f]
+  web-1                    │                                                                               │ [› Read the rows  enter]
                            │  no row on this installation's targets                                        │
   demo                   ✗ │                                                                               │
     Overview               │                                                                               │
@@ -24,4 +24,4 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │  ← → column   enter press   / find   ctrl+p commands   ? keys

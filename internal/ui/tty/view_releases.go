@@ -250,9 +250,9 @@ func (m *consoleModel) releaseLines(r row) (string, []string) {
 		lines := []string{m.tone(lvl)(state), "", m.fact("Where", p.Text(clean(e.entry.Root)))}
 		if e.entry.Staged {
 			if took, down, ok := m.updateCost(r.product); ok {
-				lines = append(lines, "", m.fact("Takes", p.Text("about "+lasted(took))))
+				lines = append(lines, "", m.fact("Takes", p.Text("about "+clock(took))))
 				if down > 0 {
-					lines = append(lines, m.fact("Down", p.Text("about "+lasted(down))))
+					lines = append(lines, m.fact("Down", p.Text("about "+clock(down))))
 				}
 			}
 		}

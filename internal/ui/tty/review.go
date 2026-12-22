@@ -382,7 +382,10 @@ func (m *consoleModel) phaseBar(steps []ReviewStep, took []time.Duration, known 
 		bar.WriteString(style[ph](strings.Repeat(g.h, widths[i])))
 		label := ""
 		if startKnown {
-			label = clock(at, false)
+			label = "0"
+			if at > 0 {
+				label = clock(at)
+			}
 		}
 		times.WriteString(label + strings.Repeat(" ", max(1, widths[i]-ui.Width(label))))
 		name := phaseNames[ph]

@@ -413,9 +413,9 @@ func (m *consoleModel) releaseFacts(product string, s ops.Status) []string {
 		lines = append(lines, m.fact("Before", p.Text(clean(r.Version.String()))))
 	}
 	if took, down, ok := m.updateCost(product); ok {
-		lines = append(lines, "", m.fact("Takes", p.Text("about "+lasted(took))))
+		lines = append(lines, "", m.fact("Takes", p.Text("about "+clock(took))))
 		if down > 0 {
-			lines = append(lines, m.fact("Down", p.Text("about "+lasted(down))))
+			lines = append(lines, m.fact("Down", p.Text("about "+clock(down))))
 		}
 	}
 	return lines
@@ -441,7 +441,7 @@ func (m *consoleModel) updateCost(product string) (took, down time.Duration, ok 
 // says.
 func (m *consoleModel) restartFact(product, service string) []string {
 	if d, ok := m.lastRestart(product, service); ok {
-		return []string{m.fact("Restart", m.palette.Text("down for about "+lasted(d)))}
+		return []string{m.fact("Restart", m.palette.Text("down for about "+clock(d)))}
 	}
 	return nil
 }
@@ -476,21 +476,6 @@ func (m *consoleModel) aboutLines(s ops.Status) []string {
 		lines = append(lines, "", p.Secondary(clean(s.InstallationID)))
 	}
 	return lines
-}
-
-// lasted is a time as the console writes one (row 11): `<1 s`, `22 s`, `4:15`,
-// `2 h 10 m`.
-func lasted(d time.Duration) string {
-	if d < time.Second {
-		return "<1 s"
-	}
-	switch d = d.Round(time.Second); {
-	case d < time.Minute:
-		return fmt.Sprintf("%d s", int(d.Seconds()))
-	case d < time.Hour:
-		return clock(d, false)
-	}
-	return fmt.Sprintf("%d h %d m", int(d.Hours()), int(d.Minutes())%60)
 }
 
 // countOf is n, or n of total where a total is given.

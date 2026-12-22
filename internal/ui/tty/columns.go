@@ -204,7 +204,7 @@ func (m *consoleModel) titleLeft() string {
 	case inputFilter:
 		return p.Accent("/ ") + p.Text(clean(n.typed)) + p.Accent(g.input)
 	case inputSearch:
-		return p.Accent("/ ") + p.Text(clean(n.typed)) + p.Accent(g.input) + p.Secondary("  enter finds, esc cancels")
+		return p.Accent("/ ") + p.Text(clean(n.typed)) + p.Accent(g.input)
 	case inputJump:
 		out := p.Accent(": ") + p.Text(clean(n.typed)) + p.Accent(g.input)
 		if n.jumpMiss != "" {
@@ -385,12 +385,8 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	if m.roomy() || under {
 		lines = append(lines, "")
 	}
-	at := -1
-	if m.focused() == panePreview {
-		at = m.buttonAt()
-	}
-	bs := m.lit(m.buttons(), at)
-	grid, spans := m.buttonGrid(bs, inner)
+	bs := m.lit(m.buttons(), m.litButton())
+	grid, spans := m.buttonGrid(bs, inner, true)
 	room := max(0, r.h-len(lines)-1)
 	if m.roomy() && !strip {
 		// The last row free, above the keys.
@@ -407,9 +403,10 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	} else {
 		lines = append(lines, m.sides("  "+p.Bold(title), right, r.w))
 	}
-	// The buttons, whole rows of them, then as much text as is left.
+	// The buttons, then as much text as is left.
 	if len(grid) > room {
-		grid = grid[:max(0, room)]
+		grid, spans = m.buttonGrid(bs, inner, false)
+		grid = grid[:min(len(grid), max(0, room))]
 	}
 	gap := 0
 	if len(text) > 0 && len(grid) > 0 {
@@ -426,7 +423,7 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 		from := max(0, min(m.nav.preview, len(text)-rows))
 		shown = append(slices.Clone(text[from:from+rows]), "")
 		if left := len(text) - from - rows; left > 0 {
-			shown[rows] = p.Secondary(pluralise(left, "more line", "more lines") + ", J scrolls")
+			shown[rows] = p.Secondary(pluralise(left, "more line", "more lines"))
 		} else {
 			shown[rows] = p.Secondary("the end")
 		}
@@ -450,9 +447,9 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 }
 
 // buttonGrid is buttons as wide as the widest of them, two cells apart, as many
-// a row as fit in width, a blank row between rows (spec 0086 row 9), and the
-// row and the columns each takes.
-func (m *consoleModel) buttonGrid(bs []button, width int) ([]string, [][3]int) {
+// a row as fit in width, a blank row between rows where apart (spec 0086 row 9),
+// and the row and the columns each takes.
+func (m *consoleModel) buttonGrid(bs []button, width int, apart bool) ([]string, [][3]int) {
 	if len(bs) == 0 {
 		return nil, nil
 	}
@@ -472,7 +469,7 @@ func (m *consoleModel) buttonGrid(bs []button, width int) ([]string, [][3]int) {
 	var spans [][3]int
 	for i, c := range cells {
 		if i%n == 0 {
-			if i > 0 {
+			if i > 0 && apart {
 				rows = append(rows, "")
 			}
 			rows = append(rows, "")
@@ -487,7 +484,21 @@ func (m *consoleModel) buttonGrid(bs []button, width int) ([]string, [][3]int) {
 	return rows, spans
 }
 
-// buttonAt is the button of the detail the light is on.
+// litButton is the button Enter presses, -1 while it acts on a place or a row. A
+// list with no row has nothing else to light, so its first button is.
+func (m *consoleModel) litButton() int {
+	switch m.focused() {
+	case panePreview:
+		return m.buttonAt()
+	case paneTable:
+		if m.settingUp == nil && m.layout().detail.w > 0 && len(m.listRows(m.listID())) == 0 && len(m.buttons()) > 0 {
+			return 0
+		}
+	}
+	return -1
+}
+
+// buttonAt is the button of the detail the arrows are on.
 func (m *consoleModel) buttonAt() int {
 	return max(0, min(m.nav.button, len(m.buttons())-1))
 }

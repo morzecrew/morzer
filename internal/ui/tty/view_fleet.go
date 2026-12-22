@@ -108,7 +108,7 @@ func (m *consoleModel) fleetHead() []string {
 	f, ok := m.fleetReport()
 	if !ok {
 		if o := m.peek(panelKey{m.selected, panelFleet}); o.value == nil && o.err == nil && !o.pending && o.tried.IsZero() {
-			return []string{m.palette.Secondary("not read yet: f reads the rows on this installation's targets")}
+			return []string{m.palette.Secondary("the rows on this installation's targets are not read yet")}
 		}
 		return nil
 	}

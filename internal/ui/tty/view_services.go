@@ -162,7 +162,7 @@ func (m *consoleModel) serviceLines() []string {
 		// Another service's log is not this one's, kept or not.
 		o.value = nil
 	}
-	if st := m.state(&o, "not read: l reads the end of the log"); st != nil {
+	if st := m.state(&o, "not read yet"); st != nil {
 		lines = append(lines, st...)
 	}
 	if o.value != nil && strings.TrimSpace(tail.text) == "" {

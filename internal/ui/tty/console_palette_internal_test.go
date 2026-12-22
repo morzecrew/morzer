@@ -202,8 +202,7 @@ func TestTheReviewDrawsThePlanAndWhenItHurts(t *testing.T) {
 	m.nav.help = true
 	assert.Contains(t, shown(m), "restart web · ~9 s down", "the downtime is the step that re-created it")
 	assert.Contains(t, view, "When it hurts")
-	assert.Contains(t, view, "0:00")
-	assert.Contains(t, view, "0:02")
+	assert.Regexp(t, `│0 +2 s `, view, "where each phase begins")
 	assert.Contains(t, view, "serving ~2 s")
 	assert.Contains(t, view, "down ~9 s")
 }

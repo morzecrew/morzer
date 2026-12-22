@@ -701,8 +701,8 @@ func TestDoctorTheLogsAndTheFleetRunOnlyWhenAskedFor(t *testing.T) {
 			answer(m, panelStatus, ops.Status{Product: "demo", Services: []ports.ServiceState{svcUp}}, nil)
 			m.key("2")
 			m.nav.logs = true
-		}, panelLogs, "not read: l reads the end of the log", logTail{text: "app | ready"}},
-		{"fleet", func(m *consoleModel) { m.key("6") }, panelFleet, "not read yet: f reads the rows on this installation's targets", ops.FleetReport{}},
+		}, panelLogs, "not read yet", logTail{text: "app | ready"}},
+		{"fleet", func(m *consoleModel) { m.key("6") }, panelFleet, "the rows on this installation's targets are not read yet", ops.FleetReport{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newTestConsole(t, 160, 40, nil)

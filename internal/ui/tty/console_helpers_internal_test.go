@@ -179,7 +179,7 @@ func TestTimesAndReleasesAreWrittenShort(t *testing.T) {
 		0: "<1 s", 999 * time.Millisecond: "<1 s", time.Second: "1 s", 16*time.Second + 40*time.Millisecond: "16 s",
 		59*time.Second + 700*time.Millisecond: "1:00", 255 * time.Second: "4:15", 2*time.Hour + 10*time.Minute: "2 h 10 m",
 	} {
-		assert.Equal(t, want, lasted(d), d)
+		assert.Equal(t, want, clock(d), d)
 	}
 	m := newTestConsole(t, 170, 30, nil)
 	one, two := domain.MustParseVersion("1.0.0"), domain.MustParseVersion("1.1.0")

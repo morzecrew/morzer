@@ -128,7 +128,7 @@ func TestARunIsDrawnFromItsStream(t *testing.T) {
 	assert.Contains(t, screen, "Backing up · demo")
 	assert.Contains(t, screen, "Hide      h")
 	assert.Contains(t, screen, "Copy log      y")
-	assert.Contains(t, screen, "starting · 0:00", "no step yet, so none is counted")
+	assert.Contains(t, screen, "starting · <1 s", "no step yet, so none is counted")
 	assert.Contains(t, screen, "· Verify it", "the reviewed plan, pending, until the stream lists its steps")
 
 	// The run has a step its review did not plan: it is drawn, and not
@@ -222,7 +222,7 @@ func TestARunWithoutAnEnvelopeSaysWhatItSaid(t *testing.T) {
 // Row 41: a stream with no step events is one step, the command's.
 func TestARunWithoutStepsIsOneStep(t *testing.T) {
 	m, _ := runningConsole(t, nil)
-	assert.Contains(t, shown(m), "Back up  0 s")
+	assert.Contains(t, shown(m), "Back up  <1 s")
 	assert.NotContains(t, shown(m), "step 0", "no plan, nothing counted")
 	ended(t, m, `{"ok":true}`, nil)
 	assert.Contains(t, shown(m), "✓ Back up")

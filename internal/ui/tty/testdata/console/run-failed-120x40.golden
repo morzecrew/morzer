@@ -17,7 +17,7 @@
           │failed at step 1 · the disk is full                                                               │
           │▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱│
           │                                                                                                  │
-          │✗ Back up  0 s                                              the disk is full                      │
+          │✗ Back up  <1 s                                             the disk is full                      │
           │                                                            free some space                       │
           │                                                                                                  │
           │[› Read the log  enter] [  Copy error      y] [  Close    esc]                                    │

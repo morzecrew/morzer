@@ -737,8 +737,7 @@ func (m *consoleModel) runChip() string {
 	if n := r.counted(); n != "" && !r.ended {
 		what += " " + n
 	}
-	return m.runSymbol() + " " + p.Text(clean(r.where())+" "+g.dot+" "+what+" "+g.dot+" "+clock(took, false)) +
-		"  " + m.keyHint("o", "open")
+	return m.runSymbol() + " " + p.Text(clean(r.where())+" "+g.dot+" "+what+" "+g.dot+" "+clock(took))
 }
 
 // runRow is the run as Activity's first row while it goes (row 16).
@@ -749,7 +748,7 @@ func (m *consoleModel) runRow() (row, bool) {
 	}
 	p := m.palette
 	what := runKind(r.action.Args) + " " + clean(r.where())
-	state := clock(m.now().Sub(r.started), false)
+	state := clock(m.now().Sub(r.started))
 	if n := r.counted(); n != "" {
 		state = "step " + n + " " + m.g().dot + " " + state
 	}
@@ -918,7 +917,7 @@ func (m *consoleModel) runStatus() string {
 	dot := " " + g.dot + " "
 	switch {
 	case !r.ended:
-		parts := []string{clock(m.now().Sub(r.started), false)}
+		parts := []string{clock(m.now().Sub(r.started))}
 		switch n := r.counted(); {
 		case n != "":
 			parts = append([]string{"step " + n}, parts...)
@@ -930,9 +929,9 @@ func (m *consoleModel) runStatus() string {
 		}
 		return p.Secondary(strings.Join(parts, dot))
 	case r.ok:
-		out := clock(r.took, true)
+		out := clock(r.took)
 		if down, ok := r.down(); ok {
-			out += dot + m.downWho() + " down " + clock(down, true)
+			out += dot + m.downWho() + " down " + clock(down)
 		}
 		return p.Secondary(out)
 	}
@@ -1091,9 +1090,9 @@ func (m *consoleModel) runSteps() []string {
 		return out
 	}
 	if len(r.steps.steps) == 0 {
-		mark, took := m.runSymbol(), clock(m.now().Sub(r.started), true)
+		mark, took := m.runSymbol(), clock(m.now().Sub(r.started))
 		if r.ended {
-			took = clock(r.took, true)
+			took = clock(r.took)
 		}
 		return []string{mark + " " + p.Text(actionTitle(r.action.Label)) + "  " + p.Secondary(took)}
 	}
@@ -1102,7 +1101,7 @@ func (m *consoleModel) runSteps() []string {
 		desc := clean(s.description)
 		switch s.state {
 		case stateDone:
-			out = append(out, p.OK(sym.OK)+" "+p.Text(desc)+"  "+p.Secondary(clock(s.duration, true)))
+			out = append(out, p.OK(sym.OK)+" "+p.Text(desc)+"  "+p.Secondary(clock(s.duration)))
 		case stateSkipped:
 			out = append(out, p.Secondary(sym.Skipped+" "+desc+" "+g.dot+" skipped"))
 		case stateCompensated:
