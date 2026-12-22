@@ -11,9 +11,10 @@ reviews:
 
   path_filters:
     - "cmd/**"
-    - "internal/**"
+    # Not the console's golden screens: a test writes them, and a change to the
+    # console has more of them than a review takes files. A "!" pattern leaves
+    # them out of the review but not out of that count.
+    - "internal/**/!(*.golden)"
+    - "internal/cli/testdata/**"
     - ".telltale/specs/**"
     - "tools/**"
-    # The console's golden screens: written by a test, and enough of them to put
-    # a change to the console over the limit of files a review takes.
-    - "!internal/ui/tty/testdata/**"
