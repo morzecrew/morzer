@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-22
+
+One release can now run on Linux, a Mac and Windows: Windows takes a secret
+that declares an `owner`, `release verify` there takes a Mac's programs, and a
+release that declares three runtimes need not name one. A release's
+configuration is written inside the tree its installation lives in, which on
+Windows keeps it under `%ProgramData%\morzer` and its access list.
+
+Installation state stays at schema 32. Operators may notice:
+
+- On Windows, in a tree that `--config` names, and in an installation of your
+  own user's, a release's configuration moves. A target at
+  `/etc/<product>/x.yaml` is written under the root of that tree, where
+  `<PRODUCT>_CONFIG_FILE` already pointed, and a service that reads a literal
+  `/etc` path does not find it there. Run `morzer apply` after updating the
+  manager to write it. The file an older manager wrote stays behind and is no
+  longer updated: remove it by hand.
+- In those installations the first `apply` keeps a copy of a file that is
+  already at the new path and differs, and an unattended update waits for an
+  operator while one is there.
+- A system installation on Linux or a Mac keeps its paths.
+
 ### Fixed
 
 - On Windows, a release's `configuration[].target` was written where the
@@ -4126,7 +4148,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.27.0...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/morzecrew/morzer/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/morzecrew/morzer/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/morzecrew/morzer/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/morzecrew/morzer/compare/v0.24.0...v0.25.0

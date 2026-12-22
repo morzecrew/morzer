@@ -29,8 +29,8 @@ die() {
 
 [ "${RUNNER_OS:-}" = Linux ] || die "morzer runs on Linux, and this runner is ${RUNNER_OS:-unknown}"
 case "${VERSION:-}" in
-'') die "the version input is required, for example 0.27.0" ;;
-v*) die "version '${VERSION}' takes no v: 0.27.0, not v0.27.0" ;;
+'') die "the version input is required, for example 0.28.0" ;;
+v*) die "version '${VERSION}' takes no v: 0.28.0, not v0.28.0" ;;
 esac
 
 dir=${DIR:-${RUNNER_TEMP:?}/morzer}
