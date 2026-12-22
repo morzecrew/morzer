@@ -31,9 +31,16 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    one thing on the screen is on the accent ground, and Enter acts on it: the chosen row of the column the arrows are in, or a button. The chosen row of any other column is on the selected ground.
+    one thing on the screen is lit, and Enter acts on it: the chosen row of the column the arrows are in, or a button. Lit is the accent ground; the chosen row of any other column is on the selected ground. With colour off the lit one is marked '›' ('>' in ASCII) in the cell before it and any other column's chosen row '▌' ('|'), and nothing else on the screen starts with '›'.
   paths:
   - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-22T20:52:32Z"
+    field: text
+    was: |-
+      one thing on the screen is on the accent ground, and Enter acts on it: the chosen row of the column the arrows are in, or a button. The chosen row of any other column is on the selected ground.
+    why: |-
+      with colour off no ground is drawn, so the light needs a mark, and row 12's test needs something to count
 - id: 5
   grade: ASSUMED
   text: |-
@@ -79,9 +86,15 @@ decisions:
 - id: 12
   grade: ASSUMED
   text: |-
-    golden screens are every place of one installation and of several, a review, a run going, done and failed, a restore's question, the palette, the keys and setup, each at 80x24, 120x40 and 170x27, colour off. A test asserts on each that exactly one thing is lit. Supersedes spec 0085 row 57.
+    golden screens are every place of one installation and of several, a review, a run going, done and failed, a restore's question, the palette, the keys and setup, each at 80x24, 120x40 and 170x27, colour off. A test asserts on each that exactly one thing carries row 4's mark, or none where Enter does nothing, and that with colour on the accent ground is on the same cells. Supersedes spec 0085 row 57.
   paths:
   - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-22T20:52:32Z"
+    field: text
+    was: |-
+      golden screens are every place of one installation and of several, a review, a run going, done and failed, a restore's question, the palette, the keys and setup, each at 80x24, 120x40 and 170x27, colour off. A test asserts on each that exactly one thing is lit. Supersedes spec 0085 row 57.
+    why: says what the test counts with colour off
 - id: 13
   grade: ASSUMED
   text: |-

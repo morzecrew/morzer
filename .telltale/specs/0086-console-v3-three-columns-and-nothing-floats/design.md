@@ -28,11 +28,10 @@
 
 ## 1. Summary
 
-- **Three columns, always the same.** Places on the left, a list in the middle,
-  on the right the row the list is on and its buttons. Each starts at the same
-  cell on every screen.
-- **One light.** One thing on the screen is on the accent ground, and `Enter`
-  acts on it.
+- **Three columns.** Places on the left, a list in the middle, on the right the
+  row the list is on and its buttons. In one terminal each is in the same place on
+  every screen; a narrower terminal puts the row's detail under the list (§5.1).
+- **One light.** One thing on the screen is lit, and `Enter` acts on it.
 - **Nothing floats.** A command goes from the palette to its review, its run and
   its end in the same three columns. Its plan is the list all the way: only the
   marks and the times change.
@@ -81,7 +80,8 @@ steps, 20 for an update of which 9 take no time and 7 have nothing to do, above
 
 **Goals**
 
-- The same three columns on every screen, and one rule for where a thing goes.
+- The same columns on every screen of one terminal, and one rule for where a
+  thing goes.
 - Every action within the arrows and `Enter`, with the single keys kept.
 - The state, and what to do next, without scrolling on 80x24.
 
@@ -196,8 +196,9 @@ opened.
 
 - Golden screens of every board at 80x24, 120x40 and 170x27, colour off, replace
   spec 0085 row 57's.
-- For every place at each of the three sizes: exactly one lit thing, and what it
-  names is what `Enter` does. This is the author's first note as a property.
+- For every place at each of the three sizes: exactly one lit thing, by its mark
+  with colour off and by its ground with colour on, and what it names is what
+  `Enter` does. This is the author's first note as a property.
 - The columns start at the same cells on every place at one size.
 - A run from review to end keeps the list's steps at their rows.
 - The model tests of spec 0085 that press keys stay, with the keys below.
@@ -224,8 +225,8 @@ opened.
 
 ## 9. Decisions
 
-The decision rows are in [decisions.yaml](decisions.yaml). Spec 0085's rows 3, 4,
-6, 9, 14 to 16, 21 to 24, 26, 29, 36, 43, 44, 46, 48, 52 to 55, 57, 69, 71, 74 to
+The decision rows are in [decisions.yaml](decisions.yaml). Spec 0085's rows 3 to 6,
+9, 14 to 16, 21 to 24, 26, 29, 36, 43, 44, 46, 48, 52 to 55, 57, 69, 71, 74 to
 76, 85, 101 and 105 to 109 describe the layout this replaces; each phase answers
 for the ones it changes.
 
