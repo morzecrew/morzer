@@ -795,7 +795,7 @@ func (m *consoleModel) setupSide(s *setupState) []string {
 	head := p.Bold("Checks") + p.Secondary(" init runs first, read only")
 	if s.checking && s.checks != nil {
 		// Those below were read for answers since changed.
-		head += p.Secondary(" " + m.g().dot + " reading again" + m.g().more)
+		head = p.Bold("Checks") + p.Secondary(" reading again"+m.g().more)
 	}
 	out = append(out, "", head)
 	switch {

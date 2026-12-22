@@ -174,7 +174,7 @@ func TestAMachineWithNoInstallationOpensSetup(t *testing.T) {
 	assert.Nil(t, m.settingUp)
 	assert.Equal(t, "demo", m.selected, "the console opens on the installation made")
 	require.NotNil(t, m.acting, "with its commands, among them what is left to do")
-	assert.Contains(t, previewText(m), "set up demo finished", "said under the palette")
+	assert.Contains(t, columnText(m, paneTable), "set up demo finished", "said above the list, under the palette")
 }
 
 // An installation that was there before is not the one a setup made: with
@@ -190,7 +190,7 @@ func TestSetupOpensOnTheInstallationItMade(t *testing.T) {
 	assert.Contains(t, shown(m), "set up another installation")
 	send(m, enter)
 	require.NotNil(t, m.settingUp)
-	assert.Contains(t, scopeBPane(m, paneRail), "▌+ set up another", "the rail is on the setup")
+	assert.Contains(t, columnText(m, paneRail), "▌ Set up another", "the places are on the setup")
 
 	send(m, tea.KeyPressMsg{Code: '2', Text: "2"})
 	assert.Contains(t, shown(m), "Export › Identity › Review")
@@ -352,10 +352,12 @@ func TestThePreviewKeepsTheSecretsToSet(t *testing.T) {
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo"}, nil)
 	answer(m, panelUnset, []string{"smtp_password", "api_key"}, nil)
-	assert.Contains(t, previewText(m), "not set yet: smtp_password, api_key")
-	assert.Contains(t, previewText(m), "ctrl+p copies `secret set` for each")
+	assert.Equal(t, rowUnset, m.overviewRow(), "the Overview opens on them")
+	assert.Contains(t, tableLine(t, m, "Secrets"), "2 not set")
+	assert.Contains(t, previewText(m), "none has a value: smtp_password api_key")
+	assert.Equal(t, []string{"Commands  ctrl+p"}, buttonsOf(m), "which copies `secret set` for each")
 	answer(m, panelUnset, []string(nil), nil)
-	assert.NotContains(t, previewText(m), "not set yet")
+	assert.NotContains(t, shown(m), "Secrets")
 }
 
 // Setup reached from a machine that has installations: its answers outlive
@@ -472,11 +474,12 @@ func TestThePreviewSaysTheSecretsToSetAreNotCurrent(t *testing.T) {
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo"}, nil)
 	answer(m, panelUnset, nil, errors.New("state is locked"))
-	assert.Contains(t, previewText(m), "cannot read which secrets are set: state is locked")
+	assert.Contains(t, tableLine(t, m, "Secrets"), "not read")
+	assert.Contains(t, previewText(m), "state is locked")
 	answer(m, panelUnset, []string{"TOKEN"}, nil)
-	assert.NotContains(t, previewText(m), "not current")
+	assert.NotContains(t, shown(m), "not current")
 	answer(m, panelUnset, nil, errors.New("state is locked"))
-	assert.Contains(t, previewText(m), "not current · not set yet: TOKEN")
+	assert.Contains(t, tableLine(t, m, "Secrets"), "not current: TOKEN")
 }
 
 // A paste reaches the setup form's field, as typing does.

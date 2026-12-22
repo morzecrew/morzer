@@ -1,0 +1,27 @@
+
+
+                                   ╭─ ▸ Commands for demo ────────────────────────────────────────────────────────────────────────────╮
+                                   │> ▏                                                                                               │
+                                   │  demo                                                                                            │
+                                   │▌ backup                 morzer --product=demo backup                                             │
+                                   │  run doctor                                                                                     d│
+                                   │  read the logs                                                                                  l│
+                                   │  read the fleet's rows                                                                           │
+                                   │  Go to                                                                                           │
+                                   │  all installations                                                                            esc│
+                                   │  overview                                                                                       1│
+                                   │  services                                                                                       2│
+                                   │  releases                                                                                       3│
+                                   │  backups                                                                                        4│
+                                   │  activity                                                                                       5│
+                                   │  fleet                                                                                          6│
+                                   │  Everything                                                                                      │
+                                   │  theme: system                                                                             in use│
+                                   │  theme: dark                                                                                     │
+                                   │  theme: light                                                                                    │
+                                   │                                                                                                  │
+                                   │$ morzer --product=demo backup                                                                    │
+                                   ╰────────────────────────────────────────── type to filter · enter runs · tab copies · esc closes ─╯
+
+
+

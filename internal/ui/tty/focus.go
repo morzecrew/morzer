@@ -8,10 +8,12 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/morzecrew/morzer/internal/ui"
 )
 
-// The views are the tabs of the rail's scope (spec 0085 row 4): one
-// installation's, or the machine's, which scopeTabs lists.
+// The views are the open scope's places (spec 0086 row 7): one installation's,
+// or the machine's, which scopeTabs lists; and morzer's own.
 type viewKind int
 
 const (
@@ -21,10 +23,11 @@ const (
 	viewBackups
 	viewActivity
 	viewFleet
+	viewMorzer
 	viewCount
 )
 
-var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet"}
+var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet", "morzer"}
 
 // scopeTabs are the scope's tabs, on keys 1 up (row 4).
 func (m *consoleModel) scopeTabs() []viewKind { return tabsOf(m.selected) }
@@ -37,21 +40,19 @@ func tabsOf(product string) []viewKind {
 	return []viewKind{viewOverview, viewServices, viewReleases, viewBackups, viewActivity, viewFleet}
 }
 
-// paneKind is one pane of the focus ring (decision 6).
+// paneKind is the column the arrows are in (spec 0086 row 5).
 type paneKind int
 
 const (
 	paneTable paneKind = iota
-	paneOps
+	// panePreview is the detail, and its buttons.
 	panePreview
-	// paneRail is the installations on the left, the scope's chooser (row 3).
+	// paneRail is the places.
 	paneRail
-	// paneNeeds is Needs you, under every installation's matrix (row 74).
-	paneNeeds
 )
 
-// previewTab is one tab of an installation's Overview: what has no tab of
-// its own among the scope's (p1#2).
+// previewTab is what an installation's Overview reads for the row its cursor is
+// on: its status, or one of the reads made only for their own row.
 type previewTab int
 
 const (
@@ -61,8 +62,6 @@ const (
 	tabSync
 	tabCount
 )
-
-var tabNames = [tabCount]string{"Status", "Config", "Doctor", "Sync"}
 
 // tabRead is what each tab draws from.
 var tabRead = [tabCount]panelKind{panelStatus, panelConfig, panelDoctor, panelSync}
@@ -82,7 +81,6 @@ type listState struct {
 type crumb struct {
 	view    viewKind
 	focus   paneKind
-	opened  bool
 	service string
 	logs    bool
 	item    string
@@ -121,12 +119,10 @@ type navigation struct {
 	view  viewKind
 	focus paneKind
 	lists map[int]*listState
-	// preview is how far the preview is scrolled, tab which tab it shows
-	// on the Installations view.
+	// preview is how far the detail is scrolled, and button which of its
+	// buttons the light is on while the arrows are there.
 	preview int
-	tab     previewTab
-	// opened is the preview at full width on a narrow terminal.
-	opened bool
+	button  int
 	// service is the service drilled into, and logs its log shown; a log
 	// with no service is every service's. logRow is the row of the Services
 	// list the log was opened on or followed to.
@@ -147,15 +143,12 @@ type navigation struct {
 	search string
 	// sorts is each list's order, by list, once s has changed it.
 	sorts map[int]sortKind
-	// chip is Activity's filter chip with All installations chosen.
+	// chip is Activity's filter chip.
 	chip int
 	// aside is the filter a row opened from All installations set aside,
 	// given back when All installations is chosen again.
 	aside map[int]string
 }
-
-// opsList is the operations pane's list, beside each view's own.
-const opsList = int(viewCount)
 
 func newNavigation() navigation {
 	return navigation{lists: map[int]*listState{}, filter: map[int]string{}, sorts: map[int]sortKind{}}
@@ -220,40 +213,40 @@ func help(b binding, keys, what, short string) binding {
 }
 
 func (m *consoleModel) keys() keyMap {
-	arrows, lr, short := "↑ ↓ j k", "[ ] ← →", "↑↓"
+	arrows, lr, short, sides := "↑ ↓ j k", "← → tab", "↑↓", "← →"
 	if !m.palette.Unicode {
-		arrows, lr, short = "up down j k", "[ ] left right", "j/k"
+		arrows, lr, short, sides = "up down j k", "left right tab", "up/down", "left/right"
 	}
 	km := keyMap{
 		up: newBinding("up", "k"), down: newBinding("down", "j"),
 		pageUp: newBinding("pgup"), pageDown: newBinding("pgdown"),
 		halfUp: newBinding("ctrl+u"), halfDown: newBinding("ctrl+d"),
 		top: newBinding("g", "home"), bottom: newBinding("G", "end"),
-		nextPane: newBinding("tab"), prevPane: newBinding("shift+tab"),
+		nextPane: newBinding("right", "tab"), prevPane: newBinding("left", "shift+tab"),
 		scrollDown: newBinding("J"), scrollUp: newBinding("K"),
-		tabLeft: newBinding("[", "left"), tabRight: newBinding("]", "right"),
+		tabLeft: newBinding("["), tabRight: newBinding("]"),
 		nextMatch: newBinding("n"), prevMatch: newBinding("N"),
 	}
-	km.move = pair(km.up, km.down, arrows, "one line", short)
+	km.move = pair(km.up, km.down, arrows, "a row, or a line of the detail", short)
 	km.page = pair(km.pageDown, km.pageUp, "PgDn PgUp", "a page", "")
 	km.half = pair(km.halfDown, km.halfUp, "ctrl+d ctrl+u", "half a page", "")
 	km.ends = pair(km.top, km.bottom, "g G", "top and bottom", "")
-	km.focus = pair(km.nextPane, km.prevPane, "tab shift+tab", "next and previous pane", "tab")
-	km.scroll = pair(km.scrollDown, km.scrollUp, "J K", "scroll the preview", "J/K")
-	km.tabs = pair(km.tabLeft, km.tabRight, lr, "the overview's tabs, or every installation's activity chips", "[ ]")
+	km.focus = pair(km.nextPane, km.prevPane, lr, "places, list, buttons", sides)
+	km.scroll = pair(km.scrollDown, km.scrollUp, "J K", "scroll the detail from the list", "J/K")
+	km.tabs = pair(km.tabLeft, km.tabRight, "[ ]", "Activity's filters", "[ ]")
 	km.next = pair(km.nextMatch, km.prevMatch, "n N", "next and previous match", "")
-	km.open = help(newBinding("enter"), "enter", "open", "")
-	km.back = help(newBinding("esc"), "esc", "back, then all installations", "")
-	km.filter = help(newBinding("/"), "/", "filter this list, or search the preview", "")
+	km.open = help(newBinding("enter"), "enter", "a row's buttons, then the lit one", "")
+	km.back = help(newBinding("esc"), "esc", "back: the list, the places, all installations", "")
+	km.filter = help(newBinding("/"), "/", "find in the list, or in the detail", "")
 	km.sort = help(newBinding("s"), "s", "sort by attention, name or age", "")
-	km.views = help(newBinding("1", "2", "3", "4", "5", "6"), fmt.Sprintf("1 to %d", len(m.scopeTabs())), "the tabs", "")
+	km.views = help(newBinding("1", "2", "3", "4", "5", "6"), fmt.Sprintf("1 to %d", len(m.scopeTabs())), "a place", "")
 	km.help = help(newBinding("?"), "?", "this list", "")
 	km.quit = help(newBinding("q", "ctrl+c"), "q", "quit", "")
 	km.refresh = help(newBinding("r"), "r", "read everything again now", "")
 	km.logs = help(newBinding("l"), "l", "logs", "")
 	km.doctor = help(newBinding("d"), "d", "run doctor", "")
 	km.palette = help(newBinding("ctrl+p"), "ctrl+p", "every command", "ctrl+p")
-	km.jump = help(newBinding(":"), ":", "go to a tab or an installation by name", "")
+	km.jump = help(newBinding(":"), ":", "go to a place or an installation by name", "")
 	km.update = help(newBinding("u"), "u", "the row's next release: update or roll back", "")
 	km.backup = help(newBinding("b"), "b", "back up now", "")
 	km.check = help(newBinding("c"), "c", "check for updates; every installation's under all of them", "")
@@ -263,7 +256,7 @@ func (m *consoleModel) keys() keyMap {
 	km.copy = help(newBinding("y"), "y", "copy the row's image, id or line", "")
 	km.fleet = help(newBinding("f"), "f", "read the fleet's rows", "")
 	km.hideRun = help(newBinding("h"), "h", "hide the run; the console is yours again", "")
-	km.openRun = help(newBinding("o"), "o", "open the run again", "")
+	km.openRun = help(newBinding("o"), "o", "open the run again; with none, the row's installation", "")
 	what := "restart the service under the cursor in Services"
 	if svc := m.cursorServiceName(); svc != "" {
 		what = "restart " + svc
@@ -341,7 +334,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	switch {
 	case matches(k, km.quit):
 		return m.quit()
-	case matches(k, km.openRun):
+	case matches(k, km.openRun) && m.run != nil && m.run.hidden:
 		return m.openRun()
 	case matches(k, km.help):
 		m.nav.help, m.nav.typed, m.nav.helpAt = true, "", 0
@@ -356,9 +349,9 @@ func (m *consoleModel) key(k string) tea.Cmd {
 			return m.readVisible(false)
 		}
 	case matches(k, km.nextPane):
-		m.cycleFocus(1)
+		m.moveColumn(1)
 	case matches(k, km.prevPane):
-		m.cycleFocus(-1)
+		m.moveColumn(-1)
 	case matches(k, km.up):
 		return m.move(-1)
 	case matches(k, km.down):
@@ -383,10 +376,10 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		return m.enter()
 	case matches(k, km.back):
 		return m.back()
-	case matches(k, km.tabLeft):
-		return m.switchTab(-1)
-	case matches(k, km.tabRight):
-		return m.switchTab(1)
+	case matches(k, km.tabLeft), matches(k, km.tabRight):
+		if m.nav.view == viewActivity {
+			m.moveChip(map[bool]int{true: 1, false: -1}[matches(k, km.tabRight)])
+		}
 	case matches(k, km.filter):
 		m.nav.typed = ""
 		m.nav.input = inputFilter
@@ -398,17 +391,18 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	case matches(k, km.prevMatch):
 		m.jumpMatch(-1)
 	case matches(k, km.sort):
-		id := m.focusedList()
-		m.nav.sorts[id] = (m.sortOf(id) + 1) % sortCount // as read, then attention
+		if id := m.listID(); id != overviewList && id != int(viewMorzer) {
+			m.nav.sorts[id] = (m.sortOf(id) + 1) % sortCount // as read, then attention
+		}
 	case matches(k, km.refresh):
 		return m.refresh()
 	case matches(k, km.doctor):
 		return m.openDoctor()
 	default:
-		// A button's key presses it, where it is drawn (row 6); l and R
-		// do what they did where no button names them.
-		for _, b := range m.buttons() {
-			if b.key == k && m.buttonsDrawn() {
+		// A button's key presses it from any column; l and R do what
+		// they do where no button names them.
+		for _, b := range m.pressable() {
+			if b.key == k {
 				return b.press()
 			}
 		}
@@ -498,93 +492,130 @@ func (m *consoleModel) followCursor() tea.Cmd {
 // setView shows v, its list focused. A log open on Services is left: it is
 // that view's alone, and showLogs opens it after.
 func (m *consoleModel) setView(v viewKind) {
-	m.nav.view, m.nav.focus, m.nav.preview, m.nav.logs = v, paneTable, 0, false
+	m.nav.view, m.nav.focus, m.nav.preview, m.nav.button, m.nav.logs = v, paneTable, 0, 0, false
 }
 
-// mainPanes are the panes right of the rail: one installation's Overview
-// alone; the machine's over its journal, with no detail (p1#7); else a list
-// and its detail, side by side where they fit, the detail in the list's
-// place once opened where they do not (p1#3).
-func (m *consoleModel) mainPanes() []paneKind {
+// focused is the column the arrows are in.
+func (m *consoleModel) focused() paneKind { return m.nav.focus }
+
+// moveColumn goes a column over: from the places to the list, from the list to
+// the detail's buttons, along them, and back (spec 0086 row 5).
+func (m *consoleModel) moveColumn(step int) {
+	n := &m.nav
 	switch {
-	case m.nav.view == viewOverview && m.selected != "":
-		return []paneKind{panePreview}
-	case m.nav.view == viewOverview:
-		return []paneKind{paneTable, paneNeeds, paneOps}
-	case !m.wide() && m.nav.opened:
-		return []paneKind{panePreview}
-	case !m.wide():
-		return []paneKind{paneTable}
-	default:
-		return []paneKind{paneTable, panePreview}
+	case m.settingUp != nil:
+		if step > 0 {
+			n.focus = paneTable
+		} else if m.focused() == paneTable {
+			n.focus = paneRail
+		}
+	case n.focus == paneRail && step > 0:
+		n.focus = paneTable
+	case n.focus == paneTable && step < 0:
+		n.focus = paneRail
+	case n.focus == paneTable:
+		m.enterDetail()
+	case n.focus == panePreview:
+		if at := m.buttonAt() + step; at < 0 {
+			n.focus = paneTable
+		} else {
+			n.button = min(at, max(0, len(m.buttons())-1))
+		}
 	}
 }
 
-// panes is the focus ring: the main panes, then the rail.
-func (m *consoleModel) panes() []paneKind {
-	return append(m.mainPanes(), paneRail)
-}
-
-// shown are the panes drawn: the rail beside the main panes where it fits,
-// and where it does not, the rail alone while it has focus (p1#3).
-func (m *consoleModel) shown() []paneKind {
-	switch {
-	case m.railFits():
-		return m.panes()
-	case m.focused() == paneRail:
-		return []paneKind{paneRail}
+// enterDetail puts the light on the first of the row's buttons, its detail in
+// the list's place where the places are not drawn.
+func (m *consoleModel) enterDetail() {
+	if len(m.buttons()) == 0 {
+		return
 	}
-	return m.mainPanes()
+	m.nav.focus, m.nav.button = panePreview, 0
 }
 
-func (m *consoleModel) cycleFocus(step int) {
-	ring := m.panes()
-	i := slices.Index(ring, m.focused())
-	m.nav.focus = ring[((i+step)%len(ring)+len(ring))%len(ring)]
-}
-
-// focused is the pane with focus, of those in the ring.
-func (m *consoleModel) focused() paneKind {
-	if slices.Contains(m.panes(), m.nav.focus) {
-		return m.nav.focus
-	}
-	return m.mainPanes()[0]
-}
-
-// focusedList is the list the keys move: the view's, or another pane's.
-func (m *consoleModel) focusedList() int { return m.listOf(m.focused()) }
-
-// listOf is the list pane p shows.
-func (m *consoleModel) listOf(p paneKind) int {
-	switch p {
-	case paneOps:
-		return opsList
-	case paneNeeds:
-		return needsList
+// listID is the list the view shows.
+func (m *consoleModel) listID() int {
+	if m.nav.view == viewOverview && m.selected != "" {
+		return overviewList
 	}
 	return int(m.nav.view)
 }
 
-// move moves what has focus by step lines: the cursor of a list, or the
-// preview's scroll.
+// focusedList is the list a filter narrows and s sorts.
+func (m *consoleModel) focusedList() int { return m.listID() }
+
+// paneRows is how many rows of a column its list or scrolled text has.
+func (m *consoleModel) paneRows(p paneKind) int {
+	lay := m.layout()
+	switch {
+	case p == panePreview && lay.detail.w > 0:
+		return max(1, m.drawDetail(lay.detail).rows)
+	case p == paneTable && lay.list.w > 0 && m.settingUp == nil && !m.empty():
+		cols, _, _ := m.viewColumns()
+		height := lay.list.h - len(m.listTop(lay.list))
+		if titled(cols) {
+			height--
+		}
+		return rowsShown(len(m.listRows(m.listID())), height)
+	}
+	return max(1, m.height/2)
+}
+
+// textWidth is the detail's text's.
+func (m *consoleModel) textWidth() int {
+	if w := m.layout().detail.w; w > 0 {
+		return max(1, w-4)
+	}
+	return max(1, m.width-4)
+}
+
+// move moves what has focus by step lines: the cursor of a list, over the blank
+// lines between groups, the place, or the detail's scroll.
 func (m *consoleModel) move(step int) tea.Cmd {
 	switch m.focused() {
 	case panePreview:
 		m.scrollPreview(step)
 		return nil
 	case paneRail:
-		return m.railMove(step)
+		return m.placeMove(step)
 	}
-	id := m.focusedList()
+	id := m.listID()
 	rows := m.listRows(id)
 	if len(rows) == 0 {
 		return nil
 	}
+	at := m.cursorAt(id, rows)
+	i := max(0, min(len(rows)-1, at+step))
+	way := 1
+	if step < 0 {
+		way = -1
+	}
+	for i > 0 && i < len(rows)-1 && rows[i].blank {
+		i += way
+	}
+	return m.putCursor(id, rows, i, -1)
+}
+
+// putCursor puts a list's cursor on row i, the list from offset, or from where
+// the row shows at -1; and reads what the row's detail alone draws.
+func (m *consoleModel) putCursor(id int, rows []row, i, offset int) tea.Cmd {
+	if rows[i].blank {
+		return nil
+	}
 	l := m.nav.list(id)
-	i := rowIndex(rows, l.key, l.cursor)
-	i = max(0, min(len(rows)-1, i+step))
+	moved := m.cursorAt(id, rows) != i
 	l.cursor, l.key, l.follow = i, rows[i].key, true
-	l.offset = keepOnScreen(l.offset, i, m.paneRows(m.focused()))
+	if offset < 0 {
+		offset = keepOnScreen(l.offset, i, m.paneRows(paneTable))
+	}
+	l.offset = offset
+	if !moved {
+		return nil
+	}
+	m.nav.preview, m.nav.button = 0, 0
+	if id == overviewList {
+		return m.readVisible(false)
+	}
 	return m.followLog()
 }
 
@@ -601,72 +632,29 @@ func keepOnScreen(offset, i, rows int) int {
 }
 
 func (m *consoleModel) scrollPreview(step int) {
-	last := max(0, len(m.previewLines(m.previewWidth()))-m.paneRows(panePreview))
+	last := max(0, len(m.detailText(m.textWidth()))-m.paneRows(panePreview))
 	// From where it is drawn: a search hit near the end is past the last
 	// offset, which the drawing clamps to.
 	m.nav.preview = max(0, min(last, min(last, m.nav.preview)+step))
 }
 
-// enter drills one level (decision 6): an installation in the machine's list
-// is chosen in the rail (p1#7), a service opens its log, a journal entry the
-// Activity tab on it. The rail hands the keys to what it chose. Where a list
-// and its detail do not fit side by side, the first Enter shows the detail in
-// the list's place.
+// enter acts on what is lit: a place hands the arrows to its list, a row to its
+// buttons, and a button is pressed.
 func (m *consoleModel) enter() tea.Cmd {
-	n := &m.nav
-	focus := m.focused()
-	if row, ok := m.currentRow(int(viewActivity)); ok && row.key == runRowKey && n.view == viewActivity && focus == paneTable {
+	switch m.focused() {
+	case paneRail:
+		m.nav.focus = paneTable
+		return nil
+	case panePreview:
+		if bs := m.buttons(); len(bs) > 0 {
+			return bs[m.buttonAt()].press()
+		}
+		return nil
+	}
+	if row, ok := m.currentRow(m.listID()); ok && row.key == runRowKey {
 		return m.openRun()
 	}
-	switch {
-	case focus == paneRail:
-		m.nav.focus = m.mainPanes()[0]
-		return nil
-	case focus == paneTable && n.view == viewOverview:
-		row, ok := m.currentRow(int(viewOverview))
-		if !ok {
-			return nil
-		}
-		return m.choose(row.product)
-	case focus == paneNeeds:
-		return m.pressNeed()
-	}
-	if !m.wide() && !n.opened && focus != panePreview {
-		row, ok := m.currentRow(m.focusedList())
-		if !ok {
-			return nil
-		}
-		m.push(row.label)
-		n.opened, n.preview = true, 0
-		if focus == paneOps {
-			// The operation, in the Operations view, as Enter shows it on
-			// a wide terminal; Esc comes back to the journal pane.
-			m.drillToOperation(row.key)
-			n.opened = true
-			return m.readVisible(false)
-		}
-		return nil
-	}
-	if focus == panePreview && m.wide() {
-		return nil
-	}
-	switch {
-	case n.view == viewOverview && focus == paneOps:
-		row, ok := m.currentRow(opsList)
-		if !ok {
-			return nil
-		}
-		m.push(row.label)
-		m.drillToOperation(row.key)
-		n.opened = false
-		return m.readVisible(false)
-	case m.selected == "" && (n.view == viewServices || n.view == viewReleases || n.view == viewBackups):
-		// A row of every installation's opens in its installation, on the
-		// same tab: a narrow one once its detail is read.
-		return m.openRow()
-	case n.view == viewServices && !n.logs:
-		return m.openServiceLog()
-	}
+	m.enterDetail()
 	return nil
 }
 
@@ -737,20 +725,20 @@ func (m *consoleModel) drillToOperation(key string) {
 // push remembers where the operator is before drilling into item.
 func (m *consoleModel) push(item string) {
 	n := &m.nav
-	n.crumbs = append(n.crumbs, crumb{view: n.view, focus: m.focused(), opened: n.opened, service: n.service, logs: n.logs, item: item, chip: n.chip})
+	n.crumbs = append(n.crumbs, crumb{view: n.view, focus: m.focused(), service: n.service, logs: n.logs, item: item, chip: n.chip})
 }
 
-// back pops one level: the breadcrumb, then the detail opened in the list's
-// place, then the scope, to every installation (row 5), then the focus, back
-// to the list.
+// back is Esc (spec 0086 row 6): what was opened from a row, then the buttons,
+// then the list, then the installation. Where the places are not drawn, the last
+// closes them.
 func (m *consoleModel) back() tea.Cmd {
 	n := &m.nav
 	switch {
 	case len(n.crumbs) > 0:
 		c := n.crumbs[len(n.crumbs)-1]
 		n.crumbs = n.crumbs[:len(n.crumbs)-1]
-		n.view, n.focus, n.opened, n.service, n.logs = c.view, c.focus, c.opened, c.service, c.logs
-		n.preview = 0
+		n.view, n.focus, n.service, n.logs = c.view, c.focus, c.service, c.logs
+		n.preview, n.button = 0, 0
 		if c.opsFilter != nil {
 			n.filter[int(viewActivity)] = *c.opsFilter
 		}
@@ -760,11 +748,13 @@ func (m *consoleModel) back() tea.Cmd {
 			// again, not left reading.
 			return m.request(panelLogs)
 		}
-	case n.opened:
-		n.opened = false
-	case m.selected != "":
-		return m.choose("")
-	case n.focus != paneTable:
+	case n.focus == panePreview:
+		n.focus = paneTable
+	case n.focus == paneTable:
+		n.focus = paneRail
+	case m.selected != "" && m.severalScopes():
+		return m.goScope("")
+	case !m.placesFit():
 		n.focus = paneTable
 	}
 	return nil
@@ -781,12 +771,7 @@ func (m *consoleModel) showLogs(service, item string) tea.Cmd {
 	if n.view != viewServices {
 		m.setView(viewServices)
 	}
-	n.service, n.logs, n.preview = service, true, 0
-	if m.wide() {
-		n.focus = panePreview
-	} else {
-		n.opened = true
-	}
+	n.service, n.logs, n.preview, n.button, n.focus = service, true, 0, 0, panePreview
 	return m.request(panelLogs)
 }
 
@@ -802,7 +787,7 @@ func (m *consoleModel) openLogs() tea.Cmd {
 	return m.showLogs("", "logs")
 }
 
-// openDoctor shows the Overview's Doctor tab and runs doctor.
+// openDoctor shows the Overview's Doctor row and runs doctor.
 func (m *consoleModel) openDoctor() tea.Cmd {
 	if m.selected == "" {
 		return nil
@@ -811,21 +796,9 @@ func (m *consoleModel) openDoctor() tea.Cmd {
 		m.push("doctor")
 		m.setView(viewOverview)
 	}
-	m.nav.tab, m.nav.preview = tabDoctor, 0
+	l := m.nav.list(overviewList)
+	l.key, l.follow, m.nav.preview = rowDoctor, true, 0
 	return m.request(panelDoctor)
-}
-
-func (m *consoleModel) switchTab(step int) tea.Cmd {
-	if m.nav.view == viewActivity && m.selected == "" {
-		m.moveChip(step)
-		return nil
-	}
-	if m.nav.view != viewOverview || m.selected == "" {
-		return nil
-	}
-	m.nav.tab = previewTab((int(m.nav.tab) + step + int(tabCount)) % int(tabCount))
-	m.nav.preview = 0
-	return m.readVisible(false)
 }
 
 // request asks for a read made only on request, when the terminal can show
@@ -867,10 +840,11 @@ func (m *consoleModel) refresh() tea.Cmd {
 
 // requestShown is the on-request read on screen, if one is.
 func (m *consoleModel) requestShown() (panelKind, bool) {
+	wide, focus := m.placesFit(), m.focused()
 	switch {
-	case m.nav.view == viewOverview && m.nav.tab == tabDoctor && m.previewShown():
+	case m.overviewRow() == rowDoctor && (wide || focus != paneRail):
 		return panelDoctor, true
-	case m.nav.view == viewServices && m.nav.logs && m.previewShown():
+	case m.nav.view == viewServices && m.nav.logs && (wide || focus == panePreview):
 		return panelLogs, true
 	case m.nav.view == viewFleet:
 		return panelFleet, true
@@ -885,7 +859,7 @@ func (m *consoleModel) shownReads() []panelKind {
 	var kinds []panelKind
 	switch m.nav.view {
 	case viewOverview:
-		kinds = []panelKind{tabRead[m.nav.tab]}
+		kinds = []panelKind{tabRead[m.tab()]}
 	case viewServices:
 		kinds = []panelKind{panelStatus}
 		if m.nav.logs {
@@ -930,7 +904,7 @@ func (m *consoleModel) searchHits() []int {
 		return nil
 	}
 	var hits []int
-	for i, l := range m.previewLines(m.previewWidth()) {
+	for i, l := range m.detailText(m.textWidth()) {
 		if strings.Contains(strings.ToLower(stripped(l)), q) {
 			hits = append(hits, i)
 		}
@@ -938,9 +912,23 @@ func (m *consoleModel) searchHits() []int {
 	return hits
 }
 
-// click focuses the pane under the pointer and selects the row under it,
-// chooses in the rail, opens a tab, or presses a button (decision 13, row 6).
-// In the palette it runs the row under it, and outside it closes it (row 21).
+// searchWhere is which of the search's matches the detail is on.
+func (m *consoleModel) searchWhere() string {
+	hits := m.searchHits()
+	switch i := slices.Index(hits, m.nav.preview); {
+	case i >= 0:
+		return fmt.Sprintf("match %d of %d, n/N", i+1, len(hits))
+	case len(hits) == 1:
+		return "1 match, n/N"
+	case len(hits) > 0:
+		return fmt.Sprintf("%d matches, n/N", len(hits))
+	}
+	return "no match"
+}
+
+// click chooses the place or the row under the pointer, or presses the button
+// (decision 13). In the palette it runs the row under it, and outside it closes
+// it (spec 0085 row 21).
 func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 	if at.Button != tea.MouseLeft || !m.fits() {
 		// Below its least size the console draws only that it needs more.
@@ -966,84 +954,67 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 	if m.nav.help {
 		return nil
 	}
-	if x, ok := m.chipAt(); ok && at.Y == 0 && at.X >= x && at.X < m.width-1 {
-		// The chip (row 16), where it is drawn.
-		return m.openRun()
-	}
 	lay := m.layout()
-	if m.settingUp != nil && lay.main.contains(at.X, at.Y) {
-		return m.setupClick(at.X-lay.main.x, at.Y-lay.main.y)
-	}
-	if lay.main.w > 0 && m.settingUp == nil && at.X >= lay.main.x {
-		switch at.Y {
-		case lay.main.y + 1:
-			for i, span := range m.tabSpans(lay.main) {
-				if at.X >= span[0] && at.X < span[1] {
-					m.jumpTo(m.scopeTabs()[i])
-					return m.readVisible(false)
-				}
+	switch {
+	case lay.places.contains(at.X, at.Y):
+		return m.placeClick(at.Y)
+	case !m.placesFit() && m.focused() == paneRail:
+		// Beside the places, on the screen they are over: they close.
+		m.nav.focus = paneTable
+		return nil
+	case m.settingUp != nil && lay.list.contains(at.X, at.Y):
+		return m.setupClick(at.X-lay.list.x, at.Y-lay.list.y-m.setupTop())
+	case lay.bar.contains(at.X, at.Y) && m.run != nil && m.run.hidden && at.X >= m.width-2-ui.Width(m.runChip()):
+		return m.openRun()
+	case lay.detail.contains(at.X, at.Y):
+		d := m.drawDetail(lay.detail)
+		for i, s := range d.spans {
+			if at.Y == s[0] && at.X >= s[1] && at.X < s[2] {
+				m.nav.focus, m.nav.button = panePreview, i
+				return d.buttons[i].press()
 			}
-			return nil
-		case lay.main.y + 2:
-			_, spans := m.buttonLine()
-			for i, b := range m.buttons() {
-				if x := at.X - lay.main.x; x >= spans[i][0] && x < spans[i][1] {
-					return b.press()
-				}
-			}
-			return nil
 		}
-	}
-	for _, p := range m.shown() {
-		r := lay.rect(p)
-		if !r.contains(at.X, at.Y) {
-			continue
-		}
-		m.nav.focus = p
-		if p == paneRail {
-			return m.railClick(at.Y - r.y)
-		}
-		if p == panePreview {
-			if at.Y == r.y+1 && m.nav.view == viewOverview {
-				for t, span := range m.previewTabSpans(r) {
-					if at.X >= span[0] && at.X < span[1] {
-						m.nav.tab, m.nav.preview = previewTab(t), 0
-						return m.readVisible(false)
-					}
-				}
-			}
-			return nil
-		}
-		if y := at.Y - r.y - 1; p == paneTable && y == 0 && m.nav.view == viewActivity && m.selected == "" {
-			return m.chipClick(r, at.X)
-		}
-		id := m.listOf(p)
-		rows := m.listRows(id)
-		l := m.nav.list(id)
-		// The pane's border, what it says above its table, the table's
-		// header row, then the rows drawn.
-		y := at.Y - r.y - 2 - len(m.listHead(p))
-		visible := m.paneRows(p)
-		if y < 0 || y >= visible {
-			return nil
-		}
-		offset := m.drawnOffset(id, rows, visible)
-		i := offset + y
-		if i >= len(rows) {
-			return nil
-		}
-		// The list stays where it was drawn.
-		l.cursor, l.key, l.follow, l.offset = i, rows[i].key, true, offset
-		if p == paneNeeds && m.needButton(r, rows[i], at.X) {
-			return m.pressNeed()
-		}
-		return m.followLog()
+		return nil
+	case lay.list.contains(at.X, at.Y) && !m.empty():
+		return m.listClick(lay.list, at.X, at.Y)
 	}
 	return nil
 }
 
-// wheel scrolls the pane under the pointer, without moving focus; in the
-// palette it moves along the rows, which scroll around it (row 21).
+// listClick chooses the row, or the chip, drawn at x, y.
+func (m *consoleModel) listClick(r rect, x, y int) tea.Cmd {
+	m.nav.focus = paneTable
+	top := m.listTop(r)
+	if m.nav.view == viewActivity {
+		chips := m.chipLine()
+		for i, l := range top {
+			if from, _, ok := strings.Cut(l, chips); ok && y == r.y+i {
+				return m.chipClick(r.x+ui.Width(from), x)
+			}
+		}
+	}
+	cols, _, _ := m.viewColumns()
+	first := r.y + len(top)
+	if titled(cols) {
+		first++
+	}
+	id := m.listID()
+	rows := m.listRows(id)
+	visible := m.paneRows(paneTable)
+	i := y - first
+	if i < 0 || i >= visible {
+		return nil
+	}
+	// The list stays where it was drawn.
+	offset := m.drawnOffset(id, rows, visible)
+	if offset+i >= len(rows) {
+		return nil
+	}
+	return m.putCursor(id, rows, offset+i, offset)
+}
+
+// wheel scrolls the column under the pointer, the arrows left where they are; in
+// the palette it moves along the rows, which scroll around it (spec 0085 row 21).
 func (m *consoleModel) wheel(at tea.Mouse) {
 	if !m.fits() {
 		return
@@ -1073,22 +1044,18 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 		return
 	}
 	if m.nav.help || m.settingUp != nil {
-		// Nothing under the setup scrolls: its panes are not drawn.
+		// Nothing under the setup scrolls.
 		return
 	}
-	lay := m.layout()
-	for _, p := range m.shown() {
-		if p == paneRail || !lay.rect(p).contains(at.X, at.Y) {
-			continue
-		}
-		if p == panePreview {
-			m.scrollPreview(step)
-			return
-		}
-		id := m.listOf(p)
+	switch lay := m.layout(); {
+	case lay.places.contains(at.X, at.Y):
+	case lay.detail.contains(at.X, at.Y):
+		m.scrollPreview(step)
+	case lay.list.contains(at.X, at.Y):
+		id := m.listID()
+		rows := m.listRows(id)
 		l := m.nav.list(id)
-		last := max(0, len(m.listRows(id))-m.paneRows(p))
-		l.offset, l.follow = max(0, min(last, l.offset+step)), false
-		return
+		last := max(0, len(rows)-m.paneRows(paneTable))
+		l.offset, l.follow = max(0, min(last, m.drawnOffset(id, rows, m.paneRows(paneTable))+step)), false
 	}
 }

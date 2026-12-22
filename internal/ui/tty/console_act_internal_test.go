@@ -188,12 +188,12 @@ func TestTheFooterNamesOnlyTheKeysAnOpenActionTakes(t *testing.T) {
 	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
 	press(m, "ctrl+p")
 	footer := func() string { s := strings.Split(shown(m), "\n"); return s[len(s)-1] }
-	for _, inert := range []string{"enter open", "r refresh", "tab next pane", "? all keys"} {
+	for _, inert := range []string{"enter buttons", "/ find", "? keys"} {
 		assert.NotContains(t, shown(m), inert)
 	}
 	assert.Contains(t, shown(m), "esc closes")
 	press(m, "esc")
-	assert.Contains(t, footer(), "? all keys")
+	assert.Contains(t, footer(), "? keys")
 }
 
 // While an action is open, a stray a is typed into the palette's filter, and
@@ -265,7 +265,7 @@ func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
 	m := actingConsole(t, f)
 	settle(m)
 	answer(m, panelStatus, nil, nil)
-	m.nav.tab = tabConfig
+	m.nav.list(overviewList).key = rowConfig
 	answer(m, panelConfig, nil, nil)
 
 	exit := exec.Command("sh", "-c", "exit 9").Run()
@@ -275,15 +275,17 @@ func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
 	assert.True(t, m.observation(panelKey{"demo", panelConfig}).pending, "the tab shown is read again")
 	assert.True(t, m.observation(panelKey{"demo", panelStatus}).pending, "and the status")
 
-	// A tab not on screen, read a moment before, is read again when shown.
-	m.nav.tab = tabSync
+	// A row not chosen, read a moment before, is read again when it is.
+	answer(m, panelStatus, demoStatus(), nil)
+	m.nav.list(overviewList).key = rowChannel
 	answer(m, panelSync, nil, nil)
 	m.observation(panelKey{"demo", panelSync}).tried = consoleClock
-	m.nav.tab = tabStatus
+	m.nav.list(overviewList).key = rowRelease
 	m.Update(handedBackMsg{label: backup.Label})
 	settle(m)
-	answer(m, panelStatus, nil, nil)
-	press(m, "[")
+	answer(m, panelStatus, demoStatus(), nil)
+	m.nav.list(overviewList).key = rowChannel
+	m.readVisible(false)
 	assert.True(t, m.observation(panelKey{"demo", panelSync}).pending)
 }
 
@@ -292,7 +294,7 @@ func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
 func TestAReadOutAcrossTheHandOverIsReadAgain(t *testing.T) {
 	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
 	settle(m)
-	m.nav.tab = tabConfig
+	m.nav.list(overviewList).key = rowConfig
 	m.readPanel(panelConfig)
 	m.readInventory()
 	k := panelKey{"demo", panelConfig}

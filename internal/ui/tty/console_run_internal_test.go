@@ -228,17 +228,15 @@ func TestARunWithoutStepsIsOneStep(t *testing.T) {
 	assert.Contains(t, shown(m), "✓ Back up")
 }
 
-// Rows 16 and 49: h hides the run; the header, the rail and Activity say it
-// goes; o, a click on the chip, or Activity's button opens it; a run that ends
-// hidden is marked until it is opened.
+// Rows 16 and 49: h hides the run; the places and Activity say it goes; o, a click
+// on its line, or Activity's button opens it; a run that ends hidden is marked
+// until it is opened.
 func TestAHiddenRunIsChippedAndOpenedAgain(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
 	emit(t, m, opStarted, started("take", 0))
 	press(m, "h")
 	assert.True(t, m.run.hidden)
-	lines := strings.Split(shown(m), "\n")
-	assert.Contains(t, lines[0], "demo · backup 1 of 2 · 0:00  o open")
-	assert.Contains(t, shown(m), "backing up · 1 of 2", "the rail row")
+	assert.Regexp(t, `Backup +1 of 2`, columnText(m, paneRail))
 
 	m.jumpTo(viewActivity)
 	answer(m, panelHistory, ops.History{Total: 2, Operations: []domain.OperationRecord{
@@ -249,17 +247,20 @@ func TestAHiddenRunIsChippedAndOpenedAgain(t *testing.T) {
 	require.Len(t, rows, 2, "the run's own journal row is not drawn twice (p2#13)")
 	assert.Equal(t, runRowKey, rows[0].key, "the run is Activity's first row")
 	assert.Equal(t, "demo/op_0", rows[1].key)
-	assert.Contains(t, shown(m), "Open the run  o")
+	assert.Contains(t, buttonsOf(m), "Open the run  o")
 	press(m, "o")
 	assert.False(t, m.run.hidden)
 
 	press(m, "h")
 	ended(t, m, `{"ok":true}`, nil)
 	assert.True(t, m.run.hidden, "a run that ends hidden stays hidden")
-	head := strings.Split(shown(m), "\n")[0]
-	assert.Contains(t, head, "✓ demo · backup · 0:00  o open")
-	pressAt(m, m.width-3, 0)
-	assert.False(t, m.run.hidden, "a click on the chip opens it")
+	assert.Contains(t, columnText(m, paneRail), "✓ Backup")
+	for i, l := range placeText(m) {
+		if strings.Contains(stripped(l), "✓ Backup") {
+			pressAt(m, 6, i)
+		}
+	}
+	assert.False(t, m.run.hidden, "a click on its line opens it")
 	assert.Contains(t, shown(m), "Backed up · demo")
 }
 
@@ -578,7 +579,7 @@ func TestAStandInDrivesThePanel(t *testing.T) {
 	assert.Contains(t, screen, "▰▰▰▰▰▰▱▱▱▱ 41 of 64 MB", "the step's progress")
 
 	press(m, "h")
-	assert.Contains(t, strings.Split(shown(m), "\n")[0], "backup 1 of 2")
+	assert.Regexp(t, `Backup +1 of 2`, columnText(m, paneRail))
 	press(m, "o")
 	assert.Contains(t, shown(m), "Backing up · demo")
 
@@ -767,8 +768,8 @@ func TestTheLogOpensAtItsEnd(t *testing.T) {
 	assert.Contains(t, screen, "j/k scroll", "three lines that scroll")
 }
 
-// Activity's run row is no installation's: an installation named run is
-// chosen by Enter, and Enter on the rail moves focus.
+// Activity's run row is no installation's: an installation named run is opened by
+// its button, and Enter on the places moves the arrows to the list.
 func TestAnInstallationNamedRunIsNotTheRun(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
 	press(m, "h")
@@ -776,6 +777,8 @@ func TestAnInstallationNamedRunIsNotTheRun(t *testing.T) {
 	drain(m, m.choose(""))
 	m.nav.view, m.nav.focus = viewOverview, paneTable
 	m.nav.list(int(viewOverview)).key = "run"
+	assert.Equal(t, []string{"Open it"}, buttonsOf(m), "o is the hidden run's")
+	drain(m, m.enter())
 	drain(m, m.enter())
 	assert.Equal(t, "run", m.selected, "the installation is chosen")
 	assert.True(t, m.run.hidden, "the run stays hidden")
@@ -790,22 +793,25 @@ func TestAnInstallationNamedRunIsNotTheRun(t *testing.T) {
 	assert.NotEqual(t, paneRail, m.focused())
 }
 
-// The header's chip opens the run where it is drawn, and nothing where the
-// header had no room for it.
-func TestTheChipOpensTheRunOnlyWhereDrawn(t *testing.T) {
-	m, _ := runningConsole(t, backupPlan)
-	press(m, "h")
-	m.host = []string{strings.Repeat("a-very-long-host-name ", 8)}
-	_, ok := m.chipAt()
-	require.False(t, ok)
-	assert.NotContains(t, strings.Split(shown(m), "\n")[0], "o open")
-	pressAt(m, m.width-3, 0)
-	assert.True(t, m.run.hidden, "a click where no chip is drawn opens nothing")
-	m.host = nil
-	x, ok := m.chipAt()
-	require.True(t, ok)
-	pressAt(m, x, 0)
-	assert.False(t, m.run.hidden)
+// A run put away with h is under the places, and in the first row where they are
+// not drawn; a click there opens it.
+func TestAHiddenRunIsOpenedWhereItIsDrawn(t *testing.T) {
+	for _, width := range []int{180, 80} {
+		m, _ := runningConsole(t, backupPlan)
+		press(m, "h")
+		m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
+		x, y := width-6, 0
+		if width == 180 {
+			x, y = 6, slices.IndexFunc(placeText(m), func(l string) bool {
+				return strings.Contains(stripped(l), "Backup") && !strings.Contains(stripped(l), "Backups")
+			})
+		}
+		require.GreaterOrEqual(t, y, 0)
+		pressAt(m, 60, 12)
+		assert.True(t, m.run.hidden)
+		pressAt(m, x, y)
+		assert.False(t, m.run.hidden, "%d wide", width)
+	}
 }
 
 // o reaches a run hidden under the setup's tabs.

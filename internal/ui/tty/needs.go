@@ -1,163 +1,183 @@
 package tty
 
 import (
+	"fmt"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
 )
 
-// needsList is Overview's Needs you list, with All installations chosen,
-// beside each view's own and the operations pane's.
-const needsList = opsList + 1
-
-// need is one thing to act on: its row, and its button.
+// need is one thing to act on in an installation, and the buttons that act on
+// it (spec 0086 row 23).
 type need struct {
-	row
-	button string
-	press  func() tea.Cmd
+	level   level
+	what    string
+	buttons []button
 }
 
-// needs are what to act on across the machine, one line per installation per
-// thing, in the matrix's order (row 74).
-func (m *consoleModel) needs() []need {
+// needsOf are what to act on in one installation, the worst first: a held
+// operation, a service that failed, a backup older than its policy allows, and a
+// release ready to install.
+func (m *consoleModel) needsOf(in installation) []need {
+	product, s, st := in.entry.Product, in.summary, in.status
+	if in.summaryErr != nil {
+		// Its last read failed: what it read before is not current.
+		s = nil
+	}
 	var out []need
-	if v := m.managerNewer(); v != "" {
-		// morzer's own first (row 34): its update holds every
-		// installation's lock.
-		var press func() tea.Cmd
-		if m.act.Offer != nil {
-			press = m.updateMorzer
+	review := func(label, key, filter string, want func(ConsoleAction) bool) []button {
+		// Offered where one can be asked for: an installation with a
+		// release, in a console that acts.
+		if m.act.Offer == nil || s == nil || s.Current == nil {
+			return nil
 		}
-		out = append(out, need{row: row{key: managerKey, label: "morzer", level: levelUpdate,
-			cells: []string{m.palette.Text("morzer"), m.tone(levelUpdate)(clean(v) + " is published")}},
-			button: "Update morzer", press: press})
+		_, going := m.going()
+		return []button{{label: label, key: key, faint: going, want: want,
+			press: func() tea.Cmd { return m.reviewOf(product, filter, want) }}}
 	}
-	ins := m.installations()
-	order := map[string]int{}
-	for i, r := range m.allRows(int(viewOverview)) {
-		order[r.product] = i
+	if s != nil {
+		for _, rec := range s.NeedsAttention {
+			out = append(out, need{level: levelFail, what: string(rec.Type) + " held, needs you"})
+		}
 	}
-	slices.SortStableFunc(ins, func(a, b installation) int { return order[a.entry.Product] - order[b.entry.Product] })
-	for _, in := range ins {
-		product, s, st := in.entry.Product, in.summary, in.status
-		if in.summaryErr != nil {
-			// Its last read failed: what it read before is not current, and
-			// the matrix says so.
-			s = nil
-		}
-		add := func(key string, lvl level, what, button string, press func() tea.Cmd) {
-			out = append(out, need{row: row{key: product + "/" + key, product: product, label: product, level: lvl,
-				cells: []string{m.palette.Text(clean(product)), m.tone(lvl)(clean(oneLine(what)))}}, button: button, press: press})
-		}
-		// A review is drawn where one can be asked for: an installation
-		// with a release, in a console that acts.
-		review := func(filter string, want func(ConsoleAction) bool) func() tea.Cmd {
-			if m.act.Offer == nil || s == nil || s.Current == nil {
-				return nil
+	if st != nil {
+		for _, svc := range st.Services {
+			if ui.ServiceCondition(svc, st.Stopped != nil) != ui.ConditionFailed {
+				continue
 			}
-			return func() tea.Cmd { return m.reviewOf(product, filter, want) }
+			out = append(out, need{level: levelFail, what: svc.Name + " " + serviceVerb(svc.State),
+				buttons: append([]button{{label: "Read " + svc.Name + "'s log", key: "l", press: func() tea.Cmd { return m.readLogIn(product, svc) }}},
+					review("Restart "+svc.Name, "R", "restart "+svc.Name, func(a ConsoleAction) bool { return a.Service == svc.Name })...)})
 		}
-		if s != nil {
-			for _, rec := range s.NeedsAttention {
-				add("held/"+rec.ID, levelFail, string(rec.Type)+" held, needs you", "Open",
-					func() tea.Cmd { return m.openIn(product, viewOverview) })
-			}
-		}
-		if st != nil {
-			for _, svc := range st.Services {
-				if ui.ServiceCondition(svc, st.Stopped != nil) == ui.ConditionFailed {
-					add("service/"+serviceKey(svc), levelFail, svc.Name+" "+serviceVerb(svc.State), "Open services",
-						func() tea.Cmd { return m.openIn(product, viewServices) })
-				}
-			}
-		}
-		if s != nil && s.Staged != nil {
-			v := s.Staged.Version.String()
-			add("staged", levelUpdate, v+" ready to install", "Review update",
-				review("update to "+v, argsAre("update", "--to="+v)))
-		}
-		if st != nil && st.BackupOverdue && st.LastBackup != nil {
-			add("backup", levelWarn, "newest backup "+ui.Age(m.now().Sub(st.LastBackup.At.Time))+" old", "Back up now",
-				review("backup", argsAre("backup")))
-		}
+	}
+	if st != nil && st.BackupOverdue && st.LastBackup != nil {
+		out = append(out, need{level: levelWarn, what: "its newest backup is " + ui.Age(m.now().Sub(st.LastBackup.At.Time)) + " old",
+			buttons: review("Back up now", "b", "backup", argsAre("backup"))})
+	}
+	if s != nil && s.Staged != nil {
+		v := s.Staged.Version.String()
+		out = append(out, need{level: levelUpdate, what: v + " is ready to install",
+			buttons: review("Update to "+v, "u", "update to "+v, argsAre("update", "--to="+v))})
 	}
 	return out
 }
 
-// needRows are Needs you's lines, each with its button: the chosen line's
-// says enter presses it (row 74).
-func (m *consoleModel) needRows() []row {
-	needs := m.needs()
-	l := m.nav.list(needsList)
-	rows := make([]row, 0, len(needs))
-	for _, n := range needs {
-		rows = append(rows, n.row)
-	}
-	cursor := rowIndex(rows, l.key, l.cursor)
-	_, going := m.going()
-	for i, n := range needs {
-		if n.press == nil {
-			continue
+// installationOf is what the console knows of product.
+func (m *consoleModel) installationOf(product string) (installation, bool) {
+	for _, in := range m.installations() {
+		if in.entry.Product == product {
+			return in, true
 		}
-		b := button{label: n.button, faint: going && n.button != "Open" && n.button != "Open services"}
-		if i == cursor && m.focused() == paneNeeds {
-			b.key = "enter"
-		}
-		rows[i].cells = append(rows[i].cells, m.press(b))
 	}
-	return rows
+	return installation{}, false
 }
 
-// pressNeed presses the button of the line under Needs you's cursor.
-func (m *consoleModel) pressNeed() tea.Cmd {
-	row, ok := m.currentRow(needsList)
+// installationLines are an installation's in the detail: what needs you there,
+// then what it is.
+func (m *consoleModel) installationLines(product string) []string {
+	in, ok := m.installationOf(product)
 	if !ok {
 		return nil
 	}
-	for _, n := range m.needs() {
-		if n.key == row.key && n.press != nil {
-			return n.press()
+	p := m.palette
+	lvl, says := in.verdict(m.now())
+	lines := []string{m.tone(lvl)(clean(oneLine(says)))}
+	for i, n := range slices.DeleteFunc(m.needsOf(in), func(n need) bool { return n.what == says }) {
+		if i == 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, m.symbol(n.level)+"  "+p.Text(clean(oneLine(n.what))))
+	}
+	lines = append(lines, "")
+	if s := in.summary; s != nil {
+		runs := p.Secondary("none")
+		if c := s.Current; c != nil {
+			runs = p.Text(clean(c.Version.String()))
+			if !c.InstalledAt.IsZero() {
+				runs += p.Secondary("  since " + m.day(c.InstalledAt.Time))
+			}
+		}
+		lines = append(lines, m.fact("Runs", runs))
+		if s.Staged != nil {
+			lines = append(lines, m.fact("Ready", p.Accent(clean(s.Staged.Version.String()))))
 		}
 	}
-	return nil
-}
-
-// needButton says x, on Needs you's line, is on its button: the last cell,
-// where drawTable put it.
-func (m *consoleModel) needButton(r rect, row row, x int) bool {
-	rows := m.listRows(needsList)
-	widths := m.columnWidths(needsColumns(), rows, r.w-2)
-	if len(row.cells) < 3 || len(widths) < 3 {
-		return false
+	if st := in.status; st != nil {
+		for _, svc := range st.Services {
+			c := ui.ServiceCondition(svc, st.Stopped != nil)
+			if c == ui.ConditionFailed {
+				lines = append(lines, m.fact("Service", p.Text(clean(svc.Name))+"  "+p.Fail(clean(ui.ServiceStateText(svc)))))
+			}
+		}
+		lines = append(lines, m.fact("Services", m.servicesCell(st)))
+		for _, h := range st.Health {
+			if !h.OK {
+				lines = append(lines, m.fact("Fails", p.Text(clean(h.Name))+"  "+p.Secondary(clean(oneLine(h.Message)))))
+			}
+		}
 	}
-	from := r.x + 1 + 3 + widths[0] + 2 + widths[1] + 2
-	return x >= from && x < from+ui.Width(row.cells[2])
-}
-
-func needsColumns() []column {
-	return []column{{title: "INSTALLATION"}, {title: "NEEDS", flex: true}, {title: ""}}
-}
-
-// needsPane is Needs you, between the matrix and the activity.
-func (m *consoleModel) needsPane(r rect) []string {
-	rows := m.listRows(needsList)
-	var body []string
-	switch {
-	case len(rows) > 0:
-		body = m.drawTable(needsColumns(), rows, needsList, r.w-2, r.h-2)
-	case len(m.allRows(needsList)) > 0:
-		body = []string{m.palette.Secondary("no row matches the filter")}
-	case slices.ContainsFunc(m.installations(), func(in installation) bool { return in.summary != nil }):
-		body = []string{m.palette.Secondary("nothing needs you")}
-	default:
-		body = m.state(&m.inventory, "reading"+m.g().more)
+	lines = append(lines, m.fact("Backup", m.backupCell(in)))
+	if path := clean(in.entry.Path); path != "" {
+		lines = append(lines, m.fact("Path", p.Text(path)))
 	}
-	return m.box(r, "Needs you", m.focused() == paneNeeds, body, "")
+	return lines
 }
 
-// openIn chooses product in the rail and shows its tab v.
+// installationButtons act on what needs you in product, then open it.
+func (m *consoleModel) installationButtons(product string) []button {
+	var out []button
+	in, ok := m.installationOf(product)
+	if !ok {
+		return nil
+	}
+	keys := map[string]bool{}
+	for _, n := range m.needsOf(in) {
+		for _, b := range n.buttons {
+			if !keys[b.key] {
+				// A second service down has the same keys: the first's.
+				keys[b.key], out = true, append(out, b)
+			}
+		}
+	}
+	return append(out, button{label: "Open it", key: m.openKey(), press: func() tea.Cmd { return m.openIn(product, viewOverview) }})
+}
+
+// openKey is the key that opens a row's installation, none while it opens the
+// run put away with h.
+func (m *consoleModel) openKey() string {
+	if m.run != nil && m.run.hidden {
+		return ""
+	}
+	return "o"
+}
+
+// readLogIn is a failed service's log, in its installation's Services.
+func (m *consoleModel) readLogIn(product string, svc ports.ServiceState) tea.Cmd {
+	cmd := m.openIn(product, viewServices)
+	m.nav.list(int(viewServices)).key = serviceKey(svc)
+	logs := m.showLogs(svc.Name, svc.Name)
+	m.nav.logRow = serviceKey(svc)
+	return tea.Batch(cmd, logs)
+}
+
+// lately are the last operations of every installation, under the list of them
+// where there is room (row 23).
+func (m *consoleModel) lately(width, height int) []string {
+	rows := m.operationRows(false)
+	if height < 5 || len(rows) == 0 {
+		return nil
+	}
+	p := m.palette
+	out := []string{"", "  " + p.Secondary("Lately")}
+	cols := m.operationColumns()
+	body := m.tableRows(cols, rows[:min(len(rows), height-2)], width)
+	return append(out, body...)
+}
+
+// openIn makes product the scope and shows its view v.
 func (m *consoleModel) openIn(product string, v viewKind) tea.Cmd {
 	n := &m.nav
 	if f, ok := n.filter[int(v)]; ok && m.selected == "" {
@@ -170,5 +190,20 @@ func (m *consoleModel) openIn(product string, v viewKind) tea.Cmd {
 	if m.nav.view != v {
 		m.setView(v)
 	}
+	m.nav.focus = paneTable
 	return tea.Batch(cmd, m.readVisible(false))
+}
+
+// needYou is how many of the installations need a look, as the list says it.
+func (m *consoleModel) needYou() string {
+	n := 0
+	for _, in := range m.installations() {
+		if l, _ := in.verdict(m.now()); l <= levelWarn {
+			n++
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d of %d %s you", n, len(m.entries), map[bool]string{true: "needs", false: "need"}[n == 1])
 }

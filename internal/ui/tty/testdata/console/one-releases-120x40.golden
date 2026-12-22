@@ -1,40 +1,40 @@
-▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0                                                                 ●  r refresh
-╭─ Installations ────────────────╮▸ demo                                                                         2 of 2
-│ ≡ All installations  1         │ Overview   Services 2 ✗1  [Releases]  Backups 2   Activity   Fleet 0
-│   1 needs you                  │[Check for updates  c] [⋯ More  ctrl+p]
-│────────────────────────────────│╭─ ▸ Releases ───────────────────────────────────────────────────────────────────────╮
-│▌✗ demo                         ││   VERSION  STATE     ROOT                                                          │
-│▌  — · worker down              ││▌✓ 1.2.0    current                                                                 │
-│                                ││ · 1.1.0    previous                                                                │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-╰────────────────────────────────╯╰────────────────────────────────────────────────────────── not checked for updates ─╯
- ↑↓ row  c check  enter open  tab next pane  / filter  1–6 tabs  esc all  ctrl+p commands  ? all keys
+                           │
+  ▬ ▬ morzer               │  Releases                                                                     not checked
+  web-1                    │
+                           │     Version             State           Where
+  demo                   ✗ │› ✓  1.2.0               runs now
+    Overview               │  ·  1.1.0               before it
+    Services           ✗ 2 │
+▌   Releases               │
+    Backups              2 │
+    Activity               │
+    Fleet                  │
+                           │
+  morzer            0.26.0 │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  1.2.0
+                           │  runs now
+                           │
+                           │  Where
+                           │
+                           │
+                           │  [  Check for updates      c]  [  Copy its version       y]
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys

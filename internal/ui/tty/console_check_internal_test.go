@@ -3,7 +3,6 @@ package tty
 import (
 	"errors"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -64,11 +63,11 @@ func demoReleases(t *testing.T, f *fakeAct) *consoleModel {
 func TestACheckRunsWithNoReviewAndItsFindIsListed(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{checkAct, stageAct}}
 	m := demoReleases(t, f)
-	assert.Contains(t, shown(m), "Check for updates  c")
-	assert.Contains(t, shown(m), "not checked for updates", "the footer, before a check")
+	assert.Contains(t, buttonsOf(m), "Check for updates  c")
+	assert.Contains(t, shown(m), "not checked", "the footer, before a check")
 	assert.NotContains(t, shown(m), "Download", "row 38: the download is the newest found row's")
 	m.checks = map[string]checked{"other": {at: m.now()}}
-	assert.Contains(t, shown(m), "not checked for updates", "another installation's check is not this one's")
+	assert.Contains(t, shown(m), "not checked", "another installation's check is not this one's")
 	m.checks = nil
 
 	landRun(m, m.key("c"))
@@ -90,7 +89,7 @@ func TestACheckRunsWithNoReviewAndItsFindIsListed(t *testing.T) {
 	row, ok := m.currentRow(int(viewReleases))
 	require.True(t, ok)
 	assert.Equal(t, foundKey("demo"), row.key, "newest first (§5.7)")
-	assert.Contains(t, out, "↓ Download stable  u", "row 38: by the channel's name")
+	assert.Contains(t, buttonsOf(m), "Download stable  u", "row 38: by the channel's name")
 
 	drain(m, m.key("u"))
 	require.Len(t, f.reviewed, 1, "a download is reviewed")
@@ -170,15 +169,14 @@ func demoBackups(t *testing.T, f *fakeAct) *consoleModel {
 func TestARestoreAsksForTheInstallationIdFirst(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{backup, verifyAct, restoreAct}, review: ConsoleReview{Plan: "would restore", Passed: true}}
 	m := demoBackups(t, f)
-	out := shown(m)
-	assert.Contains(t, out, "Restore  e")
-	assert.Contains(t, out, "Verify  v")
+	assert.Contains(t, buttonsOf(m), "Restore it  e")
+	assert.Contains(t, buttonsOf(m), "Verify it  v")
 
 	drain(m, m.key("e"))
 	require.NotNil(t, m.acting)
 	require.Equal(t, actTyping, m.acting.stage)
 	assert.Empty(t, f.reviewed, "nothing is reviewed before the id is typed")
-	out = shown(m)
+	out := shown(m)
 	assert.Contains(t, out, "type inst_demo to restore over it")
 	assert.Contains(t, out, "--confirm=<installation id>")
 	assert.NotContains(t, out, "Review  enter", "nothing typed, nothing to review")
@@ -226,7 +224,7 @@ func TestCheckingEveryInstallationChecksEachInTurn(t *testing.T) {
 		"alpha": {{Version: domain.MustParseVersion("1.0.0"), Current: true}},
 		"beta":  {{Version: domain.MustParseVersion("2.0.0"), Current: true}},
 		"gamma": {}}, nil)
-	assert.Contains(t, shown(m), "Check every installation  c")
+	assert.Contains(t, buttonsOf(m), "Check every one  c")
 
 	landRun(m, m.key("c"))
 	require.NotNil(t, m.run)
@@ -249,7 +247,7 @@ func TestCheckingEveryInstallationChecksEachInTurn(t *testing.T) {
 	assert.False(t, checked)
 	out := shown(m)
 	assert.Contains(t, out, "cannot check")
-	assert.Contains(t, out, "→ 2.1.0", "drawn as STAGED draws a release")
+	assert.Contains(t, out, "2.1.0")
 	assert.Contains(t, out, "checked just now")
 }
 
@@ -292,7 +290,7 @@ func TestARunIsNamedForWhatItDoes(t *testing.T) {
 	assert.Contains(t, shown(m), "Checking for updates")
 	assert.Contains(t, m.runChip(), "check")
 	assert.NotContains(t, m.runChip(), "update")
-	assert.NotContains(t, m.runRail(), "updating")
+	assert.NotContains(t, columnText(m, paneRail), "Update ")
 
 	m = demoBackups(t, &fakeAct{actions: []ConsoleAction{verifyAct}})
 	landRun(m, m.key("v"))
@@ -442,7 +440,7 @@ func TestANewestFoundIsNotClaimedAbsentByAFailedRead(t *testing.T) {
 	ended(t, m, `{"ok":true,"data":{"installed":"1.2.0","latest":"1.3.0","available":true}}`, nil)
 	_, found := m.newestFound("demo")
 	assert.False(t, found)
-	assert.Equal(t, "→ 1.3.0", ansi.Strip(m.foundCell("demo")), "what the check found is still said")
+	assert.Equal(t, "1.3.0", ansi.Strip(m.foundCell("demo")), "what the check found is still said")
 }
 
 // Row 37: the field's question names the whole installation id, wrapped
@@ -471,14 +469,14 @@ func TestACheckBelongsToTheInstallationItChecked(t *testing.T) {
 		landRun(m, m.key("c"))
 		ended(t, m, `{"ok":true,"data":{"installed":"1.0.0","latest":"1.1.0","available":true}}`, nil)
 		press(m, "enter")
-		assert.Equal(t, "→ 1.1.0", ansi.Strip(m.foundCell("alpha")))
+		assert.Equal(t, "1.1.0", ansi.Strip(m.foundCell("alpha")))
 		other := summary("alpha", "1.0.0", "")
 		other.InstallationID = "inst_other"
 		machine(m, panelSummaries, map[string]ops.Summary{"alpha": other}, nil)
 		assert.Equal(t, m.none(), m.foundCell("alpha"))
 		_, found := m.newestFound("alpha")
 		assert.False(t, found)
-		assert.Contains(t, shown(m), "not checked for updates")
+		assert.Contains(t, shown(m), "not checked")
 	})
 	t.Run("replaced while it runs", func(t *testing.T) {
 		m := demoReleases(t, &fakeAct{actions: []ConsoleAction{checkAct}})
@@ -507,5 +505,5 @@ func TestACheckThatFailedSaysWhy(t *testing.T) {
 	machine(every, panelAllReleases, map[string][]ops.ReleaseEntry{"alpha": {{Version: domain.MustParseVersion("1.0.0"), Current: true}}}, nil)
 	landRun(every, every.key("c"))
 	ended(t, every, failed, errors.New("exit status 1"))
-	assert.Contains(t, strings.Join(every.releaseLines(), "\n"), "cannot check: no release source recorded")
+	assert.Contains(t, previewText(every), "cannot check: no release source recorded")
 }

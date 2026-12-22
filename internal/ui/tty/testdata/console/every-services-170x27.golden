@@ -1,0 +1,27 @@
+                           │                                                                               │
+  ▬ ▬ morzer               │  Services                                                                     │ web
+  web-1                    │                                                                               │ running, healthy
+                           │     Installation        Name            State             Status              │
+  All installations      2 │› ●  alpha               web             running, healthy                      │ Container app-web-1
+    Overview         ✗ ! 2 │  ●  beta                web             running, healthy                      │
+▌   Services           ✗ 3 │  ✗  beta                worker          exited (0)                            │
+    Releases             ↑ │                                                                               │ [  Restart web       R]  [  Read its log      l]
+    Backups              ! │                                                                               │
+    Activity               │                                                                               │ [  Open it           o]
+                           │                                                                               │
+  ! alpha                  │                                                                               │
+  ✗ beta                   │                                                                               │
+                           │                                                                               │
+  morzer          ↑ 0.26.0 │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys

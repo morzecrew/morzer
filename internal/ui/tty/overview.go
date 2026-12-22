@@ -1,0 +1,502 @@
+package tty
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ui"
+)
+
+// One installation's Overview is a list (spec 0086 row 8): what needs a look,
+// its release, its services, its health checks, then the rest. The row's detail
+// is what the Overview's sub-tabs showed.
+
+// overviewList is that list, beside each view's own.
+const overviewList = int(viewCount)
+
+// The rows that are always there. A service's, a check's, a held operation's
+// and a problem's keys carry what they are of after a prefix.
+const (
+	rowRelease = "release"
+	rowBackup  = "backup"
+	rowConfig  = "config"
+	rowDoctor  = "doctor"
+	rowChannel = "channel"
+	rowAbout   = "installation"
+	rowStopped = "stopped"
+	rowUnset   = "unset"
+	// rowStatus stands for the rows its status gives, while it is not read.
+	rowStatus = "status"
+
+	prefixService = "service/"
+	prefixCheck   = "check/"
+	prefixHeld    = "held/"
+	prefixProblem = "problem/"
+)
+
+// overviewKind is what a row is of: its key, or its key's prefix.
+func overviewKind(key string) string {
+	if i := strings.IndexByte(key, '/'); i >= 0 {
+		return key[:i+1]
+	}
+	return key
+}
+
+// overviewRow is the row the Overview's cursor is on, "" while none is read.
+func (m *consoleModel) overviewRow() string {
+	if m.selected == "" || m.nav.view != viewOverview {
+		return ""
+	}
+	r, _ := m.currentRow(overviewList)
+	return r.key
+}
+
+// tab is what the Overview's detail reads: its row's.
+func (m *consoleModel) tab() previewTab {
+	switch m.overviewRow() {
+	case rowConfig:
+		return tabConfig
+	case rowDoctor:
+		return tabDoctor
+	case rowChannel:
+		return tabSync
+	}
+	return tabStatus
+}
+
+// overviewRows are the rows, a blank one between groups.
+func (m *consoleModel) overviewRows() []row {
+	s, ok := m.status()
+	p, now := m.palette, m.now()
+	var rows []row
+	add := func(key string, lvl level, label, value, note string) {
+		rows = append(rows, row{key: key, product: m.selected, label: label, level: lvl,
+			cells: []string{p.Text(clean(label)), value, note}})
+	}
+	gap := func() {
+		if len(rows) > 0 && !rows[len(rows)-1].blank {
+			rows = append(rows, row{blank: true})
+		}
+	}
+
+	if !ok {
+		m.unreadRows(add)
+		gap()
+		m.configRow(add)
+		m.doctorRow(add)
+		m.aboutRow(add)
+		return rows
+	}
+
+	for _, rec := range s.NeedsAttention {
+		why := ""
+		if rec.Error != nil {
+			why = rec.Error.Message
+		}
+		add(prefixHeld+rec.ID, levelFail, capital(string(rec.Type)), p.Fail("needs you"), p.Secondary(clean(oneLine(why))))
+	}
+	if s.Stopped != nil {
+		add(rowStopped, levelIdle, "Stopped", p.Text(ago(now.Sub(s.Stopped.At.Time))), p.Secondary(clean(s.Stopped.Reason)))
+	}
+	for i, problem := range s.Problems {
+		add(fmt.Sprintf("%s%d", prefixProblem, i), levelWarn, "To look at", "", p.Warn(clean(oneLine(problem))))
+	}
+	read := m.peek(panelKey{m.selected, panelUnset})
+	if unset, _ := read.value.([]string); len(unset) > 0 {
+		stale := ""
+		if read.err != nil {
+			// Kept from the read before, which the last could not repeat.
+			stale = "not current: "
+		}
+		add(rowUnset, levelWarn, "Secrets", p.Warn(fmt.Sprintf("%d not set", len(unset))), p.Secondary(stale+clean(strings.Join(unset, ", "))))
+	} else if read.err != nil {
+		add(rowUnset, levelWarn, "Secrets", p.Warn("not read"), p.Secondary(clean(oneLine(read.err.Error()))))
+	}
+
+	gap()
+	switch c := s.CurrentRelease; {
+	case c == nil && s.StagedRelease == nil:
+		add(rowRelease, levelIdle, "Release", p.Secondary("none"), p.Secondary("nothing is installed"))
+	default:
+		runs, note, lvl := p.Secondary("none"), "", levelOK
+		if c != nil {
+			runs = p.Text(clean(c.Version.String()))
+		}
+		if st := s.StagedRelease; st != nil {
+			lvl, note = levelUpdate, p.Accent(clean(st.Version.String())+" is ready")
+		} else if v, ok := m.newestFound(m.selected); ok {
+			lvl, note = levelUpdate, p.Accent(clean(v.String())+" is out")
+		}
+		add(rowRelease, lvl, "Release", runs, note)
+	}
+
+	gap()
+	for _, svc := range s.Services {
+		c := ui.ServiceCondition(svc, s.Stopped != nil)
+		add(prefixService+serviceKey(svc), conditionLevel(c), svc.Name, m.tone(conditionLevel(c))(clean(ui.ServiceStateText(svc))),
+			p.Secondary(clean(svc.Status)))
+		rows[len(rows)-1].mark = m.pip(c)
+	}
+	if len(s.Services) == 0 {
+		add(prefixService, levelIdle, "Services", p.Secondary("none running"), "")
+	}
+
+	gap()
+	for i, h := range s.Health {
+		lvl, says := levelOK, p.Text("passes")
+		if !h.OK {
+			lvl, says = levelFail, p.Fail("fails")
+		}
+		add(fmt.Sprintf("%s%d/%s", prefixCheck, i, h.Name), lvl, h.Name, says, p.Secondary(clean(oneLine(h.Message))))
+	}
+
+	gap()
+	switch b := s.LastBackup; {
+	case b == nil:
+		add(rowBackup, levelIdle, "Backup", p.Secondary("none taken"), "")
+	case s.BackupOverdue:
+		add(rowBackup, levelWarn, "Backup", p.Text(m.when(b.At.Time)), p.Warn("older than its policy allows"))
+	default:
+		note := ""
+		if b.Size > 0 {
+			note = p.Secondary(stripped(m.size(b.Size)))
+		}
+		add(rowBackup, levelOK, "Backup", p.Text(m.when(b.At.Time)), note)
+	}
+	m.configRow(add)
+	m.doctorRow(add)
+	switch {
+	case s.Following != nil && s.Following.Channel != "":
+		add(rowChannel, levelOK, "Channel", p.Text(clean(domain.ChannelName(s.Following.Channel))), m.checkedNote())
+	default:
+		add(rowChannel, levelIdle, "Channel", p.Secondary("none"), m.checkedNote())
+	}
+	m.aboutRow(add)
+	return rows
+}
+
+// unreadRows are the Overview's while its status is not read, or cannot be: what
+// its state files say, so that doctor, which may say why, is still a row away.
+func (m *consoleModel) unreadRows(add func(key string, lvl level, label, value, note string)) {
+	p := m.palette
+	if s, ok := m.summaries().values[m.selected]; ok && m.summaries().errs[m.selected] == nil && s.Current != nil {
+		lvl, note := levelOK, ""
+		if s.Staged != nil {
+			lvl, note = levelUpdate, p.Accent(clean(s.Staged.Version.String())+" is ready")
+		}
+		add(rowRelease, lvl, "Release", p.Text(clean(s.Current.Version.String())), note)
+	}
+	if o := m.peek(panelKey{m.selected, panelStatus}); o.err != nil {
+		add(rowStatus, levelFail, "Status", p.Fail("not read"), p.Secondary(clean(oneLine(o.err.Error()))))
+		return
+	}
+	add(rowStatus, levelUnknown, "Status", p.Secondary("reading"+m.g().more), "")
+}
+
+func (m *consoleModel) aboutRow(add func(key string, lvl level, label, value, note string)) {
+	profile, path := m.installationFacts(m.selected)
+	add(rowAbout, levelIdle, "Installation", m.palette.Text(profile), m.palette.Secondary(path))
+}
+
+// configRow is what the configuration last read says: it is read while its row
+// is chosen, since comparing it asks the runtime.
+func (m *consoleModel) configRow(add func(key string, lvl level, label, value, note string)) {
+	p := m.palette
+	c, ok := m.peek(panelKey{m.selected, panelConfig}).value.(ConsoleConfig)
+	if !ok {
+		add(rowConfig, levelIdle, "Config", "", p.Secondary("open it to compare"))
+		return
+	}
+	d := c.Drift
+	switch n := len(d.Drift) + len(d.Services); {
+	case n > 0:
+		add(rowConfig, levelFail, "Config", p.Fail(countOf(n, -1)+" drifted"), "")
+	case len(d.Unreadable) > 0:
+		add(rowConfig, levelWarn, "Config", p.Warn(countOf(len(d.Unreadable), -1)+" not read"), "")
+	case !d.ServicesCompared:
+		add(rowConfig, levelWarn, "Config", p.Text("no drift"), p.Secondary("the files only"))
+	default:
+		add(rowConfig, levelOK, "Config", p.Text("no drift"), "")
+	}
+}
+
+// doctorRow is what doctor last said: it runs only when asked.
+func (m *consoleModel) doctorRow(add func(key string, lvl level, label, value, note string)) {
+	p := m.palette
+	o := m.peek(panelKey{m.selected, panelDoctor})
+	d, ok := o.value.(ops.DoctorReport)
+	when := ""
+	if ok {
+		when = p.Secondary("run " + m.when(o.ok))
+	}
+	switch {
+	case o.pending:
+		add(rowDoctor, levelRunning, "Doctor", p.Text("running"), when)
+	case !ok:
+		add(rowDoctor, levelIdle, "Doctor", p.Secondary("not run"), "")
+	case d.Summary.Fail > 0:
+		add(rowDoctor, levelFail, "Doctor", p.Fail(countOf(d.Summary.Fail, -1)+" failed"), when)
+	case d.Summary.Warn > 0:
+		add(rowDoctor, levelWarn, "Doctor", p.Warn(pluralise(d.Summary.Warn, "warning", "warnings")), when)
+	default:
+		add(rowDoctor, levelOK, "Doctor", p.Text("passes"), when)
+	}
+}
+
+// checkedNote is when this console last checked the installation for updates.
+func (m *consoleModel) checkedNote() string {
+	c, ok := m.checkOf(m.selected)
+	switch {
+	case !ok:
+		return ""
+	case c.err != "":
+		return m.palette.Fail("cannot check")
+	}
+	return m.palette.Secondary("checked " + ago(m.now().Sub(c.at)))
+}
+
+// installationFacts are an installation's profile and path.
+func (m *consoleModel) installationFacts(product string) (profile, path string) {
+	if s, ok := m.summaries().values[product]; ok {
+		profile = clean(s.Profile)
+	}
+	for _, e := range m.entries {
+		if e.Product == product {
+			path = clean(e.Path)
+		}
+	}
+	return profile, path
+}
+
+// overviewDetail is the detail of the row under the cursor.
+func (m *consoleModel) overviewDetail(width int) (title, right string, lines []string) {
+	p, now := m.palette, m.now()
+	s, ok := m.status()
+	r, _ := m.currentRow(overviewList)
+	if r.key == "" {
+		return clean(m.selected), "", nil
+	}
+	title = clean(r.label)
+	line := func(ls ...string) { lines = append(lines, ls...) }
+	read := func(tab previewTab, never string, draw func(any) []string) {
+		// What a sub-tab drew, under what its read is doing.
+		o := m.peek(panelKey{m.selected, tabRead[tab]})
+		right = m.freshness(o, "")
+		line(m.state(o, never)...)
+		if o.value != nil {
+			line(append([]string{""}, draw(o.value)...)...)
+		}
+	}
+	_, of, _ := strings.Cut(r.key, "/")
+	switch overviewKind(r.key) {
+	case rowStatus:
+		o := m.peek(panelKey{m.selected, panelStatus})
+		line(append([]string{""}, m.state(o, "not read")...)...)
+	case rowRelease:
+		if !ok {
+			// Its state files' word, until its status is read.
+			if sum := m.summaries().values[m.selected]; sum.Current != nil {
+				s.CurrentRelease, s.StagedRelease, s.PreviousRelease = sum.Current, sum.Staged, nil
+			}
+		}
+		line(m.releaseFacts(m.selected, s)...)
+	case prefixService:
+		for _, svc := range s.Services {
+			if serviceKey(svc) == of {
+				line(m.serviceFacts(svc, s.Stopped != nil)...)
+				line(m.restartFact(m.selected, svc.Name)...)
+			}
+		}
+	case prefixCheck:
+		for i, h := range s.Health {
+			if fmt.Sprintf("%d/%s", i, h.Name) != of {
+				continue
+			}
+			says := p.OK("passes")
+			if !h.OK {
+				says = p.Fail("fails")
+			}
+			line(says)
+			if h.Message != "" {
+				line("", p.Text(clean(h.Message)))
+			}
+		}
+	case prefixHeld:
+		for _, rec := range s.NeedsAttention {
+			if rec.ID != of {
+				continue
+			}
+			line(p.Fail("needs you, " + m.when(rec.StartedAt.Time)))
+			line(append([]string{""}, m.operationError(rec.Error)...)...)
+			if rec.Remedy != "" {
+				line("", m.fact("Clears it", p.Text(clean(rec.Remedy))))
+			}
+			line("", p.Secondary(clean(rec.ID)))
+		}
+	case prefixProblem:
+		for i, problem := range s.Problems {
+			if fmt.Sprint(i) == of {
+				line("", p.Text(clean(problem)))
+			}
+		}
+	case rowStopped:
+		line(p.Secondary(m.when(s.Stopped.At.Time)+", "+ago(now.Sub(s.Stopped.At.Time))), "")
+		if s.Stopped.Reason != "" {
+			line(p.Text(clean(s.Stopped.Reason)), "")
+		}
+		line(p.Secondary("Its services stay down until `morzer start`."))
+	case rowUnset:
+		o := m.peek(panelKey{m.selected, panelUnset})
+		if o.err != nil {
+			line(p.Warn(clean(oneLine(o.err.Error()))), "")
+		}
+		unset, _ := o.value.([]string)
+		line("", p.Text("The release needs these and none has a value:"), "")
+		for _, n := range unset {
+			line(p.Text("  " + clean(n)))
+		}
+		line("", p.Secondary("Commands copies `secret set` for each."))
+	case rowBackup:
+		b := s.LastBackup
+		if b == nil {
+			line("", p.Secondary("No backup has been taken yet."))
+			break
+		}
+		if s.BackupOverdue {
+			line(p.Warn("older than its policy allows"))
+		}
+		line("", m.fact("Taken", p.Text(m.when(b.At.Time)+", "+ago(now.Sub(b.At.Time)))), m.fact("Size", m.size(b.Size)), "", p.Secondary(clean(b.ID)))
+	case rowConfig:
+		read(tabConfig, "not read", func(v any) []string { c, _ := v.(ConsoleConfig); return m.configLines(c) })
+	case rowDoctor:
+		read(tabDoctor, "not run yet", func(v any) []string { d, _ := v.(ops.DoctorReport); return m.doctorLines(d, width) })
+	case rowChannel:
+		if s.Following != nil {
+			line("", m.fact("Follows", p.Text(clean(s.Following.Channel))))
+		}
+		read(tabSync, "not read", func(v any) []string { r, _ := v.(ops.SyncStatusReport); return m.syncLines(r) })
+	case rowAbout:
+		line(append([]string{""}, m.aboutLines(s)...)...)
+	}
+	return title, right, lines
+}
+
+// fact is a label and its value, every value starting at one cell.
+func (m *consoleModel) fact(label, value string) string {
+	return m.palette.Secondary(fmt.Sprintf("%-9s ", label)) + value
+}
+
+// releaseFacts are what runs, what is ready and what a rollback goes back to,
+// then what the last update took.
+func (m *consoleModel) releaseFacts(product string, s ops.Status) []string {
+	p := m.palette
+	lines := []string{""}
+	if c := s.CurrentRelease; c != nil {
+		runs := p.Text(clean(c.Version.String()))
+		if !c.InstalledAt.IsZero() {
+			runs += p.Secondary("  since " + m.day(c.InstalledAt.Time))
+		}
+		lines = append(lines, m.fact("Runs", runs))
+	} else {
+		lines = append(lines, m.fact("Runs", p.Secondary("none")))
+	}
+	if st := s.StagedRelease; st != nil {
+		lines = append(lines, m.fact("Ready", p.Accent(clean(st.Version.String()))))
+	} else if v, ok := m.newestFound(product); ok {
+		lines = append(lines, m.fact("Newest", p.Accent(clean(v.String()))+p.Secondary("  not downloaded")))
+	}
+	if r := s.PreviousRelease; r != nil {
+		lines = append(lines, m.fact("Before", p.Text(clean(r.Version.String()))))
+	}
+	if took, down, ok := m.updateCost(product); ok {
+		lines = append(lines, "", m.fact("Takes", p.Text("about "+lasted(took))))
+		if down > 0 {
+			lines = append(lines, m.fact("Down", p.Text("about "+lasted(down))))
+		}
+	}
+	return lines
+}
+
+// updateCost is how long the last update took, and its services were down.
+func (m *consoleModel) updateCost(product string) (took, down time.Duration, ok bool) {
+	for _, rec := range m.historyOf(product) {
+		if rec.Type != domain.OpTypeUpdate || rec.Status != domain.StatusSucceeded || rec.DryRun || rec.FinishedAt.IsZero() {
+			continue
+		}
+		for _, s := range rec.Steps {
+			if downSteps[s.ID] {
+				down += time.Duration(s.DurationMS) * time.Millisecond
+			}
+		}
+		return rec.FinishedAt.Sub(rec.StartedAt.Time), down, true
+	}
+	return 0, 0, false
+}
+
+// restartFact is how long restarting a service had it down, where the journal
+// says.
+func (m *consoleModel) restartFact(product, service string) []string {
+	if d, ok := m.lastRestart(product, service); ok {
+		return []string{m.fact("Restart", m.palette.Text("down for about "+lasted(d)))}
+	}
+	return nil
+}
+
+// aboutLines are the installation's own facts.
+func (m *consoleModel) aboutLines(s ops.Status) []string {
+	p := m.palette
+	var lines []string
+	add := func(name, v string) {
+		if v != "" {
+			lines = append(lines, m.fact(name, p.Text(clean(oneLine(v)))))
+		}
+	}
+	profile, path := m.installationFacts(m.selected)
+	add("Profile", profile)
+	add("Path", path)
+	if i := slices.IndexFunc(m.entries, func(e ops.InstallationEntry) bool { return e.Product == m.selected }); i >= 0 {
+		add("Layout", m.entries[i].Layout)
+	}
+	add("Address", s.PublicURL)
+	add("Mode", s.Mode)
+	if s.LockHeldBy != nil {
+		add("Lock", fmt.Sprintf("held by %s %s, pid %d", s.LockHeldBy.Type, s.LockHeldBy.OperationID, s.LockHeldBy.PID))
+	}
+	if len(s.Pending) > 0 {
+		add("Pending", strings.Join(s.Pending, ", "))
+	}
+	if s.LastOperation != nil {
+		add("Last", string(s.LastOperation.Type)+" "+string(s.LastOperation.Status)+", "+m.when(s.LastOperation.StartedAt.Time))
+	}
+	if s.InstallationID != "" {
+		lines = append(lines, "", p.Secondary(clean(s.InstallationID)))
+	}
+	return lines
+}
+
+// lasted is a time as the console writes one (row 11): `<1 s`, `22 s`, `4:15`,
+// `2 h 10 m`.
+func lasted(d time.Duration) string {
+	if d < time.Second {
+		return "<1 s"
+	}
+	switch d = d.Round(time.Second); {
+	case d < time.Minute:
+		return fmt.Sprintf("%d s", int(d.Seconds()))
+	case d < time.Hour:
+		return clock(d, false)
+	}
+	return fmt.Sprintf("%d h %d m", int(d.Hours()), int(d.Minutes())%60)
+}
+
+// countOf is n, or n of total where a total is given.
+func countOf(n, total int) string {
+	if total < 0 {
+		return fmt.Sprint(n)
+	}
+	return fmt.Sprintf("%d of %d", n, total)
+}

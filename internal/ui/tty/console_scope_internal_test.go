@@ -3,6 +3,7 @@ package tty
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -67,13 +68,11 @@ func TestTheRailChoiceChangesEveryTabsScope(t *testing.T) {
 	all := shown(m)
 	assert.Contains(t, all, "1.0.0")
 	assert.Contains(t, all, "2.0.0")
-	assert.Contains(t, all, "INSTALLATION")
+	assert.Contains(t, all, "Newest found")
 
-	// The rail: every installation, its line, a rule, then alpha.
-	rail := m.layout().rect(paneRail)
-	pressAt(m, rail.x+3, rail.y+4)
+	pressPlace(t, m, "alpha")
 	require.Equal(t, "alpha", m.selected)
-	assert.Equal(t, viewReleases, m.nav.view, "the tab stays where the new scope has it")
+	press(m, "3")
 	one := shown(m)
 	assert.Contains(t, one, "1.0.0")
 	assert.NotContains(t, one, "2.0.0", "the other installation's releases are not this scope's")
@@ -81,9 +80,9 @@ func TestTheRailChoiceChangesEveryTabsScope(t *testing.T) {
 
 	press(m, "6")
 	assert.Equal(t, viewFleet, m.nav.view)
-	press(m, "esc")
-	assert.Empty(t, m.selected, "esc chooses every installation")
-	assert.Equal(t, viewOverview, m.nav.view, "every installation has no Fleet tab")
+	presses(m, "esc", "esc")
+	assert.Empty(t, m.selected, "from the places, esc chooses every installation")
+	assert.Equal(t, viewOverview, m.nav.view)
 	press(m, "6")
 	assert.Equal(t, viewOverview, m.nav.view, "a key past the scope's tabs does nothing")
 	press(m, "2")
@@ -100,43 +99,35 @@ func TestTheOnlyInstallationIsTheScope(t *testing.T) {
 	assert.Contains(t, shown(m), "Overview")
 }
 
-// The rail's arrows choose as they move; Enter in the machine's list
-// chooses its row (p1#7).
-func TestTheRailsArrowsAndAnEnterInTheListChoose(t *testing.T) {
-	m := newTestConsole(t, 180, 44, nil)
+// Below 110 columns the places are drawn over the list while the arrows are in
+// them, the rest as bars (spec 0086 row 1).
+func TestANarrowTerminalShowsThePlacesOverTheList(t *testing.T) {
+	m := newTestConsole(t, 100, 30, nil)
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
 	listed(m, entries("alpha", "beta"), nil)
-	press(m, "shift+tab")
+	assert.Contains(t, shown(m), "Services")
+	press(m, "left")
 	require.Equal(t, paneRail, m.focused())
-	press(m, "down")
-	assert.Equal(t, "alpha", m.selected)
-	press(m, "down")
-	assert.Equal(t, "beta", m.selected)
-	press(m, "down")
-	assert.Equal(t, "beta", m.selected, "nothing past the last without setup")
-	press(m, "up")
-	press(m, "up")
-	assert.Empty(t, m.selected)
-
-	press(m, "enter")
-	require.Equal(t, paneTable, m.focused(), "enter hands the keys to what the rail chose")
-	press(m, "down")
-	assert.Empty(t, m.selected, "the list's cursor chooses nothing")
-	press(m, "enter")
-	assert.NotEmpty(t, m.selected)
-	assert.Equal(t, viewOverview, m.nav.view)
+	for i, l := range strings.Split(shown(m), "\n") {
+		assert.NotRegexp(t, `[\pL\pN]`, ansi.Cut(l, placesW, m.width), "row %d beside the places holds no word", i)
+	}
+	assert.Contains(t, shown(m), "All installations")
+	assert.Contains(t, shown(m), "↑↓ place", "the keys stay readable")
+	assertFits(t, m)
+	pressAt(m, 60, 10)
+	assert.Equal(t, paneTable, m.focused(), "a click beside them closes them")
 }
 
-// Below 110 columns the rail is drawn alone while it has focus (p1#3).
-func TestANarrowTerminalShowsTheRailOnlyWithFocus(t *testing.T) {
-	m := newTestConsole(t, 100, 30, nil)
-	listed(m, entries("alpha", "beta"), nil)
-	assert.NotContains(t, shown(m), "Installations")
-	press(m, "shift+tab")
-	require.Equal(t, paneRail, m.focused())
-	screen := shown(m)
-	assert.Contains(t, screen, "Installations")
-	assert.NotContains(t, screen, "NAME", "the list is not drawn under the rail")
-	assertFits(t, m)
+// pressPlace clicks the place whose line names what.
+func pressPlace(t *testing.T, m *consoleModel, what string) {
+	t.Helper()
+	for i, l := range placeText(m) {
+		if strings.Contains(stripped(l), what) {
+			pressAt(m, 5, i)
+			return
+		}
+	}
+	require.Failf(t, "no such place", "%q is not in:\n%s", what, columnText(m, paneRail))
 }
 
 func overviewWith(t *testing.T, f *fakeAct, st ops.Status) *consoleModel {
@@ -160,32 +151,35 @@ func TestAButtonIsPressedByItsKeyOrAClick(t *testing.T) {
 		StagedRelease: &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")},
 		Services:      []ports.ServiceState{{Name: "web", State: "running"}}})
 
-	bar := strings.Split(shown(m), "\n")[m.layout().main.y+2]
-	for _, b := range []string{"Update to 1.3.0  u", "Back up now  b", "Roll back to 1.1.0  z", "Restart web  R", "More  ctrl+p"} {
-		assert.Contains(t, bar, b)
-	}
-	assert.Less(t, strings.Index(bar, "Update to"), strings.Index(bar, "Back up now"), "the main one first")
-	assert.Less(t, strings.Index(bar, "Restart web"), strings.Index(bar, "More"), "ctrl+p's last")
-	assert.Contains(t, shown(m), "u update", "the status bar names the main button's key")
+	assert.Equal(t, []string{"Update to 1.3.0  u", "Roll back to 1.1.0  z", "Check for updates  c", "Back up now  b"}, buttonsOf(m), "the release's, the main one first")
 
 	drain(m, m.key("z"))
 	require.Len(t, f.reviewed, 1)
 	assert.Equal(t, rollback.Args, f.reviewed[0].Args)
 	press(m, "esc")
 
-	main := m.layout().main
-	_, spans := m.buttonLine()
-	pressAt(m, main.x+spans[1][0]+1, main.y+2)
+	spans := m.drawDetail(m.layout().detail).spans
+	pressAt(m, spans[3][1]+1, spans[3][0])
 	require.Len(t, f.reviewed, 2)
 	assert.Equal(t, backup.Args, f.reviewed[1].Args, "a click on Back up now reviews the backup")
+	press(m, "esc")
+
+	// Another row has its own buttons; the release's keys stay.
+	press(m, "esc")
+	press(m, "j")
+	require.Equal(t, prefixService+"web", m.overviewRow())
+	assert.Equal(t, []string{"Restart web  R", "Read its log  l"}, buttonsOf(m))
+	drain(m, m.key("u"))
+	require.Len(t, f.reviewed, 3)
+	assert.Equal(t, update.Args, f.reviewed[2].Args, "u updates from any row")
 }
 
 // A button with nothing to act on is not drawn, and an observing console
 // draws no write button at all.
 func TestAButtonWithNoSubjectIsNotDrawn(t *testing.T) {
 	m := overviewWith(t, &fakeAct{actions: []ConsoleAction{backup}}, ops.Status{Product: "demo", InstallationID: "inst_demo",
-		CurrentRelease: release("1.2.0"), Services: []ports.ServiceState{{Name: "web"}, {Name: "db"}}})
-	bar, _ := m.buttonLine()
+		CurrentRelease: release("1.2.0"), Services: []ports.ServiceState{{Name: "web", State: "running", Health: ports.HealthNone}, {Name: "db", State: "running", Health: ports.HealthNone}}})
+	bar := strings.Join(buttonsOf(m), "\n")
 	assert.Contains(t, bar, "Back up now")
 	assert.NotContains(t, bar, "Update to", "nothing staged")
 	assert.NotContains(t, bar, "Roll back", "nothing to roll back to")
@@ -193,9 +187,7 @@ func TestAButtonWithNoSubjectIsNotDrawn(t *testing.T) {
 
 	observing := overviewWith(t, &fakeAct{}, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
 	observing.act = ConsoleAct{}
-	bar, _ = observing.buttonLine()
-	assert.NotContains(t, bar, "Back up now")
-	assert.Contains(t, bar, "More")
+	assert.Equal(t, []string{"Commands  ctrl+p"}, buttonsOf(observing), "nothing it could review")
 }
 
 // Row 8: a is no key; ctrl+p's rows are grouped, each with its key.
@@ -275,14 +267,16 @@ func TestBehindAnOverlayTheScreenIsShaded(t *testing.T) {
 	assert.Empty(t, strings.TrimSpace(screen[len(screen)-1]))
 }
 
-// Row 23: the header is the brand and the host, the version as the host
-// strip gives it.
-func TestTheHeaderIsTheBrandAndTheHost(t *testing.T) {
+// The brand and the host stand atop the places.
+func TestThePlacesOpenWithTheBrandAndTheHost(t *testing.T) {
 	m := newTestConsole(t, 180, 44, nil)
 	m.host = []string{"s3604", "ubuntu 22.04", "v0.26.0"}
+	m.version = "0.26.0"
 	listed(m, entries("alpha", "beta"), nil)
-	header := strings.Split(shown(m), "\n")[0]
-	assert.True(t, strings.HasPrefix(header, "▬ ▬ morzer  │  s3604 · ubuntu 22.04 · v0.26.0"), header)
+	places := strings.Split(columnText(m, paneRail), "\n")
+	assert.Equal(t, "  ▬ ▬ morzer", strings.TrimRight(places[1], " "))
+	assert.Equal(t, "  s3604", strings.TrimRight(places[2], " "))
+	assert.Regexp(t, `(?m)^  morzer +0\.26\.0`, columnText(m, paneRail), "and its version is its own place's")
 }
 
 // Row 25: the keys in their groups.
@@ -303,18 +297,19 @@ func TestTheKeysAreInTheirGroups(t *testing.T) {
 func TestSetupOpensBesideTheRailWithThePaletteHelpAndMouse(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
 	m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
-	press(m, "shift+tab")
+	m.goScope("alpha")
+	press(m, "6")
+	press(m, "left")
 	require.Equal(t, paneRail, m.focused())
 	press(m, "down")
-	press(m, "down")
-	require.NotNil(t, m.settingUp, "the rail's last row is the setup")
+	require.NotNil(t, m.settingUp, "after the installations is the setup")
 	screen := shown(m)
-	assert.Contains(t, screen, "Installations", "the rail stays beside it")
+	assert.Contains(t, screen, "Set up another", "the places stay beside it")
 	assert.Contains(t, screen, "1 New")
 
 	_, spans := m.setupTabs()
-	main := m.layout().main
-	pressAt(m, main.x+spans[2][0], main.y+1)
+	list := m.layout().list
+	pressAt(m, list.x+spans[2][0], list.y+2)
 	assert.Equal(t, SetupKind(2), m.settingUp.kind, "a click chooses a setup tab")
 
 	press(m, "?")
@@ -324,9 +319,8 @@ func TestSetupOpensBesideTheRailWithThePaletteHelpAndMouse(t *testing.T) {
 	require.NotNil(t, m.acting)
 	press(m, "esc")
 
-	rail := m.layout().rect(paneRail)
-	pressAt(m, rail.x+3, rail.y+4)
-	assert.Nil(t, m.settingUp, "choosing an installation leaves the setup")
+	pressPlace(t, m, "Overview")
+	assert.Nil(t, m.settingUp, "choosing another place leaves the setup")
 	assert.Equal(t, "alpha", m.selected)
 	assert.NotNil(t, m.setupKept, "its answers kept")
 }
@@ -335,12 +329,9 @@ func TestSetupOpensBesideTheRailWithThePaletteHelpAndMouse(t *testing.T) {
 // new, so an open log stays open.
 func TestChoosingTheInstallationChosenKeepsWhatIsOpen(t *testing.T) {
 	m := servicesConsole(t, &fakeAct{})
-	press(m, "enter")
+	press(m, "l")
 	require.True(t, m.nav.logs)
-	press(m, "shift+tab")
-	press(m, "shift+tab")
-	require.Equal(t, paneRail, m.focused())
-	press(m, "down")
+	drain(m, m.choose("demo"))
 	assert.Equal(t, "demo", m.selected)
 	assert.True(t, m.nav.logs, "the log is still open")
 	assert.Equal(t, viewServices, m.nav.view)
@@ -389,12 +380,12 @@ func TestTheMouseChoosesPressesAndRunsInTheProgram(t *testing.T) {
 	twin := newTestConsole(t, 180, 44, nil)
 	twin.act = console
 	listed(twin, entries("alpha", "beta"), nil)
-	rail := twin.layout().rect(paneRail)
-	twin.railChoose(railItem{product: "alpha"})
+	alpha := slices.IndexFunc(placeText(twin), func(l string) bool { return strings.Contains(stripped(l), "alpha") })
+	twin.goScope("alpha")
 	answer(twin, panelStatus, status("alpha"), nil)
-	main := twin.layout().main
-	bar, spans := twin.buttonLine()
-	require.Contains(t, bar, "Back up now")
+	detail := twin.drawDetail(twin.layout().detail)
+	at := slices.IndexFunc(detail.buttons, func(b button) bool { return strings.TrimSpace(b.key) == "b" })
+	require.GreaterOrEqual(t, at, 0)
 	drain(twin, twin.key("ctrl+p"))
 	box, rowAt := twin.paletteBox()
 	restart := -1
@@ -429,9 +420,9 @@ func TestTheMouseChoosesPressesAndRunsInTheProgram(t *testing.T) {
 	teatest.WaitFor(t, tm.Output(), func(b []byte) bool { return strings.Contains(string(b), "All installations") },
 		teatest.WithDuration(5*time.Second))
 
-	heard(statuses, "alpha", rail.x+3, rail.y+4)
+	heard(statuses, "alpha", 5, alpha)
 	time.Sleep(100 * time.Millisecond) // the status lands, and its buttons with it
-	heard(reviews, "backup", main.x+spans[0][0]+1, main.y+2)
+	heard(reviews, "backup", detail.spans[at][1]+1, detail.spans[at][0])
 
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEscape})
 	for len(offers) > 0 {
@@ -451,23 +442,14 @@ func TestTheMouseChoosesPressesAndRunsInTheProgram(t *testing.T) {
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 }
 
-// The rail's first lines share their rows with the tabs and the buttons: a
-// click there is the rail's, so All installations is chosen by it.
+// All installations is a place like any other: a click on it chooses them.
 func TestAClickOnAllInstallationsChoosesThem(t *testing.T) {
-	for _, line := range []struct {
-		name string
-		y    int
-	}{{"its name", 1}, {"what needs you", 2}} {
-		t.Run(line.name, func(t *testing.T) {
-			m := newTestConsole(t, 180, 44, nil)
-			listed(m, entries("alpha", "beta"), nil)
-			rail := m.layout().rect(paneRail)
-			pressAt(m, rail.x+3, rail.y+4)
-			require.Equal(t, "alpha", m.selected)
-			pressAt(m, rail.x+3, rail.y+line.y)
-			assert.Empty(t, m.selected, "the line chooses every installation")
-		})
-	}
+	m := newTestConsole(t, 180, 44, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	pressPlace(t, m, "alpha")
+	require.Equal(t, "alpha", m.selected)
+	pressPlace(t, m, "All installations")
+	assert.Empty(t, m.selected)
 }
 
 // #790: ctrl+p opens the palette from inside the setup form too, where ?
@@ -488,12 +470,13 @@ func TestCtrlPOpensThePaletteInTheSetupForm(t *testing.T) {
 func TestANarrowRailHandsTheSetupItsKeysOnlyOnceItLetsGo(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	press(m, "shift+tab")
+	m.goScope("alpha")
+	press(m, "6")
+	press(m, "left")
 	require.Equal(t, paneRail, m.focused())
 	press(m, "down")
-	press(m, "down")
 	require.NotNil(t, m.settingUp)
-	assert.NotContains(t, shown(m), "1 New", "the rail alone is drawn")
+	assert.NotContains(t, shown(m), "1 New", "the places are over it")
 	press(m, "enter")
 	assert.NotEqual(t, paneRail, m.focused())
 	assert.False(t, m.settingUp.inForm, "enter left the rail and started no form")
@@ -507,7 +490,7 @@ func TestAHiddenButtonRowPressesNothing(t *testing.T) {
 		name string
 		hide func(t *testing.T, m *consoleModel)
 	}{
-		{"the rail alone", func(t *testing.T, m *consoleModel) {
+		{"under the places", func(t *testing.T, m *consoleModel) {
 			m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 			press(m, "shift+tab")
 			require.Equal(t, paneRail, m.focused())
@@ -523,25 +506,35 @@ func TestAHiddenButtonRowPressesNothing(t *testing.T) {
 			hidden.hide(t, m)
 			drain(m, m.key("b"))
 			assert.Empty(t, f.reviewed, "b pressed a button not on screen")
-			assert.NotContains(t, m.statusBar(), "b back up")
+			assert.NotContains(t, m.hints(), "b back up")
 		})
 	}
 }
 
-// The buttons fit their line, the last going first, and More stays.
-func TestTheButtonsFitTheirLine(t *testing.T) {
+// The buttons are one width, on as many rows as they need, none cut (spec 0086
+// row 9).
+func TestTheButtonsAreOneWidthAndNoneIsCut(t *testing.T) {
 	update := ConsoleAction{Label: "update to 1.3.0", Args: []string{"update", "--to=1.3.0"}}
 	f := &fakeAct{actions: []ConsoleAction{backup, update}}
 	m := overviewWith(t, f, ops.Status{Product: "demo", InstallationID: "inst_demo",
 		CurrentRelease: release("1.2.0"), PreviousRelease: release("1.1.0"),
-		StagedRelease: &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")},
-		Services:      []ports.ServiceState{{Name: "a-service-with-a-long-name", State: "running"}}})
-	m.Update(tea.WindowSizeMsg{Width: 110, Height: 30})
-	bar, spans := m.buttonLine()
-	assert.LessOrEqual(t, spans[len(spans)-1][1], m.layout().main.w, bar)
-	assert.Contains(t, bar, "More")
-	assert.Contains(t, bar, "Update to 1.3.0", "the first stays")
-	assert.Len(t, spans, len(m.buttons()), "a key presses only a button drawn")
+		StagedRelease: &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")}})
+	for _, size := range [][2]int{{180, 44}, {150, 27}, {120, 40}, {110, 30}, {80, 24}, {60, 24}} {
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		if !m.placesFit() {
+			press(m, "enter")
+		}
+		lay := m.layout()
+		d := m.drawDetail(lay.detail)
+		require.Len(t, d.spans, 4, "%v", size)
+		for _, s := range d.spans {
+			assert.Equal(t, d.spans[0][2]-d.spans[0][1], s[2]-s[1], "%v: one width", size)
+			assert.LessOrEqual(t, s[2], lay.detail.x+lay.detail.w, "%v", size)
+			assert.Zero(t, (s[0]-d.spans[0][0])%2, "%v: a blank row between", size)
+		}
+		assertFits(t, m)
+		m.nav.focus = paneTable
+	}
 }
 
 // A scope's tabs say its own read failures and its own empty journal, and
@@ -555,7 +548,7 @@ func TestAScopeSaysOnlyItsOwnReads(t *testing.T) {
 		"alpha": {{Version: domain.MustParseVersion("1.0.0"), Current: true}},
 	}, map[string]error{"beta": errors.New("beta's releases unreadable")})
 	assert.Contains(t, shown(m), "beta's releases unreadable")
-	m.railChoose(railItem{product: "alpha"})
+	m.goScope("alpha")
 	assert.NotContains(t, shown(m), "beta's releases unreadable")
 	assert.NotContains(t, shown(m), "not current")
 
@@ -579,10 +572,10 @@ func TestTheMouseReachesOnlyWhatIsDrawn(t *testing.T) {
 		names = append(names, e.Product)
 	}
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, names...)
-	m.railChoose(railItem{setup: true})
+	m.goTo(place{setup: true})
 	require.NotNil(t, m.settingUp)
-	main := m.layout().main
-	wheel(m, main.x+5, main.y+10, tea.MouseWheelDown)
+	list := m.layout().list
+	wheel(m, list.x+5, list.y+10, tea.MouseWheelDown)
 	assert.Zero(t, m.nav.list(int(viewOverview)).offset)
 
 	m.Update(tea.WindowSizeMsg{Width: 3, Height: 1})
@@ -600,14 +593,14 @@ func TestAPaletteReadLeavesTheSetup(t *testing.T) {
 		name  string
 		shows func(m *consoleModel) bool
 	}{
-		{"run doctor", func(m *consoleModel) bool { return m.nav.tab == tabDoctor }},
+		{"run doctor", func(m *consoleModel) bool { return m.tab() == tabDoctor }},
 		{"read the logs", func(m *consoleModel) bool { return m.nav.logs }},
 	} {
 		t.Run(read.name, func(t *testing.T) {
 			m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
 			m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
-			m.railChoose(railItem{product: "alpha"})
-			m.railChoose(railItem{setup: true})
+			m.goScope("alpha")
+			m.goTo(place{setup: true})
 			require.NotNil(t, m.settingUp)
 			press(m, "ctrl+p")
 			typed(m, read.name)
@@ -624,7 +617,7 @@ func TestAPaletteReadLeavesTheSetup(t *testing.T) {
 func TestChoosingAllAgainIsKept(t *testing.T) {
 	m := newTestConsole(t, 180, 44, nil)
 	listed(m, entries("alpha", "beta"), nil)
-	m.railChoose(railItem{})
+	m.goScope("")
 	listed(m, entries("alpha"), nil)
 	assert.Empty(t, m.selected)
 }
@@ -645,7 +638,7 @@ func TestTheHelpNamesTheScopesTabKeys(t *testing.T) {
 	press(m, "?")
 	assert.Contains(t, shown(m), "1 to 5")
 	press(m, "esc")
-	m.railChoose(railItem{product: "alpha"})
+	m.goScope("alpha")
 	press(m, "?")
 	assert.Contains(t, shown(m), "1 to 6")
 }
@@ -656,13 +649,13 @@ func TestTheHelpNamesTheScopesTabKeys(t *testing.T) {
 func TestEveryTabReadsTheChosenJournal(t *testing.T) {
 	m := newTestConsole(t, 180, 44, nil)
 	listed(m, entries("alpha", "beta"), nil)
-	m.railChoose(railItem{product: "alpha"})
+	m.goScope("alpha")
 	press(m, "2")
 	require.Equal(t, viewServices, m.nav.view)
 	// Every read out answered, so the four places are free.
 	answer(m, panelStatus, ops.Status{Product: "alpha"}, nil)
 	settle(m)
-	drain(m, m.railChoose(railItem{product: "beta"}))
+	drain(m, m.goScope("beta"))
 	require.Equal(t, viewServices, m.nav.view)
 	assert.True(t, m.observation(panelKey{"beta", panelHistory}).pending, "beta's journal is read on Services")
 }
@@ -681,14 +674,17 @@ func TestDoctorFromALogLeavesIt(t *testing.T) {
 	assert.True(t, m.nav.logs)
 }
 
-// A rail longer than its pane takes no click on its bottom border, where
-// the next line is not drawn.
-func TestTheRailsBottomBorderChoosesNothing(t *testing.T) {
-	m := newTestConsole(t, 180, 44, nil)
+// More installations than the column has rows scroll, the place shown kept in
+// sight, and a click lands on the one drawn.
+func TestManyPlacesScrollWithTheOneShown(t *testing.T) {
+	m := newTestConsole(t, 180, 30, nil)
 	listed(m, manyEntries(40), nil)
-	rail := m.layout().rect(paneRail)
-	pressAt(m, rail.x+3, rail.y+rail.h-1)
-	assert.Empty(t, m.selected)
+	m.goScope("p30")
+	assert.Contains(t, columnText(m, paneRail), "p30")
+	assert.Contains(t, columnText(m, paneRail), "morzer", "the brand stays")
+	pressPlace(t, m, "p35")
+	assert.Equal(t, "p35", m.selected)
+	assertFits(t, m)
 }
 
 // An installation chosen and then gone from the inventory leaves its scope
@@ -697,7 +693,7 @@ func TestTheRailsBottomBorderChoosesNothing(t *testing.T) {
 func TestAnInstallationGoneLeavesItsScope(t *testing.T) {
 	m := newTestConsole(t, 180, 44, nil)
 	listed(m, entries("alpha", "beta", "gamma"), nil)
-	m.railChoose(railItem{product: "alpha"})
+	m.goScope("alpha")
 	press(m, "6")
 	require.Equal(t, viewFleet, m.nav.view)
 	listed(m, entries("beta", "gamma"), nil)
@@ -710,14 +706,14 @@ func TestAnInstallationGoneLeavesItsScope(t *testing.T) {
 func TestTheRailBesideTheSetupSaysItsOwnKeys(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
 	m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
-	press(m, "shift+tab")
-	require.Equal(t, paneRail, m.focused())
-	press(m, "down")
+	m.goScope("alpha")
+	press(m, "6")
+	press(m, "left")
 	press(m, "down")
 	require.NotNil(t, m.settingUp)
 	require.Equal(t, paneRail, m.focused())
-	assert.NotContains(t, m.statusBar(), "enter start")
-	assert.Contains(t, m.statusBar(), "enter open")
+	assert.NotContains(t, m.hints(), "enter start")
+	assert.Contains(t, m.hints(), "enter open")
 }
 
 // Back to a service's log after another log was read reads that service's
@@ -734,8 +730,12 @@ func TestBackToALogReadsItAgain(t *testing.T) {
 	press(m, "l")
 	require.Empty(t, m.nav.service, "every service's log")
 	answer(m, panelLogs, logTail{text: "web | ready\napi | ready"}, nil)
-	press(m, "esc")
-	press(m, "esc")
+	for range 6 {
+		if m.nav.logs && m.nav.service == web {
+			break
+		}
+		press(m, "esc")
+	}
 	require.Equal(t, web, m.nav.service)
 	assert.True(t, m.observation(panelKey{"demo", panelLogs}).pending, "the log restored is read")
 }

@@ -1,40 +1,40 @@
-▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0                                                                 ●  r refresh
-╭─ Installations ────────────────╮▸ demo
-│ ≡ All installations  1         │[Overview]  Services 2 ✗1   Releases   Backups 2   Activity   Fleet 0
-│   1 needs you                  │[Back up now  b] [Roll back to 1.1.0  z] [⋯ More  ctrl+p]
-│────────────────────────────────│╭─ ▸ Overview ───────────────────────────────────────────────────────────────────────╮
-│▌✗ demo                         ││[Status]  Config   Doctor   Sync                                                    │
-│▌  — · worker down              ││                                                                                    │
-│                                ││✗ worker down  exited (0)                                                           │
-│                                ││l logs   d doctor                                                                   │
-│                                ││                                                                                    │
-│                                ││Release                                                                             │
-│                                ││installed  1.2.0 · can roll back to 1.1.0                                           │
-│                                ││                                                                                    │
-│                                ││Services  ●✗ 1 of 2 up                                                              │
-│                                ││● web  ✗ worker                                                                     │
-│                                ││                                                                                    │
-│                                ││Backup  bkp_2 · 3 h ago · 12MiB                                                     │
-│                                ││                                                                                    │
-│                                ││id       inst_demo                                                                  │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-╰────────────────────────────────╯╰─────────────────────────────────────────────────────────────────────── j/k scroll ─╯
- ↑↓ scroll  b back up  [ ] tab  / search  tab next pane  1–6 tabs  esc all  ctrl+p commands  ? all keys
+                           │
+  ▬ ▬ morzer               │  Overview
+  web-1                    │
+                           │  ✓  Release             1.2.0
+  demo                   ✗ │
+▌   Overview               │  ●  web                 running, healthy
+    Services           ✗ 2 │› ✗  worker              exited (0)
+    Releases               │
+    Backups              2 │  ✓  Backup              today 09:31       12 MiB
+    Activity               │  ·  Config                                open it to compare
+    Fleet                  │  ·  Doctor              not run
+                           │  ·  Channel             none
+  morzer            0.26.0 │  ·  Installation
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  worker
+                           │  exited (0)
+                           │
+                           │  Container app-worker-1
+                           │
+                           │
+                           │  [  Restart worker      R]  [  Read its log        l]
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys

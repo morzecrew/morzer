@@ -107,7 +107,7 @@ const (
 	consoleFleet   = 2 * time.Minute  // the fleet's read: every row on every target
 	consoleGrace   = 10 * time.Second // past its deadline, a read gives back its place
 	consoleMaxRead = 4                // at most this many reads at once
-	consoleWide    = 110              // the list and the preview side by side from this width
+	consoleWide    = 110              // the setup's form and its command side by side from this width
 	consoleMinW    = 60
 	consoleMinH    = 16
 )

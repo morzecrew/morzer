@@ -284,10 +284,8 @@ func (c *Console) Places() color.Color { return c.places }
 func (c *Console) Detail() color.Color { return c.detail }
 
 // Lit is s, plain text, as the row Enter acts on: on the accent, the terminal's
-// ground its text, its label bold (spec 0086 row 4).
-func (c *Console) Lit(label, rest string) string {
-	return c.buttonMain.Render(label) + c.accent.Reverse(true).Render(rest)
-}
+// ground its text (spec 0086 row 4).
+func (c *Console) Lit(s string) string { return c.buttonMain.Render(s) }
 
 // Press draws s as a button: on the button ground, or the accent's where
 // main, the tab's own action (row 6); bracketed where no ground can be drawn.

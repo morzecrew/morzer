@@ -102,7 +102,7 @@ func TestEveryInstallationsStatusIsReadOneAfterAnother(t *testing.T) {
 		m.Update(consoleTickMsg(consoleClock))
 		assert.True(t, m.observation(k).pending, "tab %s draws them", tab)
 	}
-	m.railChoose(railItem{product: "alpha"})
+	m.goScope("alpha")
 	m.observation(k).pending = false
 	clear(m.slots)
 	m.Update(consoleTickMsg(consoleClock))
@@ -124,40 +124,39 @@ func TestTheMatrixSaysEachInstallationsServicesHealthAndBackup(t *testing.T) {
 		"gamma": {Product: "gamma", Services: []ports.ServiceState{svcUp}},
 	}
 	machine(m, panelAllStatus, statuses, nil)
-	require.Contains(t, rowText(m, "gamma"), "●")
+	require.Contains(t, rowText(m, "gamma"), "1 of 1 up")
 	rest := maps.Clone(statuses)
 	delete(rest, "gamma")
 	machine(m, panelAllStatus, rest, map[string]error{"gamma": errors.New("runtime unreachable")})
 
 	head := shown(m)
-	for _, c := range []string{"NAME", "RELEASE", "READY TO INSTALL", "SERVICES", "HEALTH", "LAST BACKUP", "INSTALLED", "STATE"} {
+	for _, c := range []string{"Name", "Runs", "Services", "Checks", "Backup"} {
 		assert.Contains(t, head, c)
 	}
 	alpha := rowText(m, "alpha")
-	assert.Contains(t, alpha, "1.0.0  → 1.1.0", "what runs, then what is ready")
-	assert.Contains(t, alpha, "●✗ 1 of 2 up")
-	assert.Contains(t, alpha, "✗ api", "the first check that fails")
-	assert.Contains(t, alpha, "! 3 d", "an overdue backup is marked")
-	assert.Contains(t, rowText(m, "beta"), "✓ 1 of 1")
-	assert.Contains(t, rowText(m, "beta"), "● 1 of 1 up")
+	assert.Contains(t, alpha, "✗  alpha", "marked as what is worst in it")
+	assert.Contains(t, alpha, "1.0.0")
+	assert.Contains(t, alpha, "1 of 2 up")
+	assert.Contains(t, alpha, "api fails", "the first check that fails")
+	assert.Contains(t, alpha, "3 d", "its newest backup's age")
+	assert.Contains(t, rowText(m, "beta"), "1 of 1 up")
+	assert.Contains(t, rowText(m, "beta"), "1 of 1", "its checks")
 	gamma := rowText(m, "gamma")
-	assert.NotContains(t, gamma, "●", "a failed status draws no service as current")
+	assert.NotContains(t, gamma, "up", "a failed status draws no service as current")
 	assert.Contains(t, head, "could not read gamma: runtime unreachable")
 	assertFits(t, m)
 
-	// The rail's state line: the release, the one ready, and the verdict.
-	rail := stripped(strings.Join(m.railPane(m.layout().rect(paneRail)), "\n"))
-	assert.Contains(t, rail, "1.0.0 → 1.1.0 · worker down")
+	places := func() string { return stripped(strings.Join(placeText(m), "\n")) }
+	assert.Regexp(t, `✗ alpha\s*\n\s*✓ beta`, places(), "the places mark each")
 	press(m, "3")
-	assert.Contains(t, stripped(strings.Join(m.railPane(m.layout().rect(paneRail)), "\n")), "1.0.0 → 1.1.0 · worker down",
-		"a tab that reads no status keeps the rail as read last")
-	m.railChoose(railItem{product: "beta"})
-	assert.NotContains(t, rowText(m, "alpha"), "worker down", "one installation chosen reads only its own")
+	assert.Contains(t, places(), "✗ alpha", "a view that reads no status keeps the marks as read last")
+	m.goScope("beta")
+	assert.NotContains(t, places(), "✗ alpha", "one installation chosen reads only its own")
 }
 
-// Row 74: Needs you lists one line per thing to act on, in the matrix's
-// order, and Enter or a click on a line's button presses it.
-func TestNeedsYouListsWhatToActOnAndPressesIt(t *testing.T) {
+// Spec 0086 row 23: an installation's detail says what needs you there, the worst
+// first, with the buttons that act on it, then the one that opens it.
+func TestAnInstallationsDetailSaysWhatNeedsYouAndActsOnIt(t *testing.T) {
 	update := ConsoleAction{Label: "update", Args: []string{"update", "--to=1.1.0"}}
 	f := &fakeAct{actions: []ConsoleAction{update, backup}}
 	m := everyConsole(t, f)
@@ -169,70 +168,37 @@ func TestNeedsYouListsWhatToActOnAndPressesIt(t *testing.T) {
 		"alpha": {Product: "alpha", LastBackup: stored, BackupOverdue: true},
 		"gamma": {Product: "gamma", Services: []ports.ServiceState{svcDown}},
 	}, nil)
+	assert.Contains(t, shown(m), "3 of 3 need you")
 
-	var lines []string
-	for _, r := range m.listRows(needsList) {
-		lines = append(lines, stripped(strings.Join(r.cells, " ")))
-	}
-	require.Equal(t, []string{
-		"beta update held, needs you [Open]",
-		"gamma worker down [Open services]",
-		"alpha 1.1.0 ready to install [Review update]",
-		"alpha newest backup 3 d old [Back up now]",
-	}, trimButtons(lines), "attention first, as the matrix sorts")
+	assert.Contains(t, previewText(m), "update held, needs you", "beta first, held")
+	assert.Equal(t, []string{"Open it  o"}, buttonsOf(m))
+	press(m, "j")
+	assert.Contains(t, previewText(m), "worker down")
+	assert.Equal(t, []string{"Read worker's log  l", "Restart worker  R", "Open it  o"}, buttonsOf(m))
+	press(m, "j")
+	assert.Regexp(t, `its newest backup is 3 d old.*1.1.0 is ready to install`, previewText(m), "both of alpha's")
+	assert.Equal(t, []string{"Back up now  b", "Update to 1.1.0  u", "Open it  o"}, buttonsOf(m))
 
-	press(m, "tab")
-	require.Equal(t, paneNeeds, m.focused())
-	assert.Contains(t, stripped(strings.Join(m.listRows(needsList)[0].cells, " ")), "Open  enter", "the chosen line's button says enter")
-	press(m, "j")
-	press(m, "j")
+	presses(m, "enter", "right")
 	drain(m, m.key("enter"))
 	require.Len(t, f.reviewed, 1)
-	assert.Equal(t, update.Args, f.reviewed[0].Args, "the line's own command is reviewed")
-	assert.Equal(t, "alpha", m.acting.product, "for the line's installation")
+	assert.Equal(t, update.Args, f.reviewed[0].Args, "Enter on the row, then on its second button")
+	assert.Equal(t, "alpha", m.acting.product, "for the row's installation")
 	press(m, "esc")
 
-	// A click on a line moves to it; on its button, presses it.
-	r := m.layout().rect(paneNeeds)
-	y := r.y + 2 + 1 // the border, the header, then the second line
-	pressAt(m, r.x+4, y)
-	assert.Empty(t, m.selected, "a click off the button only moves to the line")
-	row, _ := m.currentRow(needsList)
-	require.Equal(t, "gamma/service/app-worker-1", row.key)
-	widths := m.columnWidths(needsColumns(), m.listRows(needsList), r.w-2)
-	pressAt(m, r.x+1+3+widths[0]+2+widths[1]+2+1, y)
-	assert.Equal(t, "gamma", m.selected, "its button opens the installation")
+	press(m, "esc")
+	press(m, "k")
+	press(m, "l")
+	assert.Equal(t, "gamma", m.selected, "the log is read in its installation")
 	assert.Equal(t, viewServices, m.nav.view, "on its services")
+	assert.True(t, m.nav.logs)
 
 	quiet := everyConsole(t, nil)
 	machine(quiet, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "1.1.0")}, nil)
-	assert.Equal(t, []string{"alpha 1.1.0 ready to install"}, trimButtons(needLines(quiet)), "a console that only reads draws no review")
+	assert.Contains(t, previewText(quiet), "1.1.0 is ready to install")
+	assert.Equal(t, []string{"Open it  o"}, buttonsOf(quiet), "a console that only reads offers no review")
 	machine(quiet, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
-	assert.Contains(t, stripped(strings.Join(quiet.needsPane(quiet.layout().rect(paneNeeds)), "\n")), "nothing needs you")
-}
-
-func needLines(m *consoleModel) []string {
-	var lines []string
-	for _, r := range m.listRows(needsList) {
-		lines = append(lines, stripped(strings.Join(r.cells, " ")))
-	}
-	return lines
-}
-
-// trimButtons draws each line's button as [label], whatever its ground.
-func trimButtons(lines []string) []string {
-	out := make([]string, len(lines))
-	for i, l := range lines {
-		l = strings.TrimSpace(l)
-		for _, b := range []string{"Open services", "Open", "Review update", "Back up now"} {
-			if strings.HasSuffix(l, " "+b) {
-				l = strings.TrimSuffix(l, " "+b) + " [" + b + "]"
-				break
-			}
-		}
-		out[i] = strings.Join(strings.Fields(l), " ")
-	}
-	return out
+	assert.NotContains(t, shown(quiet), "need you")
 }
 
 // Rows 27 to 29: every installation's Services, Backups and Releases, one
@@ -251,35 +217,34 @@ func TestEveryInstallationsListsOpenInTheirInstallation(t *testing.T) {
 	rows := m.listRows(int(viewServices))
 	require.Len(t, rows, 3, "every installation's services")
 	assert.NotEqual(t, rows[0].key, rows[1].key, "one container name in two installations is two rows")
-	assert.Contains(t, shown(m), "INSTALLATION")
+	assert.Contains(t, shown(m), "Installation")
 	press(m, "j")
 	press(m, "j")
 	assert.Equal(t, "worker", m.cursorServiceName())
-	press(m, "enter")
-	assert.Equal(t, "beta", m.selected, "enter opens it in its installation")
+	press(m, "o")
+	assert.Equal(t, "beta", m.selected, "o opens it in its installation")
 	assert.Equal(t, viewServices, m.nav.view, "on the same tab")
 	answer(m, panelStatus, statuses["beta"], nil)
 	assert.Equal(t, "worker", m.cursorServiceName(), "on the same service")
 
-	press(m, "esc")
+	presses(m, "esc", "esc")
 	press(m, "4")
 	require.Empty(t, m.selected)
 	backups := m.listRows(int(viewBackups))
 	require.Len(t, backups, 2)
-	assert.Contains(t, stripped(strings.Join(backups[0].cells, " ")), "bkp_old ! 3 d")
+	assert.Contains(t, stripped(strings.Join(backups[0].cells, " ")), "3 d bkp_old")
 	assert.Contains(t, stripped(strings.Join(backups[1].cells, " ")), "none listed")
-	assert.Contains(t, shown(m), "Backups !1", "the tab counts the overdue")
-	assert.Contains(t, stripped(m.railAttention(m.installationRows())), "1 old backup", "and the rail")
+	assert.Regexp(t, `Backups +!`, stripped(strings.Join(placeText(m), "\n")), "the place marks the overdue")
 	drain(m, m.key("b"))
 	require.Len(t, f.reviewed, 1, "b backs up the row's installation")
 	assert.Equal(t, "alpha", m.acting.product)
 	press(m, "esc")
-	press(m, "enter")
+	press(m, "o")
 	assert.Equal(t, "alpha", m.selected)
 	assert.Equal(t, viewBackups, m.nav.view)
 	assert.True(t, m.observation(panelKey{"alpha", panelBackups}).pending, "its backups are read from its engine")
 
-	press(m, "esc")
+	presses(m, "esc", "esc")
 	press(m, "3")
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{
 		"alpha": {{Version: domain.MustParseVersion("0.9.0")}, {Version: domain.MustParseVersion("1.1.0"), Staged: true},
@@ -288,9 +253,9 @@ func TestEveryInstallationsListsOpenInTheirInstallation(t *testing.T) {
 	}, nil)
 	releases := m.listRows(int(viewReleases))
 	require.Len(t, releases, 2, "one row per installation")
-	assert.Equal(t, "alpha 1.0.0 → 1.1.0 — 0.9.0, 0.8.0", strings.Join(strings.Fields(stripped(strings.Join(releases[0].cells, " "))), " "))
-	assert.Contains(t, shown(m), "NEWEST FOUND")
-	assert.Contains(t, shown(m), "↑ Update to 1.1.0  u", "the row's button")
+	assert.Equal(t, "alpha 1.0.0 1.1.0 — 0.9.0, 0.8.0", strings.Join(strings.Fields(stripped(strings.Join(releases[0].cells, " "))), " "))
+	assert.Contains(t, shown(m), "Newest found")
+	assert.Contains(t, buttonsOf(m), "Update to 1.1.0  u", "the row's button")
 	drain(m, m.key("u"))
 	require.Len(t, f.reviewed, 2)
 	assert.Equal(t, update.Args, f.reviewed[1].Args)
@@ -304,15 +269,15 @@ func TestEveryInstallationsListsOpenInTheirInstallation(t *testing.T) {
 	press(narrow, "4")
 	machine(narrow, panelAllStatus, statuses, nil)
 	press(narrow, "enter")
-	assert.True(t, narrow.nav.opened, "a narrow first enter reads the row's detail")
+	assert.Zero(t, narrow.layout().list.w, "on a narrow terminal its detail is in the list's place")
 	assert.Empty(t, narrow.selected)
-	assert.Contains(t, shown(narrow), "enter list its backups")
-	press(narrow, "enter")
-	assert.Equal(t, "alpha", narrow.selected, "then opens it in its installation")
+	assert.Contains(t, shown(narrow), "Open it")
+	press(narrow, "o")
+	assert.Equal(t, "alpha", narrow.selected, "then it opens in its installation")
 }
 
-// Row 30: every installation's Activity has an INSTALLATION column and the
-// chips, moved by [ and ] and a click.
+// Row 30: Activity's chips, moved by [ and ] and a click, of every installation
+// and of one.
 func TestActivitysChipsChooseWhatEveryInstallationsJournalShows(t *testing.T) {
 	m := everyConsole(t, nil)
 	press(m, "5")
@@ -334,8 +299,8 @@ func TestActivitysChipsChooseWhatEveryInstallationsJournalShows(t *testing.T) {
 		}
 		return out
 	}
-	assert.Contains(t, shown(m), "INSTALLATION")
-	assert.Contains(t, shown(m), "[all]  running   updates   backups   failed")
+	assert.Regexp(t, `rollback +beta`, columnText(m, paneTable), "each row names its installation")
+	assert.Contains(t, shown(m), "[All]  Running   Updates   Backups   Failed")
 	assert.Equal(t, []string{"op_r", "op_u", "op_b", "op_z"}, keys())
 	for _, want := range [][]string{{"op_r"}, {"op_u", "op_z"}, {"op_b"}, {"op_b"}, {"op_r", "op_u", "op_b", "op_z"}} {
 		press(m, "]")
@@ -344,44 +309,48 @@ func TestActivitysChipsChooseWhatEveryInstallationsJournalShows(t *testing.T) {
 	press(m, "[")
 	assert.Equal(t, "failed", activityChips[m.nav.chip], "[ goes back, round the end")
 
-	r := m.layout().rect(paneTable)
-	labels := m.chipLabels()
-	x := r.x + 1
-	for _, l := range labels[:2] {
-		x += len(stripped(l)) + 1
+	y := 0
+	x := 0
+	for i, l := range strings.Split(shown(m), "\n") {
+		if at := strings.Index(l, "Updates"); at >= 0 {
+			y, x = i, len([]rune(l[:at]))
+			break
+		}
 	}
-	pressAt(m, x+1, r.y+1)
+	pressAt(m, x+1, y)
 	assert.Equal(t, "updates", activityChips[m.nav.chip], "a click chooses the chip under it")
 
-	m.railChoose(railItem{product: "alpha"})
-	assert.NotContains(t, shown(m), "running   updates", "one installation's Activity has no chips")
-	assert.NotContains(t, shown(m), "INSTALLATION")
+	m.goScope("alpha")
+	assert.Contains(t, shown(m), "Running  [Updates]", "one installation's Activity has them too")
 }
 
-// Rows 56 and 73: an overdue backup, as status says it, is counted on its own:
-// on the rail, on the Backups tab, and not again as something to look at.
-func TestAnOldBackupIsCountedOnItsOwn(t *testing.T) {
+// Row 73: an installation whose backup is overdue, as status says it, is marked
+// for a look, and so is its Backups place.
+func TestAnOldBackupIsMarked(t *testing.T) {
 	m := everyConsole(t, nil)
 	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", ""), "beta": summary("beta", "2.0.0", "")}, nil)
 	machine(m, panelAllStatus, map[string]ops.Status{
-		"alpha": {Product: "alpha", LastBackup: stored, BackupOverdue: true, Problems: []string{"the most recent backup is 72h0m0s old"}},
-		"beta":  {Product: "beta", LastBackup: stored, Problems: []string{"the release has no channel"}},
+		"alpha": {Product: "alpha", LastBackup: stored, BackupOverdue: true},
+		"beta":  {Product: "beta", LastBackup: stored},
 	}, nil)
-	attention := stripped(m.railAttention(m.installationRows()))
-	assert.Equal(t, "1 to look at · 1 old backup", attention, "the old backup alone is not also something to look at")
-	assert.Contains(t, shown(m), "Backups !1")
+	places := stripped(strings.Join(placeText(m), "\n"))
+	assert.Contains(t, places, "! alpha")
+	assert.Contains(t, places, "✓ beta", "as old, and allowed to be")
+	assert.Regexp(t, `Backups +!`, places)
+	assert.Contains(t, shown(m), "1 of 3 needs you")
 
 	one := newTestConsole(t, 180, 44, nil)
 	listed(one, entries("solo"), nil)
 	answer(one, panelStatus, ops.Status{Product: "solo", InstallationID: "inst_solo", LastBackup: stored, BackupOverdue: true}, nil)
-	assert.Contains(t, shown(one), "Backups !1", "one installation's tab marks its own")
+	assert.Regexp(t, `Backups +!`, stripped(strings.Join(placeText(one), "\n")), "one installation's marks its own")
+	assert.Contains(t, tableLine(t, one, "Backup "), "older than its policy allows")
 }
 
 // p3: a run started in one installation and ended with every installation
 // chosen still rolls back, its own installation.
 func TestARunEndedUnderEveryInstallationRollsBackItsOwn(t *testing.T) {
 	m, f := runningConsole(t, []ReviewStep{{ID: "recreate-services", Description: "Re-create web", WillRun: true}})
-	m.railChoose(railItem{})
+	m.goScope("")
 	require.Empty(t, m.selected)
 	emit(t, m, event(events.Event{Kind: events.KindOperationStarted, OpID: "op_1", StepCount: 1, Steps: []string{"Re-create web"}}),
 		startedAs("recreate-services", 0, 1, "Re-create web"), finished("recreate-services", 8*time.Second, nil),
@@ -408,9 +377,7 @@ func TestEveryInstallationsReviewIsCostedFromItsOwnJournal(t *testing.T) {
 	machine(m, panelAllHistory, map[string]ops.History{"alpha": {Operations: []domain.OperationRecord{{ID: "op_0",
 		Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, Steps: []domain.StepRecord{
 			{ID: "take", Status: domain.StepSucceeded, DurationMS: 3000}, {ID: "verify", Status: domain.StepSucceeded, DurationMS: 5000}}}}}}, nil)
-	press(m, "tab")
-	require.Equal(t, paneNeeds, m.focused())
-	drain(m, m.key("enter"))
+	drain(m, m.key("b"))
 	require.NotNil(t, m.acting)
 	assert.Contains(t, stripped(strings.Join(m.reviewLines(80), "\n")), "~8 s", "the steps' times from alpha's journal")
 	press(m, "y")
@@ -430,7 +397,7 @@ func TestEveryInstallationsRowsUpdateToAKeptReleaseAndCopyTheNewestBackup(t *tes
 	press(m, "3")
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"alpha": {
 		{Version: domain.MustParseVersion("1.0.0"), Current: true}, {Version: domain.MustParseVersion("1.1.0")}}}, nil)
-	assert.Contains(t, shown(m), "↑ Update to 1.1.0  u", "the release kept after a rollback")
+	assert.Contains(t, buttonsOf(m), "Update to 1.1.0  u", "the release kept after a rollback")
 	drain(m, m.key("u"))
 	require.Len(t, f.reviewed, 1)
 	assert.Equal(t, update.Args, f.reviewed[0].Args)
@@ -438,98 +405,70 @@ func TestEveryInstallationsRowsUpdateToAKeptReleaseAndCopyTheNewestBackup(t *tes
 
 	press(m, "4")
 	machine(m, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", LastBackup: stored}}, nil)
-	assert.Contains(t, shown(m), "Copy id  y")
+	assert.Contains(t, buttonsOf(m), "Copy its id  y")
 	press(m, "y")
 	assert.Contains(t, m.outcome, "copied: bkp_old")
 }
 
-// A chip that would hide the operation opened from the Overview's activity is
-// set aside until Esc, and given back.
+// A chip that would hide the held operation opened from the Overview is set aside
+// until Esc, and given back.
 func TestAnOperationOpenedFromTheOverviewIsShownWhateverTheChip(t *testing.T) {
-	m := everyConsole(t, nil)
-	machine(m, panelAllHistory, map[string]ops.History{"alpha": {Operations: []domain.OperationRecord{
-		{ID: "op_u", Type: domain.OpTypeUpdate, Status: domain.StatusSucceeded, StartedAt: at(time.Hour)},
-		{ID: "op_b", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(2 * time.Hour)},
-	}}}, nil)
-	press(m, "5")
-	press(m, "]")
-	press(m, "]")
-	press(m, "]")
+	m := newTestConsole(t, 180, 44, nil)
+	listed(m, entries("alpha"), nil)
+	held := domain.OperationRecord{ID: "op_u", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention, StartedAt: at(time.Hour),
+		Error: &domain.Error{Message: "the new release did not answer"}}
+	answer(m, panelStatus, ops.Status{Product: "alpha", InstallationID: "inst_alpha", CurrentRelease: release("1.0.0"),
+		NeedsAttention: []ops.Attention{{OperationRecord: held, Remedy: "morzer update --resume"}}}, nil)
+	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{held,
+		{ID: "op_b", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(2 * time.Hour)}}}, nil)
+	presses(m, "5", "]", "]", "]")
 	require.Equal(t, "backups", activityChips[m.nav.chip])
 	press(m, "1")
-	press(m, "tab")
-	press(m, "tab")
-	require.Equal(t, paneOps, m.focused())
-	press(m, "enter")
+	assert.Equal(t, prefixHeld+"op_u", m.overviewRow(), "the Overview opens on what needs you")
+	assert.Contains(t, previewText(m), "the new release did not answer")
+	assert.Contains(t, previewText(m), "morzer update --resume", "and what clears it")
+	presses(m, "enter", "enter")
 	require.Equal(t, viewActivity, m.nav.view)
 	row, ok := m.currentRow(int(viewActivity))
 	require.True(t, ok)
-	assert.Equal(t, "alpha/op_u", row.key, "the update chosen, not hidden by the backups chip")
+	assert.Equal(t, "alpha/op_u", row.key, "the update, not hidden by the backups chip")
 	press(m, "esc")
 	assert.Equal(t, viewOverview, m.nav.view)
 	assert.Equal(t, "backups", activityChips[m.nav.chip], "the chip is given back")
 }
 
-// On the smallest console, Needs you with a line to act on draws that line.
-func TestNeedsYouDrawsALineOnTheSmallestConsole(t *testing.T) {
-	m := everyConsole(t, nil)
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 16})
-	beta := summary("beta", "2.0.0", "")
-	beta.NeedsAttention = []domain.OperationRecord{{ID: "op_held", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention}}
-	machine(m, panelSummaries, map[string]ops.Summary{"beta": beta}, nil)
-	assert.Contains(t, stripped(strings.Join(m.needsPane(m.layout().rect(paneNeeds)), "\n")), "update held")
-	assertFits(t, m)
-}
-
-// A summary whose last read failed is not current: Needs you lists nothing
-// from it, while the matrix says it is not current.
-func TestNeedsYouListsNothingFromASummaryNotCurrent(t *testing.T) {
+// A summary whose last read failed is not current: nothing is offered from it,
+// and its detail says so.
+func TestNothingIsOfferedFromASummaryNotCurrent(t *testing.T) {
 	m := everyConsole(t, nil)
 	beta := summary("beta", "2.0.0", "2.1.0")
 	beta.NeedsAttention = []domain.OperationRecord{{ID: "op_held", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention}}
 	machine(m, panelSummaries, map[string]ops.Summary{"beta": beta}, nil)
-	require.Len(t, m.listRows(needsList), 2)
+	require.Contains(t, previewText(m), "2.1.0 is ready to install")
 	machine(m, panelSummaries, map[string]ops.Summary{"beta": beta}, map[string]error{"beta": errors.New("state locked")})
-	assert.Empty(t, m.listRows(needsList))
-	assert.Contains(t, rowText(m, "beta"), "not current: state locked")
+	assert.Contains(t, previewText(m), "not current: state locked")
+	assert.NotContains(t, previewText(m), "is ready to install")
+	assert.Contains(t, rowText(m, "beta"), "!  beta", "marked for a look")
 }
 
-// On a short console the activity pane, focused, takes from Needs you the
-// room to draw a line Enter can open.
-func TestAShortConsoleDrawsALineInTheFocusedPane(t *testing.T) {
-	for _, c := range []struct {
-		h       int
-		running bool
-	}{{16, false}, {17, false}, {18, true}} {
-		t.Run(fmt.Sprintf("80x%d running %t", c.h, c.running), func(t *testing.T) {
-			shortConsoleDrawsALine(t, c.h, c.running)
+// On the smallest console the list still draws its names and rows, and Enter the
+// row's detail with its buttons.
+func TestTheSmallestConsoleDrawsARowAndItsButtons(t *testing.T) {
+	for _, size := range [][2]int{{60, 16}, {80, 16}, {80, 19}, {80, 20}, {110, 16}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m := everyConsole(t, nil)
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			beta := summary("beta", "2.0.0", "")
+			beta.NeedsAttention = []domain.OperationRecord{{ID: "op_held", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention}}
+			machine(m, panelSummaries, map[string]ops.Summary{"beta": beta}, nil)
+			assert.Contains(t, rowText(m, "beta"), "2.0.0")
+			assertFits(t, m)
+			press(m, "enter")
+			assert.Contains(t, shown(m), "[› Open it  enter]")
+			assert.Contains(t, shown(m), "update held")
+			assertFits(t, m)
 		})
 	}
-}
-
-// shortConsoleDrawsALine is the test at height h, with an operation running,
-// whose head lines over the journal take room too, where running.
-func shortConsoleDrawsALine(t *testing.T, h int, running bool) {
-	m := everyConsole(t, nil)
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: h})
-	beta := summary("beta", "2.0.0", "")
-	beta.NeedsAttention = []domain.OperationRecord{{ID: "op_held", Type: domain.OpTypeUpdate, Status: domain.StatusManualIntervention}}
-	machine(m, panelSummaries, map[string]ops.Summary{"beta": beta}, nil)
-	journal := []domain.OperationRecord{{ID: "op_u", Type: domain.OpTypeUpdate, Status: domain.StatusSucceeded, StartedAt: at(time.Hour)}}
-	if running {
-		journal = append(journal, domain.OperationRecord{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusRunning,
-			StartedAt: at(time.Minute)})
-	}
-	machine(m, panelAllHistory, map[string]ops.History{"alpha": {Operations: journal}}, nil)
-	press(m, "tab")
-	require.Equal(t, paneNeeds, m.focused())
-	assert.Contains(t, stripped(strings.Join(m.needsPane(m.layout().rect(paneNeeds)), "\n")), "update held", "80x%d", h)
-	press(m, "tab")
-	require.Equal(t, paneOps, m.focused())
-	pane := stripped(strings.Join(m.opsPane(m.layout().rect(paneOps)), "\n"))
-	assert.Contains(t, pane, "OPERATION", "80x%d: the journal's header", h)
-	assert.Regexp(t, `\n│ *\S* *(update|restart) +alpha`, pane, "80x%d: the journal's row", h)
-	assertFits(t, m)
 }
 
 // A filter on every installation's rows is set aside when a row opens in its
@@ -544,11 +483,11 @@ func TestARowOpenedFromAFilterIsShownInItsInstallation(t *testing.T) {
 	machine(m, panelAllStatus, statuses, nil)
 	m.nav.filter[int(viewServices)] = "beta"
 	require.Len(t, m.listRows(int(viewServices)), 2)
-	press(m, "enter")
+	press(m, "o")
 	require.Equal(t, "beta", m.selected)
 	answer(m, panelStatus, statuses["beta"], nil)
 	assert.Len(t, m.listRows(int(viewServices)), 2, "beta's services, though no row names beta")
-	press(m, "esc")
+	presses(m, "esc", "esc")
 	require.Empty(t, m.selected)
 	assert.Equal(t, "beta", m.nav.filter[int(viewServices)], "the filter is given back")
 }
@@ -560,18 +499,18 @@ func TestAStatusNotCurrentIsNotDrawn(t *testing.T) {
 	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
 	machine(m, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", InstallationID: "inst_alpha",
 		Services: []ports.ServiceState{svcDown}}}, nil)
-	require.Contains(t, rowText(m, "alpha"), "worker down")
+	require.Contains(t, rowText(m, "alpha"), "0 of 1 up")
 	k := panelKey{"", panelAllStatus}
 	m.Update(consoleTickMsg(consoleClock))
 	require.True(t, m.observation(k).pending)
 	m.Update(slotExpiredMsg(m.observation(k).slot))
-	assert.NotContains(t, rowText(m, "alpha"), "worker down", "a read that failed as a whole")
+	assert.NotContains(t, rowText(m, "alpha"), "of 1 up", "a read that failed as a whole")
 
 	other := everyConsole(t, nil)
 	machine(other, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
 	machine(other, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", InstallationID: "inst_old",
 		Services: []ports.ServiceState{svcDown}}}, nil)
-	assert.NotContains(t, rowText(other, "alpha"), "worker down", "another installation's status")
+	assert.NotContains(t, rowText(other, "alpha"), "of 1 up", "another installation's status")
 }
 
 // One status read that outlives its time does not keep the next waiting.
@@ -602,16 +541,6 @@ func TestAStatusReadThatHangsLetsTheNextBeRead(t *testing.T) {
 	}
 }
 
-// Needs you filtered to nothing says so, not that nothing needs you.
-func TestNeedsYouFilteredToNothingSaysSo(t *testing.T) {
-	m := everyConsole(t, nil)
-	machine(m, panelSummaries, map[string]ops.Summary{"beta": summary("beta", "2.0.0", "2.1.0")}, nil)
-	m.nav.filter[needsList] = "zzz"
-	pane := stripped(strings.Join(m.needsPane(m.layout().rect(paneNeeds)), "\n"))
-	assert.Contains(t, pane, "no row matches the filter")
-	assert.NotContains(t, pane, "nothing needs you")
-}
-
 // A review opened from every installation reads that installation's status
 // for what it keeps; failed, ctrl+p offers that installation's commands.
 func TestAReviewFromEveryInstallationIsOfItsInstallation(t *testing.T) {
@@ -620,8 +549,7 @@ func TestAReviewFromEveryInstallationIsOfItsInstallation(t *testing.T) {
 	m := everyConsole(t, f)
 	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "1.1.0")}, nil)
 	machine(m, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", CurrentRelease: release("1.0.0")}}, nil)
-	press(m, "tab")
-	drain(m, m.key("enter"))
+	drain(m, m.key("u"))
 	require.NotNil(t, m.acting)
 	assert.Contains(t, stripped(strings.Join(m.reviewLines(100), "\n")), "it keeps 1.0.0", "alpha's status")
 

@@ -1,40 +1,40 @@
-▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0  ↑ 0.27.0                                                       ●  r refresh
-╭─ Installations ────────────────╮▸ All installations  2 on web-1                                     sort age · 2 of 2
-│▌≡ All installations  2         │ Overview 2 ✗1   Services 3 ✗1   Releases ↑1  [Backups !1]  Activity
-│▌  1 needs you · 1 old backup   │[Back up now  b] [Restore  e] [Verify  v] [Copy id  y] [⋯ More  ctrl+p]
-│────────────────────────────────│╭─ ▸ Backups ────────────────────────────────────────────────────────────────────────╮
-│ ✓ alpha                        ││   INSTALLATION  NEWEST BACKUP  AGE    SIZE                                         │
-│   1.0.0                        ││▌! alpha         bkp_old        ! 3 d  4MiB                                         │
-│ ✗ beta                         ││ · beta          none listed    —      —                                            │
-│   2.0.0 → 2.1.0 · worker down  ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ row  b back up  enter open  tab next pane  / filter  1–5 tabs  ctrl+p commands  ? all keys
+                           │
+  ▬ ▬ morzer               │  Backups
+  web-1                    │
+                           │     Name                Age             Newest backup                                Size
+  All installations      2 │› !  alpha               3 d             bkp_old                                     4 MiB
+    Overview         ✗ ! 2 │  ·  beta                —               none listed                                     —
+    Services           ✗ 3 │
+    Releases             ↑ │
+▌   Backups              ! │
+    Activity               │
+                           │
+  ! alpha                  │
+  ✗ beta                   │
+                           │
+  morzer          ↑ 0.26.0 │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  alpha
+                           │  older than its policy allows
+                           │
+                           │  Newest    Nov 30 12:31, 3 d ago
+                           │  Size      4 MiB
+                           │
+                           │  bkp_old
+                           │
+                           │
+                           │  [  Back up now      b]  [  Verify it        v]  [  Restore it       e]
+                           │
+                           │  [  Copy its id      y]  [  Open it          o]
+                           │
+                           │
+                           │
+                           │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys

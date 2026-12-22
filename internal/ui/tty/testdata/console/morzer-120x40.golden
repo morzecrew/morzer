@@ -1,0 +1,40 @@
+                           │
+  ▬ ▬ morzer               │  morzer
+  web-1                    │
+                           │› ↑  Version             0.26.0          0.27.0 is out
+  All installations      2 │  ·  Theme               system
+    Overview         ✗ ! 2 │
+    Services           ✗ 3 │
+    Releases             ↑ │
+    Backups              ! │
+    Activity               │
+                           │
+  ! alpha                  │
+  ✗ beta                   │
+                           │
+▌ morzer          ↑ 0.26.0 │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  morzer
+                           │  0.27.0 is published
+                           │
+                           │  Runs      0.26.0
+                           │  Services  keep running
+                           │  Then      this console starts again where it is
+                           │
+                           │
+                           │  [  Update morzer              u]  [  Check for a newer one      c]
+                           │
+                           │  [  Copy the version           y]
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys

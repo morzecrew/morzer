@@ -1,24 +1,24 @@
-▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0                         ●  r refresh
-▸ demo                                                                   2 of 2
- Overview  [Services 2 ✗1]  Releases   Backups 2   Activity   Fleet 0
-[Restart web  R] [Full log  l] [⋯ More  ctrl+p]
-╭─ ▸ Services ─────────────────────────────────────────────────────────────────╮
-│   SERVICE  STATE             STATUS                                          │
-│▌✓ web      running, healthy                                                  │
-│ ✗ worker   exited (0)                                                        │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-╰──────────────────────────────────────────────────────────────────────────────╯
- ↑↓ row  R restart  enter open  tab next pane  / filter  1–6 tabs  esc all  ctr…
+  ▬ ▬ morzer   demo › Services                                          0.26.0
+
+     Name                State             Status
+› ●  web                 running, healthy
+  ✗  worker              exited (0)
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  web   running, healthy
+
+  [  Restart web       R]  [  Read its log      l]
+
+
+
+  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys

@@ -741,16 +741,6 @@ func (m *consoleModel) runChip() string {
 		"  " + m.keyHint("o", "open")
 }
 
-// runRail is what the run's installation's rail row says while it goes.
-func (m *consoleModel) runRail() string {
-	r := m.run
-	what := strings.ToLower(r.words()[0])
-	if n := r.counted(); n != "" {
-		what += " " + m.g().dot + " " + n
-	}
-	return m.palette.Accent(m.spinner()) + " " + m.palette.Text(what)
-}
-
 // runRow is the run as Activity's first row while it goes (row 16).
 func (m *consoleModel) runRow() (row, bool) {
 	r := m.run
@@ -920,24 +910,6 @@ func (m *consoleModel) runBox() drawnBox {
 		body = body[at-rows : at]
 	}
 	return m.boxed(w, title, false, append(append(head, m.fit(body, inner, rows)...), "", ""), bs, footer)
-}
-
-// pressLine is buttons a cell apart, and the columns each takes.
-func (m *consoleModel) pressLine(bs []button) (string, [][2]int) {
-	var b strings.Builder
-	var spans [][2]int
-	x := 0
-	for i, bt := range bs {
-		if i > 0 {
-			b.WriteString(" ")
-			x++
-		}
-		s := m.press(bt)
-		spans = append(spans, [2]int{x, x + ui.Width(s)})
-		x += ui.Width(s)
-		b.WriteString(s)
-	}
-	return b.String(), spans
 }
 
 // runStatus is the panel's status line (row 14).

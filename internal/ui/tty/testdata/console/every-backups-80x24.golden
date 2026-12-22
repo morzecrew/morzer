@@ -1,24 +1,24 @@
-▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0  ↑ 0.27.0               ●  r refresh
-▸ All installations  2 on web-1                               sort age · 2 of 2
- Overview 2 ✗1   Services 3 ✗1   Releases ↑1  [Backups !1]  Activity
-[Back up now  b] [Restore  e] [Verify  v] [Copy id  y] [⋯ More  ctrl+p]
-╭─ ▸ Backups ──────────────────────────────────────────────────────────────────╮
-│   INSTALLATION  NEWEST BACKUP  AGE    SIZE                                   │
-│▌! alpha         bkp_old        ! 3 d  4MiB                                   │
-│ · beta          none listed    —      —                                      │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-╰──────────────────────────────────────────────────────────────────────────────╯
- ↑↓ row  b back up  enter open  tab next pane  / filter  1–5 tabs  ctrl+p comma…
+  ▬ ▬ morzer   Backups                                                ↑ 0.26.0
+
+     Name                Age             Newest backup                    Size
+› !  alpha               3 d             bkp_old                         4 MiB
+  ·  beta                —               none listed                         —
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  alpha   older than its policy allows
+
+  [  Back up now      b]  [  Verify it        v]  [  Restore it       e]
+
+  [  Copy its id      y]  [  Open it          o]
+
+  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys

@@ -1,40 +1,40 @@
-▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0                                                                 ●  r refresh
-╭─ Installations ────────────────╮▸ demo                                                              sort age · 2 of 2
-│ ≡ All installations  1         │ Overview   Services 2 ✗1   Releases   Backups 2  [Activity]  Fleet 0
-│   1 needs you                  │[Copy id  y] [⋯ More  ctrl+p]
-│────────────────────────────────│╭─ ▸ Activity ───────────────────────────────────────────────────────────────────────╮
-│▌✗ demo                         ││   OPERATION    RESULT                     WHEN                                     │
-│▌  — · worker down              ││▌✓ backup demo  in 3h00m                   today 09:31                              │
-│                                ││ ✓ update demo  1.1.0 → 1.2.0 · in 26h00m  yesterday 10:31                          │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ row  enter open  tab next pane  / filter  1–6 tabs  esc all  ctrl+p commands  ? all keys
+                           │
+  ▬ ▬ morzer               │  Activity   [All]  Running   Updates   Backups   Failed
+  web-1                    │
+                           │› ✓  backup                                                                    today 09:31
+  demo                   ✗ │  ✓  update              1.1.0 → 1.2.0                                     yesterday 10:31
+    Overview               │
+    Services           ✗ 2 │
+    Releases               │
+    Backups              2 │
+▌   Activity               │
+    Fleet                  │
+                           │
+  morzer            0.26.0 │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Backup                                                                         succeeded
+                           │  today 09:31
+                           │
+                           │
+                           │  op_2
+                           │
+                           │
+                           │  [  Copy its id      y]
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ← → column   ↑↓ row   enter buttons   [ ] filter   / find   ctrl+p commands   ? keys

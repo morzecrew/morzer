@@ -1,0 +1,27 @@
+                           │                                                                               │
+  ▬ ▬ morzer               │  morzer                                                                       │ morzer
+  web-1                    │                                                                               │ 0.27.0 is published
+                           │› ↑  Version             0.26.0          0.27.0 is out                         │
+  All installations      2 │  ·  Theme               system                                                │ Runs      0.26.0
+    Overview         ✗ ! 2 │                                                                               │ Services  keep running
+    Services           ✗ 3 │                                                                               │ Then      this console starts again where it is
+    Releases             ↑ │                                                                               │
+    Backups              ! │                                                                               │
+    Activity               │                                                                               │ [  Update morzer              u]
+                           │                                                                               │
+  ! alpha                  │                                                                               │ [  Check for a newer one      c]
+  ✗ beta                   │                                                                               │
+                           │                                                                               │ [  Copy the version           y]
+▌ morzer          ↑ 0.26.0 │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys

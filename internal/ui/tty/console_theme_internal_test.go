@@ -78,11 +78,9 @@ func TestASavedThemeTheTerminalCannotPaintIsSaidOnce(t *testing.T) {
 	assert.Equal(t, theme.ThemeDark, m.choice)
 	assert.Nil(t, m.View().BackgroundColor)
 	assert.Contains(t, shown(m), "the dark theme needs 256 colours; this terminal has 16")
-	assert.Equal(t, 2, m.layout().top, "said under the header")
 
 	m.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
 	assert.NotContains(t, shown(m), "needs 256 colours")
-	assert.Equal(t, 1, m.layout().top)
 
 	m = themedConsole(t, colorprofile.NoTTY, saved(theme.ThemeLight), nil)
 	assert.Contains(t, shown(m), "the light theme needs 256 colours; colour is off")

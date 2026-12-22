@@ -5,13 +5,11 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
-	"github.com/morzecrew/morzer/internal/ui"
 	"github.com/morzecrew/morzer/internal/ui/views"
 )
 
@@ -25,20 +23,16 @@ func fleetRow(product, id string, sig ops.FleetSignature, running int) ops.Fleet
 	}
 }
 
-// tableLine is the table's part of the one screen line naming what: right of
-// the rail, where the rail is drawn, and left of the preview.
-func tableLine(t *testing.T, view, what string) string {
+// tableLine is the list's line naming what: right of the places, where they are
+// drawn, and left of the detail beside it.
+func tableLine(t *testing.T, m *consoleModel, what string) string {
 	t.Helper()
-	rail := strings.Contains(view, " Installations "+unicodeGlyphs.h)
-	for _, l := range strings.Split(view, "\n") {
-		if rail {
-			l = ansi.Cut(l, railW, ui.Width(l))
-		}
-		if left, _, _ := strings.Cut(l, "││"); strings.Contains(left, what) {
-			return left
+	for _, l := range strings.Split(columnText(m, paneTable), "\n") {
+		if strings.Contains(l, what) {
+			return l
 		}
 	}
-	require.Failf(t, "no row names it", "%q is not in:\n%s", what, view)
+	require.Failf(t, "no row names it", "%q is not in:\n%s", what, columnText(m, paneTable))
 	return ""
 }
 
@@ -60,7 +54,7 @@ func TestNoMissingStaleOrInvalidFleetRowIsShownHealthy(t *testing.T) {
 	m := newTestConsole(t, 160, 60, nil)
 	listed(m, entries("demo"), nil)
 	press(m, "6")
-	assert.Contains(t, shown(m), "not read: r reads the fleet's rows off this installation's targets",
+	assert.Contains(t, shown(m), "not read yet: f reads the rows on this installation's targets",
 		"opening the panel reads nothing (decision 15)")
 	m.readPanel(panelFleet)
 
@@ -81,9 +75,8 @@ func TestNoMissingStaleOrInvalidFleetRowIsShownHealthy(t *testing.T) {
 		Rows: []ops.FleetRowStatus{verified, stale, absent, forged, unsigned, broken},
 	}, nil)
 
-	view := shown(m)
-	assert.Contains(t, tableLine(t, view, "alpha"), "2/2 up")
-	assert.Contains(t, tableLine(t, view, "wiki"), "(stale)", "a stale row says so beside its health")
+	assert.Contains(t, tableLine(t, m, "alpha"), "2/2 up")
+	assert.Contains(t, tableLine(t, m, "wiki"), "(stale)", "a stale row says so beside its health")
 	// The rest by their rows, whose names a narrow column may cut.
 	for _, r := range m.listRows(int(viewFleet)) {
 		if r.label == "alpha" || r.label == "wiki" {
@@ -102,7 +95,7 @@ func TestNoMissingStaleOrInvalidFleetRowIsShownHealthy(t *testing.T) {
 	// A narrow terminal gives the health less room, and the stale mark
 	// still stands beside it.
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 60})
-	assert.Contains(t, tableLine(t, shown(m), "wiki"), "(stale)", "a narrow table dropped the stale mark")
+	assert.Contains(t, tableLine(t, m, "wiki"), "(stale)", "a narrow table dropped the stale mark")
 }
 
 // Without a roster the panel says it can authenticate nothing, on every read.

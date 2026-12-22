@@ -8,20 +8,19 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
-	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
-// The button row under the tabs (spec 0085 §5.2, rows 6 and 7): what the
-// tab and its chosen row can do, each with its key. A command is reviewed
-// as the palette reviews it; a button with nothing to act on is not drawn.
+// The detail's buttons (spec 0086 row 9): what can be done with the row under
+// the cursor, each with its key. A command is reviewed as the palette reviews
+// it; a button with nothing to act on is not drawn.
 
-// button is one button: what it says, its key and the verb the status bar
-// gives that key, and what pressing it does. want is the command a button
-// reviews, so the palette can name the key beside it. main is the one drawn on
-// the accent: the tab's own action, or in a box the one Enter presses. unlit is
-// that one's key in a box while Enter presses another; over is the pointer on it.
+// button is one button: what it says, its key, and what pressing it does. want
+// is the command a button reviews, so the palette can name the key beside it.
+// main is the one Enter presses, drawn on the accent. unlit is that one's key in
+// a box while Enter presses another; over is the pointer on it.
 type button struct {
-	label, key, verb  string
+	label, key        string
 	unlit             string
 	main, faint, over bool
 	press             func() tea.Cmd
@@ -33,179 +32,341 @@ func argsAre(args ...string) func(ConsoleAction) bool {
 	return func(a ConsoleAction) bool { return !a.CopyOnly && slices.Equal(a.Args, args) }
 }
 
-// buttons are the shown tab's buttons, ctrl+p's last.
+// buttons are those of the row under the cursor.
 func (m *consoleModel) buttons() []button {
 	if m.settingUp != nil {
 		return nil
 	}
-	var out []button
-	sym := m.palette.Symbols
-	st, ok := m.status()
-	installed := ok && st.CurrentRelease != nil && m.selected != ""
-	product := m.selected
-	row, chosen := m.currentRow(int(m.nav.view))
-	if every := m.selected == "" && chosen; every && m.nav.view != viewOverview && m.nav.view != viewActivity {
-		// A row of every installation's acts on its own.
-		product = row.product
-		s, ok := m.summaries().values[product]
-		installed = ok && s.Current != nil
-	}
-	// review is a button that reviews the one command want names.
-	review := func(label, key, verb, filter string, want func(ConsoleAction) bool) {
-		if !installed || m.act.Offer == nil {
-			return
-		}
-		b := button{label: label, key: key, verb: verb, want: want,
-			press: func() tea.Cmd { return m.reviewOf(product, filter, want) }}
-		if _, ok := m.going(); ok {
-			// One at a time (row 17): drawn faint, and pressed, reviewOf
-			// says which runs.
-			b.faint = true
-		}
-		out = append(out, b)
-	}
-	other := func(label, key, verb string, press func() tea.Cmd) {
-		out = append(out, button{label: label, key: key, verb: verb, press: press})
-	}
-	copyOf := func(label, line string) {
-		other(label, "y", "copy", func() tea.Cmd { return m.copyLine(line) })
+	r, ok := m.currentRow(m.listID())
+	if !ok {
+		return m.viewButtons()
 	}
 	switch m.nav.view {
+	case viewMorzer:
+		return m.managerButtons(r)
 	case viewOverview:
-		if !installed {
-			break
-		}
-		if s := st.StagedRelease; s != nil {
-			v := s.Version.String()
-			review(sym.Update+" Update to "+v, "u", "update", "update to "+v, argsAre("update", "--to="+v))
-		}
-		review("Back up now", "b", "back up", "backup", argsAre("backup"))
-		if r := st.PreviousRelease; r != nil {
-			v := r.Version.String()
-			review("Roll back to "+v, "z", "roll back", "rollback to "+v, argsAre("rollback", "--to="+v))
-		}
-		if svc := onlyService(st); svc != "" {
-			review("Restart "+svc, "R", "restart", "restart "+svc, func(a ConsoleAction) bool { return a.Service == svc })
-		}
-	case viewServices:
-		svc, ok := m.cursorService()
-		if !ok || svc.OneOff {
-			break
-		}
-		name := svc.Name
-		review("Restart "+name, "R", "restart", "restart "+name, func(a ConsoleAction) bool { return a.Service == name })
 		if m.selected == "" {
-			other("Full log", "l", "log", func() tea.Cmd { return m.openLogIn(svc) })
-		} else {
-			other("Full log", "l", "log", m.openServiceLog)
+			return m.installationButtons(r.product)
 		}
-		if svc.Image != "" {
-			copyOf("Copy image", svc.Image)
-		}
-	case viewReleases:
-		if chosen && row.key == managerKey {
-			// morzer's own (row 34, §5.8).
-			if m.managerNewer() != "" && m.act.Offer != nil {
-				b := button{label: sym.Update + " Update morzer", key: "u", verb: "update", want: isSelfUpdate, press: m.updateMorzer}
-				_, b.faint = m.going()
-				out = append(out, b)
-			}
-			if m.reads.Manager != nil {
-				other("Check for a newer morzer", "c", "check", func() tea.Cmd { return m.checkManager(true) })
-			}
-			break
-		}
-		download := func() {
-			if ch := m.channelOf(product); ch != "" {
-				review(sym.Download+" Download "+ch, "u", "download", "download "+ch, argsAre("update", "--stage"))
-			}
-		}
-		switch v, newer := m.newerRelease(product); {
-		case m.selected != "":
-			if chosen && row.key == foundKey(product) {
-				download()
-			}
-		case newer:
-			review(sym.Update+" Update to "+v, "u", "update", "update to "+v, argsAre("update", "--to="+v))
-		case chosen:
-			download()
-		}
-		if e, ok := m.chosenRelease(); ok && installed {
-			switch v, current := e.Version.String(), st.CurrentRelease.Version; {
-			case current.LessThan(e.Version):
-				review(sym.Update+" Update to "+v, "u", "update", "update to "+v, argsAre("update", "--to="+v))
-			case e.Version.LessThan(current):
-				review("Roll back to "+v, "u", "roll back", "rollback to "+v, argsAre("rollback", "--to="+v))
-			}
-		}
-		if m.selected != "" {
-			review("Check for updates", "c", "check", "check for updates", argsAre("update", "--check"))
-		} else if m.act.Offer != nil && len(m.checkable()) > 0 {
-			other("Check every installation", "c", "check", m.checkEvery)
-			if _, going := m.going(); going {
-				// One at a time (row 17), drawn as every button that
-				// would start a run is.
-				out[len(out)-1].faint = true
-			}
-		}
-	case viewBackups:
-		review("Back up now", "b", "back up", "backup", argsAre("backup"))
-		id := ""
-		switch s, ok := m.statusOf(row.product); {
-		case chosen && m.selected != "":
-			id = row.key
-		case chosen && ok && s.LastBackup != nil:
-			// Every installation's: its newest backup.
-			id = s.LastBackup.ID
-		}
-		if id != "" {
-			// Row 7: e restores the chosen backup, once its field is
-			// typed (row 37); v verifies it, with no review (row 32).
-			review("Restore", "e", "restore", "restore "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Confirm != "" })
-			review("Verify", "v", "verify", "verify "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Direct })
-			copyOf("Copy id", id)
-		}
-	case viewActivity:
-		row, ok := m.currentRow(int(viewActivity))
-		switch {
-		case ok && row.key == runRowKey:
-			other("Open the run", "o", "open", m.openRun)
-		case ok:
-			_, id, _ := strings.Cut(row.key, "/")
-			copyOf("Copy id", id)
-		}
-	case viewFleet:
-		if m.selected != "" {
-			other("Read the rows again", "f", "read", func() tea.Cmd { return m.request(panelFleet) })
-		}
-		if row, ok := m.currentRow(int(viewFleet)); ok {
-			copyOf("Copy row", stripped(strings.Join(row.cells, "  ")))
+		return m.overviewButtons(r)
+	}
+	return m.viewButtons()
+}
+
+// pressable are the buttons a key presses from any column: the row's, and on an
+// installation's Overview its release's too, whatever row is chosen, so u, b, z
+// and c do there what they always did.
+func (m *consoleModel) pressable() []button {
+	if !m.fits() || !m.placesFit() && m.focused() == paneRail {
+		// Not drawn: the console needs more room, or the places are over
+		// the row they act on.
+		return nil
+	}
+	out := m.buttons()
+	if m.settingUp != nil || m.nav.view != viewOverview || m.selected == "" {
+		return out
+	}
+	more := m.releaseButtons()
+	if st, ok := m.status(); ok {
+		if svc := onlyService(st); svc != "" {
+			more = append(more, m.restartButton(svc)...)
 		}
 	}
-	// The tab's own action is its first, but a copy or one that waits.
-	if len(out) > 0 && out[0].key != "y" && !out[0].faint {
-		out[0].main = true
+	return append(slices.Clone(out), more...)
+}
+
+// commandButton is a button that reviews the one command want names, none where
+// the installation has no release or the console only observes. One at a time
+// (spec 0085 row 17): faint while a run goes, and pressed, reviewOf says which.
+func (m *consoleModel) commandButton(product, label, key, filter string, want func(ConsoleAction) bool) []button {
+	if m.act.Offer == nil || !m.hasRelease(product) {
+		return nil
 	}
-	more := "⋯ More"
-	if !m.palette.Unicode {
-		more = "... More"
+	b := button{label: label, key: key, want: want, press: func() tea.Cmd { return m.reviewOf(product, filter, want) }}
+	_, b.faint = m.going()
+	return []button{b}
+}
+
+// hasRelease says product runs one, as its status or its summary has it.
+func (m *consoleModel) hasRelease(product string) bool {
+	if product != "" && product == m.selected {
+		st, ok := m.status()
+		return ok && st.CurrentRelease != nil
 	}
-	out = append(out, button{label: more, key: "ctrl+p", verb: "commands", press: m.openAct})
-	// What does not fit goes, the last first; More stays, with every
-	// command behind it.
-	for len(out) > 1 && buttonsWidth(m, out) > m.mainWidth() {
-		out = slices.Delete(out, len(out)-2, len(out)-1)
+	s, ok := m.summaries().values[product]
+	return ok && s.Current != nil
+}
+
+func (m *consoleModel) copyButton(label, line string) []button {
+	return []button{{label: label, key: "y", press: func() tea.Cmd { return m.copyLine(line) }}}
+}
+
+func (m *consoleModel) restartButton(svc string) []button {
+	return m.commandButton(m.selected, "Restart "+svc, "R", "restart "+svc, func(a ConsoleAction) bool { return a.Service == svc })
+}
+
+func (m *consoleModel) checkButton() []button {
+	return m.commandButton(m.selected, "Check for updates", "c", "check for updates", argsAre("update", "--check"))
+}
+
+func (m *consoleModel) backupButton(product string) []button {
+	return m.commandButton(product, "Back up now", "b", "backup", argsAre("backup"))
+}
+
+// newerButton updates product to the newer release it holds, or downloads what
+// its channel points at.
+func (m *consoleModel) newerButton(product string) []button {
+	if v, ok := m.newerRelease(product); ok {
+		return m.commandButton(product, "Update to "+v, "u", "update to "+v, argsAre("update", "--to="+v))
+	}
+	return m.downloadButton(product)
+}
+
+func (m *consoleModel) downloadButton(product string) []button {
+	ch := m.channelOf(product)
+	if ch == "" {
+		return nil
+	}
+	return m.commandButton(product, "Download "+ch, "u", "download "+ch, argsAre("update", "--stage"))
+}
+
+// releaseButtons are the Release row's of the installation chosen.
+func (m *consoleModel) releaseButtons() []button {
+	st, ok := m.status()
+	if !ok {
+		return nil
+	}
+	var out []button
+	if s := st.StagedRelease; s != nil {
+		v := s.Version.String()
+		out = m.commandButton(m.selected, "Update to "+v, "u", "update to "+v, argsAre("update", "--to="+v))
+	} else if _, found := m.newestFound(m.selected); found {
+		out = m.downloadButton(m.selected)
+	}
+	if r := st.PreviousRelease; r != nil {
+		v := r.Version.String()
+		out = append(out, m.commandButton(m.selected, "Roll back to "+v, "z", "rollback to "+v, argsAre("rollback", "--to="+v))...)
+	}
+	out = append(out, m.checkButton()...)
+	return append(out, m.backupButton(m.selected)...)
+}
+
+// overviewButtons are those of a row of an installation's Overview.
+func (m *consoleModel) overviewButtons(r row) []button {
+	other := func(label, key string, press func() tea.Cmd) []button {
+		return []button{{label: label, key: key, press: press}}
+	}
+	logs := other("Read the logs", "l", func() tea.Cmd { return m.showLogs("", "logs") })
+	doctor := other("Run doctor", "d", m.openDoctor)
+	st, _ := m.status()
+	_, of, _ := strings.Cut(r.key, "/")
+	switch overviewKind(r.key) {
+	case rowRelease:
+		if bs := m.releaseButtons(); len(bs) > 0 {
+			return bs
+		}
+		return m.commandsButton()
+	case prefixService:
+		for _, svc := range st.Services {
+			if serviceKey(svc) == of {
+				return m.serviceButtons(m.selected, svc)
+			}
+		}
+		return logs
+	case prefixCheck:
+		return append(logs, doctor...)
+	case rowStatus:
+		return append(doctor, button{label: "Read it again", key: "r", press: m.refresh})
+	case prefixHeld:
+		for _, rec := range st.NeedsAttention {
+			if rec.ID == of && rec.Remedy != "" {
+				logs = append(logs, m.copyButton("Copy what clears it", rec.Remedy)...)
+			}
+		}
+		return append(other("Show what it did", "", func() tea.Cmd {
+			m.push(r.label)
+			m.drillToOperation(m.selected + "/" + of)
+			return m.readVisible(false)
+		}), logs...)
+	case prefixProblem:
+		return append(doctor, logs...)
+	case rowStopped, rowUnset:
+		return m.commandsButton()
+	case rowBackup:
+		out := m.backupButton(m.selected)
+		if b := st.LastBackup; b != nil {
+			out = append(out, m.backupButtons(b.ID)...)
+		}
+		return out
+	case rowConfig:
+		return other("Compare again", "", m.refresh)
+	case rowDoctor:
+		if _, ok := m.peek(panelKey{m.selected, panelDoctor}).value.(ops.DoctorReport); ok {
+			return other("Run it again", "d", m.openDoctor)
+		}
+		return doctor
+	case rowChannel:
+		if bs := m.checkButton(); len(bs) > 0 {
+			return bs
+		}
+		return m.commandsButton()
+	case rowAbout:
+		if st.InstallationID == "" {
+			return m.copyButton("Copy its name", m.selected)
+		}
+		return m.copyButton("Copy its id", st.InstallationID)
+	}
+	return nil
+}
+
+// commandsButton opens the palette, where a row's own commands are typed.
+func (m *consoleModel) commandsButton() []button {
+	return []button{{label: "Commands", key: "ctrl+p", press: m.openAct}}
+}
+
+// serviceButtons are a service's of product, in Services and on the Overview.
+func (m *consoleModel) serviceButtons(product string, svc ports.ServiceState) []button {
+	var out []button
+	if !svc.OneOff {
+		name := svc.Name
+		out = m.commandButton(product, "Restart "+name, "R", "restart "+name, func(a ConsoleAction) bool { return a.Service == name })
+		out = append(out, button{label: "Read its log", key: "l", press: func() tea.Cmd {
+			if m.selected == "" {
+				return m.openLogIn(svc)
+			}
+			cmd := m.showLogs(name, name)
+			m.nav.list(int(viewServices)).key, m.nav.logRow = serviceKey(svc), serviceKey(svc)
+			return cmd
+		}})
+	}
+	if svc.Image != "" {
+		out = append(out, m.copyButton("Copy its image", svc.Image)...)
+	}
+	if len(out) == 0 {
+		out = m.copyButton("Copy its name", svc.Name)
 	}
 	return out
 }
 
-// buttonsWidth is the cells bs take on their line, a cell apart.
-func buttonsWidth(m *consoleModel, bs []button) int {
-	w := len(bs) - 1
-	for _, b := range bs {
-		w += ui.Width(m.press(b))
+// backupButtons are a backup's of the installation chosen: verify it, with no
+// review (spec 0085 row 32), and restore it, once its field is typed (row 37).
+func (m *consoleModel) backupButtons(id string) []button {
+	out := m.commandButton(m.selected, "Verify it", "v", "verify "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Direct })
+	out = append(out, m.commandButton(m.selected, "Restore it", "e", "restore "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Confirm != "" })...)
+	return append(out, m.copyButton("Copy its id", id)...)
+}
+
+// openButton opens a row of every installation's in its installation.
+func (m *consoleModel) openButton() []button {
+	return []button{{label: "Open it", key: m.openKey(), press: m.openRow}}
+}
+
+// viewButtons are the buttons of a row of Services, Releases, Backups, Activity
+// or Fleet, or of the view where it has none.
+func (m *consoleModel) viewButtons() []button {
+	row, chosen := m.currentRow(m.listID())
+	every := m.selected == ""
+	switch m.nav.view {
+	case viewServices:
+		if m.nav.logs {
+			return m.logButtons()
+		}
+		svc, ok := m.cursorService()
+		if !ok {
+			return nil
+		}
+		out := m.serviceButtons(row.product, svc)
+		if every {
+			out = append(out, m.openButton()...)
+		}
+		return out
+	case viewReleases:
+		if every {
+			var out []button
+			if chosen {
+				out = m.newerButton(row.product)
+			}
+			if m.act.Offer != nil && len(m.checkable()) > 0 {
+				_, going := m.going()
+				out = append(out, button{label: "Check every one", key: "c", press: m.checkEvery, faint: going})
+			}
+			if chosen {
+				out = append(out, m.openButton()...)
+			}
+			return out
+		}
+		var out []button
+		st, _ := m.status()
+		if e, ok := m.chosenRelease(); ok && st.CurrentRelease != nil {
+			switch v, current := e.Version.String(), st.CurrentRelease.Version; {
+			case current.LessThan(e.Version):
+				out = m.commandButton(m.selected, "Update to "+v, "u", "update to "+v, argsAre("update", "--to="+v))
+			case e.Version.LessThan(current):
+				out = m.commandButton(m.selected, "Roll back to "+v, "u", "rollback to "+v, argsAre("rollback", "--to="+v))
+			}
+		} else if chosen && row.key == foundKey(m.selected) {
+			out = m.downloadButton(m.selected)
+		}
+		out = append(out, m.checkButton()...)
+		if chosen {
+			out = append(out, m.copyButton("Copy its version", clean(strings.TrimPrefix(row.label, row.product+" ")))...)
+		}
+		return out
+	case viewBackups:
+		if every {
+			// Its installation's, and its newest backup's.
+			if !chosen {
+				return nil
+			}
+			out := m.backupButton(row.product)
+			if s, ok := m.statusOf(row.product); ok && s.LastBackup != nil {
+				id := s.LastBackup.ID
+				out = append(out, m.commandButton(row.product, "Verify it", "v", "verify "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Direct })...)
+				out = append(out, m.commandButton(row.product, "Restore it", "e", "restore "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Confirm != "" })...)
+				out = append(out, m.copyButton("Copy its id", id)...)
+			}
+			return append(out, m.openButton()...)
+		}
+		if !chosen {
+			return m.backupButton(m.selected)
+		}
+		bs := m.backupButtons(row.key)
+		last := len(bs) - 1
+		return append(append(bs[:last:last], m.backupButton(m.selected)...), bs[last])
+	case viewActivity:
+		switch {
+		case !chosen:
+			return nil
+		case row.key == runRowKey:
+			return []button{{label: "Open the run", key: "o", press: m.openRun}}
+		}
+		_, id, _ := strings.Cut(row.key, "/")
+		return m.copyButton("Copy its id", id)
+	case viewFleet:
+		out := []button{{label: "Read the rows", key: "f", press: func() tea.Cmd { return m.request(panelFleet) }}}
+		if chosen {
+			out = append(out, m.copyButton("Copy the row", stripped(strings.Join(row.cells, "  ")))...)
+		}
+		return out
 	}
-	return w
+	return nil
+}
+
+// logButtons are a log's.
+func (m *consoleModel) logButtons() []button {
+	out := []button{{label: "Read it again", key: "l", press: func() tea.Cmd { return m.request(panelLogs) }}}
+	if tail, ok := m.peek(panelKey{m.selected, panelLogs}).value.(logTail); ok && tail.service == m.nav.service {
+		out = append(out, m.copyButton("Copy it", tail.text)...)
+	}
+	return append(out, m.restartIn()...)
+}
+
+// restartIn restarts the service whose log is open.
+func (m *consoleModel) restartIn() []button {
+	if m.nav.service == "" {
+		return nil
+	}
+	return m.restartButton(m.nav.service)
 }
 
 // press is b drawn: faint, the tab's own on the accent, or on the button
@@ -250,13 +411,6 @@ func (m *consoleModel) lit(bs []button, at int) []button {
 	return bs
 }
 
-// buttonsDrawn says the button row is on screen, so its keys press it: not
-// under the setup, nor while the rail alone is drawn, nor below the least
-// size, where only that the console needs more is.
-func (m *consoleModel) buttonsDrawn() bool {
-	return m.fits() && m.settingUp == nil && m.layout().main.w > 0
-}
-
 // onlyService is an installation's one service, where it has only one.
 func onlyService(st ops.Status) string {
 	var names []string
@@ -283,10 +437,4 @@ func (m *consoleModel) chosenRelease() (ops.ReleaseEntry, bool) {
 		}
 	}
 	return ops.ReleaseEntry{}, false
-}
-
-// buttonLine is the buttons, a cell apart, and the columns each takes from
-// the line's start, for a click.
-func (m *consoleModel) buttonLine() (string, [][2]int) {
-	return m.pressLine(m.buttons())
 }

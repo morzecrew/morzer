@@ -15,7 +15,7 @@ import (
 // installation, or one, by name or alias, with tab completion.
 
 // jumpAliases are each tab's alias, in view order.
-var jumpAliases = [viewCount]string{"over", "svc", "rel", "bak", "act", "fleet"}
+var jumpAliases = [viewCount]string{"over", "svc", "rel", "bak", "act", "fleet", "morzer"}
 
 // jumpName is a name the bar takes and where it goes.
 type jumpName struct{ name, to string }
@@ -49,7 +49,7 @@ func (m *consoleModel) jumpTo(v viewKind) {
 	if !m.leaveSetup() {
 		return
 	}
-	m.nav.crumbs, m.nav.opened, m.nav.logs, m.nav.service = nil, false, false, ""
+	m.nav.crumbs, m.nav.logs, m.nav.service = nil, false, ""
 	m.setView(v)
 }
 
@@ -87,10 +87,10 @@ func (m *consoleModel) jump(typed string) (tea.Cmd, string) {
 		return nil, "that begins " + strings.Join(to, ", ")
 	}
 	if product, ok := strings.CutPrefix(to[0], "installation "); ok {
-		return m.railChoose(railItem{product: product}), ""
+		return m.goScope(product), ""
 	}
 	if to[0] == "all installations" {
-		return m.railChoose(railItem{}), ""
+		return m.goScope(""), ""
 	}
 	if m.selected == "" && (to[0] == "doctor" || to[0] == "config") {
 		return nil, "choose an installation first"
@@ -101,14 +101,14 @@ func (m *consoleModel) jump(typed string) (tea.Cmd, string) {
 		return m.openDoctor(), ""
 	case "config":
 		m.jumpTo(viewOverview)
-		m.nav.tab, m.nav.preview = tabConfig, 0
+		m.nav.list(overviewList).key, m.nav.preview = rowConfig, 0
 		return m.readVisible(false), ""
 	}
 	for v := range viewCount {
 		if to[0] != viewNames[v] {
 			continue
 		}
-		if !slices.Contains(m.scopeTabs(), v) {
+		if v != viewMorzer && !slices.Contains(m.scopeTabs(), v) {
 			return nil, viewNames[v] + " is one installation's: choose one first"
 		}
 		m.jumpTo(v)

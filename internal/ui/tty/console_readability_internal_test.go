@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -17,25 +18,26 @@ import (
 // opening is the escape sequence a palette role opens its text with.
 func opening(styled string) string { return strings.SplitN(styled, "x", 2)[0] }
 
-// The status bar's keys are dimmed: the key in the secondary role, what it
-// does in faint, and nothing in the accent, since `?` lists every key at
-// full contrast.
-func TestTheKeyHintsAreDimmed(t *testing.T) {
+// The last row's keys are in the text role and their verbs in the secondary one,
+// with nothing in the accent (spec 0086 row 10); what does not fit goes from the
+// end.
+func TestTheLastRowSaysTheKeysThatWork(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
 	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo"}, nil)
 	p := m.palette
-	require.NotEmpty(t, opening(p.Faint("x")))
 
-	bar := m.statusBar()
+	bar := m.hints()
 	assert.NotContains(t, bar, opening(p.Accent("x")), "a key in the accent")
-	assert.Contains(t, bar, opening(p.Secondary("x"))+"?", "the key in the secondary role")
-	assert.Contains(t, bar, opening(p.Faint("x"))+"all keys", "what it does in faint")
-	assert.Contains(t, m.readState(), opening(p.Faint("x"))+"refresh", "and the header's, at its right")
+	assert.Contains(t, bar, opening(p.Text("x"))+"?")
+	assert.Contains(t, bar, opening(p.Secondary("x"))+"keys")
 
-	foot := m.box(rect{0, 0, 60, 4}, "x", false, nil, m.freshness(m.peek(panelKey{"demo", panelStatus}), m.keyHint("J/K", "scroll")))
-	assert.Contains(t, foot[len(foot)-1], opening(p.Faint("x"))+"scroll", "a pane's keys are dimmed too")
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
+	short := stripped(m.hints())
+	assert.Contains(t, short, "row")
+	assert.NotContains(t, short, "?", "dropped from the end")
+	assertFits(t, m)
 }
 
 // A polled read on schedule says nothing of when it was read, so nothing
@@ -48,17 +50,13 @@ func TestAReadSaysWhenOnlyWhenItIsLate(t *testing.T) {
 	s := shown(m)
 	assert.NotContains(t, s, "read just now")
 	assert.NotContains(t, s, "as of")
-	bar := lineOf(t, s, "r refresh")
-	assert.Contains(t, bar, "●  r refresh", "a steady mark, and no age")
-	assert.NotContains(t, bar, "read ")
 
 	m.now = func() time.Time { return consoleClock.Add(3 * time.Second) }
 	assert.NotContains(t, shown(m), "as of", "under twice the status's two seconds")
 
 	m.now = func() time.Time { return consoleClock.Add(5 * time.Second) }
 	s = shown(m)
-	assert.Contains(t, lineOf(t, s, "r refresh"), "as of 12:31:08  r refresh")
-	assert.Contains(t, s, "as of 12:31:08 · j/k scroll", "the overview's footer")
+	assert.Contains(t, lineOf(t, s, "Overview  "), "as of 12:31:08", "at the list's title")
 
 	m.observation(panelKey{"demo", panelStatus}).pending = true
 	assert.NotContains(t, shown(m), "as of", "a read out for it is not late yet")
@@ -68,28 +66,11 @@ func TestAReadSaysWhenOnlyWhenItIsLate(t *testing.T) {
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
 		{Name: "app", Container: "demo-app-1", State: "running"}}}, nil)
 	m.key("2")
-	m.key("enter")
+	m.key("l")
 	answer(m, panelLogs, logTail{service: "app", text: "up"}, nil)
-	assert.Contains(t, shown(m), "read at 12:31:08 · j/k scroll")
+	assert.Contains(t, shown(m), "read at 12:31:08")
 	m.now = func() time.Time { return consoleClock.Add(time.Minute) }
 	assert.Contains(t, shown(m), "read at 12:31:08", "a log read on request does not grow late")
-}
-
-// A pane's footer keeps only keys the status bar does not show.
-func TestAPaneFooterKeepsOnlyItsOwnKeys(t *testing.T) {
-	m := newTestConsole(t, 140, 40, nil)
-	listed(m, entries("demo"), nil)
-	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
-		{Name: "app", Container: "demo-app-1", State: "running"}}}, nil)
-	// The journal pane is every installation's.
-	m.railChoose(railItem{})
-	s := shown(m)
-	assert.NotContains(t, s, "enter opens")
-	assert.NotContains(t, s, "5 for all")
-	assert.Contains(t, s, "5 all of it", "Activity is 5 under every installation")
-	m.railChoose(railItem{product: "demo"})
-	m.key("2")
-	assert.NotContains(t, shown(m), "enter its log")
 }
 
 // The services table draws an image as its name and tag, and no IMAGE
@@ -117,9 +98,9 @@ func TestTheServicesTableShowsAnImageByNameAndTag(t *testing.T) {
 	answer(n, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
 		{Name: "killswitch", Container: "killswitch", State: "running"}}}, nil)
 	n.key("2")
-	head := lineOf(t, shown(n), "SERVICE")
-	assert.NotContains(t, head, "IMAGE", "no service has an image")
-	assert.Contains(t, head, "STATUS")
+	head := tableLine(t, n, "Name")
+	assert.NotContains(t, head, "Image", "no service has an image")
+	assert.Contains(t, head, "Status")
 }
 
 // One service's log drops the prefix every line of it carries; replicas
@@ -145,7 +126,8 @@ func TestOneServicesLogDropsItsOwnPrefix(t *testing.T) {
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
 		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"}}}, nil)
 	m.key("2")
-	m.key("enter")
+	m.key("l")
 	answer(m, panelLogs, logTail{service: "killswitch", text: "killswitch-1  | killswitch: on\nkillswitch-1  | done\n"}, nil)
-	assert.Contains(t, previewText(m), "Log killswitch killswitch: on done")
+	assert.Contains(t, previewText(m), "killswitch: on done")
+	assert.NotContains(t, previewText(m), "killswitch-1 |")
 }

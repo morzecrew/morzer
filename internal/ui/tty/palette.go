@@ -55,7 +55,7 @@ func (m *consoleModel) paletteRows() []paletteRow {
 	if m.reads.Manager != nil {
 		r := paletteRow{group: "morzer", kind: paletteRead, label: "check for a newer morzer",
 			does: "asks GitHub for the newest morzer; installs nothing", run: func() tea.Cmd { return m.checkManager(true) }}
-		if row, ok := m.currentRow(int(viewReleases)); ok && m.nav.view == viewReleases && row.key == managerKey {
+		if m.nav.view == viewMorzer {
 			r.key = "c"
 		}
 		rows = append(rows, r)
@@ -75,7 +75,7 @@ func (m *consoleModel) paletteRows() []paletteRow {
 		// Row 8: every installation's own group, which the checks add.
 		r := paletteRow{group: "Every installation", kind: paletteRead, label: "check every installation for updates",
 			does: "runs update --check for each installation, one after another; installs nothing", run: m.checkEvery}
-		if slices.ContainsFunc(m.buttons(), func(b button) bool { return b.key == "c" }) {
+		if slices.ContainsFunc(m.pressable(), func(b button) bool { return b.key == "c" }) {
 			// The key of the button that does it, where it is drawn.
 			r.key = "c"
 		}
@@ -85,12 +85,12 @@ func (m *consoleModel) paletteRows() []paletteRow {
 	if m.selected != "" {
 		rows = append(rows, paletteRow{group: goTo, kind: paletteView, label: "all installations", key: "esc",
 			does: "shows every installation, as :all does",
-			run:  func() tea.Cmd { return m.railChoose(railItem{}) }})
+			run:  func() tea.Cmd { return m.goScope("") }})
 	}
 	for _, e := range m.entries {
 		if e.Product != m.selected {
 			rows = append(rows, paletteRow{group: goTo, kind: paletteView, label: clean(e.Product),
-				does: "shows " + clean(e.Product), run: func() tea.Cmd { return m.railChoose(railItem{product: e.Product}) }})
+				does: "shows " + clean(e.Product), run: func() tea.Cmd { return m.goScope(e.Product) }})
 		}
 	}
 	for i, v := range m.scopeTabs() {
@@ -103,7 +103,7 @@ func (m *consoleModel) paletteRows() []paletteRow {
 	if m.canSetUp() {
 		rows = append(rows, paletteRow{group: everything, kind: paletteRead, label: "set up another installation",
 			does: "opens the setup: init, or rebuilding one from an export or a backup",
-			run:  func() tea.Cmd { return m.railChoose(railItem{setup: true}) }})
+			run:  func() tea.Cmd { return m.goTo(place{setup: true}) }})
 	}
 	for _, t := range theme.ConsoleThemes {
 		r := paletteRow{group: everything, kind: paletteSet, label: "theme: " + string(t), does: themeDoes[t] + ", and kept for the next run",
@@ -120,7 +120,7 @@ func (m *consoleModel) paletteRows() []paletteRow {
 // the key of the button that reviews it, where one is drawn.
 func (m *consoleModel) actionRows(a *acting, group string) []paletteRow {
 	var rows []paletteRow
-	buttons := m.buttons()
+	buttons := m.pressable()
 	for i, action := range a.actions {
 		r := paletteRow{group: group, kind: paletteRun, label: clean(action.Label), line: clean(action.Line), does: clean(action.Does), action: i}
 		if isSelfUpdate(action) {
@@ -245,7 +245,7 @@ func (m *consoleModel) paletteLines(width, high int) (head, lines, tail []string
 	for _, r := range rows {
 		labelW = max(labelW, ui.Width(r.label))
 	}
-	labelW = min(labelW, 28)
+	labelW = min(labelW, width/2)
 	group := ""
 	for i, r := range rows {
 		if r.group != group {

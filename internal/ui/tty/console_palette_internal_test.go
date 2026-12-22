@@ -93,7 +93,7 @@ func TestTheColonBarJumpsByName(t *testing.T) {
 	m.key("g")
 	m.key("enter")
 	assert.Equal(t, viewOverview, m.nav.view)
-	assert.Equal(t, tabConfig, m.nav.tab)
+	assert.Equal(t, tabConfig, m.tab())
 
 	m.key(":")
 	m.key("x")
@@ -113,8 +113,8 @@ func TestTheColonBarJumpsByName(t *testing.T) {
 	m.key("enter")
 	assert.Equal(t, viewFleet, m.nav.view, "the tab stays where the installation has it")
 	assert.Equal(t, "docs", m.selected)
-	items := m.railItems()
-	assert.Equal(t, railItem{product: "docs"}, items[m.railAt(items)], "the rail is on it")
+	items := m.places()
+	assert.Equal(t, place{product: "docs", view: viewFleet}, items[m.placeAt(items)], "and the places are on it")
 
 	m.key(":")
 	m.key("d")
@@ -124,7 +124,7 @@ func TestTheColonBarJumpsByName(t *testing.T) {
 	m.key("c")
 	m.key("enter")
 	assert.Equal(t, inputNone, m.nav.input, "doc is Doctor's alias exactly, whatever docs begins with")
-	assert.Equal(t, tabDoctor, m.nav.tab)
+	assert.Equal(t, tabDoctor, m.tab())
 }
 
 func servicesConsole(t *testing.T, f *fakeAct) *consoleModel {
@@ -132,7 +132,7 @@ func servicesConsole(t *testing.T, f *fakeAct) *consoleModel {
 	m := actingConsole(t, f)
 	// Wide enough for the service's preview beside the list.
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
-	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo",
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0"),
 		Services: []ports.ServiceState{{Name: "web", State: "running"}, {Name: "api", State: "running"}}}, nil)
 	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{
 		{ID: "op_r", Type: domain.OpTypeRestart, Status: domain.StatusSucceeded, Flags: map[string]string{"services": "web"},
@@ -157,7 +157,8 @@ func TestRRestartsTheServiceUnderTheCursorThroughItsReview(t *testing.T) {
 		}
 	}
 	require.Equal(t, "web", m.cursorServiceName())
-	assert.Contains(t, previewText(m), "R restart web · ~12 s down, reviewed first")
+	assert.Contains(t, previewText(m), "Restart down for about 12 s", "what it cost the last time")
+	assert.Contains(t, buttonsOf(m), "Restart web  R")
 	m.nav.help = true
 	assert.Contains(t, shown(m), "restart web · ~12 s down")
 	m.nav.help = false
@@ -325,7 +326,7 @@ func TestTheColonBarMendsItsMissAndReachesEveryName(t *testing.T) {
 	assert.Equal(t, inputJump, m.nav.input)
 	assert.Equal(t, "Fleet is one installation's: choose one first", m.nav.jumpMiss, "every installation has no Fleet")
 	m.key("esc")
-	m.railChoose(railItem{product: "demo"})
+	m.goScope("demo")
 	m.key(":")
 	typeIn("svc")
 	m.key("enter")
@@ -345,8 +346,8 @@ func TestTheColonBarMendsItsMissAndReachesEveryName(t *testing.T) {
 		narrow.key(string(r))
 	}
 	narrow.key("enter")
-	assert.Equal(t, tabConfig, narrow.nav.tab)
-	assert.Equal(t, []paneKind{panePreview}, narrow.shown(), "one pane at a time: the preview is the one shown")
+	assert.Equal(t, tabConfig, narrow.tab())
+	assert.Contains(t, columnText(narrow, paneTable), "›")
 }
 
 // The strip keeps an operation it last read as running beside a read that

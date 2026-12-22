@@ -103,7 +103,57 @@ func assertFits(t *testing.T, m *consoleModel) {
 // previewText is the preview's lines as one line of text, so what it wraps
 // reads as it was written.
 func previewText(m *consoleModel) string {
-	return strings.Join(strings.Fields(ansi.Strip(strings.Join(m.previewLines(m.previewWidth()), " "))), " ")
+	return strings.Join(strings.Fields(ansi.Strip(strings.Join(m.detailText(m.textWidth()), " "))), " ")
+}
+
+// placeText is the places column's lines.
+func placeText(m *consoleModel) []string {
+	lines, _ := m.placeLines(m.height)
+	return lines
+}
+
+// columnText is what a column draws, as text.
+func columnText(m *consoleModel, p paneKind) string {
+	lay := m.layout()
+	var lines []string
+	switch p {
+	case paneTable:
+		lines = m.listColumn(lay.list)
+	case panePreview:
+		if lay.detail.w > 0 {
+			lines = m.drawDetail(lay.detail).lines
+		}
+	case paneRail:
+		lines = placeText(m)
+	}
+	return stripped(strings.Join(lines, "\n"))
+}
+
+// rowAt is where the list draws its i-th row on the screen.
+func rowAt(m *consoleModel, i int) (x, y int) {
+	r := m.layout().list
+	cols, _, _ := m.viewColumns()
+	y = r.y + len(m.listTop(r)) + i
+	if titled(cols) {
+		y++
+	}
+	return r.x + 6, y
+}
+
+// buttonsOf are the detail's buttons, each its label and its key.
+func buttonsOf(m *consoleModel) []string {
+	var out []string
+	for _, b := range m.buttons() {
+		out = append(out, strings.TrimSpace(b.label+"  "+b.key))
+	}
+	return out
+}
+
+// presses are keys, typed one after another.
+func presses(m *consoleModel, keys ...string) {
+	for _, k := range keys {
+		press(m, k)
+	}
 }
 
 func at(d time.Duration) domain.Time { return domain.Time{Time: consoleClock.Add(-d)} }

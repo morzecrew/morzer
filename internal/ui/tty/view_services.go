@@ -1,7 +1,6 @@
 package tty
 
 import (
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -66,7 +65,7 @@ func (m *consoleModel) serviceRows() []row {
 			}
 			rows = append(rows, row{
 				key: m.serviceRowKey(s.Product, svc), product: s.Product, label: svc.Name, level: lvl,
-				cells: append(cells, p.Secondary(clean(svc.Status))),
+				cells: append(cells, p.Secondary(clean(svc.Status))), mark: m.pip(ui.ServiceCondition(svc, s.Stopped != nil)),
 			})
 		}
 	}
@@ -103,19 +102,20 @@ func serviceKey(svc ports.ServiceState) string {
 }
 
 func (m *consoleModel) servicesTable() ([]column, string, *observation) {
-	cols := []column{{title: "SERVICE"}, {title: "STATE"}, {title: "IMAGE", flex: true}, {title: "STATUS", flex: true}}
+	cols := []column{{title: "Name", least: firstCol}, {title: "State", least: secondCol}, {title: "Image", flex: true}, {title: "Status", flex: true}}
 	if !slices.ContainsFunc(m.shownStatuses(), func(s ops.Status) bool { return anyImage(s.Services) }) {
 		cols = slices.Delete(cols, 2, 3)
 	}
 	if m.selected == "" {
-		cols = append([]column{{title: "INSTALLATION"}}, cols...)
+		cols = append([]column{{title: "Installation", least: firstCol}}, cols...)
+		cols[1].least = secondCol
 		return cols, "no services on any installation", m.peek(panelKey{"", panelAllStatus})
 	}
 	return cols, "no services: nothing installed, or nothing running", m.peek(panelKey{m.selected, panelStatus})
 }
 
 // serviceLines are one service in full, and its log when it is shown.
-func (m *consoleModel) serviceLines(width int) []string {
+func (m *consoleModel) serviceLines() []string {
 	p := m.palette
 	s, _ := m.status()
 	if row, ok := m.currentRow(int(viewServices)); ok && m.selected == "" {
@@ -147,22 +147,15 @@ func (m *consoleModel) serviceLines(width int) []string {
 		}
 	}
 	if !m.nav.logs {
-		hint := "enter or l reads its log"
-		if m.selected == "" {
-			hint = "enter opens it in its installation, l reads its log"
-		}
-		lines = append(lines, "", p.Secondary(hint))
-		if km := m.keys(); km.restart.Enabled() && m.cursorServiceName() != "" {
-			// Decision 18: the key that acts, with what it costs.
-			lines = append(lines, p.Accent("R")+p.Secondary(" "+km.restart.Help().Desc+", reviewed first"))
+		if row, ok := m.currentRow(int(viewServices)); ok && m.cursorServiceName() != "" {
+			lines = append(lines, m.restartFact(row.product, m.cursorServiceName())...)
 		}
 		return lines
 	}
-	title := "Log " + clean(m.nav.service)
 	if m.nav.service == "" {
-		title = "Logs, every service"
+		lines = append(lines, p.Secondary("every service, the last lines of each"))
 	}
-	lines = append(lines, "", p.Bold(title))
+	lines = append(lines, "")
 	o := *m.peek(panelKey{m.selected, panelLogs})
 	tail, _ := o.value.(logTail)
 	if o.value != nil && tail.service != m.nav.service {
@@ -254,20 +247,17 @@ func (m *consoleModel) cursorService() (ports.ServiceState, bool) {
 func (m *consoleModel) serviceFacts(svc ports.ServiceState, stopped bool) []string {
 	p := m.palette
 	c := ui.ServiceCondition(svc, stopped)
-	lines := []string{
-		m.symbol(conditionLevel(c)) + " " + p.Bold(clean(svc.Name)),
-		p.Secondary("state      ") + m.tone(conditionLevel(c))(clean(ui.ServiceStateText(svc))),
-	}
+	lines := []string{m.tone(conditionLevel(c))(clean(ui.ServiceStateText(svc))), ""}
 	add := func(name, v string) {
 		if v != "" {
-			lines = append(lines, p.Secondary(fmt.Sprintf("%-11s", name))+p.Text(clean(v)))
+			lines = append(lines, m.fact(name, p.Text(clean(v))))
 		}
 	}
-	add("image", svc.Image)
-	add("container", svc.Container)
-	add("status", svc.Status)
+	add("Status", svc.Status)
+	add("Image", svc.Image)
+	add("Container", svc.Container)
 	if svc.OneOff {
-		add("kind", "one-off run")
+		add("Kind", "one-off run")
 	}
 	return lines
 }
