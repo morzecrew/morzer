@@ -1,5 +1,5 @@
 morzer 0.28.0, the acceptance run on macOS
-commit 5c7cbfb89589ece9d51cdabee765b8a8a8625b73
+commit 554f0e9af448c99513679f0f010c6cec50375d33
 ProductName:		macOS
 ProductVersion:		27.2.1
 BuildVersion:		26B131
@@ -9,7 +9,7 @@ engine Docker Desktop 4.103.0 (249122), server 29.10.2
 [1m== checking prerequisites ==[0m
    Docker version 29.10.2, build 57d3ebd
    sops 3.13.3 (latest)
-   work directory /private/var/morzer-acceptance.pO7gfr
+   work directory /private/var/morzer-acceptance.gwctvx
    volume helper busybox@sha256:9db7b59979c38555a39def84a31fb98b5296952f9e3afd4f6f11f05b07adfab0 (already local)
    no installation of demo on this Mac, and a container can bind-mount a directory under /opt
 
@@ -17,15 +17,15 @@ engine Docker Desktop 4.103.0 (249122), server 29.10.2
    ready
 
 [1m== building and pushing the stub images ==[0m
-   app sha256:a3631bad7cfd304df30c4387739425552a29a5891c927209118305be84f40b83
-   db  sha256:61d2cc3dad1a9a83de879024ccf30eddba6482ba40cf5c471c524900029d13a9
+   app sha256:b811a8c1fd0b93611c52b83a747c5d60f43b10784d795b6a13643d5d0818ee1b
+   db  sha256:b2daa9a783ab8567d7bed9d7149a0956a6abf61e7340824d70c0cb46e8377697
 
 [1m== preparing the bundles ==[0m
    1.2.0 and 1.3.0, pinned to the pushed digests
 
 [1m== release verify ==[0m
 demo 1.2.0
-  digest      sha256:2b7a3dfcad5b1fd20315133bb38b3a8716a42d932ed295e0389b43db8a938d75
+  digest      sha256:fbc522cfea885fcddc87dce6232ba661fbfb37ba12073f57de7d2e2eae94a2ad
   signatures  minisign absent, mldsa65 absent
 
 bundle is valid
@@ -34,27 +34,27 @@ bundle is valid
   [ok  ] required tool: docker: 29.10.2
   [ok  ] required tool: compose: 5.8.1
   [ok  ] required tool: sops: 3.13.3
-initialise demo (8 steps)  op_01MADYZ4JJPVDX1VDXVZWWYHY5
+initialise demo (8 steps)  op_01MADZXSB3Z49VJ6CVF6TYY8DC
 [1/8] create system directories
         ok (6ms)
 [2/8] create machine age identity
-        ok (12ms)
+        ok (13ms)
 [3/8] create machine signing key
-        ok (22ms)
+        ok (24ms)
 [4/8] stage release bundle
 warning: release 1.2.0 is not signed, so this installation trusts no signing key and will not check the releases after it either
-        ok (95ms)
+        ok (93ms)
 [5/8] write installation configuration
         ok (22ms)
 [6/8] load images from the bundle
         skipped (already satisfied)
 [7/8] create secret state
-        ok (120ms)
+        ok (111ms)
 [8/8] add offline recovery recipient
         skipped (already satisfied)
-done in 1s
+done in 0s
 
-installation inst_01MADYZ4SKR1C3PNG2916XSKKS created for demo
+installation inst_01MADZXSJ0336QN6K81HY2PMQV created for demo
 nothing runs yet: `morzer --product demo apply --dry-run` shows what would happen, `morzer --product demo apply` starts it
    containers publish 18094 and 18093/udp
    18094/tcp: the probe refuses it, and the engine does not publish it
@@ -65,76 +65,76 @@ nothing runs yet: `morzer --product demo apply --dry-run` shows what would happe
 
 [1m== init ==[0m
   KEEP THIS:
-    The private key is at /private/var/morzer-acceptance.pO7gfr/keys/recovery.key (0400).
+    The private key is at /private/var/morzer-acceptance.gwctvx/keys/recovery.key (0400).
     Move it off this machine. If this VM is lost, this key is how its secrets are recovered — and it
     is the only way.
-   recovery recipient age18vamw9fapnfqjn70lgrmcl8uaqvnp26uawtk43yqxweppjhcnsqq4s5re3
+   recovery recipient age1mx834458x2wu5hjnz7hglcvwh2rkt462ludfd2qxqyghd55re9mq9fu0q2
   [ok  ] required tool: docker: 29.10.2
   [ok  ] required tool: compose: 5.8.1
   [ok  ] required tool: sops: 3.13.3
-initialise demo (8 steps)  op_01MADYZMW15XPS0QPY6QX8ZMD5
+initialise demo (8 steps)  op_01MADZY9DJSXTVY9MW2A7KRT3E
 [1/8] create system directories
-        ok (6ms)
-[2/8] create machine age identity
         ok (14ms)
+[2/8] create machine age identity
+        ok (13ms)
 [3/8] create machine signing key
-        ok (25ms)
+        ok (24ms)
 [4/8] stage release bundle
 warning: release 1.2.0 is not signed, so this installation trusts no signing key and will not check the releases after it either
-        ok (96ms)
+        ok (98ms)
 [5/8] write installation configuration
-        ok (24ms)
+        ok (22ms)
 [6/8] load images from the bundle
         skipped (already satisfied)
 [7/8] create secret state
-        ok (124ms)
+        ok (121ms)
 [8/8] add offline recovery recipient
-        ok (79ms)
-done in 0s
+        ok (73ms)
+done in 1s
 
-installation inst_01MADYZN38SRN6NPGHEDAYC3YD created for demo
+installation inst_01MADZY9MY6RJTJK3547YPBYHA created for demo
 nothing runs yet: `morzer --product demo apply --dry-run` shows what would happen, `morzer --product demo apply` starts it
 
 [1m== an undeclared parameter is refused ==[0m
    a typo in --set is refused
 
 [1m== apply ==[0m
-apply 1.2.0 (11 steps)  op_01MADYZPTKV0D4QSRV4C55KGKP
+apply 1.2.0 (11 steps)  op_01MADZYB8QTKMHJHJDBA9M985V
 [1/11] preflight checks
   [ok  ] CPU architecture is supported by the release: arm64
   [ok  ] the release is made for this operating system: darwin
   [ok  ] host OS is one the release was tested against: the release's OS list names Linux distributions, and this host is macOS
   [ok  ] required tool: compose >=2.30: 5.8.1
   [ok  ] required tool: docker >=24: 29.10.2
-  [ok  ] free disk space: 731.6GiB free on /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo
+  [ok  ] free disk space: 732.6GiB free on /private/var/morzer-acceptance.gwctvx/root/var/lib/demo
   [ok  ] system memory meets the release requirement: 36GiB
   [ok  ] available CPUs meet the release requirement: 14 CPU(s)
   [ok  ] every required parameter has a value: all required parameters are set
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
-  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.pO7gfr/root/etc/demo, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo, /private/var/morzer-acceptance.pO7gfr/root/opt/demo, /private/var/morzer-acceptance.pO7gfr/root/var/run/demo and writes /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data
+  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.gwctvx/root/etc/demo, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo, /private/var/morzer-acceptance.gwctvx/root/opt/demo, /private/var/morzer-acceptance.gwctvx/root/var/run/demo and writes /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data
   [ok  ] required ports are available: 1 port(s) available
-        ok (311ms)
+        ok (322ms)
 [2/11] decrypt secrets
-        ok (22ms)
-[3/11] render secrets to /private/var/morzer-acceptance.pO7gfr/root/var/run/demo/secrets
-        ok (94ms)
+        ok (21ms)
+[3/11] render secrets to /private/var/morzer-acceptance.gwctvx/root/var/run/demo/secrets
+        ok (91ms)
 [4/11] render configuration
-        ok (14ms)
+        ok (13ms)
 [5/11] validate compose configuration
-        ok (155ms)
+        ok (130ms)
 [6/11] pull images
-        ok (85ms)
+        ok (80ms)
 [7/11] run migrations
-        ok (147ms)
+        ok (149ms)
 [8/11] start services
         ok (11s)
 [9/11] wait for health checks
-        ok (150ms)
+        ok (144ms)
 [10/11] smoke test
-        ok (153ms)
+        ok (143ms)
 [11/11] record installed release
-        ok (21ms)
+        ok (20ms)
 done in 12s
 
 demo 1.2.0 applied
@@ -147,15 +147,15 @@ demo 1.2.0 applied
    DEMO_LOG_LEVEL=debug inside the container
 
 [1m== config set moves the published port on a running deployment ==[0m
-set http_port (4 steps)  op_01MADZ037MC8GJGQ6Q9D8SEQN0
+set http_port (4 steps)  op_01MADZYQNVX88PCYFXS6FPJGD0
 [1/4] record parameters
         ok (23ms)
 [2/4] render configuration
         skipped (already satisfied)
 [3/4] re-create app
-        ok (11.1s)
+        ok (11s)
 [4/4] wait for health checks
-        ok (17ms)
+        ok (15ms)
 done in 11s
 
 set http_port; re-created app
@@ -164,24 +164,24 @@ set http_port; re-created app
 [1m== config get reports it, and doctor still passes ==[0m
 
 [1m== config unset returns it to the release default ==[0m
-set http_port (unset) (4 steps)  op_01MADZ0FQG0DWMWQCQJVN1D4X4
+set http_port (unset) (4 steps)  op_01MADZZ464XWKN0DHM2FHQRRRA
 [1/4] record parameters
-        ok (23ms)
+        ok (32ms)
 [2/4] render configuration
         skipped (already satisfied)
 [3/4] re-create app
         ok (11s)
 [4/4] wait for health checks
-        ok (13ms)
+        ok (18ms)
 done in 11s
 
 set http_port; re-created app
    config unset restored the release default and re-created the service
 
 [1m== a hand edit to installation.yaml is reported, not obeyed ==[0m
-set log_level (4 steps)  op_01MADZ0VZ9JD1MD6XEWBAE5VRN
+set log_level (4 steps)  op_01MADZZGJ4MPAFNEFH5WAJ7G0W
 [1/4] record parameters
-        ok (22ms)
+        ok (23ms)
 [2/4] render configuration
         skipped (already satisfied)
 [3/4] re-create app
@@ -201,42 +201,42 @@ set update.check
    update.check toggles, and mixing a setting with a parameter is refused
 
 [1m== the rendered configuration holds paths, never values ==[0m
-   no secret value in /private/var/morzer-acceptance.pO7gfr/root/etc/demo/application.yaml
+   no secret value in /private/var/morzer-acceptance.gwctvx/root/etc/demo/application.yaml
 
 [1m== apply is idempotent ==[0m
-apply 1.2.0 (11 steps)  op_01MADZ17EJTYAA0BEAZWSHY8V2
+apply 1.2.0 (11 steps)  op_01MADZZW2VCQSER4CR4C9ST749
 [1/11] preflight checks
   [ok  ] CPU architecture is supported by the release: arm64
   [ok  ] the release is made for this operating system: darwin
   [ok  ] host OS is one the release was tested against: the release's OS list names Linux distributions, and this host is macOS
   [ok  ] required tool: compose >=2.30: 5.8.1
   [ok  ] required tool: docker >=24: 29.10.2
-  [ok  ] free disk space: 731.6GiB free on /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo
+  [ok  ] free disk space: 732.6GiB free on /private/var/morzer-acceptance.gwctvx/root/var/lib/demo
   [ok  ] system memory meets the release requirement: 36GiB
   [ok  ] available CPUs meet the release requirement: 14 CPU(s)
   [ok  ] every required parameter has a value: all required parameters are set
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
-  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.pO7gfr/root/etc/demo, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo, /private/var/morzer-acceptance.pO7gfr/root/opt/demo, /private/var/morzer-acceptance.pO7gfr/root/var/run/demo and writes /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data
-        ok (329ms)
+  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.gwctvx/root/etc/demo, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo, /private/var/morzer-acceptance.gwctvx/root/opt/demo, /private/var/morzer-acceptance.gwctvx/root/var/run/demo and writes /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data
+        ok (298ms)
 [2/11] decrypt secrets
-        ok (23ms)
-[3/11] render secrets to /private/var/morzer-acceptance.pO7gfr/root/var/run/demo/secrets
-        ok (66ms)
+        ok (21ms)
+[3/11] render secrets to /private/var/morzer-acceptance.gwctvx/root/var/run/demo/secrets
+        ok (64ms)
 [4/11] render configuration
         skipped (already satisfied)
 [5/11] validate compose configuration
-        ok (135ms)
+        ok (120ms)
 [6/11] pull images
-        ok (81ms)
+        ok (74ms)
 [7/11] run migrations
-        ok (16ms)
+        ok (17ms)
 [8/11] start services
-        ok (814ms)
+        ok (782ms)
 [9/11] wait for health checks
         ok (13ms)
 [10/11] smoke test
-        ok (11ms)
+        ok (10ms)
 [11/11] record installed release
         ok (17ms)
 done in 1s
@@ -246,7 +246,7 @@ demo 1.2.0 applied
 
 [1m== status and doctor ==[0m
 demo
-  installation  inst_01MADYZN38SRN6NPGHEDAYC3YD
+  installation  inst_01MADZY9MY6RJTJK3547YPBYHA
   release       1.2.0
   profile       embedded
   url           https://acceptance.example
@@ -261,7 +261,7 @@ demo
     + db   ok  schema at 12
 
   last backup     none
-  last operation  apply succeeded (op_01MADZ17EJTYAA0BEAZWSHY8V2)
+  last operation  apply succeeded (op_01MADZZW2VCQSER4CR4C9ST749)
   configuration  + 11 checks
   machine        + 2 checks
   network
@@ -269,17 +269,17 @@ demo
       a container's network is its engine VM's, so no container can route this Mac's traffic
     ! container registry is reachable
       cannot reach the registry for localhost:5000/demo/app: no such manifest:
-      localhost:5000/demo/app@sha256:a3631bad7cfd304df30c4387739425552a29a5891c927209118305be84f40b8
-      3
+      localhost:5000/demo/app@sha256:b811a8c1fd0b93611c52b83a747c5d60f43b10784d795b6a13643d5d0818ee1
+      b
   storage        + 6 checks
   secrets
     ! decrypted secrets live on memory-backed storage
-      /private/var/morzer-acceptance.pO7gfr/root/var/run/demo/secrets is apfs: decrypted secrets are
+      /private/var/morzer-acceptance.gwctvx/root/var/run/demo/secrets is apfs: decrypted secrets are
       written to disk
   runtime
     ! root runs a docker CLI only root can replace
       runs the docker CLI on PATH at /private/var/morzer-
-      acceptance.pO7gfr/root/var/lib/demo/manager/docker/bin/docker, without the credential helper
+      acceptance.gwctvx/root/var/lib/demo/manager/docker/bin/docker, without the credential helper
       desktop of root's config: someone other than root can replace it
   system
     + launchd jobs are installed and enabled
@@ -289,8 +289,8 @@ demo
   backup
     ! every named volume is covered by a backup
       1 of 1 named volume(s) captured (1 bind mount(s) morzer puts back itself left out) --
-      /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data, /private/var/morzer-
-      acceptance.pO7gfr/root/var/lib/demo/data/db are bind mounts and are never captured
+      /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data, /private/var/morzer-
+      acceptance.gwctvx/root/var/lib/demo/data/db are bind mounts and are never captured
     ! a recent backup exists
       no backups exist
   manager        + 2 checks
@@ -335,14 +335,14 @@ hint:  `morzer logs db` says why; `morzer apply` brings it back
    a manager signal ended the session with status 130, journalled
 
 [1m== restart re-creates one service and journals it ==[0m
-restart app (3 steps)  op_01MADZ1KHZB4D552Z767XNP1VK
+restart app (3 steps)  op_01MAE00828K9XVZW30JNXM77D2
 [1/3] check the bundled images are loaded
   [ok  ] images the bundle carries are loaded: the release bundles no images
         ok (4ms)
 [2/3] re-create app
-        ok (10.8s)
+        ok (10.7s)
 [3/3] wait for health checks
-        ok (18ms)
+        ok (17ms)
 done in 11s
 
 re-created app from 1.2.0
@@ -357,30 +357,30 @@ hint:  the services it starts are app, db
  Container demo-db-1 Stopped 
  Container demo-app-1 Stopped 
    0 container(s) running
-apply 1.2.0 (11 steps)  op_01MADZ1YZW4W1PZM1JWQGCF3GF
+apply 1.2.0 (11 steps)  op_01MAE00KCQJ623PB2JCKFN1AYH
 [1/11] preflight checks
   [ok  ] CPU architecture is supported by the release: arm64
   [ok  ] the release is made for this operating system: darwin
   [ok  ] host OS is one the release was tested against: the release's OS list names Linux distributions, and this host is macOS
   [ok  ] required tool: compose >=2.30: 5.8.1
   [ok  ] required tool: docker >=24: 29.10.2
-  [ok  ] free disk space: 731.6GiB free on /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo
+  [ok  ] free disk space: 732.6GiB free on /private/var/morzer-acceptance.gwctvx/root/var/lib/demo
   [ok  ] system memory meets the release requirement: 36GiB
   [ok  ] available CPUs meet the release requirement: 14 CPU(s)
   [ok  ] every required parameter has a value: all required parameters are set
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
-  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.pO7gfr/root/etc/demo, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo, /private/var/morzer-acceptance.pO7gfr/root/opt/demo, /private/var/morzer-acceptance.pO7gfr/root/var/run/demo and writes /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data
+  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.gwctvx/root/etc/demo, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo, /private/var/morzer-acceptance.gwctvx/root/opt/demo, /private/var/morzer-acceptance.gwctvx/root/var/run/demo and writes /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data
   [ok  ] required ports are available: 1 port(s) available
-        ok (304ms)
+        ok (294ms)
 [2/11] decrypt secrets
-        ok (23ms)
-[3/11] render secrets to /private/var/morzer-acceptance.pO7gfr/root/var/run/demo/secrets
-        ok (65ms)
+        ok (21ms)
+[3/11] render secrets to /private/var/morzer-acceptance.gwctvx/root/var/run/demo/secrets
+        ok (76ms)
 [4/11] render configuration
         skipped (already satisfied)
 [5/11] validate compose configuration
-        ok (138ms)
+        ok (139ms)
 [6/11] pull images
         skipped (already satisfied)
 [7/11] run migrations
@@ -388,110 +388,110 @@ apply 1.2.0 (11 steps)  op_01MADZ1YZW4W1PZM1JWQGCF3GF
 [8/11] start services
         ok (11s)
 [9/11] wait for health checks
-        ok (16ms)
+        ok (13ms)
 [10/11] smoke test
-        ok (14ms)
+        ok (11ms)
 [11/11] record installed release
-        ok (20ms)
-done in 12s
+        ok (18ms)
+done in 11s
 
 demo 1.2.0 applied
    2 container(s) running
 
 [1m== a backup target off this machine ==[0m
 
-backup target file:///private/var/morzer-acceptance.pO7gfr/root/offsite added; the next backup will be copied there
+backup target file:///private/var/morzer-acceptance.gwctvx/root/offsite added; the next backup will be copied there
 TARGET                                                     STATE        LATEST
-file:///private/var/morzer-acceptance.pO7gfr/root/offsite  0 backup(s)
+file:///private/var/morzer-acceptance.gwctvx/root/offsite  0 backup(s)
 
 [1m== backup ==[0m
-backup demo (5 steps)  op_01MADZ2ARPS2NQ2CM00EX60ZY7
+backup demo (5 steps)  op_01MAE00Z51K208HZT8TXDB98Y0
 [1/5] create backup
-        ok (961ms)
+        ok (931ms)
 [2/5] verify backup checksums
         ok (6ms)
 [3/5] copy the backup to 1 target
-        ok (100ms)
+        ok (92ms)
 [4/5] apply retention policy
         ok (5ms)
 [5/5] apply retention on the backup targets
-        ok (6ms)
+        ok (5ms)
 done in 1s
 
-backup 20261222T041003Z created (17.4KiB, 29.2KiB before compression), 1 volume(s) captured hot, not captured: /private/var/morzer-acceptance.pO7gfr/root/etc/demo/application.yaml, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data/db, copied to file:///private/var/morzer-acceptance.pO7gfr/root/offsite
+backup 20261222T042647Z created (17.4KiB, 29.2KiB before compression), 1 volume(s) captured hot, not captured: /private/var/morzer-acceptance.gwctvx/root/etc/demo/application.yaml, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data/db, copied to file:///private/var/morzer-acceptance.gwctvx/root/offsite
 ID                TAKEN                    SIZE  LOGICAL
-20261222T041003Z  2026-12-22 04:10:04Z  17.4KiB  29.2KiB
+20261222T042647Z  2026-12-22 04:26:48Z  17.4KiB  29.2KiB
 
 [1m== the backup left the machine ==[0m
-   20261222T041003Z is on /private/var/morzer-acceptance.pO7gfr/root/offsite
+   20261222T042647Z is on /private/var/morzer-acceptance.gwctvx/root/offsite
    everything on the target except its manifest is encrypted
 
 [1m== the copy on the target verifies without a key ==[0m
 
-1 backup(s) on file:///private/var/morzer-acceptance.pO7gfr/root/offsite verified
+1 backup(s) on file:///private/var/morzer-acceptance.gwctvx/root/offsite verified
 
 [1m== doctor is satisfied that the backup arrived ==[0m
 
 [1m== restore ==[0m
-   installation inst_01MADYZN38SRN6NPGHEDAYC3YD
-restore demo from 20261222T041003Z (8 steps)  op_01MADZ2DCBVNRKAVFDRWFAYJ1Y
+   installation inst_01MADZY9MY6RJTJK3547YPBYHA
+restore demo from 20261222T042647Z (8 steps)  op_01MAE011Q9DZ1Y5WB0DG3VW7FE
 [1/8] verify backup integrity
-        ok (13ms)
+        ok (6ms)
 [2/8] check release compatibility
-        ok (12ms)
+        ok (4ms)
 [3/8] check there is room and a key to stage the backup
-        ok (102ms)
+        ok (96ms)
 [4/8] stop services
-        ok (300ms)
+        ok (293ms)
 [5/8] restore volumes
-        ok (326ms)
+        ok (289ms)
 [6/8] restore database and files
-        ok (292ms)
+        ok (307ms)
 [7/8] re-apply the release
         ok (10.9s)
 [8/8] smoke test after restore
-        ok (13ms)
-done in 12s
+        ok (20ms)
+done in 11s
 
-restored demo from backup 20261222T041003Z
+restored demo from backup 20261222T042647Z
    data restored
 
 [1m== restore refuses without the typed confirmation ==[0m
 
 error: restore requires confirming the installation id
-hint:  re-run with --confirm inst_01MADYZN38SRN6NPGHEDAYC3YD
+hint:  re-run with --confirm inst_01MADZY9MY6RJTJK3547YPBYHA
 
 [1m== a restore killed while it writes a volume is finished with --resume ==[0m
-backup demo (5 steps)  op_01MADZ2TX9HCYXJ7KKCMEYRMEQ
+backup demo (5 steps)  op_01MAE01F54NT5694GZF83EZJF7
 [1/5] create backup
         ok (2.7s)
 [2/5] verify backup checksums
-        ok (64ms)
+        ok (63ms)
 [3/5] copy the backup to 1 target
-        ok (130ms)
+        ok (133ms)
 [4/5] apply retention policy
         ok (4ms)
 [5/5] apply retention on the backup targets
-        ok (4ms)
+        ok (5ms)
 done in 3s
 
-backup 20261222T041020Z created (128.1MiB, 128.0MiB before compression), 1 volume(s) captured hot, not captured: /private/var/morzer-acceptance.pO7gfr/root/etc/demo/application.yaml, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data/db, copied to file:///private/var/morzer-acceptance.pO7gfr/root/offsite
+backup 20261222T042703Z created (128.1MiB, 128.0MiB before compression), 1 volume(s) captured hot, not captured: /private/var/morzer-acceptance.gwctvx/root/etc/demo/application.yaml, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data/db, copied to file:///private/var/morzer-acceptance.gwctvx/root/offsite
    killed mid-volume; the journal holds the wreck
 resuming restore from step 5 of 8 (restore-volumes)
-restore demo from 20261222T041020Z (8 steps)  op_01MADZ2ZAM4B78Q52W71XY2AFM
+restore demo from 20261222T042703Z (8 steps)  op_01MAE01KGXJFG0XDV5AV31636T
 [4/8] stop services
-        ok (60ms)
+        ok (70ms)
 [5/8] restore volumes
         ok (1.2s)
 [6/8] restore database and files
-        ok (51ms)
+        ok (47ms)
 [7/8] re-apply the release
         ok (10.8s)
 [8/8] smoke test after restore
-        ok (12ms)
+        ok (14ms)
 done in 13s
 
-restored demo from backup 20261222T041020Z
+restored demo from backup 20261222T042703Z
    2 container(s) running
    resumed; the volume reads back whole
 
@@ -503,15 +503,15 @@ restored demo from backup 20261222T041020Z
 
 [1m== update --resume rescues the machine to 1.3.0 ==[0m
 resuming update from step 5 of 21 (stage-release)
-update 1.2.0 → 1.3.0 (21 steps)  op_01MADZ3DRYAVAF74S85F5V3VG6
+update 1.2.0 → 1.3.0 (21 steps)  op_01MAE021YADTWR7587T0A4X0NE
 [1/21] verify bundle
-        ok (5ms)
+        ok (6ms)
 [2/21] check compatibility
-        ok (4ms)
+        ok (5ms)
 [4/21] keep 1.2.0 to bring back on failure
-        ok (4ms)
+        ok (5ms)
 [5/21] stage release 1.3.0
-        ok (81ms)
+        ok (93ms)
 [6/21] load images from the bundle
         skipped (already satisfied)
 [7/21] generate secrets the release adds
@@ -522,34 +522,34 @@ update 1.2.0 → 1.3.0 (21 steps)  op_01MADZ3DRYAVAF74S85F5V3VG6
   [ok  ] host OS is one the release was tested against: the release's OS list names Linux distributions, and this host is macOS
   [ok  ] required tool: compose >=2.30: 5.8.1
   [ok  ] required tool: docker >=24: 29.10.2
-  [ok  ] free disk space: 731.4GiB free on /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo
+  [ok  ] free disk space: 732.3GiB free on /private/var/morzer-acceptance.gwctvx/root/var/lib/demo
   [ok  ] system memory meets the release requirement: 36GiB
   [ok  ] available CPUs meet the release requirement: 14 CPU(s)
   [ok  ] every required parameter has a value: all required parameters are set
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
-  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.pO7gfr/root/etc/demo, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo, /private/var/morzer-acceptance.pO7gfr/root/opt/demo, /private/var/morzer-acceptance.pO7gfr/root/var/run/demo and writes /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data
-        ok (318ms)
+  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.gwctvx/root/etc/demo, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo, /private/var/morzer-acceptance.gwctvx/root/opt/demo, /private/var/morzer-acceptance.gwctvx/root/var/run/demo and writes /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data
+        ok (309ms)
 [9/21] decrypt secrets
-        ok (22ms)
-[10/21] render secrets to /private/var/morzer-acceptance.pO7gfr/root/var/run/demo/secrets
+        ok (23ms)
+[10/21] render secrets to /private/var/morzer-acceptance.gwctvx/root/var/run/demo/secrets
         ok (67ms)
 [11/21] render configuration
-        ok (24ms)
+        ok (35ms)
 [12/21] validate compose configuration
-        ok (129ms)
+        ok (136ms)
 [13/21] pull images
-        ok (81ms)
+        ok (79ms)
 [14/21] run migrations
-        ok (266ms)
+        ok (279ms)
 [15/21] start services
-        ok (830ms)
+        ok (842ms)
 [16/21] wait for health checks
-        ok (150ms)
+        ok (154ms)
 [17/21] smoke test
-        ok (152ms)
+        ok (154ms)
 [18/21] record installed release
-        ok (26ms)
+        ok (30ms)
 [19/21] retire parameters the release does not declare
         skipped (already satisfied)
 [20/21] apply retention policy
@@ -566,7 +566,7 @@ updated demo from 1.2.0 to 1.3.0
 rollback 1.3.0 → 1.2.0: containers reversible: yes, schema compatible: no, restore required: yes
 
 error: cannot roll back 1.3.0 to 1.2.0: the database schema is at 14, past what 1.2.0 can read
-hint:  return with the backup taken on 1.2.0, which puts its data back under 1.2.0: `morzer rollback --to 1.2.0 --restore=20261222T041038Z --force --confirm <installation-id>`
+hint:  return with the backup taken on 1.2.0, which puts its data back under 1.2.0: `morzer rollback --to 1.2.0 --restore=20261222T042722Z --force --confirm <installation-id>`
    2 container(s) running
    still running 1.3.0, as a refusal should leave it
 
@@ -574,11 +574,11 @@ hint:  return with the backup taken on 1.2.0, which puts its data back under 1.2
 rollback 1.3.0 → 1.2.0: containers reversible: yes, schema compatible: no, restore required: yes
 
 error: cannot roll back 1.3.0 to 1.2.0: the database schema is at 14, past what 1.2.0 can read
-hint:  return with the backup taken on 1.2.0, which puts its data back under 1.2.0: `morzer rollback --to 1.2.0 --restore=20261222T041038Z --force --confirm <installation-id>`
+hint:  return with the backup taken on 1.2.0, which puts its data back under 1.2.0: `morzer rollback --to 1.2.0 --restore=20261222T042722Z --force --confirm <installation-id>`
    still 1.3.0
 
 [1m== the refusal names the backup to restore from instead ==[0m
-   return with the backup taken on 1.2.0, which puts its data back under 1.2.0: `morzer rollback --to 1.2.0 --restore=20261222T041038Z --force --confirm <installation-id>`
+   return with the backup taken on 1.2.0, which puts its data back under 1.2.0: `morzer rollback --to 1.2.0 --restore=20261222T042722Z --force --confirm <installation-id>`
 
 [1m== doctor, after everything ==[0m
   configuration  + 11 checks
@@ -588,17 +588,17 @@ hint:  return with the backup taken on 1.2.0, which puts its data back under 1.2
       a container's network is its engine VM's, so no container can route this Mac's traffic
     ! container registry is reachable
       cannot reach the registry for localhost:5000/demo/app: no such manifest:
-      localhost:5000/demo/app@sha256:a3631bad7cfd304df30c4387739425552a29a5891c927209118305be84f40b8
-      3
+      localhost:5000/demo/app@sha256:b811a8c1fd0b93611c52b83a747c5d60f43b10784d795b6a13643d5d0818ee1
+      b
   storage        + 6 checks
   secrets
     ! decrypted secrets live on memory-backed storage
-      /private/var/morzer-acceptance.pO7gfr/root/var/run/demo/secrets is apfs: decrypted secrets are
+      /private/var/morzer-acceptance.gwctvx/root/var/run/demo/secrets is apfs: decrypted secrets are
       written to disk
   runtime
     ! root runs a docker CLI only root can replace
       runs the docker CLI on PATH at /private/var/morzer-
-      acceptance.pO7gfr/root/var/lib/demo/manager/docker/bin/docker, without the credential helper
+      acceptance.gwctvx/root/var/lib/demo/manager/docker/bin/docker, without the credential helper
       desktop of root's config: someone other than root can replace it
   system
     + launchd jobs are installed and enabled
@@ -608,8 +608,8 @@ hint:  return with the backup taken on 1.2.0, which puts its data back under 1.2
   backup
     ! every named volume is covered by a backup
       1 of 1 named volume(s) captured (1 bind mount(s) morzer puts back itself left out) --
-      /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data, /private/var/morzer-
-      acceptance.pO7gfr/root/var/lib/demo/data/db are bind mounts and are never captured
+      /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data, /private/var/morzer-
+      acceptance.gwctvx/root/var/lib/demo/data/db are bind mounts and are never captured
     ! attestations have left this machine
       6 of 9 attestation(s) are only on this machine
   manager        + 2 checks
@@ -655,18 +655,18 @@ hint:  return with the backup taken on 1.2.0, which puts its data back under 1.2
   meta.json          The archive's own account of itself  2.0 KiB   0
 
   written
-/private/var/morzer-acceptance.pO7gfr/support-demo-inst_01MADYZN38SRN6NPGHEDAYC3YD-20261222T041047Z.tar.zst
+/private/var/morzer-acceptance.gwctvx/support-demo-inst_01MADZY9MY6RJTJK3547YPBYHA-20261222T042732Z.tar.zst
 
   this archive is not encrypted: anyone who receives it can read all of it
 
   signed with both keys, the signatures beside it; send all three files
-/private/var/morzer-acceptance.pO7gfr/support-demo-inst_01MADYZN38SRN6NPGHEDAYC3YD-20261222T041047Z.tar.zst.minisig
-/private/var/morzer-acceptance.pO7gfr/support-demo-inst_01MADYZN38SRN6NPGHEDAYC3YD-20261222T041047Z.tar.zst.sigs
-   archive 9432 B compressed; journal 18736 B; logs 917 B uncompressed
+/private/var/morzer-acceptance.gwctvx/support-demo-inst_01MADZY9MY6RJTJK3547YPBYHA-20261222T042732Z.tar.zst.minisig
+/private/var/morzer-acceptance.gwctvx/support-demo-inst_01MADZY9MY6RJTJK3547YPBYHA-20261222T042732Z.tar.zst.sigs
+   archive 9457 B compressed; journal 18735 B; logs 917 B uncompressed
 
 [1m== a target to publish the row to ==[0m
 
-backup target file:///private/var/morzer-acceptance.pO7gfr/fleet-target added; the next backup will be copied there
+backup target file:///private/var/morzer-acceptance.gwctvx/fleet-target added; the next backup will be copied there
 
 [1m== fleet publish --dry-run shows the row and writes nothing ==[0m
 
@@ -683,7 +683,7 @@ backup target file:///private/var/morzer-acceptance.pO7gfr/fleet-target added; t
 [1m== a row nobody can read is a row, not an omission ==[0m
 
 [1m== the same listing, as an operator sees it ==[0m
-1 row(s) on file:///private/var/morzer-acceptance.pO7gfr/fleet-target
+1 row(s) on file:///private/var/morzer-acceptance.gwctvx/fleet-target
   PRODUCT  VERSION  HEALTH  PUBLISHED  DRIFT  BACKUP     SIGNATURE
   demo     1.3.0    2/2 up  0s ago     none   none left  signed
 
@@ -695,7 +695,7 @@ backup target file:///private/var/morzer-acceptance.pO7gfr/fleet-target added; t
 
 [1m== the three-tier example: building its images ==[0m
 web 1.0.0
-  digest      sha256:629d206443ea89ea5153a16a737dc683476f3bc5dff09754a2b1f0dade5c9015
+  digest      sha256:44d0d9ce30cb7c2b334ccfe7b9e06b7815b17e60e05c2869b3a15542e9733427
   signatures  minisign absent, mldsa65 absent
 
 bundle is valid
@@ -704,65 +704,65 @@ bundle is valid
   [ok  ] required tool: docker: 29.10.2
   [ok  ] required tool: compose: 5.8.1
   [ok  ] required tool: sops: 3.13.3
-initialise web (8 steps)  op_01MADZ3X9EYZHVHCYGX8AVMCX9
+initialise web (8 steps)  op_01MAE02J2VR3VWW7HV57KE6NGD
 [1/8] create system directories
-        ok (5ms)
+        ok (6ms)
 [2/8] create machine age identity
-        ok (12ms)
+        ok (15ms)
 [3/8] create machine signing key
-        ok (23ms)
+        ok (26ms)
 [4/8] stage release bundle
 warning: release 1.0.0 is not signed, so this installation trusts no signing key and will not check the releases after it either
-        ok (83ms)
+        ok (96ms)
 [5/8] write installation configuration
-        ok (24ms)
+        ok (26ms)
 [6/8] load images from the bundle
         skipped (already satisfied)
 [7/8] create secret state
-        ok (121ms)
+        ok (117ms)
 [8/8] add offline recovery recipient
         skipped (already satisfied)
 done in 0s
 
-installation inst_01MADZ3XFWEZ1Z83ANTJB0Q1H7 created for web
+installation inst_01MAE02JA11H31JTSKGW0VZZ8D created for web
 nothing runs yet: `morzer --product web apply --dry-run` shows what would happen, `morzer --product web apply` starts it
-apply 1.0.0 (11 steps)  op_01MADZ3XQBWWS5Y5QH0153PD95
+apply 1.0.0 (11 steps)  op_01MAE02JHWNC7F8XNGSSQMA1M0
 [1/11] preflight checks
   [ok  ] CPU architecture is supported by the release: arm64
   [ok  ] the release is made for this operating system: darwin
   [ok  ] host OS is one the release was tested against: the release states no OS requirement
   [ok  ] required tool: compose >=2.30: 5.8.1
   [ok  ] required tool: docker >=24: 29.10.2
-  [ok  ] free disk space: 731.3GiB free on /private/var/morzer-acceptance.pO7gfr/web-root/var/lib/web
+  [ok  ] free disk space: 732.3GiB free on /private/var/morzer-acceptance.gwctvx/web-root/var/lib/web
   [ok  ] system memory meets the release requirement: 36GiB
   [ok  ] available CPUs meet the release requirement: 14 CPU(s)
   [ok  ] every required parameter has a value: all required parameters are set
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
-  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.pO7gfr/web-root/etc/web, /private/var/morzer-acceptance.pO7gfr/web-root/var/lib/web, /private/var/morzer-acceptance.pO7gfr/web-root/opt/web, /private/var/morzer-acceptance.pO7gfr/web-root/var/run/web and writes /private/var/morzer-acceptance.pO7gfr/web-root/var/lib/web/data
+  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.gwctvx/web-root/etc/web, /private/var/morzer-acceptance.gwctvx/web-root/var/lib/web, /private/var/morzer-acceptance.gwctvx/web-root/opt/web, /private/var/morzer-acceptance.gwctvx/web-root/var/run/web and writes /private/var/morzer-acceptance.gwctvx/web-root/var/lib/web/data
   [ok  ] required ports are available: 2 port(s) available
-        ok (306ms)
+        ok (309ms)
 [2/11] decrypt secrets
-        ok (32ms)
-[3/11] render secrets to /private/var/morzer-acceptance.pO7gfr/web-root/var/run/web/secrets
-        ok (93ms)
+        ok (22ms)
+[3/11] render secrets to /private/var/morzer-acceptance.gwctvx/web-root/var/run/web/secrets
+        ok (83ms)
 [4/11] render configuration
-        ok (13ms)
+        ok (15ms)
 [5/11] validate compose configuration
-        ok (137ms)
+        ok (155ms)
 [6/11] pull images
-        ok (100ms)
+        ok (104ms)
 [7/11] run migrations
-        ok (265ms)
+        ok (277ms)
 [8/11] start services
         ok (11.1s)
 [9/11] wait for health checks
-        ok (7ms)
+        ok (8ms)
 [10/11] smoke test
-        ok (252ms)
+        ok (261ms)
 [11/11] record installed release
-        ok (19ms)
-done in 13s
+        ok (20ms)
+done in 12s
 
 web 1.0.0 applied
 
@@ -773,7 +773,7 @@ web 1.0.0 applied
    the credential reaches the backend and not the frontend
 
 [1m== changing one tier's port leaves the other tiers alone ==[0m
-set http_port (4 steps)  op_01MADZ4ACD3K7KAB2T6MN0QV0C
+set http_port (4 steps)  op_01MAE02Z7ZYWCK5CM2ACDE9G9Z
 [1/4] record parameters
         ok (21ms)
 [2/4] render configuration
@@ -781,7 +781,7 @@ set http_port (4 steps)  op_01MADZ4ACD3K7KAB2T6MN0QV0C
 [3/4] re-create frontend
         ok (10.9s)
 [4/4] wait for health checks
-        ok (8ms)
+        ok (7ms)
 done in 11s
 
 set http_port; re-created frontend
@@ -795,18 +795,18 @@ set http_port; re-created frontend
       a container's network is its engine VM's, so no container can route this Mac's traffic
     ! container registry is reachable
       cannot reach the registry for localhost:5000/web/backend: no such manifest:
-      localhost:5000/web/backend@sha256:7cf5fa8d38049e3b265263fb12d113f6ed4fcb9435c1fdc97fd0940a37f3
-      c996
+      localhost:5000/web/backend@sha256:decadfb5adbcf16a35e3fbfcab97ad9303557eae6b21155eadda36ba6f06
+      164a
   storage        + 6 checks
   secrets
     ! an offline recovery recipient is configured
       no offline recovery recipient: if this VM is lost, its secrets are lost
     ! decrypted secrets live on memory-backed storage
-      /private/var/morzer-acceptance.pO7gfr/web-root/var/run/web/secrets is apfs: decrypted secrets
+      /private/var/morzer-acceptance.gwctvx/web-root/var/run/web/secrets is apfs: decrypted secrets
       are written to disk
   runtime
     ! root runs a docker CLI only root can replace
-      runs the docker CLI on PATH at /private/var/morzer-acceptance.pO7gfr/web-
+      runs the docker CLI on PATH at /private/var/morzer-acceptance.gwctvx/web-
       root/var/lib/web/manager/docker/bin/docker, without the credential helper desktop of root's
       config: someone other than root can replace it
   system
@@ -817,8 +817,8 @@ set http_port; re-created frontend
   backup
     ! every named volume is covered by a backup
       this project declares no named volumes (1 bind mount(s) morzer puts back itself left out) --
-      /private/var/morzer-acceptance.pO7gfr/web-root/var/lib/web/data, /private/var/morzer-
-      acceptance.pO7gfr/web-root/var/lib/web/data/db are bind mounts and are never captured
+      /private/var/morzer-acceptance.gwctvx/web-root/var/lib/web/data, /private/var/morzer-
+      acceptance.gwctvx/web-root/var/lib/web/data/db are bind mounts and are never captured
     ! a recent backup exists
       no backups exist
   manager        + 2 checks
@@ -849,10 +849,10 @@ set http_port; re-created frontend
 
 [1m== a second installation publishes to the same target ==[0m
 
-backup target file:///private/var/morzer-acceptance.pO7gfr/fleet-target added; the next backup will be copied there
+backup target file:///private/var/morzer-acceptance.gwctvx/fleet-target added; the next backup will be copied there
 
 [1m== two machines, read from one of them ==[0m
-2 row(s) on file:///private/var/morzer-acceptance.pO7gfr/fleet-target
+2 row(s) on file:///private/var/morzer-acceptance.gwctvx/fleet-target
   PRODUCT  VERSION  HEALTH  PUBLISHED  DRIFT  BACKUP                      SIGNATURE
   demo     1.3.0    2/2 up  1m0s ago   none   none left                   signed
   web      1.0.0    3/3 up  0s ago     none   none left, no recovery key  signed
@@ -875,7 +875,7 @@ backup target file:///private/var/morzer-acceptance.pO7gfr/fleet-target added; t
 [1m== the fleet, with a roster, as an operator sees it ==[0m
 
 error: 1 row(s) carry a problem
-2 row(s) on file:///private/var/morzer-acceptance.pO7gfr/fleet-target
+2 row(s) on file:///private/var/morzer-acceptance.gwctvx/fleet-target
   PRODUCT                          VERSION  HEALTH  PUBLISHED  DRIFT  BACKUP                      SIGNATURE
   demo/inst_01ACCEPTANCEWENTQUIET  —        —       —          —      —                           —
   demo                             1.3.0    2/2 up  1m0s ago   none   none left                   verified
@@ -903,14 +903,14 @@ exec
 
 [1m== the console delegates an update, a rollback, a backup and a restart as typed ==[0m
 
-fetched demo 1.3.1 into /private/var/morzer-acceptance.pO7gfr/root/opt/demo/releases/1.3.1
-update 1.3.0 → 1.3.1 (21 steps)  op_01MADZ4RHT5M96838WM6PDJQWG
+fetched demo 1.3.1 into /private/var/morzer-acceptance.gwctvx/root/opt/demo/releases/1.3.1
+update 1.3.0 → 1.3.1 (21 steps)  op_01MAE03DB4P53WGBVYRSDS7K3E
 [1/21] verify bundle
-        ok (5ms)
+        ok (6ms)
 [2/21] check compatibility
         ok (4ms)
 [3/21] pre-update backup
-        ok (849ms)
+        ok (895ms)
 [4/21] keep 1.3.0 to bring back on failure
         ok (4ms)
 [5/21] stage release 1.3.1
@@ -925,110 +925,110 @@ update 1.3.0 → 1.3.1 (21 steps)  op_01MADZ4RHT5M96838WM6PDJQWG
   [ok  ] host OS is one the release was tested against: the release's OS list names Linux distributions, and this host is macOS
   [ok  ] required tool: compose >=2.30: 5.8.1
   [ok  ] required tool: docker >=24: 29.10.2
-  [ok  ] free disk space: 731.3GiB free on /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo
+  [ok  ] free disk space: 732.3GiB free on /private/var/morzer-acceptance.gwctvx/root/var/lib/demo
   [ok  ] system memory meets the release requirement: 36GiB
   [ok  ] available CPUs meet the release requirement: 14 CPU(s)
   [ok  ] every required parameter has a value: all required parameters are set
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
-  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.pO7gfr/root/etc/demo, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo, /private/var/morzer-acceptance.pO7gfr/root/opt/demo, /private/var/morzer-acceptance.pO7gfr/root/var/run/demo and writes /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data
-        ok (316ms)
+  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.gwctvx/root/etc/demo, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo, /private/var/morzer-acceptance.gwctvx/root/opt/demo, /private/var/morzer-acceptance.gwctvx/root/var/run/demo and writes /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data
+        ok (302ms)
 [9/21] decrypt secrets
         ok (30ms)
-[10/21] render secrets to /private/var/morzer-acceptance.pO7gfr/root/var/run/demo/secrets
-        ok (67ms)
+[10/21] render secrets to /private/var/morzer-acceptance.gwctvx/root/var/run/demo/secrets
+        ok (63ms)
 [11/21] render configuration
-        ok (23ms)
+        ok (31ms)
 [12/21] validate compose configuration
-        ok (129ms)
+        ok (136ms)
 [13/21] pull images
-        ok (84ms)
+        ok (79ms)
 [14/21] run migrations
-        ok (151ms)
+        ok (155ms)
 [15/21] start services
-        ok (838ms)
+        ok (822ms)
 [16/21] wait for health checks
-        ok (144ms)
+        ok (145ms)
 [17/21] smoke test
-        ok (147ms)
+        ok (149ms)
 [18/21] record installed release
-        ok (29ms)
+        ok (31ms)
 [19/21] retire parameters the release does not declare
         skipped (already satisfied)
 [20/21] apply retention policy
         ok (6ms)
 [21/21] apply retention on the backup targets
-        ok (7ms)
+        ok (6ms)
 done in 3s
 
 updated demo from 1.3.0 to 1.3.1
 rollback 1.3.1 → 1.3.0: containers reversible: yes, schema compatible: yes, restore required: no
-rollback 1.3.1 → 1.3.0 (14 steps)  op_01MADZ4VRSB21B0H6D1J6CXVRH
+rollback 1.3.1 → 1.3.0 (14 steps)  op_01MAE03GKRVNF9FQ3JMJ0QFSVS
 [1/14] preflight checks
   [ok  ] CPU architecture is supported by the release: arm64
   [ok  ] the release is made for this operating system: darwin
   [ok  ] host OS is one the release was tested against: the release's OS list names Linux distributions, and this host is macOS
   [ok  ] required tool: compose >=2.30: 5.8.1
   [ok  ] required tool: docker >=24: 29.10.2
-  [ok  ] free disk space: 731.3GiB free on /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo
+  [ok  ] free disk space: 732.3GiB free on /private/var/morzer-acceptance.gwctvx/root/var/lib/demo
   [ok  ] system memory meets the release requirement: 36GiB
   [ok  ] available CPUs meet the release requirement: 14 CPU(s)
   [ok  ] every required parameter has a value: all required parameters are set
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
-  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.pO7gfr/root/etc/demo, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo, /private/var/morzer-acceptance.pO7gfr/root/opt/demo, /private/var/morzer-acceptance.pO7gfr/root/var/run/demo and writes /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data
-        ok (313ms)
+  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.gwctvx/root/etc/demo, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo, /private/var/morzer-acceptance.gwctvx/root/opt/demo, /private/var/morzer-acceptance.gwctvx/root/var/run/demo and writes /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data
+        ok (307ms)
 [2/14] decrypt secrets
-        ok (23ms)
+        ok (34ms)
 [3/14] keep 1.3.1 to bring back on failure
         ok (4ms)
 [4/14] point at 1.3.0
-        ok (25ms)
-[5/14] render secrets to /private/var/morzer-acceptance.pO7gfr/root/var/run/demo/secrets
-        ok (70ms)
+        ok (24ms)
+[5/14] render secrets to /private/var/morzer-acceptance.gwctvx/root/var/run/demo/secrets
+        ok (78ms)
 [6/14] render configuration
-        ok (16ms)
-[7/14] validate compose configuration
-        ok (133ms)
-[8/14] pull images
-        ok (81ms)
-[9/14] run migrations
-        ok (17ms)
-[10/14] start services
-        ok (794ms)
-[11/14] wait for health checks
-        ok (13ms)
-[12/14] smoke test
-        ok (12ms)
-[13/14] record installed release
         ok (18ms)
+[7/14] validate compose configuration
+        ok (139ms)
+[8/14] pull images
+        ok (76ms)
+[9/14] run migrations
+        ok (18ms)
+[10/14] start services
+        ok (783ms)
+[11/14] wait for health checks
+        ok (12ms)
+[12/14] smoke test
+        ok (19ms)
+[13/14] record installed release
+        ok (19ms)
 [14/14] retire parameters the release does not declare
         skipped (already satisfied)
 done in 2s
 
 rolled demo back from 1.3.1 to 1.3.0
-backup demo (5 steps)  op_01MADZ4XKTE0D46HKR6HSVYZB6
+backup demo (5 steps)  op_01MAE03JF0HWJZ04AQXVD7CE66
 [1/5] create backup
-        ok (653ms)
+        ok (652ms)
 [2/5] verify backup checksums
-        ok (4ms)
+        ok (5ms)
 [3/5] copy the backup to 2 targets
-        ok (172ms)
+        ok (170ms)
 [4/5] apply retention policy
-        ok (10ms)
-[5/5] apply retention on the backup targets
         ok (9ms)
+[5/5] apply retention on the backup targets
+        ok (8ms)
 done in 1s
 
-backup 20261222T041128Z created (17.6KiB, 31.5KiB before compression), 1 volume(s) captured hot, not captured: /private/var/morzer-acceptance.pO7gfr/root/etc/demo/application.yaml, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data, /private/var/morzer-acceptance.pO7gfr/root/var/lib/demo/data/db, copied to file:///private/var/morzer-acceptance.pO7gfr/root/offsite, file:///private/var/morzer-acceptance.pO7gfr/fleet-target
-restart app (3 steps)  op_01MADZ4YMVVH90VPZE00VSW81W
+backup 20261222T042812Z created (17.6KiB, 31.5KiB before compression), 1 volume(s) captured hot, not captured: /private/var/morzer-acceptance.gwctvx/root/etc/demo/application.yaml, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data, /private/var/morzer-acceptance.gwctvx/root/var/lib/demo/data/db, copied to file:///private/var/morzer-acceptance.gwctvx/root/offsite, file:///private/var/morzer-acceptance.gwctvx/fleet-target
+restart app (3 steps)  op_01MAE03KG02WSPYX5QRMX225VC
 [1/3] check the bundled images are loaded
   [ok  ] images the bundle carries are loaded: the release bundles no images
         ok (4ms)
 [2/3] re-create app
         ok (10.7s)
 [3/3] wait for health checks
-        ok (18ms)
+        ok (16ms)
 done in 11s
 
 re-created app from 1.3.0
@@ -1042,12 +1042,12 @@ re-created app from 1.3.0
 
 [1m== packing app into a bundle, and leaving db to be pulled ==[0m
 
-packed 1 image(s) into /private/var/morzer-acceptance.pO7gfr/bundle-bundled; sign it with `minisign -Sm /private/var/morzer-acceptance.pO7gfr/bundle-bundled/SHA256SUMS`
+packed 1 image(s) into /private/var/morzer-acceptance.gwctvx/bundle-bundled; sign it with `minisign -Sm /private/var/morzer-acceptance.gwctvx/bundle-bundled/SHA256SUMS`
          11 file(s) under images/
 
 [1m== release verify accepts the packed bundle ==[0m
 demo 1.2.0
-  digest      sha256:224b7ac95fa09e36d0d60286beb6b2aa8be06c8d090b7d3427e74a8930a585ac
+  digest      sha256:d7b9e53986c1892ee3858fcbcb55f025ba16ec4740ded37a3e61c824a6be9da7
   signatures  minisign absent, mldsa65 absent
 
 bundle is valid
@@ -1059,71 +1059,71 @@ bundle is valid
   [ok  ] required tool: docker: 29.10.2
   [ok  ] required tool: compose: 5.8.1
   [ok  ] required tool: sops: 3.13.3
-initialise demo (8 steps)  op_01MADZ6XME9274AZ7M5R3EFNVP
+initialise demo (8 steps)  op_01MAE05K56F9Q7ZG80VE38Q5NV
 [1/8] create system directories
         ok (5ms)
 [2/8] create machine age identity
-        ok (12ms)
+        ok (13ms)
 [3/8] create machine signing key
         ok (24ms)
 [4/8] stage release bundle
 warning: release 1.2.0 is not signed, so this installation trusts no signing key and will not check the releases after it either
-        ok (166ms)
+        ok (172ms)
 [5/8] write installation configuration
-        ok (23ms)
+        ok (24ms)
 [6/8] load images from the bundle
-        ok (577ms)
+        ok (602ms)
 [7/8] create secret state
-        ok (100ms)
+        ok (96ms)
 [8/8] add offline recovery recipient
         skipped (already satisfied)
 done in 1s
 
-installation inst_01MADZ6XXE5RPPPDCEJCWWTZKG created for demo
+installation inst_01MAE05KED8BV9A81Z00NQYHW2 created for demo
 nothing runs yet: `morzer --product demo apply --dry-run` shows what would happen, `morzer --product demo apply` starts it
-apply 1.2.0 (11 steps)  op_01MADZ6YPFNN09DA88674JBHTR
+apply 1.2.0 (11 steps)  op_01MAE05M7W9QW2N80YAQ7JTP7N
 [1/11] preflight checks
   [ok  ] CPU architecture is supported by the release: arm64
   [ok  ] the release is made for this operating system: darwin
   [ok  ] host OS is one the release was tested against: the release's OS list names Linux distributions, and this host is macOS
   [ok  ] required tool: compose >=2.30: 5.8.1
   [ok  ] required tool: docker >=24: 29.10.2
-  [ok  ] free disk space: 731.3GiB free on /private/var/morzer-acceptance.pO7gfr/airgapped-root/var/lib/demo
+  [ok  ] free disk space: 732.2GiB free on /private/var/morzer-acceptance.gwctvx/airgapped-root/var/lib/demo
   [ok  ] system memory meets the release requirement: 36GiB
   [ok  ] available CPUs meet the release requirement: 14 CPU(s)
   [ok  ] every required parameter has a value: all required parameters are set
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: all 1 bundled image(s) are loaded
-  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.pO7gfr/airgapped-root/etc/demo, /private/var/morzer-acceptance.pO7gfr/airgapped-root/var/lib/demo, /private/var/morzer-acceptance.pO7gfr/airgapped-root/opt/demo, /private/var/morzer-acceptance.pO7gfr/airgapped-root/var/run/demo and writes /private/var/morzer-acceptance.pO7gfr/airgapped-root/var/lib/demo/data
+  [ok  ] a container can list the managed directories and write the data directory: a container lists /private/var/morzer-acceptance.gwctvx/airgapped-root/etc/demo, /private/var/morzer-acceptance.gwctvx/airgapped-root/var/lib/demo, /private/var/morzer-acceptance.gwctvx/airgapped-root/opt/demo, /private/var/morzer-acceptance.gwctvx/airgapped-root/var/run/demo and writes /private/var/morzer-acceptance.gwctvx/airgapped-root/var/lib/demo/data
   [ok  ] required ports are available: 1 port(s) available
-        ok (310ms)
+        ok (301ms)
 [2/11] decrypt secrets
-        ok (22ms)
-[3/11] render secrets to /private/var/morzer-acceptance.pO7gfr/airgapped-root/var/run/demo/secrets
-        ok (87ms)
+        ok (21ms)
+[3/11] render secrets to /private/var/morzer-acceptance.gwctvx/airgapped-root/var/run/demo/secrets
+        ok (90ms)
 [4/11] render configuration
         ok (13ms)
 [5/11] validate compose configuration
-        ok (136ms)
+        ok (137ms)
 [6/11] pull images
-        ok (60ms)
+        ok (55ms)
 [7/11] run migrations
-        ok (151ms)
+        ok (152ms)
 [8/11] start services
         ok (11s)
 [9/11] wait for health checks
-        ok (155ms)
+        ok (157ms)
 [10/11] smoke test
-        ok (220ms)
+        ok (154ms)
 [11/11] record installed release
-        ok (20ms)
-done in 13s
+        ok (26ms)
+done in 12s
 
 demo 1.2.0 applied
    2 container(s) running, with no registry in existence
 
 [1m== the deployment runs the alias, not the reference no daemon can resolve ==[0m
-   app runs as localhost:5000/demo/app:morzer-sha256-a3631bad7cfd304df30c4387739425552a29a5891c927209118305be84f40b83
+   app runs as localhost:5000/demo/app:morzer-sha256-b811a8c1fd0b93611c52b83a747c5d60f43b10784d795b6a13643d5d0818ee1b
    the containerd store resolves the manifest reference; app still runs as the alias
 
 [1m== doctor is content with an installation that pulls nothing it cannot reach ==[0m
@@ -1135,29 +1135,29 @@ demo 1.2.0 applied
 
 bundle is valid
   [ok  ] required tool: sops: 3.13.3
-initialise mzstop (8 steps)  op_01MADZ7FV3K7SDP6HZMC4NYZZ0
+initialise mzstop (8 steps)  op_01MAE063N5HA752FH8ADVZWHKM
 [1/8] create system directories
         ok (5ms)
 [2/8] create machine age identity
-        ok (12ms)
+        ok (13ms)
 [3/8] create machine signing key
-        ok (22ms)
+        ok (23ms)
 [4/8] stage release bundle
 warning: release 1.0.0 is not signed, so this installation trusts no signing key and will not check the releases after it either
-        ok (37ms)
+        ok (43ms)
 [5/8] write installation configuration
-        ok (21ms)
+        ok (23ms)
 [6/8] load images from the bundle
         skipped (already satisfied)
 [7/8] create secret state
-        ok (4ms)
+        ok (5ms)
 [8/8] add offline recovery recipient
         skipped (already satisfied)
 done in 0s
 
-installation inst_01MADZ7FZN5T7BJEB0WZPBK45D created for mzstop
+installation inst_01MAE063SW38Q12YQV1XVD9B5A created for mzstop
 nothing runs yet: `morzer --product mzstop apply --dry-run` shows what would happen, `morzer --product mzstop apply` starts it
-apply 1.0.0 (11 steps)  op_01MADZ7G363F75JW9DRCXRMEEX
+apply 1.0.0 (11 steps)  op_01MAE063XYDEFYV56CSZQ5PF3M
 [1/11] preflight checks
   [ok  ] CPU architecture is supported by the release: arm64
   [ok  ] the release is made for this operating system: darwin
@@ -1169,38 +1169,38 @@ apply 1.0.0 (11 steps)  op_01MADZ7G363F75JW9DRCXRMEEX
   [ok  ] managed directories exist with correct permissions: all 15 managed directories are correct
   [ok  ] images the bundle carries are loaded: the release bundles no images
   [ok  ] required ports are available: the release requires no specific ports
-        ok (4ms)
+        ok (5ms)
 [2/11] decrypt secrets
         ok (4ms)
-[3/11] render secrets to /private/var/morzer-acceptance.pO7gfr/native-root/var/run/mzstop/secrets
-        ok (48ms)
+[3/11] render secrets to /private/var/morzer-acceptance.gwctvx/native-root/var/run/mzstop/secrets
+        ok (58ms)
 [4/11] render configuration
         skipped (already satisfied)
 [5/11] validate compose configuration
-        ok (91ms)
+        ok (96ms)
 [6/11] pull images
         ok (4ms)
 [7/11] run migrations
         skipped (already satisfied)
 [8/11] start services
-        ok (181ms)
+        ok (180ms)
 [9/11] wait for health checks
         skipped (already satisfied)
 [10/11] smoke test
         skipped (already satisfied)
 [11/11] record installed release
-        ok (16ms)
-done in 1s
+        ok (18ms)
+done in 0s
 
 mzstop 1.0.0 applied
    app and worker are running, their labels enabled
 
 [1m== morzer stop disables each label and boots its job out ==[0m
-stop mzstop (3 steps)  op_01MADZ7GNJMSFF1A54DCW2FA9J
+stop mzstop (3 steps)  op_01MAE064J5FMVTJ62TTZ0PNKCA
 [1/3] record the stop
-        ok (12ms)
+        ok (15ms)
 [2/3] stop every service
-        ok (69ms)
+        ok (82ms)
 [3/3] stop the boot steps running
         ok (4ms)
 done in 0s
@@ -1212,11 +1212,11 @@ mzstop stopped; it stays down until `morzer start`
    both jobs are running again, both labels enabled
 
 [1m== a label disabled before a stop stays held through the start ==[0m
-stop mzstop (3 steps)  op_01MADZ7HEPMY48DC237SDES98C
+stop mzstop (3 steps)  op_01MAE065CQF02KKMWZZ1M32K93
 [1/3] record the stop
-        ok (13ms)
+        ok (12ms)
 [2/3] stop every service
-        ok (72ms)
+        ok (69ms)
 [3/3] stop the boot steps running
         ok (4ms)
 done in 0s
@@ -1231,38 +1231,38 @@ mzstop stopped; it stays down until `morzer start`
   [ok  ] required tool: docker: 29.10.2
   [ok  ] required tool: compose: 5.8.1
   [ok  ] required tool: sops: 3.13.3
-initialise demo (9 steps)  op_01MADZ7M2CKQ528GA3X3F3ECN7
+initialise demo (9 steps)  op_01MAE0682DZA6ZZZ3624EG45D9
 [1/9] create system directories
         ok (6ms)
 [2/9] create machine age identity
         ok (13ms)
 [3/9] create machine signing key
-        ok (27ms)
+        ok (26ms)
 [4/9] stage release bundle
 warning: release 1.2.0 is not signed, so this installation trusts no signing key and will not check the releases after it either
-        ok (87ms)
+        ok (94ms)
 [5/9] write installation configuration
-        ok (22ms)
+        ok (21ms)
 [6/9] load images from the bundle
         skipped (already satisfied)
 [7/9] create secret state
-        ok (115ms)
+        ok (118ms)
 [8/9] add offline recovery recipient
         skipped (already satisfied)
 [9/9] install launchd jobs
-        ok (54ms)
-done in 1s
+        ok (53ms)
+done in 0s
 
-installation inst_01MADZ7M93BK23H5P7J7XYD8VG created for demo
+installation inst_01MAE0689DQXX05WF6A5NF6CGQ created for demo
 nothing runs yet: `morzer --product demo apply --dry-run` shows what would happen, `morzer --product demo apply` starts it
-apply 1.2.0 (11 steps)  op_01MADZ7MMTBHHEK4XWJE39EGQS
+apply 1.2.0 (11 steps)  op_01MAE068MXDJEYDN95B3539CY3
 [1/11] preflight checks
   [ok  ] CPU architecture is supported by the release: arm64
   [ok  ] the release is made for this operating system: darwin
   [ok  ] host OS is one the release was tested against: the release's OS list names Linux distributions, and this host is macOS
   [ok  ] required tool: compose >=2.30: 5.8.1
   [ok  ] required tool: docker >=24: 29.10.2
-  [ok  ] free disk space: 731.2GiB free on /var/lib/demo
+  [ok  ] free disk space: 732.1GiB free on /var/lib/demo
   [ok  ] system memory meets the release requirement: 36GiB
   [ok  ] available CPUs meet the release requirement: 14 CPU(s)
   [ok  ] every required parameter has a value: all required parameters are set
@@ -1270,28 +1270,28 @@ apply 1.2.0 (11 steps)  op_01MADZ7MMTBHHEK4XWJE39EGQS
   [ok  ] images the bundle carries are loaded: the release bundles no images
   [ok  ] a container can list the managed directories and write the data directory: a container lists /etc/demo, /var/lib/demo, /opt/demo, /var/run/demo and writes /var/lib/demo/data
   [ok  ] required ports are available: 1 port(s) available
-        ok (300ms)
+        ok (283ms)
 [2/11] decrypt secrets
-        ok (23ms)
+        ok (21ms)
 [3/11] render secrets to /var/run/demo/secrets
-        ok (157ms)
+        ok (148ms)
 [4/11] render configuration
         ok (13ms)
 [5/11] validate compose configuration
-        ok (132ms)
+        ok (126ms)
 [6/11] pull images
-        ok (85ms)
+        ok (80ms)
 [7/11] run migrations
-        ok (228ms)
+        ok (154ms)
 [8/11] start services
         ok (11s)
 [9/11] wait for health checks
-        ok (158ms)
+        ok (145ms)
 [10/11] smoke test
-        ok (153ms)
+        ok (152ms)
 [11/11] record installed release
-        ok (18ms)
-done in 12s
+        ok (20ms)
+done in 13s
 
 demo 1.2.0 applied
    jobs: dev.morzer.demo-backup dev.morzer.demo 
@@ -1299,17 +1299,17 @@ demo 1.2.0 applied
 [1m== a backup the restart will have missed ==[0m
 
 set backup.schedule
-   the backup is due since 07:11, and its job counts from 2026-12-21 07:13
+   the backup is due since 07:27, and its job counts from 2026-12-21 07:29
 
 [1m== its containers down, and its run directory gone, as a restart leaves them ==[0m
  Container demo-db-1 Stopping 
  Container demo-app-1 Stopping 
- Container demo-app-1 Stopped 
- Container demo-app-1 Removing 
- Container demo-app-1 Removed 
  Container demo-db-1 Stopped 
  Container demo-db-1 Removing 
  Container demo-db-1 Removed 
+ Container demo-app-1 Stopped 
+ Container demo-app-1 Removing 
+ Container demo-app-1 Removed 
  Network demo_default Removing 
  Network demo_default Removed 
 
@@ -1322,8 +1322,8 @@ set backup.schedule
 == after the restart ==
 
 [1m== this Mac's demo is the installation the first phase made ==[0m
-   installation inst_01MADZ7M93BK23H5P7J7XYD8VG
-   booted at 2026-12-22T04:13:53Z
+   installation inst_01MAE0689DQXX05WF6A5NF6CGQ
+   booted at 2026-12-22T04:34:49Z
 
 [1m== the boot job ran during this boot and last exited 0 ==[0m
    runs = 3, last exit code = 0, state = not running
@@ -1332,11 +1332,11 @@ set backup.schedule
    1 apply(ies) since the boot
 
 [1m== the start at boot rendered the run directory again ==[0m
-   /var/run/demo/secrets rendered at 2026-12-22T04:15:31Z
+   /var/run/demo/secrets rendered at 2026-12-22T04:36:12Z
 
 [1m== the backup the restart missed was caught up ==[0m
    one backup, taken since the boot
-   2026-12-22T04:15:45Z demo 1.2.0 applied; caught up dev.morzer.demo-backup
+   2026-12-22T04:36:26Z demo 1.2.0 applied; caught up dev.morzer.demo-backup
 
 [32mthe restart converged and caught up the backup[0m
 
