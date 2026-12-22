@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -39,7 +40,8 @@ func ReadBundle(root string, files []string, rules Rules) (ports.BundleFiles, er
 
 	// A release file a service runs is checked as a hook is: there, a regular
 	// file, and executable, which a deployment would otherwise find partway
-	// through an operation.
+	// through an operation. A Windows host's files show no executable bit,
+	// whichever plan names them, so there it is left to the host that deploys.
 	var problems []string
 	for _, name := range slices.Sorted(maps.Keys(plan.Services)) {
 		file := plan.Services[name].Program.Release
@@ -52,7 +54,7 @@ func ReadBundle(root string, files []string, rules Rules) (ports.BundleFiles, er
 			problems = append(problems, fmt.Sprintf("service %q: program.release %s is not in the release", name, file))
 		case !info.Mode().IsRegular():
 			problems = append(problems, fmt.Sprintf("service %q: program.release %s is not a regular file", name, file))
-		case !rules.Windows && info.Mode().Perm()&0o111 == 0:
+		case !rules.Windows && runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0:
 			problems = append(problems, fmt.Sprintf("service %q: program.release %s is not executable (mode %04o)",
 				name, file, info.Mode().Perm()))
 		}
