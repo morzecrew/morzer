@@ -72,7 +72,8 @@ from the buttons to the list, to the places, then to all the installations. The
 last row lists the keys that work now.
 
 A button shows its key, which presses it from any column. The lit one says
-`enter` in its key's place. A button with nothing to act on is not drawn.
+`enter` in its key's place. A button with nothing to act on is not drawn. Where a
+list is empty, its button is lit.
 
 With several installations, `All installations` is the first place and has places
 of its own. Moving onto an installation opens it, its places under its name. A
