@@ -439,8 +439,15 @@ decisions:
 - id: 71
   grade: ASSUMED
   text: |-
-    providers.runtime.name is left empty by a release declaring two or more runtimes, as decision 8 has it for two; one declaring three or more that names none declares compatibility.min_manager_version at least 0.28.0, since an older manager requires the name
+    a release declaring two or more runtimes may leave providers.runtime.name empty, as decision 8 has it for two; one declaring three or more that does so declares compatibility.min_manager_version at least 0.28.0, since an older manager requires the name
   from: p0#7
+  history:
+  - at: "2026-12-22T03:46:09Z"
+    field: text
+    was: |-
+      providers.runtime.name is left empty by a release declaring two or more runtimes, as decision 8 has it for two; one declaring three or more that names none declares compatibility.min_manager_version at least 0.28.0, since an older manager requires the name
+    why: |-
+      the first wording read as if the name must be empty; a release may still name one, as one supporting 0.27.0 does; the owner's ruling of 2026-12-22
 declined:
 - from: p0#1
   at: "2026-12-13T01:36:54Z"
