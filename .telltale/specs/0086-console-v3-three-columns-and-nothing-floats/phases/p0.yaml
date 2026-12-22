@@ -67,3 +67,49 @@ entries:
   - |-
     list only the setup there: morzer cannot be updated or themed before the first installation
   lean: open it
+- n: 5
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T23:26:19Z"
+  attempt: 1
+  claim: |-
+    in a console that only reads, a row can have no button, and Enter does nothing on it
+  evidence: internal/ui/tty/focus.go:548-550
+  action: departed
+  proposal: |-
+    ASSUMED: a row with no button is chosen but not lit, on the selected ground, and the last row does not name Enter.
+  options:
+  - "light it: Enter does nothing on a lit thing"
+  lean: not lit
+- n: 6
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T23:26:19Z"
+  attempt: 1
+  claim: |-
+    Config and Doctor keep what they found when their next read fails, and their rows drew it as current
+  evidence: internal/ui/tty/overview.go:207-222
+  action: departed
+  proposal: |-
+    ASSUMED: the Config and Doctor rows of a report whose last read failed say 'not current' and are marked '!' at least, or 'not read' with why where there is none.
+  options:
+  - "only in the detail: the list says no drift"
+  lean: on the row
+- n: 7
+  decision: 22
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T23:26:19Z"
+  attempt: 1
+  claim: |-
+    Restart into a newer morzer ended the console under a command it was running, with no question
+  evidence: internal/ui/tty/manager.go:214-222
+  action: departed
+  proposal: |-
+    ASSUMED: while a command runs, 'Restart into <v>' is drawn faint and says 'one at a time: <the command>'.
+  options:
+  - |-
+    ask Wait or Leave it running, as q does: the new console cannot show the command it left
+  lean: wait for it
