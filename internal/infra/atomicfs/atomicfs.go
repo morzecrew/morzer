@@ -607,7 +607,8 @@ func CheckMode(path string, want fs.FileMode, readers ...string) (ok bool, detai
 }
 
 // CheckOwner verifies a path's owner the way CheckMode verifies its mode. A
-// want of -1 accepts any id.
+// want of -1 accepts any id, and Windows accepts any want, since a uid is not
+// set there either: CheckMode's readers say who may read the file.
 func CheckOwner(path string, wantUID, wantGID int) (ok bool, detail string, err error) {
 	info, statErr := os.Stat(path)
 	if statErr != nil {
@@ -615,6 +616,9 @@ func CheckOwner(path string, wantUID, wantGID int) (ok bool, detail string, err 
 			return false, "does not exist", nil
 		}
 		return false, "", domain.Internal(statErr, "cannot stat %s", path)
+	}
+	if !uidsNameAccounts {
+		return true, "", nil
 	}
 	uid, gid := Owner(info)
 	if (wantUID != -1 && uid != wantUID) || (wantGID != -1 && gid != wantGID) {

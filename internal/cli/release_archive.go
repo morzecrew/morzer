@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -124,6 +126,9 @@ func checkArchivable(app *App, rel domain.Release) error {
 	if err := checkBundleIntegrity(rel, app.bundleRuntimes, app.Stream.Err); err != nil {
 		return err
 	}
+	if runtime.GOOS == "windows" {
+		warnNoExecutableBit(app, rel)
+	}
 
 	signature := filepath.Join(rel.Root, ports.SignatureFileName)
 	sigInfo, sigErr := os.Stat(signature)
@@ -163,6 +168,21 @@ func warnUnsigned(app *App) {
 	fmt.Fprintf(app.Stream.Err,
 		"warning: the bundle carries no %s, so operators requiring a signature "+
 			"will refuse it\n", ports.SignatureFileName)
+}
+
+// warnNoExecutableBit says what an archive written on Windows lacks. No file
+// shows an executable bit there, so verify asks for none and the archive
+// records none, and a Linux or Mac host refuses the hooks and the `release:`
+// programs it runs from it. A warning, since a release may ship neither.
+func warnNoExecutableBit(app *App, rel domain.Release) {
+	runsOn := rel.Manifest.Requirements.RunsOn()
+	if !slices.ContainsFunc(runsOn, func(p domain.Platform) bool { return p != domain.PlatformWindows }) {
+		return
+	}
+	fmt.Fprintf(app.Stream.Err,
+		"warning: Windows keeps no executable bit, so the archive records none: a hook or a "+
+			"program the release runs on Linux or a Mac is refused there. Run `morzer release "+
+			"archive` on one of them if it ships any\n")
 }
 
 // archiveDestination resolves where the archive is written.

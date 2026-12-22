@@ -71,3 +71,21 @@ entries:
   evidence: |-
     `go test ./internal/lifecycle/ops/ -run TestARuntimeThatTakesNoOptionsRecordsNoneDerived -count=1` ok github.com/morzecrew/morzer/internal/lifecycle/ops
   action: decided
+- n: 7
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-22T00:37:47Z"
+  attempt: 1
+  claim: |-
+    decision 8 leaves providers.runtime.name empty for a release declaring two runtimes and says nothing of three; validation required it of any count but two, so a compose, launchd and scm release had to name one of them (#899)
+  evidence: internal/domain/manifest.go:2208
+  action: decided
+  proposal: |-
+    ASSUMED: providers.runtime.name is left empty by a release declaring two or more runtimes, as decision 8 has it for two; one declaring three or more that names none declares compatibility.min_manager_version at least 0.28.0, since an older manager requires the name
+  options:
+  - |-
+    no floor: 0.27.0 refuses the release with 'providers.runtime.name is required', which points the operator at the vendor's file
+  - |-
+    ask for the name at three: the release states something untrue of two of its runtimes
+  lean: no name, and the floor

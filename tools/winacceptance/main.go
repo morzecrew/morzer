@@ -433,7 +433,8 @@ func (r *run) sameBuild() error {
 
 func (r *run) bundlePath(v string) string { return filepath.Join(r.work, "bundle-"+v) }
 
-// bundle writes release v: three services running this program, and a task.
+// bundle writes release v: three services running this program, a task, and a
+// secret with an owner, as a release that also runs on Linux declares one.
 // 1.1.0 gives worker another argument, so its definition alone changes.
 func (r *run) bundle(v string, program []byte) error {
 	dir := r.bundlePath(v)
@@ -458,6 +459,8 @@ images:
   unused: registry.example/%s/unused@sha256:0000000000000000000000000000000000000000000000000000000000000001
 backup:
   data: none
+secrets:
+  schema: secrets.schema.yaml
 tasks:
   hello:
     description: Print a line
@@ -480,8 +483,21 @@ compatibility:
     program: {release: bin/acceptance.exe}
     args: [serve, extra]
 `, workerArgs)
+	// An owner is Linux's: Windows renders the secret and enforces none.
+	// worker reads it, not app, since SCM starts no service at boot that
+	// reads a secret (RFC 0074 decision 20).
+	const secrets = `api_version: selfhost/v1alpha1
+secrets:
+  - name: token
+    description: Read by worker
+    required: true
+    generator: {kind: hex, length: 32}
+    services: [worker]
+    owner: "65532:65532"
+`
 	for name, data := range map[string][]byte{
 		"manifest.yaml":         []byte(manifest),
+		"secrets.schema.yaml":   []byte(secrets),
 		"windows/services.yaml": []byte(services),
 		"bin/acceptance.exe":    program,
 	} {
