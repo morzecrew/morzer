@@ -2961,8 +2961,9 @@ checked. Then the console says what it can read for itself: the backup the plan
 takes first, the release an update can roll back to, and who holds the lock.
 The dry run runs as you, without <code>sudo</code>. If it refuses, its reason is shown and
 there is nothing to run. Otherwise the review's first button runs the command:
-<code>Enter</code> on it, a click, or <code>y</code>. <code>Tab</code> and the arrows move between the buttons,
-<code>c</code> copies the command, and <code>Esc</code> cancels. The command runs as you would type
+<code>Enter</code> on it, a click, or <code>y</code>. <code>Tab</code> and the left and right arrows move between
+the buttons: the lit one is the one <code>Enter</code> presses. <code>c</code> copies the command, and
+<code>Esc</code> cancels. The command runs as you would type
 it: the same <code>morzer</code>, with the console's <code>--root</code> and <code>--config</code> or
 <code>--product</code>, and no <code>--yes</code>, <code>--skip-backup</code> or <code>--wait</code>; <code>--force</code> only on a
 restore, beside the id you typed. It runs
@@ -2988,8 +2989,10 @@ it took, or where it failed, with the command's error and its hint; done, a
 check says what it found and a download what it staged, and then it shows
 what now holds: the release, the services, the newest backup, and <code>z</code> to
 roll back where a release was kept. <code>l</code> reads its log, as the command prints it
-plain, and <code>y</code> copies the log, or the error. The console then reads everything
-it shows again.</p>
+plain, and <code>y</code> copies the log, or the error. <code>Tab</code> and the left and right arrows
+move between its buttons too; while the command runs none is lit until you move,
+so a second <code>Enter</code> does nothing. The console then reads everything it shows
+again.</p>
 <p><code>q</code> while a command runs asks first: <code>Enter</code> keeps the console open on the
 command, so you can read how it ended and then quit; <code>q</code> quits now. Either way
 the command goes on. It runs in a process group
