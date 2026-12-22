@@ -609,6 +609,10 @@ func renderTemplates(ctx context.Context, d *Deps, rel domain.Release, data port
 	return out, nil
 }
 
+// renderConfigurationStep is stepRenderConfiguration's id in the journal, which
+// everConverged reads.
+const renderConfigurationStep = "render-configuration"
+
 // stepRenderConfiguration renders the release's configuration templates.
 //
 // The previous contents are captured before writing, so compensation can put
@@ -637,7 +641,7 @@ func stepRenderConfiguration(d *Deps, inst domain.Installation, rel domain.Relea
 	}
 
 	return engine.Step{
-		ID:          "render-configuration",
+		ID:          renderConfigurationStep,
 		Description: "render configuration",
 		Idempotent:  true,
 		OnFailure:   engine.Compensate,

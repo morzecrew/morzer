@@ -116,6 +116,7 @@ func TestAReleaseAnOlderManagerConvergedUnderARootRenderedNothingThere(t *testin
 		require.NoError(t, d.State.AppendOperation(ctx, domain.OperationRecord{
 			SchemaVersion: 1, ID: "op_" + by, Type: op, Status: domain.StatusSucceeded,
 			StartedAt: domain.NewTime(at), ManagerVersion: by,
+			Steps: []domain.StepRecord{{ID: renderConfigurationStep, Status: domain.StepSucceeded}},
 		}))
 	}
 	counts := func(paths domain.Paths) bool {

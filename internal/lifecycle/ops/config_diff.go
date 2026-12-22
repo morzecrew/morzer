@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -376,8 +377,8 @@ func (o ownedTargets) owns(target string) bool {
 // ownedTargetsFor reads what the installed release renders when it is asked,
 // so a resume past the new release's record finds it owning its own files. A
 // release recorded and never converged, as `init --release` leaves one, has
-// rendered nothing: until an apply, update, rollback or restore succeeds, no
-// release is installed for this purpose (RFC 0048 decision 1). Rollback moves
+// rendered nothing: until an operation that renders the configuration succeeds,
+// no release is installed for this purpose (RFC 0048 decision 1). Rollback moves
 // the pointer before its render and does not resume, so it passes the release
 // it leaves as leaving.
 func (d *Deps) ownedTargetsFor(
@@ -413,9 +414,10 @@ func (d *Deps) ownedTargetsFor(
 	return owned, nil
 }
 
-// everConverged is whether any operation that renders the configuration has
-// succeeded here. Unlike neverApplied, an operation still running does not
-// count: the first apply is the one asking.
+// everConverged is whether any operation that rendered the configuration has
+// succeeded here, by the step its journal lists: an apply does, and a plain
+// restore puts back data alone. Unlike neverApplied, an operation still running
+// does not count: the first apply is the one asking.
 //
 // In a tree under a root, one that 0.27.0 or older ran does not count: without
 // --root it wrote each target where the manifest names it, not under the root
@@ -432,8 +434,7 @@ func (d *Deps) everConverged(ctx context.Context) (bool, error) {
 		if d.Paths.Root() != "" && renderedBesideTheTree(rec.ManagerVersion) {
 			continue
 		}
-		switch rec.Type {
-		case domain.OpTypeApply, domain.OpTypeStart, domain.OpTypeUpdate, domain.OpTypeRollback, domain.OpTypeRestore:
+		if slices.ContainsFunc(rec.Steps, func(s domain.StepRecord) bool { return s.ID == renderConfigurationStep }) {
 			return true, nil
 		}
 	}

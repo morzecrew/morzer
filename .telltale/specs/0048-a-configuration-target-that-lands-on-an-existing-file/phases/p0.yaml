@@ -43,3 +43,19 @@ entries:
   - |-
     tell --root's trees apart by the flag given now: it is not proof of the flag given then, and wrong it replaces a file with no copy
   lean: count none of them, at the cost of one spare copy
+- n: 4
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T02:38:59Z"
+  attempt: 1
+  claim: |-
+    decision 1 does not say what converging is; the code counted apply, start, update, rollback and restore by type, and a plain restore renders no configuration, so after one the next apply replaced a file at a target without a copy
+  evidence: internal/lifecycle/ops/config_diff.go:437
+  action: departed
+  proposal: |-
+    ASSUMED: a release has converged for decision 1 once an operation whose journal lists the render-configuration step has succeeded, whatever its type; a plain restore lists none, a rollback --restore does
+  options:
+  - |-
+    keep the list of types and except a plain restore: every new operation that renders has to be added to it, as start had to be
+  lean: the journaled step

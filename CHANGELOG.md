@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   older manager rendered outside stays where it is and is no longer updated;
   remove it by hand. The first apply keeps a copy of any file already at the new
   path. A system installation on Linux or a Mac is unchanged.
+- A restore before a release's first `apply` made that release own the
+  configuration files already on the host, though it renders none, so the
+  `apply` replaced them without keeping a copy. Only an operation that rendered
+  the configuration counts now.
 - A configuration target spelled with `..`, such as `/../../etc/x.json`,
   could be written outside the tree `--root` names, and now on Windows outside
   `%ProgramData%\morzer`. It is cleaned as a rooted path, with a backslash read

@@ -179,6 +179,43 @@ func TestTheFirstApplyKeepsAFileAtItsTarget(t *testing.T) {
 	assert.NotContains(t, res.Summary, "kept at")
 }
 
+// A plain restore puts back data and renders no configuration, so it is not
+// what makes the release own its targets: after one, over an apply an older
+// manager rendered outside the tree (#897), a file at a target is still kept.
+// A start renders them, and the release owns them from there.
+func TestARestoreDoesNotMakeATargetTheReleases(t *testing.T) {
+	h := newHarness(t)
+	inst := h.install()
+	h.setHookEnv()
+	ctx := context.Background()
+	current := h.Deps.ManagerVersion
+	h.Deps.ManagerVersion = domain.MustParseVersion("0.27.0")
+	applyBaseline(t, h)
+	_, err := ops.Backup(ctx, h.Deps, ops.BackupOptions{Reason: "manual"})
+	require.NoError(t, err)
+	h.Deps.ManagerVersion = current
+
+	_, err = ops.Stop(ctx, h.Deps, ops.StopOptions{})
+	require.NoError(t, err)
+	_, err = ops.Restore(ctx, h.Deps, ops.RestoreOptions{
+		Options:                 ops.Options{Force: true},
+		ConfirmedInstallationID: inst.ID,
+	})
+	require.NoError(t, err)
+	target := applicationTarget(h)
+	writeOperatorFile(t, target, "there before the start\n")
+
+	res, err := ops.Start(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	assert.Equal(t, "there before the start\n",
+		readFile(t, filepath.Join(h.Paths.VarDir, "replaced", res.Record.ID, target)))
+
+	writeOperatorFile(t, target, "edited after\n")
+	res, err = ops.Apply(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	assert.NotContains(t, res.Summary, "kept at", "the start rendered the target and did not count")
+}
+
 // An undo that cannot put a file back keeps the copy: it may be the only one.
 func TestAFailedUpdateThatCannotRestoreKeepsTheCopy(t *testing.T) {
 	requireNonRoot(t)
