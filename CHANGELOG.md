@@ -29,6 +29,12 @@ Installation state stays at schema 32. Operators may notice:
   operator while one is there.
 - A system installation on Linux or a Mac keeps its paths.
 
+### Changed
+
+- The macOS acceptance run passed on Docker Desktop 4.103, where earlier
+  releases ran on 4.44. `doctor`'s `runtime.engine-version` no longer warns on
+  4.103, and warns on 4.44, which this release was not run on.
+
 ### Fixed
 
 - On Windows, a release's `configuration[].target` was written where the
