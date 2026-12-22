@@ -93,6 +93,8 @@ type running struct {
 	// while it goes.
 	hidden, reading, asking bool
 	scroll                  int
+	// lit is the key of the button the arrows moved to, "" until they do.
+	lit string
 }
 
 // logLines keeps the last runLogLines lines written to it.
@@ -214,7 +216,7 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		m.run = r
 		if m.quitting {
 			// q was pressed while it started: asked now.
-			m.quitting, r.asking = false, true
+			m.quitting, r.asking, r.lit = false, true, ""
 		}
 		wait := msg.run.Wait
 		return tea.Batch(m.tail(r), func() tea.Msg { return runExitedMsg{run: r, err: wait()} })
@@ -473,7 +475,7 @@ func (m *consoleModel) launching() bool {
 // quits if it does not start.
 func (m *consoleModel) quit() tea.Cmd {
 	if r := m.run; r != nil && !r.ended {
-		r.asking = true
+		r.asking, r.lit = true, ""
 		return nil
 	}
 	if m.launching() {
@@ -521,17 +523,29 @@ func (m *consoleModel) openRun() tea.Cmd {
 // runKey is a key while the panel, or its question, is over the console.
 func (m *consoleModel) runKey(k string) tea.Cmd {
 	r := m.run
+	bs := m.runButtons()
+	at := m.runButton(bs)
+	switch k {
+	case "tab", "right":
+		r.lit = bs[(at+1)%len(bs)].key
+		return nil
+	case "shift+tab", "left":
+		r.lit = bs[(max(at, 0)-1+len(bs))%len(bs)].key
+		return nil
+	case "enter":
+		if at >= 0 {
+			return bs[at].press()
+		}
+		return nil
+	}
+	for _, b := range bs {
+		if b.key == k {
+			return b.press()
+		}
+	}
 	if r.asking {
 		switch k {
-		case "enter":
-			// Wait: the console stays, the run shown, until it ends; q
-			// then quits at once (row 59). The palette it was asked over
-			// is closed, so the run is what is shown.
-			r.asking, r.hidden = false, false
-			if m.acting != nil {
-				m.closeAct()
-			}
-		case "q", "ctrl+c":
+		case "ctrl+c":
 			return tea.Quit
 		case "esc":
 			r.asking = false
@@ -548,19 +562,12 @@ func (m *consoleModel) runKey(k string) tea.Cmd {
 			r.scroll -= m.height / 2
 		case "pgdown":
 			r.scroll += m.height / 2
-		case "esc", "l":
-			r.reading = false
-		case "y":
-			return m.copyLog()
+		case "l":
+			r.reading, r.lit = false, ""
 		case "q", "ctrl+c":
 			return m.quit()
 		}
 		return nil
-	}
-	for _, b := range m.runButtons() {
-		if b.key == k || (b.main && k == "enter") {
-			return b.press()
-		}
 	}
 	switch k {
 	case "q", "ctrl+c":
@@ -571,13 +578,23 @@ func (m *consoleModel) runKey(k string) tea.Cmd {
 	return nil
 }
 
+// runButton is the button of bs the light is on: where the arrows moved it,
+// else the main one; -1 for none, as while a run goes, so the Enter that
+// started it does not press a second thing.
+func (m *consoleModel) runButton(bs []button) int {
+	if i := slices.IndexFunc(bs, func(b button) bool { return b.key == m.run.lit }); i >= 0 {
+		return i
+	}
+	return slices.IndexFunc(bs, func(b button) bool { return b.main })
+}
+
 // runButtons are the panel's (row 15). No button stops a run.
 func (m *consoleModel) runButtons() []button {
 	r := m.run
 	hide := button{label: "Hide", key: "h", press: func() tea.Cmd { r.hidden = true; return nil }}
 	read := button{label: "Read the log", key: "l", press: func() tea.Cmd {
 		// At its end: runBox holds the scroll to the rows drawn.
-		r.reading, r.scroll = true, math.MaxInt/2
+		r.reading, r.scroll, r.lit = true, math.MaxInt/2, ""
 		return nil
 	}}
 	copyLog := button{label: "Copy log", key: "y", press: m.copyLog}
@@ -585,8 +602,22 @@ func (m *consoleModel) runButtons() []button {
 		return button{label: "Close", key: key, main: main, press: func() tea.Cmd { m.run = nil; return nil }}
 	}
 	switch {
+	case r.asking:
+		return []button{
+			{label: "Wait", key: "enter", main: true, press: func() tea.Cmd {
+				// The console stays, the run shown, until it ends; q then
+				// quits at once (row 59). The palette it was asked over is
+				// closed, so the run is what is shown.
+				r.asking, r.hidden, r.lit = false, false, ""
+				if m.acting != nil {
+					m.closeAct()
+				}
+				return nil
+			}},
+			{label: "Leave it running", key: "q", press: func() tea.Cmd { return tea.Quit }},
+		}
 	case r.reading:
-		return []button{{label: "Back", key: "esc", press: func() tea.Cmd { r.reading = false; return nil }}, copyLog}
+		return []button{{label: "Back", key: "esc", main: true, press: func() tea.Cmd { r.reading, r.lit = false, ""; return nil }}, copyLog}
 	case !r.ended:
 		return []button{hide, copyLog}
 	case r.ok && r.installed != "":
@@ -798,6 +829,10 @@ func (m *consoleModel) boxed(w int, title string, focused bool, lines []string, 
 		spans[i][0] += top
 		spans[i][1] += at.x + 1
 		spans[i][2] += at.x + 1
+		if s := spans[i]; m.pointer[1] == s[0] && m.pointer[0] >= s[1] && m.pointer[0] < s[2] {
+			bs[i].over = true
+			rows, _ = m.pressRows(bs, w-2)
+		}
 	}
 	body := append(m.fit(lines[:len(lines)-1], w-2, h-2-len(rows)), rows...)
 	return drawnBox{at: at, lines: m.box(rect{0, 0, w, h}, title, focused, body, footer), buttons: bs, spans: spans}
@@ -867,12 +902,7 @@ func (m *consoleModel) runBox() drawnBox {
 		body = m.runBody(inner, max(1, m.height-6-len(head)))
 	}
 	bs := m.runButtons()
-	if r.asking {
-		bs = []button{
-			{label: "Wait", key: "enter", main: true, press: func() tea.Cmd { return m.runKey("enter") }},
-			{label: "Leave it running", key: "q", press: func() tea.Cmd { return tea.Quit }},
-		}
-	}
+	bs = m.lit(bs, m.runButton(bs))
 	h := min(m.height-2, len(head)+len(body)+2+2)
 	rows := max(0, h-2-len(head)-2)
 	footer := ""

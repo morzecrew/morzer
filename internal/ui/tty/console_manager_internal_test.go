@@ -170,7 +170,7 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		assert.Contains(t, out, "this console runs 0.26.0")
 		assert.NotContains(t, out, "Updated morzer · ", "morzer named once")
 		assert.Contains(t, out, "↻ Restart into 0.27.0  enter")
-		assert.Contains(t, out, "Later  esc")
+		assert.Contains(t, out, "Later    esc")
 		assert.NotContains(t, out, "roll back", "morzer keeps no release to roll back to")
 		m.selected = "alpha"
 		assert.Nil(t, m.readHeld(), "morzer's run has no installation to read again")

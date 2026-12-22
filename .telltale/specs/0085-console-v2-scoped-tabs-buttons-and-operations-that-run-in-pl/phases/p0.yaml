@@ -208,3 +208,45 @@ entries:
     with the console's uid counting as root on Windows, it hands nothing to sudo -v there and reads no password; on Linux and a Mac the seam is still os.Geteuid, and sudo still asks on its own terminal
   evidence: internal/cli/host_unix.go
   action: decided
+- n: 22
+  at: "2026-12-22T20:01:55Z"
+  note: |-
+    The owner's notes on the 0.27.0 console, 2026-12-22: the lit button must follow the arrows (style 1 of the design canvas), and the dim must be stronger, bars if 1.5:1 cannot be forced.
+- n: 23
+  decision: 20
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T20:01:55Z"
+  attempt: 1
+  claim: |-
+    a dark colour does not dim words on a terminal with a least contrast: xterm.js, VS Code's terminal, draws #34354F words at 5.19:1 with its 4.5:1 default, and 2.74:1 at best with the faint attribute, while U+2500 to U+259F stay at 1.49:1
+  evidence: internal/ui/theme/console.go:232-258
+  action: departed
+  proposal: |-
+    ASSUMED: behind an overlay each word is drawn as a bar of U+2584 and each box-drawing character as itself, in the Shade role: dark #2B2D48, light #DCDDE9. Under NO_COLOR, in ASCII and on a 16-colour terminal the screen behind an overlay is blank.
+  options:
+  - "a darker colour: lifted back to 4.5:1 on such a terminal"
+  - |-
+    the faint attribute: 2.5:1 at best there, and drawn differently by each terminal
+  - "lines only: nothing says what is behind"
+  lean: bars
+- n: 24
+  decision: 61
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T20:01:55Z"
+  attempt: 1
+  claim: |-
+    in use, the primary staying on the accent while tab or an arrow was on another button read as the keys doing nothing; the small mark was not seen
+  evidence: internal/ui/tty/toolbar.go:229-262
+  action: departed
+  proposal: |-
+    ASSUMED: in the review, the run panel, its log and its question, the accent ground is on the one button Enter presses, which alone says enter; the review's command says y meanwhile. Each key takes five cells, so nothing shifts. With colour off the lit button is marked '› ' ('> ' in ASCII). Tab and the left and right arrows move the light in each; while a run goes none is lit until they do. The button under the pointer is on the Over ground, dark #45467A, light #CFCEF0, and the console asks for the pointer's motion only while a box is open.
+  options:
+  - "white for where you are, the main action's words kept purple"
+  - one button a line
+  lean: the light moves
+- n: 25
+  at: "2026-12-22T20:23:49Z"
+  note: |-
+    Beside p0's entry on row 20: blocks, U+2580 to U+259F, are kept as they are behind a box as the lines are, so the rail's mark and a progress bar keep their shape. On row 61: no button is lit where Enter presses none, while a dry run is read and over a restore's empty field.

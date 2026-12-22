@@ -262,7 +262,9 @@ func TestBehindAnOverlayTheScreenIsShaded(t *testing.T) {
 	press(m, "?")
 	lines := strings.Split(m.View().Content, "\n")
 	last := lines[len(lines)-1]
-	assert.Contains(t, last, "\x1b[38;2;52;53;79m", "the dark shade, #34354F")
+	assert.Contains(t, last, "\x1b[38;2;43;45;72m", "the dark shade, #2B2D48")
+	assert.NotRegexp(t, `[\pL\pN]`, stripped(last), "bars, no words: a terminal with a least contrast lifts words")
+	assert.Contains(t, stripped(last), "▄▄")
 	assert.NotContains(t, last, "\x1b[38;2;93;97;144m", "and not the faint role it replaces")
 
 	blank := newTestConsole(t, 180, 44, nil)

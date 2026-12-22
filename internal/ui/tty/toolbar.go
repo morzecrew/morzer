@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -16,13 +17,15 @@ import (
 
 // button is one button: what it says, its key and the verb the status bar
 // gives that key, and what pressing it does. want is the command a button
-// reviews, so the palette can name the key beside it. main is the tab's own
-// action, drawn on the accent.
+// reviews, so the palette can name the key beside it. main is the one drawn on
+// the accent: the tab's own action, or in a box the one Enter presses. unlit is
+// that one's key in a box while Enter presses another; over is the pointer on it.
 type button struct {
-	label, key, verb string
-	main, faint      bool
-	press            func() tea.Cmd
-	want             func(ConsoleAction) bool
+	label, key, verb  string
+	unlit             string
+	main, faint, over bool
+	press             func() tea.Cmd
+	want              func(ConsoleAction) bool
 }
 
 // argsAre is the allowlisted command whose arguments are args.
@@ -215,7 +218,36 @@ func (m *consoleModel) press(b button) string {
 	if b.faint {
 		return m.palette.PressFaint(label)
 	}
+	if b.over && !b.main {
+		return m.palette.PressOver(label)
+	}
 	return m.palette.Press(label, b.main)
+}
+
+// lit is a box's buttons with the light on the one at is, or on none at -1:
+// it is on the accent and alone says enter, since Enter presses it (row 61).
+// Every key takes the same cells, so nothing shifts as the light moves. With
+// colour off a mark stands for the light.
+func (m *consoleModel) lit(bs []button, at int) []button {
+	bs = slices.Clone(bs)
+	for i := range bs {
+		b, mark := &bs[i], "  "
+		b.main = i == at
+		switch {
+		case b.main:
+			b.key, mark = "enter", "› "
+			if !m.palette.Unicode {
+				mark = "> "
+			}
+		case b.key == "enter":
+			b.key = b.unlit
+		}
+		b.key = fmt.Sprintf("%5s", b.key)
+		if !m.palette.Colour {
+			b.label = mark + b.label
+		}
+	}
+	return bs
 }
 
 // buttonsDrawn says the button row is on screen, so its keys press it: not

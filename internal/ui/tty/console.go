@@ -288,6 +288,8 @@ type consoleModel struct {
 	notice    string
 
 	width, height int
+	// pointer is where the mouse is, as a box asks for its motion.
+	pointer [2]int
 
 	inventory observation
 	entries   []ops.InstallationEntry
@@ -721,6 +723,10 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseWheelMsg:
 		m.wheel(msg.Mouse())
+		return m, nil
+
+	case tea.MouseMotionMsg:
+		m.pointer = [2]int{msg.X, msg.Y}
 		return m, nil
 
 	case setupRuntimesMsg, setupReleaseMsg, setupChecksMsg:
