@@ -1,8 +1,8 @@
 # RFC 0084 — One release for several platforms: runtimes narrowed to platforms, and data per runtime
 
-- **Status:** 📝 Draft. Proposed 2026-12-10 for #656; not ruled. Decision 2
-  narrows the issue's own wording, so it needs the author's ruling before P1
-  starts.
+- **Status:** ✅ Implemented. Proposed 2026-12-10 for #656, which is closed. P1
+  (`runs_on`) merged in #663 and P2 (data per runtime) in #666, both in
+  0.25.0; #699 held tools and secret services to their runtimes.
 - **Scope:** Lets one release run as Compose services on Linux and as
   launchd services on a Mac, with no `--runtime` on either and with data kept
   where the runtime can keep it. A runtime may be narrowed to the platforms it

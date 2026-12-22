@@ -64,3 +64,18 @@ decisions:
   grade: ASSUMED
   text: |-
     *(2026-11-05, from the review; accepted 2026-11-05)* **Refines decisions 3 and 9.** The installed release is the one the operation started from. `rollback` moves the pointer before it renders, so it passes the release it leaves to the render, which counts files against it; a resume, which `rollback` does not have, still reads the current release. A rollback keeps a copy of a counted file as an attended update does, and names it in its summary. Before this, its plan named the file and its render replaced it with no copy. See [.telltale/logs/preexisting-target.md](../../logs/preexisting-target.md) (decision 2, attempt 3, 08:24).
+- id: 16
+  grade: ASSUMED
+  text: |-
+    a configuration target is written under the root of the tree its installation lives in (Paths.Root()), whichever of --root, --config, the user's own layout and Windows' machine layout gave it; a system installation on Linux or a Mac has no root and uses the target as written
+  from: p0#2
+- id: 17
+  grade: ASSUMED
+  text: |-
+    in a tree under a root, an operation 0.27.0 or older ran does not count as having rendered here, --root's trees among them; the first attended apply keeps a copy of a differing file, and a development build's 0.0.0 counts as this manager
+  from: p0#3
+- id: 18
+  grade: ASSUMED
+  text: |-
+    a release has converged for decision 1 once an operation whose journal lists the render-configuration step has succeeded, whatever its type; a plain restore lists none, a rollback --restore does
+  from: p0#4

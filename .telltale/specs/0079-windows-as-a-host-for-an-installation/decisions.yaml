@@ -730,6 +730,11 @@ decisions:
   text: |-
     on Windows apply --startup's --timeout bounds its attempts and the waits between them; a retryable failure once the deadline has passed times out as one in the wait (exit 130), never as the attempt's own code.
   from: p0#42
+- id: 130
+  grade: ASSUMED
+  text: |-
+    on a Windows host, release verify asks no release program for an execute bit, whichever runtime runs it, as it asks no hook; release archive there warns that the archive records no execute bit when the release also runs on Linux or a Mac
+  from: p0#47
 declined:
 - from: p1#13
   at: "2026-12-17T01:10:49Z"
@@ -779,3 +784,7 @@ declined:
   at: "2026-12-19T23:02:41Z"
   why: |-
     superseded by p0#31: the domain names no runtime, so the narrowing goes by runs_on
+- from: p0#45
+  at: "2026-12-22T03:29:55Z"
+  why: |-
+    superseded by spec 48 p0#2, which puts a target under the tree's root whatever named the tree
