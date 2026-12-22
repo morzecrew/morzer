@@ -466,9 +466,14 @@ func TestAButtonUnderThePointerIsLighter(t *testing.T) {
 	press(m, "left")
 	m.Update(tea.MouseMotionMsg{X: s[1], Y: s[0] - 1})
 	assert.NotContains(t, m.View().Content, over)
+	m.Update(tea.MouseMotionMsg{X: s[1], Y: s[0]})
+	require.Contains(t, m.View().Content, over)
 	press(m, "esc")
 	require.Nil(t, m.acting)
 	assert.Equal(t, tea.MouseModeCellMotion, m.View().MouseMode)
+	drain(m, m.key("b"))
+	require.Equal(t, actReview, m.acting.stage)
+	assert.NotContains(t, m.View().Content, over, "the pointer may have moved since: nothing said where")
 }
 
 // Row 12: a command that needs root has sudo's credentials first; a failed

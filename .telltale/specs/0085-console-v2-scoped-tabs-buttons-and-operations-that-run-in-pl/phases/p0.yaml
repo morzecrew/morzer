@@ -246,3 +246,7 @@ entries:
   - "white for where you are, the main action's words kept purple"
   - one button a line
   lean: the light moves
+- n: 25
+  at: "2026-12-22T20:23:49Z"
+  note: |-
+    Beside p0's entry on row 20: blocks, U+2580 to U+259F, are kept as they are behind a box as the lines are, so the rail's mark and a progress bar keep their shape. On row 61: no button is lit where Enter presses none, while a dry run is read and over a restore's empty field.

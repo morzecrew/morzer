@@ -174,11 +174,11 @@ func TestAConsoleThemeIsReadByItsName(t *testing.T) {
 	assert.Equal(t, []ConsoleTheme{ThemeSystem, ThemeDark, ThemeLight}, ConsoleThemes)
 }
 
-// Spec 0085 row 20: bars for words and the lines as they are, a cell for a
+// Spec 0085 row 20: bars for words, the lines and blocks as they are, a cell for a
 // cell; blank without the colour or the block to draw it.
 func TestTheShadeDrawsBarsForWords(t *testing.T) {
 	c := NewConsoleOn(true, true, colorprofile.TrueColor)
-	assert.Equal(t, "│ ▄▄▄▄▄ ▄▄▄▄ ▄ ──╮", ansi.Strip(c.Shade("│ hello 世界 ● ──╮")))
+	assert.Equal(t, "│▌▄▄▄▄▄ ▄▄▄▄ ▄ ██░ ──╮", ansi.Strip(c.Shade("│▌hello 世界 ● ██░ ──╮")))
 	assert.Equal(t, "           ", NewConsoleOn(false, true, colorprofile.TrueColor).Shade("| hello   |"))
 	assert.Equal(t, "           ", NewConsoleOn(true, true, colorprofile.ANSI).Shade("│ hello   │"))
 }

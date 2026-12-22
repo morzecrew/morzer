@@ -232,11 +232,11 @@ func (c *Console) Border(s string) string    { return c.border.Render(s) }
 func (c *Console) Rule(s string) string      { return c.rule.Render(s) }
 
 // Shade is s, plain text, as the screen behind an overlay draws it: a bar for
-// each word and the lines as they are, in the shade role, or blank where there
+// each word, the lines and blocks as they are, in the shade role, or blank where there
 // is no colour or no block to draw it in (spec 0085 row 20). Not the words in a
 // dark colour: a terminal with a least contrast, VS Code's 4.5:1 by default,
-// lifts them back to it. Such a terminal lifts neither lines nor blocks, U+2500
-// to U+259F. A block on the screen, as in a progress bar, is a word's bar too.
+// lifts them back to it. Such a terminal leaves lines and blocks alone, U+2500
+// to U+259F, and so does this.
 func (c *Console) Shade(s string) string {
 	if !c.shaded {
 		return strings.Repeat(" ", lipgloss.Width(s))
@@ -246,7 +246,7 @@ func (c *Console) Shade(s string) string {
 		cluster, w := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
 		s = s[len(cluster):]
 		switch r, _ := utf8.DecodeRuneInString(cluster); {
-		case r == ' ' || r >= 0x2500 && r <= 0x257F:
+		case r == ' ' || r >= 0x2500 && r <= 0x259F:
 			b.WriteString(cluster)
 		default:
 			b.WriteString(strings.Repeat("▄", w))

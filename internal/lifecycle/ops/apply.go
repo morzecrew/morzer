@@ -1534,10 +1534,13 @@ func stepRecordState(d *Deps, inst domain.Installation, rel domain.Release, opts
 				record.SourceRef = d.recordedSourceRef(ctx, rel.Root)
 			}
 			// A re-converge installs nothing: the release keeps the date it
-			// was installed on.
-			if current, err := d.State.CurrentRelease(ctx); err == nil &&
-				current.Root == rel.Root && current.Digest == rel.Digest && !current.InstalledAt.IsZero() {
-				record.InstalledAt = current.InstalledAt
+			// was installed on. An unreadable record would fail the write below.
+			installed, err := d.State.CurrentRelease(ctx)
+			if err != nil {
+				return err
+			}
+			if installed.Root == rel.Root && atomicfs.SameDigest(installed.Digest, rel.Digest) && !installed.InstalledAt.IsZero() {
+				record.InstalledAt = installed.InstalledAt
 			}
 			// A re-converge whose migrations reported nothing has not
 			// moved the schema, and a migration service never reports

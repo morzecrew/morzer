@@ -160,6 +160,9 @@ func (m *consoleModel) View() tea.View {
 	if m.acting != nil || m.runShown() {
 		// A box's buttons answer the pointer over them.
 		v.MouseMode = tea.MouseModeAllMotion
+	} else {
+		// Nothing says where the pointer goes until the next box.
+		m.pointer = [2]int{-1, -1}
 	}
 	if !m.railFits() && len(m.host) > 0 {
 		// The host strip may have no room in the header (§5.3).

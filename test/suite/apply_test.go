@@ -356,6 +356,13 @@ func TestAnApplyKeepsTheDateTheReleaseWasInstalledOn(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, result.Record.ID, current.OperationID, "the record is still this operation's")
 
+	// A record may name its digest without the algorithm.
+	current.Digest = strings.TrimPrefix(current.Digest, "sha256:")
+	require.NoError(t, h.Deps.State.SetCurrentRelease(ctx, current))
+	_, err = ops.Apply(ctx, h.Deps, ops.Options{})
+	require.NoError(t, err)
+	assert.Equal(t, was, date(), "the same digest, written another way")
+
 	_, err = ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: stageUpgradeSource(t, h)})
 	require.NoError(t, err)
 	assert.Equal(t, installed.Add(48*time.Hour).UTC().Truncate(time.Second), date().Truncate(time.Second), "an update is")
