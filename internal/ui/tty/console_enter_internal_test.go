@@ -79,6 +79,7 @@ func TestARetriedReportIsNotDrawnAsPassing(t *testing.T) {
 	answer(m, panelDoctor, nil, errors.New("the daemon did not answer"))
 	m.key("d")
 	assert.Contains(t, tableLine(t, m, "Doctor"), "running")
+	assert.NotContains(t, tableLine(t, m, "Doctor"), "not current", "asked for, it is being made so")
 }
 
 // The row the Overview opens on stays the row once its buttons are in use,
