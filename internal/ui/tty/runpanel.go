@@ -748,16 +748,16 @@ func (m *consoleModel) runRow() (row, bool) {
 	}
 	p := m.palette
 	what := runKind(r.action.Args) + " " + clean(r.where())
-	state := clock(m.now().Sub(r.started))
+	state := "running"
 	if n := r.counted(); n != "" {
-		state = "step " + n + " " + m.g().dot + " " + state
+		state = "step " + n
 	}
 	cells := []string{p.Text(what)}
 	if m.selected == "" {
 		cells = []string{p.Text(runKind(r.action.Args)), p.Text(clean(r.where()))}
 	}
 	return row{key: runRowKey, product: r.product, label: what, level: levelRunning, when: r.started,
-		cells: append(cells, p.Accent(state), p.Secondary("now"))}, true
+		cells: append(cells, p.Accent(state), p.Secondary(clock(m.now().Sub(r.started))), p.Secondary("now"))}, true
 }
 
 // runRowKey is Activity's row of the run in place: no operation id is one.

@@ -204,11 +204,29 @@ func (m *consoleModel) aboutRow(add func(key string, lvl level, label, value, no
 	add(rowAbout, levelIdle, "Installation", m.palette.Text(profile), m.palette.Secondary(path))
 }
 
+// orNotCurrent is add for the row of a report whose last read failed: why, or
+// that what it found before is not current, which is never drawn as passing.
+func (m *consoleModel) orNotCurrent(o *observation, add func(key string, lvl level, label, value, note string)) func(key string, lvl level, label, value, note string) {
+	if o.err == nil || o.pending {
+		return add
+	}
+	p := m.palette
+	return func(key string, lvl level, label, value, _ string) {
+		if o.value == nil {
+			add(key, levelWarn, label, p.Warn("not read"), p.Secondary(clean(oneLine(o.err.Error()))))
+			return
+		}
+		add(key, min(lvl, levelWarn), label, value, p.Warn("not current"))
+	}
+}
+
 // configRow is what the configuration last read says: it is read while its row
 // is chosen, since comparing it asks the runtime.
 func (m *consoleModel) configRow(add func(key string, lvl level, label, value, note string)) {
 	p := m.palette
-	c, ok := m.peek(panelKey{m.selected, panelConfig}).value.(ConsoleConfig)
+	o := m.peek(panelKey{m.selected, panelConfig})
+	c, ok := o.value.(ConsoleConfig)
+	add = m.orNotCurrent(o, add)
 	if !ok {
 		add(rowConfig, levelIdle, "Config", "", p.Secondary("open it to compare"))
 		return
@@ -231,6 +249,7 @@ func (m *consoleModel) doctorRow(add func(key string, lvl level, label, value, n
 	p := m.palette
 	o := m.peek(panelKey{m.selected, panelDoctor})
 	d, ok := o.value.(ops.DoctorReport)
+	add = m.orNotCurrent(o, add)
 	when := ""
 	if ok {
 		when = p.Secondary("run " + m.when(o.ok))

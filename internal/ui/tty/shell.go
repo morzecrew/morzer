@@ -310,7 +310,9 @@ func (m *consoleModel) hints() string {
 			say("enter", "press")
 		} else {
 			bind(km.move, "row")
-			say("enter", "buttons")
+			if m.opens() {
+				say("enter", "buttons")
+			}
 		}
 		m.hintsNow(say)
 		if m.detailLonger() {

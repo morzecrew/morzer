@@ -326,7 +326,7 @@ func (m *consoleModel) stepLines(steps []domain.StepRecord, width int) []string 
 		}
 		d := time.Duration(s.DurationMS) * time.Millisecond
 		took := ""
-		if s.Status != domain.StepPending {
+		if s.Status != domain.StepPending && s.Status != domain.StepPlanned {
 			took = clock(d)
 		}
 		id := ui.Truncate(clean(s.ID), name, g.more)

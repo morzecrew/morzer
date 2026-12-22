@@ -530,7 +530,26 @@ func (m *consoleModel) enterDetail() {
 	if len(m.buttons()) == 0 {
 		return
 	}
-	m.nav.focus, m.nav.button = panePreview, 0
+	m.toButton(0)
+}
+
+// toButton puts the arrows on a button of the row, which stays the row chosen:
+// the Overview's, not yet moved, is otherwise what needs a look most, and a
+// read could change it under its buttons.
+func (m *consoleModel) toButton(at int) {
+	id := m.listID()
+	if r, ok := m.currentRow(id); ok {
+		l := m.nav.list(id)
+		l.cursor, l.key = m.cursorAt(id, m.listRows(id)), r.key
+	}
+	m.nav.focus, m.nav.button = panePreview, at
+}
+
+// opens says Enter does something on the list's row: it opens a run, or goes to
+// the row's buttons.
+func (m *consoleModel) opens() bool {
+	r, _ := m.currentRow(m.listID())
+	return r.key == runRowKey || len(m.buttons()) > 0
 }
 
 // listID is the list the view shows.
@@ -641,6 +660,9 @@ func (m *consoleModel) scrollPreview(step int) {
 // enter acts on what is lit: a place hands the arrows to its list, a row to its
 // buttons, and a button is pressed.
 func (m *consoleModel) enter() tea.Cmd {
+	if !m.fits() {
+		return nil // nothing is drawn to act on
+	}
 	switch m.focused() {
 	case paneRail:
 		m.nav.focus = paneTable
@@ -982,7 +1004,7 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 		d := m.drawDetail(lay.detail)
 		for i, s := range d.spans {
 			if at.Y == s[0] && at.X >= s[1] && at.X < s[2] {
-				m.nav.focus, m.nav.button = panePreview, d.first+i
+				m.toButton(d.first + i)
 				return d.buttons[i].press()
 			}
 		}

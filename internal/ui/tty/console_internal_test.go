@@ -48,10 +48,12 @@ func TestTheTableTellsEveryKindOfInstallationApart(t *testing.T) {
 		{"✓", "demo", ""},
 		{"·", "parked", "stopped"},
 	} {
-		assert.Contains(t, s, r.mark+"  "+r.name)
 		order = append(order, strings.Index(s, r.mark+"  "+r.name))
-		m.nav.list(int(viewOverview)).key = r.name
-		assert.Contains(t, previewText(m), r.says, "its detail says why")
+		t.Run(r.name, func(t *testing.T) {
+			assert.Contains(t, s, r.mark+"  "+r.name)
+			m.nav.list(int(viewOverview)).key = r.name
+			assert.Contains(t, previewText(m), r.says, "its detail says why")
+		})
 	}
 	assert.IsIncreasing(t, order, "attention sorts first, a stopped installation last")
 	m.nav.list(int(viewOverview)).key = ""
@@ -628,7 +630,9 @@ func TestUnknownHealthIsNeverDrawnHealthy(t *testing.T) {
 	// app, its starting replica, db with no healthcheck, cache unhealthy,
 	// worker exited.
 	for svc, mark := range map[string]string{"db": "●", "cache": "✗", "worker": "✗"} {
-		assert.Regexp(t, mark+`\s+`+svc, tableLine(t, m, svc+" "), "on the Overview")
+		t.Run(svc, func(t *testing.T) {
+			assert.Regexp(t, mark+`\s+`+svc, tableLine(t, m, svc+" "), "on the Overview")
+		})
 	}
 	m.key("2")
 	s := shown(m)

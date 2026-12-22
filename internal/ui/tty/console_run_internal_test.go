@@ -797,21 +797,30 @@ func TestAnInstallationNamedRunIsNotTheRun(t *testing.T) {
 // A run put away with h is under the places, and in the first row where they are
 // not drawn; a click there opens it.
 func TestAHiddenRunIsOpenedWhereItIsDrawn(t *testing.T) {
-	for _, width := range []int{180, 80} {
-		m, _ := runningConsole(t, backupPlan)
-		press(m, "h")
-		m.Update(tea.WindowSizeMsg{Width: width, Height: 30})
-		x, y := width-6, 0
-		if width == 180 {
-			x, y = 6, slices.IndexFunc(placeText(m), func(l string) bool {
-				return strings.Contains(stripped(l), "Backup") && !strings.Contains(stripped(l), "Backups")
-			})
-		}
-		require.GreaterOrEqual(t, y, 0)
-		pressAt(m, 60, 12)
-		assert.True(t, m.run.hidden)
-		pressAt(m, x, y)
-		assert.False(t, m.run.hidden, "%d wide", width)
+	underThePlaces := func(m *consoleModel) (x, y int) {
+		return 6, slices.IndexFunc(placeText(m), func(l string) bool {
+			return strings.Contains(stripped(l), "Backup") && !strings.Contains(stripped(l), "Backups")
+		})
+	}
+	for _, tc := range []struct {
+		name  string
+		width int
+		at    func(m *consoleModel) (x, y int)
+	}{
+		{"wide", 180, underThePlaces},
+		{"narrow", 80, func(*consoleModel) (x, y int) { return 74, 0 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := runningConsole(t, backupPlan)
+			press(m, "h")
+			m.Update(tea.WindowSizeMsg{Width: tc.width, Height: 30})
+			x, y := tc.at(m)
+			require.GreaterOrEqual(t, y, 0)
+			pressAt(m, 60, 12)
+			assert.True(t, m.run.hidden)
+			pressAt(m, x, y)
+			assert.False(t, m.run.hidden)
+		})
 	}
 }
 

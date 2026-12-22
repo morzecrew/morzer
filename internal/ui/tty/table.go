@@ -245,7 +245,7 @@ func (m *consoleModel) drawTable(cols []column, rows []row, id, width, height in
 	for i := offset; i < min(len(rows), offset+visible); i++ {
 		text := m.rowText(rows[i], line)
 		if i == cursor && !rows[i].blank {
-			text = m.chosenRow(text, width, m.focused() == paneTable)
+			text = m.chosenRow(text, width, m.focused() == paneTable && m.opens())
 		}
 		out = append(out, text)
 	}

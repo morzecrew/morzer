@@ -179,16 +179,25 @@ func TestTimesAndReleasesAreWrittenShort(t *testing.T) {
 		0: "<1 s", 999 * time.Millisecond: "<1 s", time.Second: "1 s", 16*time.Second + 40*time.Millisecond: "16 s",
 		59*time.Second + 700*time.Millisecond: "1:00", 255 * time.Second: "4:15", 2*time.Hour + 10*time.Minute: "2 h 10 m",
 	} {
-		assert.Equal(t, want, clock(d), d)
+		t.Run(d.String(), func(t *testing.T) { assert.Equal(t, want, clock(d)) })
 	}
 	assert.Equal(t, "<1 s", about(300*time.Millisecond), "not ~<1 s")
 	assert.Equal(t, "~8 s", about(8*time.Second))
 	m := newTestConsole(t, 170, 30, nil)
 	one, two := domain.MustParseVersion("1.0.0"), domain.MustParseVersion("1.1.0")
 	for _, tc := range []struct {
+		name     string
 		from, to domain.Version
 		want     string
-	}{{want: ""}, {to: one, want: "1.0.0"}, {from: one, want: "1.0.0"}, {from: one, to: one, want: "1.0.0"}, {from: one, to: two, want: "1.0.0 → 1.1.0"}} {
-		assert.Equal(t, tc.want, m.opRelease(domain.OperationRecord{From: tc.from, To: tc.to}))
+	}{
+		{name: "neither", want: ""},
+		{name: "to alone", to: one, want: "1.0.0"},
+		{name: "from alone", from: one, want: "1.0.0"},
+		{name: "the same", from: one, to: one, want: "1.0.0"},
+		{name: "both", from: one, to: two, want: "1.0.0 → 1.1.0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, m.opRelease(domain.OperationRecord{From: tc.from, To: tc.to}))
+		})
 	}
 }

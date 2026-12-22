@@ -211,7 +211,11 @@ func (m *consoleModel) managerButtons(r row) []button {
 		return out
 	}
 	if m.manager.installed != "" {
-		out = append(out, button{label: "Restart into " + m.manager.installed, press: func() tea.Cmd {
+		_, going := m.going()
+		out = append(out, button{label: "Restart into " + m.manager.installed, faint: going, press: func() tea.Cmd {
+			if m.oneAtATime() {
+				return nil
+			}
 			m.restartInto = m.resumeAt()
 			return tea.Quit
 		}})

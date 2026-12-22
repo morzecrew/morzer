@@ -234,9 +234,10 @@ func (m *consoleModel) serviceButtons(product string, svc ports.ServiceState) []
 			if m.selected == "" {
 				return m.openLogIn(svc)
 			}
+			// Its row first: from a one-off run's, no log is read.
+			m.goRow(int(viewServices), serviceKey(svc))
 			cmd := m.showLogs(name, name)
 			m.nav.logRow = serviceKey(svc)
-			m.goRow(int(viewServices), serviceKey(svc))
 			return cmd
 		}})
 	}
@@ -355,6 +356,11 @@ func (m *consoleModel) viewButtons() []button {
 
 // logButtons are a log's.
 func (m *consoleModel) logButtons() []button {
+	if m.oneOffShown() {
+		// The service's log is not this run's, nor a restart its.
+		svc, _ := m.cursorService()
+		return m.serviceButtons(m.selected, svc)
+	}
 	out := []button{{label: "Read it again", key: "l", press: func() tea.Cmd { return m.request(panelLogs) }}}
 	if tail, ok := m.peek(panelKey{m.selected, panelLogs}).value.(logTail); ok && tail.service == m.nav.service {
 		out = append(out, m.copyButton("Copy it", tail.text)...)

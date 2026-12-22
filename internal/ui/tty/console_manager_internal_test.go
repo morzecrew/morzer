@@ -74,8 +74,14 @@ func managerConsole(t *testing.T, f *fakeAct, check *fakeManager) *consoleModel 
 	return m
 }
 
-// managerNote is what morzer's Version row says of a newer one.
-func managerNote(m *consoleModel) string { return stripped(m.managerRows()[0].cells[2]) }
+// managerNote is morzer's Version row as its place draws it.
+func managerNote(t *testing.T, m *consoleModel) string {
+	t.Helper()
+	view := m.nav.view
+	defer m.setView(view)
+	m.setView(viewMorzer)
+	return tableLine(t, m, "Version")
+}
 
 // morzerPlace is morzer's line in the places.
 func morzerPlace(m *consoleModel) string {
@@ -101,7 +107,7 @@ func TestMorzerIsCheckedAtStartOnlyWithConsent(t *testing.T) {
 		c := &fakeManager{newer: "0.27.0"}
 		m := managerConsole(t, nil, c)
 		assert.Equal(t, []bool{false}, c.asked)
-		assert.Equal(t, "not checked", managerNote(m), "not asked is not up to date")
+		assert.Contains(t, managerNote(t, m), "not checked", "not asked is not up to date")
 		assert.Contains(t, previewText(m), "not checked: no installation here has manager.check on")
 		assert.NotContains(t, morzerPlace(m), "↑", "nothing was asked")
 		assert.Contains(t, buttonsOf(m), "Check for a newer one  c")
@@ -109,7 +115,7 @@ func TestMorzerIsCheckedAtStartOnlyWithConsent(t *testing.T) {
 		check(t, m, m.key("c"))
 		assert.Equal(t, []bool{false, true}, c.asked, "c asks, the asking being the consent")
 		assert.Contains(t, morzerPlace(m), "↑ 0.26.0", "the place is marked")
-		assert.Equal(t, "0.27.0 is out", managerNote(m))
+		assert.Contains(t, managerNote(t, m), "0.27.0 is out")
 		assert.NotContains(t, buttonsOf(m), "Update morzer  u", "a console that only observes offers no update")
 	})
 	t.Run("consent", func(t *testing.T) {
@@ -129,7 +135,7 @@ func TestMorzerIsCheckedAtStartOnlyWithConsent(t *testing.T) {
 func TestAFailedMorzerCheckIsSaidOnlyWhenAsked(t *testing.T) {
 	c := &fakeManager{consent: true, err: errors.New("cannot reach github.com")}
 	m := managerConsole(t, nil, c)
-	assert.Equal(t, "not checked", managerNote(m), "a failed check at start draws nothing")
+	assert.Contains(t, managerNote(t, m), "not checked", "a failed check at start draws nothing")
 	assert.NotContains(t, shown(m), "cannot check")
 	assert.NotContains(t, shown(m), "manager.check on", "an installation did consent")
 
@@ -185,7 +191,7 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		press(m, "esc")
 		require.Nil(t, m.run)
 		assert.Contains(t, morzerPlace(m), "↻ 0.26.0", "the place says a restart waits")
-		assert.Equal(t, "restart for 0.27.0", managerNote(m))
+		assert.Contains(t, managerNote(t, m), "restart for 0.27.0")
 		assert.Equal(t, "Restart into 0.27.0", buttonsOf(m)[0])
 		assert.NotContains(t, strings.Join(buttonsOf(m), "\n"), "Update morzer", "it is in place")
 		assert.Empty(t, m.restartInto)
@@ -239,7 +245,7 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		assert.Contains(t, out, "0.27.0 is in place already")
 		assert.Contains(t, out, "↻ Restart into 0.27.0  enter")
 		press(m, "esc")
-		assert.Equal(t, "restart for 0.27.0", managerNote(m))
+		assert.Contains(t, managerNote(t, m), "restart for 0.27.0")
 		assert.Empty(t, m.managerNewer(), "not offered again")
 	})
 }

@@ -341,14 +341,22 @@ func (m *consoleModel) proceed(ctx context.Context) tea.Cmd {
 	}
 }
 
+// oneAtATime says a command goes, and that another waits for it.
+func (m *consoleModel) oneAtATime() bool {
+	label, going := m.going()
+	if going {
+		m.outcome, m.outcomeOK = "one at a time: "+label, false
+	}
+	return going
+}
+
 // reviewOf is R: the review of the one command offered that want names, or
 // the palette filtered to them where there are several, or none.
 func (m *consoleModel) reviewOf(product, filter string, want func(ConsoleAction) bool) tea.Cmd {
 	if m.act.Offer == nil || product == "" && m.managerNewer() == "" {
 		return nil
 	}
-	if label, ok := m.going(); ok {
-		m.outcome, m.outcomeOK = "one at a time: "+label, false
+	if m.oneAtATime() {
 		return nil
 	}
 	cmd := m.openActOf(product)
