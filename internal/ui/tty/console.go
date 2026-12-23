@@ -221,9 +221,9 @@ type observation struct {
 	asked int
 	// service is whose log it is of, "" for every service's.
 	service string
-	// from is the installation each read of its product named when it was
-	// asked for, or first did since.
-	from [3]string
+	// from is the installation its product was when it was asked for, or was
+	// first said to be since.
+	from string
 }
 
 type panelKey struct {
@@ -318,7 +318,11 @@ type consoleModel struct {
 	selStop   context.CancelFunc
 
 	panels map[panelKey]*observation
-	ids    map[string]string
+	// ids is the installation each product is, by the newest read to say so,
+	// and said what each kind of read last said of it: one that is behind
+	// the others says nothing new when it catches up.
+	ids  map[string]string
+	said map[panelKey]string
 	// slots are the reads counted against the four, by number. A read
 	// leaves when it returns, or when it outlives its deadline by
 	// consoleGrace (RFC 0073 decision 23).
@@ -397,6 +401,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		panels:    map[panelKey]*observation{},
 		slots:     map[int]bool{},
 		ids:       map[string]string{},
+		said:      map[panelKey]string{},
 		nav:       newNavigation(),
 	}
 	m.startTheme(opts.LoadTheme)
@@ -475,12 +480,12 @@ func (m *consoleModel) readPanelOf(product string, kind panelKind, ctx context.C
 	if v := m.nav.log; v != nil && v.kind == logService && v.product == product {
 		service = v.service
 	}
-	if o, named := m.observation(k), m.namedBy(product); !o.pending {
-		if o.service != service || replaced(o.from, named) {
-			// What is kept is another service's, or the one before's.
+	if o := m.observation(k); !o.pending {
+		if o.service != service {
+			// What is kept is another service's.
 			o.value, o.err = nil, nil
 		}
-		o.service, o.from = service, named
+		o.service, o.from = service, m.ids[product]
 	}
 	bound := consoleTimeout
 	switch kind {
@@ -843,7 +848,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		o.pending = false
 		machine := msg.key.product == ""
 		wanted := machine || msg.gen == m.gen || m.heldRead(msg.key) || m.logOf(msg.key)
-		current := wanted && !replaced(o.from, m.namedBy(msg.key.product))
+		current := wanted && (o.from == "" || o.from == m.ids[msg.key.product])
 		if !current || o.asked != m.handovers {
 			// Read for an installation no longer selected, under a
 			// cancelled context, or before a command the console
@@ -870,15 +875,23 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			o.err = msg.err
 			return m, nil
 		}
-		if s, ok := msg.value.(ops.Status); ok {
-			m.sameInstallation(msg.key.product, s.InstallationID)
+		switch read := msg.value.(type) {
+		case ops.Status:
+			m.named(msg.key.panel, msg.key.product, read.InstallationID)
 			o = m.observation(msg.key)
+		case perInstallation[ops.Status]:
+			for product, s := range read.values {
+				m.named(msg.key.panel, product, s.InstallationID)
+			}
+		case perInstallation[ops.Summary]:
+			for product, s := range read.values {
+				m.named(msg.key.panel, product, s.InstallationID)
+			}
 		}
 		if read, ok := msg.value.(interface{ over(any) any }); ok {
 			msg.value = read.over(o.value)
 		}
 		o.value, o.ok, o.err = msg.value, msg.at, nil
-		m.nameReads()
 		return m, nil
 
 	default:
@@ -890,57 +903,39 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// sameInstallation drops what was read about a product when the installation
-// answering to its name is a different one: removed and initialised again.
-func (m *consoleModel) sameInstallation(product, id string) {
-	if prev, seen := m.ids[product]; seen && prev != id {
-		for k, o := range m.panels {
-			switch {
-			case k.product != product:
-			case o.pending:
-				// A read still out keeps its place, so it is not asked
-				// twice; the new gen discards it on landing.
-				o.value, o.err = nil, nil
-			default:
-				delete(m.panels, k)
-			}
-		}
-		// What a check found was the other installation's (§5.7).
-		delete(m.checks, product)
-		m.gen++
-		m.nav.preview = 0
+// named takes the installation a kind of read says product is. Where it says another
+// than it did, and no other read has said so yet, the one before was removed and
+// another initialised under its name: what was read of it goes.
+func (m *consoleModel) named(by panelKind, product, id string) {
+	read := panelKey{product, by}
+	if id == "" || m.said[read] == id {
+		return
+	}
+	m.said[read] = id
+	before := m.ids[product]
+	if before == id {
+		return
 	}
 	m.ids[product] = id
-}
-
-// namedBy is the installation product is by its own status, by its summary and by
-// every installation's status, "" where one has not said.
-func (m *consoleModel) namedBy(product string) [3]string {
-	all, _ := m.peek(panelKey{"", panelAllStatus}).value.(perInstallation[ops.Status])
-	return [3]string{m.ids[product], m.summaries().values[product].InstallationID, all.values[product].InstallationID}
-}
-
-// nameReads says of each read which installation it is of, where none was named
-// when it was asked for: one named after that is another.
-func (m *consoleModel) nameReads() {
 	for k, o := range m.panels {
-		for i, id := range m.namedBy(k.product) {
-			if o.from[i] == "" {
-				o.from[i] = id
-			}
+		switch {
+		case k.product != product:
+		case before == "":
+			// The first to say: what was read is this one's.
+			o.from = id
+		case o.pending:
+			// A read still out keeps its place, so it is not asked
+			// twice; it is of the one before, and dropped as it lands.
+			o.value, o.err = nil, nil
+		default:
+			delete(m.panels, k)
 		}
 	}
-}
-
-// replaced says a read of product named one installation, and names another now:
-// removed and initialised again under the name.
-func replaced(was, is [3]string) bool {
-	for i := range was {
-		if was[i] != "" && is[i] != "" && was[i] != is[i] {
-			return true
-		}
+	if before != "" {
+		// What a check found was the other installation's (spec 0085 §5.7).
+		delete(m.checks, product)
+		m.nav.preview = 0
 	}
-	return false
 }
 
 // peek is a read's observation for drawing: never stored, so View changes

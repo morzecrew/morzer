@@ -714,30 +714,58 @@ func TestAReplacedInstallationsErrorIsNotTheNewOnes(t *testing.T) {
 	assert.NotContains(t, shown(m), "the old one's error")
 }
 
-// Doctor's report and the fleet's rows asked for before a summary named another
-// installation are asked for again: no tick reads them.
-func TestAReportOfAReplacedInstallationIsAskedForAgain(t *testing.T) {
+// Doctor's report and the fleet's rows of an installation since replaced go,
+// whichever read says so. One still read is asked for again, as no tick reads it, and
+// one asked for since is kept when the other reads catch up.
+func TestAReportOfAReplacedInstallationIsDropped(t *testing.T) {
+	summary := func(m *consoleModel, id string) {
+		m.readMachine(panelSummaries)
+		machine(m, panelSummaries, map[string]ops.Summary{"beta": {InstallationID: id}}, nil)
+	}
+	status := func(m *consoleModel, id string) {
+		m.readPanel(panelStatus)
+		answer(m, panelStatus, ops.Status{Product: "beta", InstallationID: id}, nil)
+	}
 	for name, tc := range map[string]struct {
-		kind  panelKind
-		value any
-	}{"doctor": {panelDoctor, ops.DoctorReport{}}, "the fleet": {panelFleet, ops.FleetReport{}}} {
+		kind         panelKind
+		value        any
+		first, later func(m *consoleModel, id string)
+	}{
+		"doctor, by a summary":     {panelDoctor, ops.DoctorReport{}, summary, status},
+		"doctor, by its status":    {panelDoctor, ops.DoctorReport{}, status, summary},
+		"the fleet, by a summary":  {panelFleet, ops.FleetReport{}, summary, status},
+		"the fleet, by its status": {panelFleet, ops.FleetReport{}, status, summary},
+	} {
 		t.Run(name, func(t *testing.T) {
 			m := newTestConsole(t, 170, 30, nil)
 			listed(m, entries("alpha", "beta"), nil)
 			drain(m, m.goScope("beta"))
-			summary := func(id string) {
-				m.readMachine(panelSummaries)
-				machine(m, panelSummaries, map[string]ops.Summary{"beta": {InstallationID: id}}, nil)
-			}
-			summary("inst_1")
+			o := func() *observation { return m.peek(panelKey{"beta", tc.kind}) }
+			tc.first(m, "inst_1")
+			tc.later(m, "inst_1")
+
 			m.request(tc.kind)
-			summary("inst_2")
+			tc.first(m, "inst_2")
 			answer(m, tc.kind, tc.value, nil)
-			o := m.peek(panelKey{"beta", tc.kind})
-			assert.Nil(t, o.value, "the old one's")
-			assert.True(t, o.pending)
+			assert.Nil(t, o().value, "the old one's")
+			require.True(t, o().pending, "asked for again")
 			answer(m, tc.kind, tc.value, nil)
-			assert.NotNil(t, m.peek(panelKey{"beta", tc.kind}).value)
+			tc.later(m, "inst_1")
+			assert.NotNil(t, o().value, "one behind says nothing new")
+			tc.later(m, "inst_2")
+			assert.NotNil(t, o().value, "nor does it as it catches up")
+			tc.first(m, "")
+			assert.NotNil(t, o().value, "nor one that could not tell")
+
+			m.request(tc.kind)
+			tc.first(m, "inst_3")
+			assert.Nil(t, o().value, "what was kept while it is read again goes at once")
+			answer(m, tc.kind, tc.value, nil)
+			answer(m, tc.kind, tc.value, nil)
+			require.NotNil(t, o().value)
+			tc.first(m, "inst_4")
+			assert.Nil(t, o().value, "so does what was read")
+			assert.True(t, o().tried.IsZero(), "it is unread, and not being read")
 		})
 	}
 }

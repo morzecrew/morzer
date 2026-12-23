@@ -71,10 +71,10 @@ func (m *consoleModel) readLogAgain() tea.Cmd {
 func (m *consoleModel) closeLog() { m.nav.log, m.nav.search = nil, "" }
 
 // logHeld is the read of the service's log v shows, without what is kept of another
-// service's or of an installation since replaced, its error too.
+// service's, its error too.
 func (m *consoleModel) logHeld(v *logView) observation {
 	o := *m.peek(panelKey{v.product, panelLogs})
-	if o.service != v.service || replaced(o.from, m.namedBy(v.product)) {
+	if o.service != v.service {
 		o.value, o.err = nil, nil
 	}
 	return o

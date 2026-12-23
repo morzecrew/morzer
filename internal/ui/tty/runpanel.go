@@ -216,7 +216,7 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		}
 		// Taken whatever was closed since: the child is running.
 		r := &running{product: msg.product, action: msg.review.Action, plan: msg.review.Steps,
-			steps: New(m.theme, nil), started: m.now(), files: msg.run, queued: msg.queued, id: m.idOf(msg.product),
+			steps: New(m.theme, nil), started: m.now(), files: msg.run, queued: msg.queued, id: m.ids[msg.product],
 			from: place{product: m.selected, view: m.nav.view}}
 		r.print = plain.New(&r.log, true)
 		if m.nav.view == viewRun && m.run != nil {
@@ -517,7 +517,7 @@ func (m *consoleModel) notStarted(err error) tea.Cmd {
 		if m.checks == nil {
 			m.checks = map[string]checked{}
 		}
-		m.checks[a.product], m.toCheck = checked{at: m.now(), err: oneLine(err.Error()), id: m.idOf(a.product)}, nil
+		m.checks[a.product], m.toCheck = checked{at: m.now(), err: oneLine(err.Error()), id: m.ids[a.product]}, nil
 	}
 	if m.quitting {
 		m.quitting = false

@@ -514,7 +514,7 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 				if m.checks == nil {
 					m.checks = map[string]checked{}
 				}
-				m.checks[a.product], m.toCheck = checked{at: m.now(), err: why, id: m.idOf(a.product)}, nil
+				m.checks[a.product], m.toCheck = checked{at: m.now(), err: why, id: m.ids[a.product]}, nil
 			}
 			a.typed = a.wantFilter
 		}
