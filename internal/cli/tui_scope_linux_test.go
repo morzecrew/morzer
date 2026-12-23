@@ -21,6 +21,7 @@ import (
 // of quadlet, which finds no unit here, has no lines.
 func TestALogIsReadFromTheInstallationASummaryFound(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", t.TempDir()) // quadlet's units are under it
 	app := &App{Deps: &ops.Deps{}}
 	app.Flags.root, app.Flags.product = t.TempDir(), "demo"
 	logger, redactor := logging.New(logging.Options{})

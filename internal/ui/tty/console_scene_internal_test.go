@@ -764,7 +764,15 @@ func TestAReportOfAReplacedInstallationIsDropped(t *testing.T) {
 			require.NotNil(t, o().value)
 			tc.first(m, "inst_4")
 			assert.Nil(t, o().value, "so does what was read")
-			assert.True(t, o().tried.IsZero(), "it is unread, and not being read")
+			require.True(t, o().pending, "which is asked for again too")
+			answer(m, tc.kind, tc.value, nil)
+			assert.NotNil(t, o().value)
+
+			drain(m, m.goScope("alpha"))
+			m.readMachine(panelSummaries)
+			machine(m, panelSummaries, map[string]ops.Summary{"beta": {InstallationID: "inst_5"}}, nil)
+			assert.Nil(t, o().value, "of one that is not the scope it goes")
+			assert.False(t, o().pending, "and nobody asked for it")
 		})
 	}
 }
@@ -865,4 +873,69 @@ func TestALogLeavesTheOtherReadsTheirs(t *testing.T) {
 	m.closeLog()
 	later()
 	assert.NotNil(t, status(), "and closed")
+}
+
+// A detail scrolled goes back to its start when its own installation is replaced, and
+// not when another is.
+func TestAnotherInstallationsReplacementLeavesTheScroll(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	drain(m, m.goScope("alpha"))
+	summary := func(alpha, beta string) {
+		m.readMachine(panelSummaries)
+		machine(m, panelSummaries, map[string]ops.Summary{"alpha": {InstallationID: alpha}, "beta": {InstallationID: beta}}, nil)
+	}
+	summary("inst_a1", "inst_b1")
+	m.nav.preview = 3
+	summary("inst_a1", "inst_b2")
+	assert.Equal(t, 3, m.nav.preview)
+	summary("inst_a2", "inst_b2")
+	assert.Zero(t, m.nav.preview)
+}
+
+// A summary asked for before an installation was named by another read, and naming
+// another, is in doubt: it is read again on the next tick, not on its slow turn.
+func TestASummaryInDoubtIsReadAgainAtOnce(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	summaries := func() *observation { return m.peek(panelKey{"", panelSummaries}) }
+	land := func(id string) {
+		machine(m, panelSummaries, map[string]ops.Summary{"beta": {InstallationID: id}}, nil)
+	}
+	require.True(t, summaries().pending)
+	m.readMachine(panelAllStatus)
+	machine(m, panelAllStatus, map[string]ops.Status{"beta": {Product: "beta", InstallationID: "inst_1"}}, nil)
+	land("inst_2")
+	require.Equal(t, "inst_1", m.ids["beta"], "it may be of the one before")
+	m.Update(consoleTickMsg(consoleClock))
+	require.True(t, summaries().pending)
+	land("inst_2")
+	assert.Equal(t, "inst_2", m.ids["beta"], "asked for since, it is not")
+	m.Update(consoleTickMsg(consoleClock))
+	assert.False(t, summaries().pending, "once")
+}
+
+// What is asked for again is read, not only marked so.
+func TestADroppedReportIsReadAgain(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	drain(m, m.goScope("beta"))
+	var ran []string
+	m.reads.Doctor = func(_ context.Context, product string) (ops.DoctorReport, error) {
+		ran = append(ran, product)
+		return ops.DoctorReport{}, nil
+	}
+	m.readMachine(panelSummaries)
+	machine(m, panelSummaries, map[string]ops.Summary{"beta": {InstallationID: "inst_1"}}, nil)
+	m.request(panelDoctor)
+	answer(m, panelDoctor, ops.DoctorReport{}, nil)
+	m.readMachine(panelSummaries)
+	k := panelKey{"", panelSummaries}
+	_, cmd := m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, at: consoleClock,
+		value: perInstallation[ops.Summary]{values: map[string]ops.Summary{"beta": {InstallationID: "inst_2"}}}})
+	require.NotNil(t, cmd)
+	batch, ok := cmd().(tea.BatchMsg)
+	require.True(t, ok)
+	batch[0]()
+	assert.Equal(t, []string{"beta"}, ran)
 }

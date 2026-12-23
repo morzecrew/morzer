@@ -877,24 +877,25 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			o.err = msg.err
 			return m, nil
 		}
+		var again []tea.Cmd
 		switch read := msg.value.(type) {
 		case ops.Status:
-			m.name(o, msg.key.product, read.InstallationID)
+			again = append(again, m.name(o, msg.key.product, read.InstallationID))
 			o = m.observation(msg.key)
 		case perInstallation[ops.Status]:
 			for product, s := range read.values {
-				m.name(o, product, s.InstallationID)
+				again = append(again, m.name(o, product, s.InstallationID))
 			}
 		case perInstallation[ops.Summary]:
 			for product, s := range read.values {
-				m.name(o, product, s.InstallationID)
+				again = append(again, m.name(o, product, s.InstallationID))
 			}
 		}
 		if read, ok := msg.value.(interface{ over(any) any }); ok {
 			msg.value = read.over(o.value)
 		}
 		o.value, o.ok, o.err = msg.value, msg.at, nil
-		return m, nil
+		return m, tea.Batch(again...)
 
 	default:
 		// The form's own messages: a field moving on, a cursor's blink.
@@ -906,16 +907,22 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // name takes the installation a read says product is. Another than it was, the one
-// before was removed and this one initialised under its name: what was read of it goes.
-// A read asked for before the last was named may be of the one before that, and names
-// nothing.
-func (m *consoleModel) name(read *observation, product, id string) {
+// before was removed and this one initialised under its name: what was read of it goes,
+// and doctor's report and the fleet's rows of the scope are asked for again, as no tick
+// reads them. A read asked for before the last was named may be of the one before that:
+// it names nothing, and is read again on the next tick.
+func (m *consoleModel) name(read *observation, product, id string) tea.Cmd {
 	before := m.ids[product]
-	if id == "" || id == before || read.names < m.named[product] {
-		return
+	if id == "" || id == before {
+		return nil
+	}
+	if read.names < m.named[product] {
+		read.tried = time.Time{}
+		return nil
 	}
 	m.names++
 	m.ids[product], m.named[product] = id, m.names
+	var asked []panelKind
 	for k, o := range m.panels {
 		switch {
 		case k.product != product:
@@ -927,14 +934,25 @@ func (m *consoleModel) name(read *observation, product, id string) {
 			// twice; it is of the one before, and dropped as it lands.
 			o.value, o.err = nil, nil
 		default:
+			if product == m.selected && (k.panel == panelDoctor || k.panel == panelFleet) {
+				asked = append(asked, k.panel)
+			}
 			delete(m.panels, k)
 		}
 	}
-	if before != "" {
-		// What a check found was the other installation's (spec 0085 §5.7).
-		delete(m.checks, product)
+	if before == "" {
+		return nil
+	}
+	// What a check found was the other installation's (spec 0085 §5.7).
+	delete(m.checks, product)
+	if product == m.selected {
 		m.nav.preview = 0
 	}
+	var cmds []tea.Cmd
+	for _, kind := range asked {
+		cmds = append(cmds, m.requestOf(product, kind))
+	}
+	return tea.Batch(cmds...)
 }
 
 // peek is a read's observation for drawing: never stored, so View changes
