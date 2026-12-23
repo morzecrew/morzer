@@ -151,15 +151,13 @@ func TestAOneOffRunIsNotItsService(t *testing.T) {
 		m := open(t)
 		m.key("2")
 		m.nav.list(int(viewServices)).key = serviceKey(regular)
-		m.key("l")
 		require.Contains(t, buttonsOf(m), "Restart app  R")
-		m.nav.focus = paneTable
 		m.nav.list(int(viewServices)).key = serviceKey(oneOff)
-		m.followLog()
-		require.True(t, m.oneOffShown())
 		assert.NotContains(t, buttonsOf(m), "Restart app  R")
 		drain(m, m.key("R"))
 		assert.Nil(t, m.acting)
+		m.key("l")
+		assert.Nil(t, m.nav.log, "nor its log read")
 	})
 }
 
@@ -168,7 +166,6 @@ func TestAOneOffRunIsNotItsService(t *testing.T) {
 func TestARunsRowIsInActivitysColumns(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
 	emit(t, m, opStarted, started("take", 0))
-	press(m, "h")
 	for _, scope := range []string{"demo", ""} {
 		t.Run("scope "+scope, func(t *testing.T) {
 			m.selected = scope
@@ -197,7 +194,6 @@ func TestAPlannedStepHasNoTime(t *testing.T) {
 func TestMorzerIsNotRestartedUnderARun(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
 	emit(t, m, opStarted, started("take", 0))
-	press(m, "h")
 	m.manager.installed = "0.27.0"
 	m.jumpTo(viewMorzer)
 	bs := m.buttons()
@@ -266,17 +262,6 @@ func TestAReadDoesNotMoveTheLightToAnotherButton(t *testing.T) {
 		answer(m, panelStatus, one, nil)
 		require.Contains(t, buttonsOf(m), "Restart worker  R")
 		assert.Equal(t, paneTable, m.focused(), "worker was not chosen")
-	})
-	t.Run("a log's service is gone", func(t *testing.T) {
-		up := running
-		up.Services = []ports.ServiceState{svcUp}
-		m := overviewWith(t, acts, up)
-		presses(m, "2", "l")
-		answer(m, panelLogs, logTail{service: "web", text: "ready"}, nil)
-		m.key("right")
-		require.Contains(t, litOff(m)[0].text, "Copy it")
-		answer(m, panelStatus, running, nil)
-		assert.Contains(t, litOff(m)[0].text, "Copy it", "its log is still read")
 	})
 	t.Run("buttons with no key", func(t *testing.T) {
 		m := overviewWith(t, acts, running)

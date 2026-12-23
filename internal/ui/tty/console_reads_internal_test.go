@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui/theme"
@@ -129,21 +130,6 @@ func TestAClickLandsOnTheRowDrawnAfterTheListMoved(t *testing.T) {
 	assert.Equal(t, before, cursorKey(m, int(viewOverview)), "the header selects nothing")
 }
 
-// In a service's log, the facts are the replica under the cursor.
-func TestALogDrillShowsTheReplicaItCameFrom(t *testing.T) {
-	m := newTestConsole(t, 160, 30, nil)
-	listed(m, entries("demo"), nil)
-	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
-		{Name: "app", Container: "demo-app-1", State: "running", Health: ports.HealthHealthy},
-		{Name: "app", Container: "demo-app-2", State: "running", Health: ports.HealthStarting},
-	}}, nil)
-	m.key("2")
-	m.key("l")
-	require.True(t, m.nav.logs)
-	assert.Contains(t, previewText(m), "demo-app-1")
-	assert.NotContains(t, previewText(m), "demo-app-2")
-}
-
 // clean drops a raw eight-bit C1 control, which is not UTF-8 and would reach a
 // terminal that accepts eight-bit controls as CSI.
 func TestCleanDropsARawEightBitControl(t *testing.T) {
@@ -220,11 +206,13 @@ func TestHelpFindsAKeyByItsOtherKeys(t *testing.T) {
 	m := newTestConsole(t, 140, 40, nil)
 	listed(m, entries("demo"), nil)
 	m.key("?")
-	m.key("/")
 	for _, r := range "home" {
 		m.key(string(r))
 	}
-	assert.Contains(t, strings.Join(m.helpLines(), "\n"), "g G")
+	assert.Contains(t, shown(m), "g G")
+	assert.NotContains(t, shown(m), "ctrl+p", "typing finds one")
+	m.key("esc")
+	assert.Equal(t, sceneNone, m.scene())
 }
 
 // Ctrl+D moves the help half as far as PgDn.
@@ -292,31 +280,15 @@ func TestARetryKeepsTheNotCurrentMarkUntilItSucceeds(t *testing.T) {
 	assert.Contains(t, shown(m), "not current", "the retry has not answered yet")
 }
 
-// r reads the log only while it is on screen.
-func TestRReadsNoLogTheScreenHides(t *testing.T) {
-	m := newTestConsole(t, 160, 30, nil)
-	listed(m, entries("demo"), nil)
-	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{{Name: "app", State: "running"}}}, nil)
-	m.key("2")
-	m.key("l")
-	answer(m, panelLogs, logTail{service: "app", text: "app-1 | up"}, nil)
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
-	require.True(t, m.nav.logs)
-	m.nav.focus = paneTable
-	require.NotContains(t, shown(m), "app-1 | up", "the narrow list hides the log")
-	m.key("r")
-	assert.False(t, m.peek(panelKey{"demo", panelLogs}).pending, "r read a log nothing shows")
-}
-
 // Every service's log is drawn where none runs: what stopped them is in it.
 func TestTheLogsAreDrawnWithNoServiceRunning(t *testing.T) {
 	m := newTestConsole(t, 160, 30, nil)
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo"}, nil)
 	m.key("l")
-	require.True(t, m.nav.logs)
+	require.NotNil(t, m.nav.log)
 	answer(m, panelLogs, logTail{text: "app-1 | cannot bind port 443"}, nil)
-	assert.Contains(t, columnText(m, panePreview), "app-1 | cannot bind port 443")
+	assert.Contains(t, shown(m), "app-1 | cannot bind port 443")
 }
 
 // The match drawn is the hit the preview is on, after what it shows changes.
@@ -324,8 +296,7 @@ func TestTheMatchCountFollowsThePreview(t *testing.T) {
 	m := newTestConsole(t, 140, 40, nil)
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{{Name: "app", State: "running"}}}, nil)
-	m.key("2")
-	m.showLogs("", "logs")
+	m.readServiceLog("demo", "")
 	answer(m, panelLogs, logTail{text: "app-1 | up\napp-2 | up\napp-3 | up"}, nil)
 	m.nav.search = "up"
 	m.jumpMatch(0)
@@ -392,156 +363,8 @@ func TestAServiceLogIsReadForThatService(t *testing.T) {
 	assert.Contains(t, asked, "web")
 }
 
-// With a service's log open, moving the Services list's cursor to another
-// service shows that service and its log, by key or by click: the preview
-// follows the table.
-func TestALogFollowsTheCursorToAnotherService(t *testing.T) {
-	m := newTestConsole(t, 160, 30, nil)
-	listed(m, entries("demo"), nil)
-	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
-		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"},
-		{Name: "xray", Container: "demo-xray-1", State: "running"},
-	}}, nil)
-	m.key("2")
-	m.key("l")
-	require.Equal(t, "killswitch", m.nav.service)
-
-	m.key("shift+tab") // from the log back to the list
-	m.key("down")
-	assert.Equal(t, "xray", m.nav.service)
-	assert.Contains(t, previewText(m), "demo-xray-1")
-	assert.NotContains(t, previewText(m), "killswitch")
-	assert.Contains(t, shown(m), "Services › xray", "the title names the service shown")
-
-	x, y := rowAt(m, 0)
-	click(m, x, y)
-	assert.Equal(t, "killswitch", m.nav.service)
-	assert.NotContains(t, previewText(m), "xray")
-
-	m.key("esc")
-	assert.False(t, m.nav.logs, "esc leaves the log, wherever it followed")
-}
-
-// pump runs what cmd asks for and lands every read it starts, the reads that
-// lands asks for too. The deadline each read also sets only ticks, and is
-// left to tick.
-func pump(m *consoleModel, cmd tea.Cmd) {
-	if cmd == nil {
-		return
-	}
-	got := make(chan tea.Msg, 1)
-	go func() { got <- cmd() }()
-	select {
-	case msg := <-got:
-		switch msg := msg.(type) {
-		case tea.BatchMsg:
-			for _, c := range msg {
-				pump(m, c)
-			}
-		case panelMsg:
-			_, next := m.Update(msg)
-			pump(m, next)
-		}
-	case <-time.After(200 * time.Millisecond):
-	}
-}
-
-// followConsole is a console with killswitch's log open and the list
-// focused, its logs read by a fake that records each service asked for.
-func followConsole(t *testing.T, services []ports.ServiceState, logs func(service string) (string, error)) (*consoleModel, *[]string, tea.Cmd) {
-	t.Helper()
-	m := newTestConsole(t, 160, 30, nil)
-	listed(m, entries("demo"), nil)
-	asked := &[]string{}
-	m.reads.Logs = func(_ context.Context, _, service string) (string, error) {
-		*asked = append(*asked, service)
-		return logs(service)
-	}
-	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: services}, nil)
-	m.key("2")
-	// The view's reads the test never runs hold no place among the four.
-	clear(m.slots)
-	open := m.key("l")
-	m.key("shift+tab") // from the log back to the list
-	return m, asked, open
-}
-
-func lineOfLog(service string) (string, error) { return service + " says hello\n", nil }
-
-// The log the cursor moves to is the one read and shown, by key or by click.
-func TestALogFollowedIsTheOneRead(t *testing.T) {
-	m, asked, open := followConsole(t, []ports.ServiceState{
-		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"},
-		{Name: "xray", Container: "demo-xray-1", State: "running"},
-	}, lineOfLog)
-	pump(m, open)
-	pump(m, m.key("down"))
-	assert.Equal(t, []string{"killswitch", "xray"}, *asked)
-	assert.Contains(t, previewText(m), "xray says hello")
-
-	x, y := rowAt(m, 0)
-	_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
-	pump(m, cmd)
-	assert.Equal(t, []string{"killswitch", "xray", "killswitch"}, *asked)
-	assert.Contains(t, previewText(m), "killswitch says hello")
-}
-
-// A log asked for while the one before it is out is read when that one lands,
-// whether it read or failed, and the one before's error is not this one's.
-func TestALogFollowedIsReadAfterTheOneBeforeFails(t *testing.T) {
-	m, asked, open := followConsole(t, []ports.ServiceState{
-		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"},
-		{Name: "xray", Container: "demo-xray-1", State: "running"},
-	}, func(service string) (string, error) {
-		if service == "killswitch" {
-			return "", errors.New("journal unreadable")
-		}
-		return lineOfLog(service)
-	})
-	m.key("down") // killswitch's read is still out
-	pump(m, open)
-	assert.Equal(t, []string{"killswitch", "xray"}, *asked)
-	assert.Contains(t, previewText(m), "xray says hello")
-	assert.NotContains(t, previewText(m), "journal unreadable")
-}
-
-// Filtering the list moves the log with the cursor, as moving it does.
-func TestALogFollowsTheCursorAFilterMoves(t *testing.T) {
-	m, asked, open := followConsole(t, []ports.ServiceState{
-		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"},
-		{Name: "xray", Container: "demo-xray-1", State: "running"},
-	}, lineOfLog)
-	pump(m, open)
-	for _, k := range []string{"/", "x", "r", "enter"} {
-		pump(m, m.key(k))
-	}
-	assert.Contains(t, previewText(m), "xray says hello")
-	assert.Equal(t, []string{"killswitch", "xray"}, *asked)
-	assert.Contains(t, shown(m), "Services › xray")
-}
-
-// From a one-off run's row, the service of the same name has its log read;
-// on the one-off's row nothing reads a log the preview would not show.
-func TestALogFollowedPastAOneOffRunIsRead(t *testing.T) {
-	m, asked, open := followConsole(t, []ports.ServiceState{
-		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"},
-		{Name: "app", Container: "demo-app-run-0a1b2c3d", State: "running", OneOff: true},
-		{Name: "app", Container: "demo-app-1", State: "running"},
-	}, lineOfLog)
-	pump(m, open)
-	pump(m, m.key("down"))
-	m.key("r")
-	m.key("l")
-	assert.False(t, m.observation(panelKey{"demo", panelLogs}).pending, "no log is read on a one-off's row")
-	assert.Equal(t, []string{"killswitch"}, *asked)
-
-	pump(m, m.key("down"))
-	assert.Equal(t, []string{"killswitch", "app"}, *asked)
-	assert.Contains(t, previewText(m), "app says hello")
-}
-
-// A log open follows the cursor onto a one-off run, which says it has none.
-func TestALogFollowedOntoAOneOffRunSaysItHasNone(t *testing.T) {
+// A one-off run's row says that its output is not in its service's log.
+func TestAOneOffRunSaysItHasNoLog(t *testing.T) {
 	m := newTestConsole(t, 160, 30, nil)
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
@@ -549,12 +372,9 @@ func TestALogFollowedOntoAOneOffRunSaysItHasNone(t *testing.T) {
 		{Name: "migrate", Container: "demo-migrate-run-0a1b2c3d", State: "running", OneOff: true},
 	}}, nil)
 	m.key("2")
-	m.key("enter")
-	m.key("shift+tab") // from the log back to the list
 	m.key("down")
 	assert.Contains(t, previewText(m), "demo-migrate-run-0a1b2c3d")
 	assert.Contains(t, previewText(m), "a one-off run's output is not in its service's log")
-	assert.NotContains(t, previewText(m), "Log ")
 }
 
 // A one-off run's row does not offer a log the runtime will not return.
@@ -564,9 +384,9 @@ func TestAOneOffRunOffersNoLog(t *testing.T) {
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
 		{Name: "migrate", Container: "demo-migrate-run-0a1b2c3d", State: "running", OneOff: true}}}, nil)
 	m.key("2")
-	assert.NotContains(t, previewText(m), "enter or l reads its log")
-	m.key("enter")
-	assert.False(t, m.nav.logs)
+	assert.NotContains(t, strings.Join(buttonsOf(m), "\n"), "Read its log")
+	m.key("l")
+	assert.Nil(t, m.nav.log)
 }
 
 // A verified row is drawn by its health: a signature says who wrote it.
@@ -612,23 +432,28 @@ func TestCleanEndsAStringOnlyAtAWholeST(t *testing.T) {
 	assert.Equal(t, "ab", clean("a\x9d0;x\x9cb"))
 }
 
-// A log asked for while another service's is out is read when that one
-// lands.
+// A log asked for while another service's is out is read when that one lands, or
+// fails.
 func TestALogAskedForWhileAnotherIsOutIsRead(t *testing.T) {
-	m := newTestConsole(t, 140, 30, nil)
-	listed(m, entries("demo"), nil)
-	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
-		{Name: "api", Container: "demo-api-1", State: "running"}, {Name: "web", Container: "demo-web-1", State: "running"}}}, nil)
-	m.key("2")
-	m.key("l")
-	require.True(t, m.peek(panelKey{"demo", panelLogs}).pending)
-	m.key("esc")
-	m.key("down")
-	m.key("l")
-	require.Equal(t, "web", m.nav.service)
-	k := panelKey{"demo", panelLogs}
-	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{service: "api", text: "api-1 | up"}, at: consoleClock})
-	assert.True(t, m.peek(k).pending, "web's log is read once api's lands")
+	for name, err := range map[string]error{"read": nil, "failed": errors.New("api has no container")} {
+		t.Run(name, func(t *testing.T) {
+			m := newTestConsole(t, 140, 30, nil)
+			listed(m, entries("demo"), nil)
+			answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
+				{Name: "api", Container: "demo-api-1", State: "running"}, {Name: "web", Container: "demo-web-1", State: "running"}}}, nil)
+			m.key("2")
+			m.key("l")
+			require.True(t, m.peek(panelKey{"demo", panelLogs}).pending)
+			m.key("esc")
+			m.key("down")
+			m.key("l")
+			require.Equal(t, "web", m.nav.log.service)
+			k := panelKey{"demo", panelLogs}
+			m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{text: "api-1 | up"}, err: err, at: consoleClock})
+			assert.True(t, m.peek(k).pending, "web's log is read once api's lands")
+			assert.NotContains(t, shown(m), "api", "and api's is not drawn as web's")
+		})
+	}
 }
 
 // A machine read that kept an installation's last good value says in its
@@ -667,24 +492,28 @@ func TestARefusedRetryKeepsTheNotCurrentMark(t *testing.T) {
 	assert.Contains(t, shown(m), "not current", "the refusal took the failed read's place")
 }
 
-// K moves the preview from where it is drawn, after a search hit near its end.
-func TestKMovesThePreviewFromWhereItIsDrawn(t *testing.T) {
+// The arrows move a log from where it is drawn, after a search hit near its end.
+func TestAnArrowMovesALogFromWhereItIsDrawn(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{{Name: "app", State: "running"}}}, nil)
-	m.key("2")
-	m.showLogs("", "logs")
+	m.readServiceLog("demo", "")
 	var b strings.Builder
 	for i := range 100 {
 		fmt.Fprintf(&b, "app-1 | line %d\n", i)
 	}
 	answer(m, panelLogs, logTail{text: b.String() + "app-1 | needle"}, nil)
+	assert.Contains(t, shown(m), "needle", "a log opens at its end")
 	m.nav.search = "needle"
 	m.jumpMatch(0)
-	last := len(m.detailText(m.textWidth())) - m.paneRows(panePreview)
-	require.Greater(t, m.nav.preview, last, "the hit is past the last offset")
-	m.key("K")
-	assert.Equal(t, last-1, m.nav.preview)
+	last := len(m.logLines(m.layout().list.w-4)) - m.logRows()
+	require.Greater(t, m.nav.log.scroll, last, "the hit is past the last offset")
+	require.Contains(t, shown(m), "match 1 of 1")
+	m.key("k")
+	assert.Equal(t, last-1, m.nav.log.scroll)
+	m.key("G")
+	answer(m, panelLogs, logTail{text: b.String() + "app-1 | needle\napp-1 | the newest"}, nil)
+	assert.Contains(t, shown(m), "the newest", "at its end, it stays there")
 }
 
 // Many installations a machine read missed leave the table its room.
@@ -795,4 +624,28 @@ func TestAnOperationsStepsSayTheirMessages(t *testing.T) {
 	assert.Contains(t, lines, "the volumes were replaced")
 	assert.Contains(t, lines, "kept at /var/lib/demo/old.key")
 	assert.NotContains(t, lines, "already satisfied", "counted instead")
+}
+
+// Doctor's report is read in full over the list too, found in and copied as text;
+// r there runs doctor again, and reading it does not.
+func TestDoctorsReportIsReadInFull(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("demo"), nil)
+	m.key("d")
+	answer(m, panelDoctor, ops.DoctorReport{Results: []events.CheckResult{{ID: "backup.offsite", Status: events.CheckWarn, Message: "kept on this machine only"}}}, nil)
+	assert.Equal(t, []string{"Run it again  d", "Read it in full"}, buttonsOf(m))
+	m.key("enter")
+	m.key("right")
+	m.key("enter")
+	require.Equal(t, sceneLog, m.scene())
+	assert.Contains(t, shown(m), "Doctor's report")
+	assert.Contains(t, shown(m), "kept on this machine only")
+	assert.False(t, m.peek(panelKey{"demo", panelDoctor}).pending, "opening it does not run doctor")
+	assert.Equal(t, tea.SetClipboard(m.logCopy())(), m.key("y")())
+	assert.Contains(t, m.logCopy(), "kept on this machine only")
+	assert.NotContains(t, m.logCopy(), "\x1b")
+	m.key("r")
+	assert.True(t, m.peek(panelKey{"demo", panelDoctor}).pending)
+	m.key("esc")
+	assert.Equal(t, "Read it in full enter", litOff(m)[0].text, "back on the button it was opened from")
 }

@@ -1,27 +1,27 @@
-
-
-
-
-
-
-
-
-                                   ╭─ ✓ Backed up · demo ─────────────────────────────────────────────────────────────────────────────╮
-                                   │<1 s                                                                                              │
-                                   │▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱│
-                                   │                                                                                                  │
-                                   │✓ Back up  <1 s                                             What now holds                        │
-                                   │                                                            release 1.2.0                         │
-                                   │                                                            z roll back to 1.1.0                  │
-                                   │                                                            ? web running                         │
-                                   │                                                                                                  │
-                                   │[› Close  enter] [  Read the log      l] [  Copy log      y]                                      │
-                                   ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
+                           │                                                                               │
+  ▬ ▬ morzer               │  Update to 1.3.0                                               started 12:31  │ Updated                                           succeeded
+  web-1                    │                                                                               │ in <1 s, web down for 3 s
+                           │  Prepare                         services stay up                             │
+  demo                     │  ✓  Check this host         3 s  ▄▄▄▄▄▄▄▄▄                                    │ Runs      1.2.0
+    Overview               │  ✓  Stage the release       3 s  ▄▄▄▄▄▄▄▄▄                                    │ Services  0 of 1 up
+    Services             1 │                                                                               │ Undo      1.1.0 is kept
+    Releases               │  Switch                          services down                                │
+    Backups                │  ✓  Start services          3 s  ▄▄▄▄▄▄▄▄▄                                    │
+    Activity               │                                                                               │ [› Close               enter]
+    Fleet                  │  Check                                                                        │
+                           │▌ ✓  Wait for health checks  3 s  ▄▄▄▄▄▄▄▄▄                                    │ [  Roll back to 1.1.0      z]
+  morzer            0.26.0 │                                                                               │
+                           │     1 more has nothing to do                                                  │ [  Read the log            l]
+▌ ✓ Update            done │                                                                               │
+                           │                                                                               │ [  Copy the log            y]
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ← → button   enter press   ↑↓ scroll   esc close   ctrl+p commands   ? keys

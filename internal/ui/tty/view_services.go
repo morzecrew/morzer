@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
@@ -114,66 +112,21 @@ func (m *consoleModel) servicesTable() ([]column, string, *observation) {
 	return cols, "no services: nothing installed, or nothing running", m.peek(panelKey{m.selected, panelStatus})
 }
 
-// serviceLines are one service in full, and its log when it is shown.
+// serviceLines are the service under the cursor: what its runtime says of it, and
+// what its last restart took.
 func (m *consoleModel) serviceLines() []string {
-	p := m.palette
-	s, _ := m.status()
-	if row, ok := m.currentRow(int(viewServices)); ok && m.selected == "" {
-		s, _ = m.statusOf(row.product)
+	row, _ := m.currentRow(int(viewServices))
+	s, _ := m.statusOf(row.product)
+	svc, ok := m.cursorService()
+	if !ok {
+		return nil
 	}
-	var lines []string
-	if m.nav.service != "" {
-		// The replica the log was opened from, which the cursor stays on.
-		key := ""
-		if row, ok := m.currentRow(int(viewServices)); ok && row.label == m.nav.service {
-			key = row.key
-		}
-		for _, svc := range s.Services {
-			if svc.Name == m.nav.service && (key == "" || serviceKey(svc) == key) {
-				lines = m.serviceFacts(svc, s.Stopped != nil)
-				if svc.OneOff {
-					// The cursor followed to it with a log open.
-					return append(lines, "", p.Secondary("a one-off run's output is not in its service's log"))
-				}
-				break
-			}
-		}
-	} else if svc, ok := m.cursorService(); ok && !m.nav.logs {
-		lines = m.serviceFacts(svc, s.Stopped != nil)
-		if svc.OneOff {
-			// Its container is not the service's, whose log the
-			// runtime reads.
-			return append(lines, "", p.Secondary("a one-off run's output is not in its service's log"))
-		}
+	lines := m.serviceFacts(svc, s.Stopped != nil)
+	if svc.OneOff {
+		// Its container is not the service's, whose log the runtime reads.
+		return append(lines, "", m.palette.Secondary("a one-off run's output is not in its service's log"))
 	}
-	if !m.nav.logs {
-		if row, ok := m.currentRow(int(viewServices)); ok && m.cursorServiceName() != "" {
-			lines = append(lines, m.restartFact(row.product, m.cursorServiceName())...)
-		}
-		return lines
-	}
-	if m.nav.service == "" {
-		lines = append(lines, p.Secondary("every service, the last lines of each"))
-	}
-	lines = append(lines, "")
-	o := *m.peek(panelKey{m.selected, panelLogs})
-	tail, _ := o.value.(logTail)
-	if o.value != nil && tail.service != m.nav.service {
-		// Another service's log is not this one's, kept or not.
-		o.value = nil
-	}
-	if st := m.state(&o, "not read yet"); st != nil {
-		lines = append(lines, st...)
-	}
-	if o.value != nil && strings.TrimSpace(tail.text) == "" {
-		return append(lines, p.Secondary("no lines in the log"))
-	}
-	if o.value != nil {
-		for _, l := range unprefixed(m.nav.service, containersOf(s.Services, m.nav.service), strings.Split(strings.TrimRight(clean(tail.text), "\n"), "\n")) {
-			lines = append(lines, p.Text(l))
-		}
-	}
-	return lines
+	return append(lines, m.restartFact(row.product, svc.Name)...)
 }
 
 // unprefixed drops the prefix the runtime puts on each line of one service's
@@ -218,15 +171,6 @@ func unprefixed(service string, containers, lines []string) []string {
 		out[i] = strings.TrimPrefix(strings.TrimPrefix(l, prefix), " ")
 	}
 	return out
-}
-
-// openLogIn is l on a service of every installation's: its installation's
-// Services, on it, its log read.
-func (m *consoleModel) openLogIn(svc ports.ServiceState) tea.Cmd {
-	cmd := m.openRow()
-	logs := m.showLogs(svc.Name, svc.Name)
-	m.nav.logRow = serviceKey(svc)
-	return tea.Batch(cmd, logs)
 }
 
 // cursorService is the service under the Services list's cursor.

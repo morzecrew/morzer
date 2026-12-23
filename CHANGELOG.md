@@ -25,18 +25,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - With all installations chosen, the detail of each says what needs you there;
     the "Needs you" pane is gone.
   - morzer's own version, its update and the theme are on a place of their own,
-    not in Releases.
-- In the console, what is behind a box is drawn as bars, not as dark words.
-  Terminals with a least contrast, VS Code's among them, lift dark words back to
-  a readable grey, so the screen behind a box was hardly dimmed there.
+    not in Releases or among the commands.
+- Nothing floats over the console any more: what used to be drawn over it is drawn
+  in its columns, and what a question keeps out of reach is drawn as bars.
+  Operators may notice:
+  - `Ctrl+P` puts the commands in the list, and what the one under the cursor does,
+    costs and runs in the detail.
+  - A review shows the plan as a list, in what runs while the services are up, down
+    and being checked, each step with the time it took last time. `s` shows the dry
+    run as it was printed.
+  - A command that runs is a place, after `morzer`, with its steps on the rows the
+    review gave them. The rest of the console stays usable, so `h`, which hid the
+    panel, is gone, and `o` only opens an installation. `Close` takes the place away.
+  - A log has the list and the detail together, and opens at its end. `Esc` goes back
+    to where it was opened, and reading another installation's no longer leaves the
+    one you are in.
+  - `?` lists the keys in two columns, and typing finds one, without `/`.
+- In the console, what a question keeps out of reach is drawn as bars, not as dark
+  words. Terminals with a least contrast, VS Code's among them, lift dark words back
+  to a readable grey, so the screen behind a box was hardly dimmed there.
 
 ### Fixed
 
 - In the console's review, `Tab` and the arrows move the highlight with them:
   the button `Enter` presses is the lit one, and it alone says `enter`. The main
-  button used to stay lit wherever you were. The panel of a running command, its
-  log and its question about quitting take the same keys, and a button under the
+  button used to stay lit wherever you were. A running command's buttons and the
+  question about quitting take the same keys, and a question's button under the
   pointer is drawn lighter.
+- In the console, checking every installation for updates no longer takes the screen
+  and the keys from what you are doing between one check and the next. It waits while
+  the commands, a review or a question is open, and goes on once that is closed.
+- The console starts nothing while its terminal is too small to draw it: `y` and
+  `Enter` used to act on what was not on the screen.
 - `apply` keeps the date the release was installed on. It used to write its own,
   so the console and `status --json`'s `installed_at` said when the release last
   converged. A date already written over stays until the next update.

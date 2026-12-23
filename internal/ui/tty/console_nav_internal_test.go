@@ -331,7 +331,6 @@ func TestHelpFindsAKeyByWhatItDoes(t *testing.T) {
 	m := newTestConsole(t, 140, 40, nil)
 	listed(m, entries("demo"), nil)
 	m.key("?")
-	m.key("/")
 	for _, r := range "doctor" {
 		m.key(string(r))
 	}
@@ -339,7 +338,10 @@ func TestHelpFindsAKeyByWhatItDoes(t *testing.T) {
 	assert.Contains(t, s, "run doctor")
 	assert.NotContains(t, s, "places, list, buttons")
 	m.key("esc")
-	m.key("esc")
+	assert.False(t, m.nav.help)
+	m.key("?")
+	assert.Contains(t, shown(m), "places, list, buttons", "opened again, all of them")
+	m.key("?")
 	assert.False(t, m.nav.help)
 }
 

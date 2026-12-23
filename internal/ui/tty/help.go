@@ -1,11 +1,6 @@
 package tty
 
 import (
-	"fmt"
-	"strings"
-
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
@@ -136,7 +131,7 @@ func (m *consoleModel) tabCounts(v viewKind) (int, []badge) {
 	return -1, nil
 }
 
-// helpGroup is one group of the ? overlay.
+// helpGroup is one group of the keys.
 type helpGroup struct {
 	name     string
 	bindings []binding
@@ -146,103 +141,9 @@ type helpGroup struct {
 func (m *consoleModel) helpGroups() []helpGroup {
 	km := m.keys()
 	return []helpGroup{
-		{"Move", []binding{km.move, km.page, km.half, km.ends, km.focus, km.views, km.tabs, km.open, km.back, km.scroll}},
-		{"Act on the row", []binding{km.update, km.backup, km.rollback, km.restart, km.check, km.restore, km.verify, km.copy}},
-		{"Read", []binding{km.refresh, km.logs, km.doctor, km.fleet}},
-		{"Find", []binding{km.filter, km.next, km.jump, km.sort}},
-		{"While it runs", []binding{km.hideRun, km.openRun}},
-		{"Anywhere", []binding{km.palette, km.help, km.quit}},
+		{"Move", []binding{km.focus, km.move, km.open, km.back, km.views, km.tabs, km.scroll, km.page, km.half, km.ends}},
+		{"Do", []binding{km.update, km.backup, km.rollback, km.restart, km.check, km.restore, km.verify}},
+		{"Read", []binding{km.logs, km.doctor, km.fleet, km.refresh, km.openIt}},
+		{"Anywhere", []binding{km.palette, km.filter, km.next, km.jump, km.sort, km.copy, km.help, km.quit}},
 	}
-}
-
-// helpLines are the overlay's lines: every binding, found by name or by what
-// it does, then every symbol beside its ASCII form, then the mouse (§5.4).
-func (m *consoleModel) helpLines() []string {
-	p, g := m.palette, m.g()
-	find := strings.ToLower(m.nav.typed)
-	var lines []string
-	if m.nav.input == inputHelp {
-		lines = append(lines, p.Accent("/ ")+p.Text(clean(m.nav.typed))+p.Accent(g.input))
-	} else {
-		lines = append(lines, p.Secondary("/ find a key by name or by what it does"))
-	}
-	for _, grp := range m.helpGroups() {
-		var rows []string
-		for _, b := range grp.bindings {
-			h := b.Help()
-			// Found by every key it answers to, as Home is under g G.
-			said := strings.ToLower(h.Key + " " + strings.Join(b.Keys(), " ") + " " + h.Desc)
-			if !b.Enabled() || (find != "" && !strings.Contains(said, find)) {
-				continue
-			}
-			rows = append(rows, "  "+p.Accent(fmt.Sprintf("%-16s", h.Key))+p.Text(h.Desc))
-		}
-		if len(rows) > 0 {
-			lines = append(append(lines, "", p.Bold(grp.name)), rows...)
-		}
-	}
-	if find != "" {
-		return lines
-	}
-	sym := p.Symbols
-	ascii := theme.ASCIIConsoleSymbols
-	symbols := []struct{ u, a, what string }{
-		{sym.OK, ascii.OK, "healthy, done"}, {sym.Fail, ascii.Fail, "failed"}, {sym.Warn, ascii.Warn, "needs a look"},
-		{sym.Update, ascii.Update, "update ready"}, {p.Spinner[2%len(p.Spinner)], "|", "running"},
-		{sym.Active, ascii.Active, "current step"}, {sym.Pending, ascii.Pending, "pending, stopped"},
-		{sym.Skipped, ascii.Skipped, "skipped"}, {sym.Compensated, ascii.Compensated, "rolled back"},
-		{sym.Up, ascii.Up, "up: a service, a fresh read"}, {sym.Down, ascii.Down, "not running"},
-		{"?", "?", "not known yet: health starting, or not read"},
-	}
-	lines = append(lines, "", p.Bold("Symbols"))
-	for _, s := range symbols {
-		if p.Unicode {
-			lines = append(lines, fmt.Sprintf("  %s  %s  %s", s.u, p.Secondary(s.a), p.Text(s.what)))
-		} else {
-			lines = append(lines, fmt.Sprintf("  %s  %s", s.a, p.Text(s.what)))
-		}
-	}
-	return append(lines, "", p.Bold("Mouse"),
-		"  "+p.Text("a click chooses an installation, a tab or a row, and presses a button"),
-		"  "+p.Text("the wheel scrolls what is under it"),
-		"  "+p.Text("shift+drag selects text"))
-}
-
-// helpBox is the overlay's pane.
-func (m *consoleModel) helpBox() rect {
-	w := min(m.width-4, 76)
-	h := min(m.height-2, len(m.helpLines())+2)
-	return rect{(m.width - w) / 2, (m.height - h) / 2, w, h}
-}
-
-// overlay draws the help over the console, shaded beneath it.
-func (m *consoleModel) overlay(screen []string, r rect) []string {
-	lines := m.helpLines()
-	// The search line stays; the rest scrolls, never past its end.
-	rows := max(1, r.h-3)
-	m.nav.helpAt = max(0, min(m.nav.helpAt, len(lines)-1-rows))
-	footer := "esc closes"
-	if len(lines)-1 > rows {
-		footer = "j/k scroll " + m.g().dot + " " + footer
-	}
-	return m.overlayBox(screen, r, m.box(r, "Keys", true, append(lines[:1:1], lines[1+m.nav.helpAt:]...), m.palette.Secondary(footer)))
-}
-
-// overlayBox draws box over the console at r, the console beneath it in the
-// shade role, its own colours stripped, or blank where there is no shade
-// (row 20).
-func (m *consoleModel) overlayBox(screen []string, r rect, box []string) []string {
-	p := m.palette
-	out := make([]string, len(screen))
-	for i, line := range screen {
-		plain := ansi.Strip(line)
-		if i < r.y || i >= r.y+r.h {
-			out[i] = p.Shade(plain)
-			continue
-		}
-		left := ansi.Cut(plain, 0, r.x)
-		right := ansi.Cut(plain, r.x+r.w, m.width)
-		out[i] = p.Shade(left) + box[i-r.y] + p.Shade(right)
-	}
-	return out
 }

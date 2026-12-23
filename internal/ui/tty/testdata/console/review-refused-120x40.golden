@@ -1,0 +1,40 @@
+                           │
+                           │  The dry run
+                           │
+                           │  + [1/2] take the backup
+                           │
+                           │  error: the lock is held
+                           │  hint:  wait for it
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Back up demo
+                           │
+                           │  ✗ the dry run did not pass, so there is nothing to run
+                           │  error: the lock is held
+                           │  hint:  wait for it
+                           │
+                           │  $ morzer --product=demo backup
+                           │
+                           │
+                           │  [› Cancel            enter]  [  Copy the command      c]
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ← → button   enter press   ↑↓ scroll the plan   esc cancel

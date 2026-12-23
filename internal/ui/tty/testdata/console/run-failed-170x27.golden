@@ -1,27 +1,27 @@
-
-
-
-
-
-
-
-
-
-                                   ╭─ ✗ Backup failed · demo ─────────────────────────────────────────────────────────────────────────╮
-                                   │failed at step 1 · the disk is full                                                               │
-                                   │▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱│
-                                   │                                                                                                  │
-                                   │✗ Back up  <1 s                                             the disk is full                      │
-                                   │                                                            free some space                       │
-                                   │                                                                                                  │
-                                   │[› Read the log  enter] [  Copy error      y] [  Close    esc]                                    │
-                                   ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
+                           │                                                                               │
+  ▬ ▬ morzer               │  Update to 1.3.0                                               started 12:31  │ Update failed                                        failed
+  web-1                    │                                                                               │ at Start services, after <1 s
+                           │  Prepare                                 services stay up                     │ web did not start
+  demo                     │  ✓  Check this host                 3 s  ▄▄▄▄▄▄▄▄▄                            │
+    Overview               │  ↺  Stage the release            undone                                       │ the update failed and was put back
+    Services             1 │                                                                               │ see morzer logs web
+    Releases               │  Switch                                  services down                        │
+    Backups                │▌ ✗  Start services                  4 s  ▄▄▄▄▄▄▄▄▄▄▄▄                         │ Put back  what 1 step had changed
+    Activity               │                                                                               │ Runs      1.2.0
+    Fleet                  │  Check                                                                        │ Services  0 of 1 up
+                           │  ·  Wait for health checks  not reached                                       │ Undo      1.1.0 is kept
+  morzer            0.26.0 │                                                                               │
+                           │     1 more has nothing to do                                                  │
+▌ ✗ Update          failed │                                                                               │ [› Read the log    enter]  [  Copy the error      y]
+                           │                                                                               │
+                           │                                                                               │ [  Close             esc]
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ← → button   enter press   ↑↓ scroll   esc close   ctrl+p commands   ? keys

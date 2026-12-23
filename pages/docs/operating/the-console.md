@@ -156,9 +156,13 @@ restarts the service where there is only one.
 service's row, that service's, `morzer logs <service> --tail 100`: the last
 hundred lines of that service, each replica's under its own prefix; a service
 with one replica shows its lines without one. Both are read when you press it.
-With a service's log open, moving to another service in the list shows that
-service's log instead. A one-off run's output is not in its service's log, so its
-row offers none.
+A one-off run's output is not in its service's log, so its row offers none.
+
+A log has the list and the detail together, the places beside it. It opens at its
+end, and stays there as lines are added until you scroll it. `↑` `↓` scroll, `/`
+finds and `n` `N` go to the next and previous match, `y` copies it, `r` reads it
+again, and `Esc` goes back to where you opened it. What a command printed, a dry run
+as it was printed, and `doctor`'s report (`Read it in full`) open the same way.
 
 The status is read every two seconds; the lists every ten, and only those on
 screen. A read older than twice its interval says `as of 14:55:02` at its list's
@@ -205,21 +209,21 @@ answers now: an old row is marked stale, not offline.
 
 ## Running a command from it
 
-`Ctrl+P` opens the palette, in three groups: the installation chosen, with its
-commands and the reads the console runs when you ask (`doctor`, the logs, the
-fleet); "Go to", with all installations, each of the others and the places; and
-"Everything", with setting up another installation and the console's
-[theme](#its-theme). With all of them chosen, the installation's group is
-"Every installation", which checks each of them for updates. A "morzer" group
-checks for a newer morzer and, once one is found, updates morzer itself. Type to narrow it; `↑` `↓` move and `Enter` does the row. Each command row
-shows the command as it runs, starting with the console's own `--root` and
-`--config` or `--product`, what it costs where the journal says (a restart's
-downtime from its last run, a restore's data age from the newest backup), and
-its key if it has one: the key of the button that does it. A click on a row
-does it too, the wheel moves along the rows, and a click outside the palette
-closes it. The row under the cursor is spelled out below the list:
-the whole command, and what it does. `Tab` copies the command, through the
-terminal's clipboard where it allows that.
+`Ctrl+P` puts the commands in the list: those of the installation chosen, with the
+reads the console runs when you ask (`doctor`, the logs, the fleet); "Go to", with
+all installations, each of the others, the places and the command running, if one
+is; and setting up another installation. With all of them chosen, the
+installation's group is "Every installation", which checks each of them for
+updates. A "morzer" group checks for a newer morzer and, once one is found, updates
+morzer itself. Type to narrow them, `↑` `↓` move, and `Esc` goes back.
+
+The detail says what the row under the cursor does, what it costs where the
+journal says (a restart's downtime from its last run, a restore's data age from
+the newest backup), and the command it runs, whole, starting with the console's own
+`--root` and `--config` or `--product`. A key at a row's right is the button's that
+does the same. `Enter` or a click does the row, and a click outside the list closes
+it. `Tab` copies the command, through the terminal's clipboard where it allows that.
+Where all of that does not fit, `Ctrl+D` and `Ctrl+U`, or the wheel over it, scroll it.
 
 The console runs a backup, a restart of one service, an update to a newer
 release the installation already holds, a rollback to an older one it kept, a
@@ -228,15 +232,13 @@ check for updates, a download of what the followed channel points at
 Their buttons review them: `u` an update, a rollback or a download, `b` a
 backup, `z` a rollback to the release before, `e` a restore of the backup
 under the cursor in Backups, and `R` the restart of the service under
-the cursor in Services, which the palette shows with that service's
-downtime in its last restart (`restart web · ~8 s down`). The download names
+the cursor in Services. The download names
 the channel, not a version: it fetches what the channel points at now, which
 may be older than what a check found. A check (`c`) and a verify (`v`) change
-nothing, so they run with no review. A restore first asks you to type the
-installation's id, shown in the question; its review and its run carry what
-you typed as `--confirm`, with `--force`, and `restore` compares it, not the
-console. Nothing that stops more than one service has a key. The palette also
-lists restarting every service, `stop` and `start`, but only as their
+nothing, so they run with no review. A restore first asks you, in the detail, to
+type the installation's id, which it shows; its review and its run carry what you
+typed as `--confirm`, with `--force`, and `restore` compares it, not the console. Nothing that stops more than one service has a key. The commands also
+list restarting every service, `stop` and `start`, but only as their
 command, to copy and type: the console does not run them. Removal, secrets
 and sync are not in it; type those. Two
 exceptions are copied, not run. For each secret the release requires and the
@@ -246,24 +248,34 @@ as not set yet until they are. An installation with no current release, as
 `installation import` leaves one, offers `update <bundle>` to install one and
 `restore` for its data.
 
-Choosing one runs the command's own `--dry-run` and shows over the console what
-it prints, as you would see it typed, with how long each step took in the last
-run of the same command beside the line that numbers it. Where every step can
-be placed, a bar below it shows when the services are serving, down and being
-checked. Then the console says what it can read for itself: the backup the plan
-takes first, the release an update can roll back to, and who holds the lock.
-The dry run runs as you, without `sudo`. If it refuses, its reason is shown and
-there is nothing to run. Otherwise the review's first button runs the command:
-`Enter` on it, a click, or `y`. `Tab` and the left and right arrows move between
-the buttons: the lit one is the one `Enter` presses. `c` copies the command, and
-`Esc` cancels. The command runs as you would type
+Choosing one runs the command's own `--dry-run`, and the columns become its
+review. The places are drawn as bars, out of reach until you answer.
+
+- **The list is the plan**: the steps that will run, in three groups: `Prepare`,
+  while the services stay up, `Switch`, while they are down, and `Check`. Each has
+  the time it took in the last run of the same command, and a bar of it. Steps with
+  nothing to do are one line, with their number. A plan with a step the console
+  cannot place is one group.
+- **The detail is what it means**: how long it takes and how long the services are
+  down, where every step has a time; the backup it takes first; the release an
+  update can go back to; who holds the lock, if anyone does; and the command.
+
+`s` shows the dry run as it was printed, as you would see it typed. The dry run runs
+as you, without `sudo`. If it refuses, the detail says why, the list shows what it
+printed, and there is nothing to run. Otherwise the first button runs the command:
+`Enter` on it, a click, or `y`. `Tab` and the left and right arrows move between the
+buttons, and `↑` `↓` scroll the plan. `c` copies the command, and `Esc` cancels.
+Under 110 columns the detail has the screen, with a bar for each group, and `p` puts
+the plan in its place.
+
+The command runs as you would type
 it: the same `morzer`, with the console's `--root` and `--config` or
 `--product`, and no `--yes`, `--skip-backup` or `--wait`; `--force` only on a
 restore, beside the id you typed. It runs
 as the console's child, with `--json --verbose` so the console can follow it,
 and with nothing on its standard input, so it answers no prompt. Where the
 installation is in the system tree, the console is not root and cannot write
-its state, the command runs under `sudo`, shown in the review. When `sudo` has
+its state, the command runs under `sudo`, as the review shows it. When `sudo` has
 no password for this terminal yet, the console gives it the terminal for
 `sudo -v` alone, so `sudo` asks as it does typed; if that fails, nothing runs
 and the console says what `sudo` said. It never runs under `sudo` a morzer
@@ -271,36 +283,41 @@ binary that anyone but root and you could replace, or one in a directory they
 could write: it says who could, and runs nothing. The command takes the lock,
 journals and refuses as it does typed.
 
-While it runs, a panel over the console shows its steps: the one it is on, of
-those the review planned, how long it has run and, where the journal holds the
-same command's last run, about how long is left, and the last lines it
-printed. `h` hides the panel and the console is yours again: a line under the
-places says what runs and how far it is, and Activity lists it first. `o`, a
-click on that line, or
-`Enter` on that row opens it again. One command runs at a time; while one does, the buttons
-that would start another are drawn faint. When it ends, the panel says how long
-it took, or where it failed, with the command's error and its hint; done, a
-check says what it found and a download what it staged, and then it shows
-what now holds: the release, the services, the newest backup, and `z` to
-roll back where a release was kept. `l` reads its log, as the command prints it
-plain, and `y` copies the log, or the error. `Tab` and the left and right arrows
-move between its buttons too; while the command runs none is lit until you move,
-so a second `Enter` does nothing. The console then reads everything it shows
-again.
+Once it starts, the command is a place, after `morzer`, and the console opens on it:
+`⠹ Update  8 of 9`, then `✓ Update  done` or `✗ Update  failed`. You can go anywhere
+else while it runs, and come back to it like to any place, from its row in Activity,
+or with `:run`. A check of every installation (`c` in Releases, with all of them
+chosen) stays where you asked for it: the rows say what each one found.
 
-`q` while a command runs asks first: `Enter` keeps the console open on the
-command, so you can read how it ended and then quit; `q` quits now. Either way
-the command goes on. It runs in a process group
-of its own and writes to files, not to the console, so neither closing the
-terminal nor a signal to the console stops it, and nothing in the console
-does. The console's own exit is about the console, never the command's.
+Its list is the plan you reviewed, each step on the row it had, with `✓` and the
+time it took once it is done. A step the plan did not list is added at the end of
+its group. The detail says which step it is on, how long it has run, about how long
+is left where the journal holds the same command's last run, and the last lines it
+printed. When it ends, the detail says how long it took and how long the services
+were down, or where it failed, with the command's error and its hint. A check says
+what it found and a download what it staged. Then comes what now holds: the release,
+the services, the health checks, the newest backup and the release kept to go back
+to, with `Roll back to <v>` (`z`) after a command that did what it was asked.
+
+`l` reads its log, as the command prints it plain, and `y` copies the log, or the
+error. `Close`, or `Esc`, takes its place away once it has ended, and goes back to
+where you started it. One command runs at a time; while one does, the buttons that
+would start another are drawn faint. When it ends, the console reads everything it
+shows again.
+
+`q` while a command runs asks first, in the detail: `Enter` keeps the console open
+on the command, so you can read how it ended and then quit; `q` quits now; `Esc`
+goes back to what you were doing. Either way the command goes on. It runs in a
+process group of its own and writes to files, not to the console, so neither closing
+the terminal nor a signal to the console stops it, and nothing in the console does.
+The console's own exit is about the console, never the command's.
 
 Just before the command starts the console reads the installation again. If it is
 not the one reviewed (another installation under the name, another current or
 staged release, the lock taken or released, stopped or started, or another
 channel followed) nothing
-runs, the console says what changed, and `Ctrl+P` opens the palette to review
-it again. `Ctrl+P` does the same after a review that could not be made: the
+runs, the console says what changed, and `Ctrl+P` goes back to the commands to
+review it again. `Ctrl+P` does the same after a review that could not be made: the
 installation could not be read again, the command is no longer offered, or the
 dry run did not start or finish. Anywhere else in a review it does nothing, so
 a stray key never throws a review away.
@@ -311,11 +328,12 @@ a stray key never throws a review away.
 published. It asks GitHub at start only where an installation on the machine has
 `manager.check` on, as `doctor` does (see
 [upgrading the manager](upgrading-the-manager.md)); otherwise the row says "not
-checked", and `c` on it, or "check for a newer morzer" in the palette, asks once.
+checked", and `c` on it, or "Check for a newer morzer" among the commands, asks
+once.
 A check that fails at start shows nothing; one you asked for says why. A newer
 morzer marks the place with `↑`.
 
-`Update morzer` on the row, or the palette, reviews `self-update
+`Update morzer` on the row, or among the commands, reviews `self-update
 --to=<version>`, naming the release the check found, and runs it in place like
 any other command: its steps are downloading it, checking the signed checksums,
 running it once, holding every installation's lock, putting it in place and
@@ -323,14 +341,14 @@ recording it on each installation. It runs under `sudo` where the console is
 not root and cannot write the binary's directory, its dry run too, or cannot
 write or read the state of an installation on the machine, whose locks it
 takes; never for installations under your own user, whose locks root would
-not hold. When it is done, the panel
-offers `↻ Restart into 0.27.0` (`Enter`), which starts the console again from
+not hold. When it is done, it
+offers `↻ Restart into 0.27.0`, which starts the console again from
 the same path, the same arguments, on the same installation and place, and
 `Later` (`Esc`), which keeps this console on the version it started as, with `↻`
 on the `morzer` place until you restart it there. Activity's `Updates` lists it.
 
 `:` jumps to a place by name or by alias (`:over`, `:svc`, `:rel`, `:bak`,
-`:act`, `:fleet`, `:morzer`), to the Overview's Doctor and Config with `:doc` and
+`:act`, `:fleet`, `:morzer`, and `:run` for a command in place), to the Overview's Doctor and Config with `:doc` and
 `:cfg`, to
 every installation with `:all`, or to an installation by its name. `Tab`
 completes the name. A name typed whole wins; otherwise what you typed must
@@ -340,8 +358,8 @@ reached as `:installation <name>`.
 ## Setting up an installation
 
 On a machine with no installation, the console opens on its setup screen;
-elsewhere `Set up another`, among the places, or the palette's "set up
-another installation" opens it beside them. `Esc` or choosing another place
+elsewhere `Set up another`, among the places, or "Set up
+another installation" among the commands opens it beside them. `Esc` or choosing another place
 leaves it. Four tabs,
 chosen with `←` `→` or `1` to `4`, are the four ways to start:
 
@@ -368,15 +386,15 @@ for the path of the recovery identity file and never read it. Whether to
 trust the signing key a release ships is `init`'s own question, asked when it
 runs.
 
-At the last answer the command's own `--dry-run` is reviewed, as a command
-from the palette is, and its first button, or `y`, hands it the terminal:
+At the last answer the command's own `--dry-run` is reviewed, as any other
+command is, and its first button, or `y`, hands it the terminal:
 `init` asks its own questions there. It runs with `sudo` where
 the console is not root and cannot write the directory the installation would
 be made in: for an import, that of the product its dry run names, so the
 review's line can start with `sudo` where the form's did not. It does not run
 if an installation appeared or went since the review, or if whether it needs
 `sudo` changed. When it ends and you press `Enter`, the console opens on the
-installation it made. After an import, its palette offers the update and the
+installation it made. After an import, its commands offer the update and the
 restore that come next, to copy.
 
 A console opened with `--config` shows that installation alone and offers no
@@ -396,18 +414,18 @@ setup.
 | `[` `]` | Activity's filters |
 | `/` | Filter the list, or with the arrows on the buttons search the detail; `n` `N` go to the next and previous match |
 | `:` | Go to a place or an installation by name |
-| `Ctrl+P` | The palette: every place, read and command, each with what it runs, and the [theme](#its-theme) |
+| `Ctrl+P` | The commands: every place, read and command, each with what it does and runs |
 | `s` | Sort by what needs you, by name or by age |
 | `1`–`6` | The places: six for one installation, five for all of them |
 | `r` | Read everything on screen again now; on the logs, doctor and fleet, the key that reads them |
-| `l` | Logs |
+| `l` | The log: the service's under the cursor, or every service's |
 | `d` | Run `doctor` |
 | `u` `b` `z` `R` `e` | Review an update, a rollback or a download, a backup, a rollback to the release before, a restart, a restore: the buttons' keys |
 | `c`, `v` | Check for updates; verify the backup under the cursor: they change nothing, so they run with no review |
 | `y` | Copy the row's id, image or line |
 | `f` | Read the fleet's rows again |
-| `h`, `o` | Hide the running command's panel; open it again. With none hidden, `o` opens the row's installation |
-| `?` | Every key, with `/` to find one by what it does, and what each symbol means |
+| `o` | Open the row's installation |
+| `?` | Every key, and what each symbol means; type to find one by what it does |
 | `q`, `Ctrl+C` | Quit; while a command runs, ask first whether to wait for it |
 
 A click chooses a place or a row, and presses a button; the
@@ -418,8 +436,7 @@ text with `Shift` held, as in other full-screen programs.
 
 The console draws on the terminal's own background, in a dark or light palette
 to suit it; the places and the detail have grounds of their own. To have it paint
-the whole screen, pick a theme on the `morzer` place, or type `theme` in the
-palette (`Ctrl+P`):
+the whole screen, pick a theme on the `morzer` place:
 
 | Theme | What it draws on |
 | --- | --- |
@@ -427,13 +444,12 @@ palette (`Ctrl+P`):
 | `dark` | A dark background of its own, whatever the terminal's |
 | `light` | A light background of its own, whatever the terminal's |
 
-The console changes at once, with the palette left open to try another, and
-keeps the theme for every later run in a file
+The console changes at once, and keeps the theme for every later run in a file
 beside the installations it lists: `/etc/morzer-console.yaml` as root,
 `$XDG_DATA_HOME/morzer/etc/morzer-console.yaml` as
 [your own user](running-as-your-own-user.md), or the same file under `--root`.
 It holds one line, `theme: dark`. Where the console cannot write it, the theme
-holds until you quit, and the palette says why.
+holds until you quit, and a line above the list says why.
 
 `dark` and `light` need 256 colours. On a 16-colour terminal, or with colour
 off, the console draws as `system` does, with a line between the columns, and

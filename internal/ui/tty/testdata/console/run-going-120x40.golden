@@ -1,40 +1,40 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-          ╭─ ⠼ Backing up · demo ────────────────────────────────────────────────────────────────────────────╮
-          │step 1 of 2 · <1 s                                                                                │
-          │▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱│
-          │                                                                                                  │
-          │· Take the backup                                                                                 │
-          │· Verify it                                                                                       │
-          │                                                                                                  │
-          │[  Hide      h] [  Copy log      y]                                                               │
-          ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+                           │
+  ▬ ▬ morzer               │  Update to 1.3.0                                                            started 12:31
+  web-1                    │
+                           │  Prepare                                 services stay up
+  demo                     │  ✓  Check this host                 3 s  ▄▄▄▄▄▄▄▄▄
+    Overview               │  ✓  Stage the release               3 s  ▄▄▄▄▄▄▄▄▄
+    Services             1 │
+    Releases               │  Switch                                  services down
+    Backups                │› ⠼  Start services          <1 s of 4 s
+    Activity               │
+    Fleet                  │  Check
+                           │  ·  Wait for health checks        ~10 s
+  morzer            0.26.0 │
+                           │     1 more has nothing to do
+▌ ⠼ Update          4 of 5 │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Updating                                                                            <1 s
+                           │  step 4 of 5 · about 14 s left
+                           │
+                           │
+                           │  Start services
+                           │
+                           │  Printed last
+                           │  [1/5] Check this host
+                           │  ok (3s)
+                           │  [3/5] Stage the release
+                           │  ok (3s)
+                           │  [4/5] Start services
+                           │  2 more lines
+                           │
+                           │  [  Read the log      l]  [  Copy the log      y]
+                           │
+                           │  ← → column   ↑↓ scroll   enter buttons   J/K scroll the detail   ctrl+p commands   ? keys

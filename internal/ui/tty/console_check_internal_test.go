@@ -78,7 +78,7 @@ func TestACheckRunsWithNoReviewAndItsFindIsListed(t *testing.T) {
 	require.NotNil(t, m.run)
 
 	ended(t, m, `{"ok":true,"data":{"installed":"1.2.0","latest":"1.4.0","available":true,"considered":3}}`, nil)
-	assert.Contains(t, shown(m), "Newest found: 1.4.0", "row 33: what it found ends its panel")
+	assert.Contains(t, shown(m), "Newest found: 1.4.0", "row 33: what it found ends its run")
 	press(m, "enter")
 	require.Nil(t, m.run)
 
@@ -176,10 +176,11 @@ func TestARestoreAsksForTheInstallationIdFirst(t *testing.T) {
 	require.NotNil(t, m.acting)
 	require.Equal(t, actTyping, m.acting.stage)
 	assert.Empty(t, f.reviewed, "nothing is reviewed before the id is typed")
-	out := shown(m)
-	assert.Contains(t, out, "type inst_demo to restore over it")
-	assert.Contains(t, out, "--confirm=<installation id>")
-	assert.NotContains(t, out, "Review  enter", "nothing typed, nothing to review")
+	out := previewText(m)
+	assert.Contains(t, out, "Type the installation's id to go on:")
+	assert.Contains(t, out, "inst_demo")
+	assert.Regexp(t, `--force -- ?confirm=<installation id>`, out)
+	assert.Empty(t, litOff(m), "nothing typed, nothing to review")
 	press(m, "enter")
 	assert.Empty(t, f.reviewed)
 
@@ -188,7 +189,8 @@ func TestARestoreAsksForTheInstallationIdFirst(t *testing.T) {
 	}
 	require.NotNil(t, m.acting, "q is a letter here, not quit")
 	assert.Equal(t, "q c", m.acting.field)
-	assert.Contains(t, shown(m), "Review  enter")
+	assert.Equal(t, "Review it enter", litOff(m)[0].text)
+	assert.Contains(t, previewText(m), "[q c▏", "what is typed")
 	press(m, "esc")
 	assert.Nil(t, m.acting, "esc cancels")
 
@@ -273,11 +275,11 @@ func TestThePaletteChecksEveryInstallation(t *testing.T) {
 	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
 	drain(m, m.key("ctrl+p"))
 	assert.Contains(t, shown(m), "Every installation")
-	assert.Contains(t, shown(m), "check every installation f")
+	assert.Contains(t, shown(m), "Check every installation for updates")
 
 	one := overviewWith(t, &fakeAct{actions: []ConsoleAction{checkAct}}, demoStatus())
 	drain(one, one.key("ctrl+p"))
-	assert.NotContains(t, shown(one), "check every installation")
+	assert.NotContains(t, shown(one), "Check every installation")
 }
 
 // Rows 14 and 16: a check, a download and a verify are named for what they
@@ -288,8 +290,8 @@ func TestARunIsNamedForWhatItDoes(t *testing.T) {
 	landRun(m, m.key("c"))
 	require.NotNil(t, m.run)
 	assert.Contains(t, shown(m), "Checking for updates")
-	assert.Contains(t, m.runChip(), "check")
-	assert.NotContains(t, m.runChip(), "update")
+	assert.Contains(t, m.runChip(), "Check")
+	assert.NotContains(t, m.runChip(), "pdate")
 	assert.NotContains(t, columnText(m, paneRail), "Update ")
 
 	m = demoBackups(t, &fakeAct{actions: []ConsoleAction{verifyAct}})
@@ -365,10 +367,10 @@ func TestAReplacedInstallationIsNotChecked(t *testing.T) {
 	ended(t, m, `{"ok":true,"data":{"installed":"1.2.0","latest":"1.3.0","available":true}}`, nil)
 	_, found := m.newestFound("demo")
 	require.True(t, found)
-	m.sameInstallation("demo", "inst_demo")
+	m.name(&observation{names: m.names}, "demo", "inst_demo")
 	_, found = m.newestFound("demo")
 	assert.True(t, found, "the same installation keeps it")
-	m.sameInstallation("demo", "inst_other")
+	m.name(&observation{names: m.names}, "demo", "inst_other")
 	_, checked := m.checks["demo"]
 	assert.False(t, checked)
 }
@@ -452,9 +454,8 @@ func TestTheRestoreQuestionWraps(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 30})
 	drain(m, m.key("e"))
 	require.Equal(t, actTyping, m.acting.stage)
-	out := shown(m)
-	assert.Contains(t, out, long.Confirm)
-	assert.Contains(t, out, "restore over it")
+	assert.Contains(t, shown(m), long.Confirm)
+	assertFits(t, m)
 }
 
 // §5.7: a check belongs to the installation it checked. One replaced while
@@ -482,7 +483,7 @@ func TestACheckBelongsToTheInstallationItChecked(t *testing.T) {
 		m := demoReleases(t, &fakeAct{actions: []ConsoleAction{checkAct}})
 		landRun(m, m.key("c"))
 		require.NotNil(t, m.run)
-		m.sameInstallation("demo", "inst_other")
+		m.name(&observation{names: m.names}, "demo", "inst_other")
 		ended(t, m, `{"ok":true,"data":{"installed":"1.2.0","latest":"1.3.0","available":true}}`, nil)
 		_, found := m.newestFound("demo")
 		assert.False(t, found, "inst_demo's find is not inst_other's")
@@ -497,6 +498,7 @@ func TestACheckThatFailedSaysWhy(t *testing.T) {
 	m := demoReleases(t, &fakeAct{actions: []ConsoleAction{checkAct}})
 	landRun(m, m.key("c"))
 	ended(t, m, failed, errors.New("exit status 1"))
+	press(m, "esc")
 	assert.Equal(t, "cannot check: no release source recorded, checked just now", ansi.Strip(m.tableKeys()))
 
 	every := everyConsole(t, &fakeAct{actions: []ConsoleAction{checkAct}})

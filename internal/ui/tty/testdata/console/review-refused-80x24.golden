@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Review                                            0.26.0
+
+  Back up demo
+
+  ✗ the dry run did not pass, so there is nothing to run
+  error: the lock is held
+  hint:  wait for it
+
+  $ morzer --product=demo backup
+
+
+  [› Cancel            enter]  [  Show the dry run      s]
+
+  [  Copy the command      c]
+
+
+
+
+
+
+
+
+
+  ← → button   enter press   ↑↓ scroll   esc cancel

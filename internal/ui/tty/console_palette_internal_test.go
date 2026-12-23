@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -34,8 +33,9 @@ func TestACopyOnlyRowIsCopiedNeverRun(t *testing.T) {
 		press(m, string(r))
 	}
 	view := shown(m)
-	assert.Contains(t, view, "copy "+m.g().dot+" morzer --product=demo stop")
+	assert.Contains(t, view, "$ morzer --product=demo stop")
 	assert.Contains(t, view, "not run from the console")
+	assert.Contains(t, m.hints(), "enter copy the command")
 
 	for _, k := range []string{"enter", "tab"} {
 		cmd := press(m, k)
@@ -60,7 +60,7 @@ func TestThePaletteHoldsTheViewsWhenTheConsoleOnlyObserves(t *testing.T) {
 	}
 	view := shown(m)
 	assert.Contains(t, view, "│  Go to ", "under its group, which the filter matches too")
-	assert.Regexp(t, `▌ backups +4 *│`, view, "with its number key")
+	assert.Regexp(t, `›    Backups +4`, view, "with its number key")
 	m.key("enter")
 	assert.Nil(t, m.acting)
 	assert.Equal(t, viewBackups, m.nav.view)
@@ -170,7 +170,8 @@ func TestRRestartsTheServiceUnderTheCursorThroughItsReview(t *testing.T) {
 	assert.Equal(t, restartWeb.Args, f.reviewed[0].Args)
 	view := shown(m)
 	assert.Contains(t, view, "re-creates web only; api keeps serving")
-	assert.Contains(t, view, "› Restart web  enter")
+	assert.Contains(t, view, "Restart web in demo")
+	assert.Equal(t, "Restart web enter", litOff(m)[0].text)
 }
 
 // The review draws the command's own plan, numbered, with each step's time
@@ -194,17 +195,26 @@ func TestTheReviewDrawsThePlanAndWhenItHurts(t *testing.T) {
 	press(m, "ctrl+p")
 	press(m, "enter")
 	view := shown(m)
-	assert.Regexp(t, `\+ \[1/3\] check the installation +~2 s`, view, "the plan as printed, timed from the journal")
-	assert.Contains(t, view, "= [2/3] pull images  (already present)")
-	assert.Regexp(t, `\+ \[3/3\] re-create web +~9 s`, view)
+	assert.Regexp(t, `Prepare +services stay up`, view)
+	assert.Regexp(t, `·  check the installation +~2 s  ▄{6}\s`, view, "timed from the journal, three cells a second")
+	assert.Regexp(t, `Switch +services down`, view)
+	assert.Regexp(t, `·  re-create web +~9 s  ▄{27}\s`, view)
+	assert.NotContains(t, view, "Check ", "no step of it runs")
+	assert.Contains(t, view, "1 more has nothing to do")
+	assert.NotContains(t, view, "pull images", "which it does not list")
+	assert.Regexp(t, `Takes +about 11 s`, view)
+	assert.Regexp(t, `Down +about 9 s  web`, view)
+
+	press(m, "s")
+	view = shown(m)
+	assert.Contains(t, view, "= [2/3] pull images  (already present)", "the dry run as it was printed")
 	assert.Contains(t, view, "this is a plan; nothing was changed")
-	m.closeAct()
-	m.nav.help = true
+	assert.Equal(t, tea.SetClipboard(m.acting.review.Plan)(), m.key("y")(), "copied as printed")
+	press(m, "esc")
+	assert.Equal(t, sceneReview, m.scene(), "esc is back at the review")
+	press(m, "esc")
+	press(m, "?")
 	assert.Contains(t, shown(m), "restart web · ~9 s down", "the downtime is the step that re-created it")
-	assert.Contains(t, view, "When it hurts")
-	assert.Regexp(t, `│0 +2 s `, view, "where each phase begins")
-	assert.Contains(t, view, "serving ~2 s")
-	assert.Contains(t, view, "down ~9 s")
 }
 
 // p3#4: a step the bar cannot place leaves no bar rather than a guess.
@@ -236,7 +246,7 @@ func TestARunningOperationIsSaidOnEveryView(t *testing.T) {
 		ID: "op_u", Type: domain.OpTypeUpdate, Status: domain.StatusRunning, StartedAt: at(time.Minute),
 		Steps: []domain.StepRecord{{ID: "preflight", Status: domain.StepSucceeded}, {ID: "pull-images", Status: domain.StepRunning}},
 	}}}, nil)
-	for v := range viewCount {
+	for v := range viewRun {
 		m.jumpTo(v)
 		lines := strings.Split(shown(m), "\n")
 		require.Len(t, lines, 30, viewNames[v])
@@ -244,35 +254,30 @@ func TestARunningOperationIsSaidOnEveryView(t *testing.T) {
 	}
 }
 
-// A phase far longer than the others leaves each of them room, and the bar
-// its width: a last phase given what the first left drew a negative width.
-func TestTheBarFitsALongPhaseBesideShortOnes(t *testing.T) {
-	m := newTestConsole(t, 80, 24, nil)
-	steps := []ReviewStep{
-		{ID: "preflight", WillRun: true},
-		{ID: "recreate-services", WillRun: true},
-		{ID: "health-checks", WillRun: true},
+// A step's bar is three cells a second, and shorter for all where the longest
+// would not fit: 30 cells at the most, and what the column has. Every line fits.
+func TestThePlansBarsShareOneScale(t *testing.T) {
+	step := func(name string, took time.Duration) planStep {
+		return planStep{id: name, name: name, last: took, timed: true, progress: -1}
 	}
-	took := []time.Duration{50 * time.Second, time.Second, time.Second}
-	for _, tc := range []struct {
-		name  string
-		width int
-	}{
-		{name: "74 columns", width: 74},
-		{name: "40 columns", width: 40},
-		{name: "26 columns", width: 26},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var lines []string
-			require.NotPanics(t, func() { lines = m.phaseBar(steps, took, []bool{true, true, true}, tc.width) })
-			require.Len(t, lines, 5)
-			bar := ansi.Strip(lines[2])
-			assert.Equal(t, max(3*8, tc.width-2), ui.Width(bar))
-			for _, run := range strings.FieldsFunc(bar, func(r rune) bool { return r == ' ' }) {
-				assert.NotEmpty(t, run)
-			}
-		})
+	bars := func(m *consoleModel, width int, steps ...planStep) []int {
+		lines, on := m.planLines(planList{groups: []planGroup{{steps: steps}}}, width, false)
+		assert.Equal(t, -1, on, "a review has no step chosen")
+		var out []int
+		for _, l := range lines {
+			assert.LessOrEqual(t, ui.Width(l), width, l)
+			out = append(out, strings.Count(stripped(l), "▄"))
+		}
+		return out
 	}
+	m := newTestConsole(t, 170, 30, nil)
+	m.acting = &acting{stage: actReview}
+	assert.Equal(t, []int{12, 3, 0}, bars(m, 80, step("a", 4*time.Second), step("b", time.Second), step("c", 100*time.Millisecond)))
+	assert.Equal(t, []int{30, 15, 1}, bars(m, 80, step("a", time.Minute), step("b", 30*time.Second), step("c", 2*time.Second)))
+	short := bars(m, 34, step("a step with a long name", time.Minute), step("b", 30*time.Second))
+	assert.Less(t, short[0], 30)
+	assert.Equal(t, []int{0, 0}, bars(m, 24, step("a step with a long name", time.Minute), step("b", 30*time.Second)), "no room: no bar")
+	assert.Equal(t, []int{0}, bars(m, 80, step("a", 300*time.Millisecond)), "nothing to compare")
 }
 
 // An update's review names the release it keeps to return to, and does not
@@ -288,8 +293,8 @@ func TestAnUpdatesReviewDoesNotPromiseTheRollback(t *testing.T) {
 	press(m, "ctrl+p")
 	press(m, "enter")
 	view := shown(m)
-	assert.Contains(t, view, "it keeps 1.2.0 to roll back to, if the migrations can be undone")
-	assert.NotContains(t, view, "it can roll back to")
+	assert.Contains(t, view, "1.2.0 is kept  if the migrations can be undone")
+	assert.NotContains(t, view, "can roll back")
 }
 
 // The bar forgets a miss once it is opened again or its text completed; an
@@ -369,9 +374,9 @@ func TestTheStripSaysARunningOperationItCouldNotReadAgainIsNotCurrent(t *testing
 	assert.Contains(t, m.stripLine(), "not current", "a read of no installation at all is not current either")
 }
 
-// A timed step's line wraps as an untimed one does, its time beside the
-// first line: none of what the dry run printed is cut.
-func TestATimedPlanLineWrapsWhole(t *testing.T) {
+// A step's long name is cut in the plan, beside its time, and read whole in the
+// dry run as it was printed. Below 110 columns the plan is a key away.
+func TestALongStepIsReadWholeInTheDryRun(t *testing.T) {
 	long := "render the secrets into /run/demo/secrets for the services that read them at start, end-of-line-word"
 	f := &fakeAct{actions: []ConsoleAction{restartWeb}, review: ConsoleReview{Passed: true,
 		Plan:  "  + [1/1] " + long + "\n",
@@ -385,13 +390,21 @@ func TestATimedPlanLineWrapsWhole(t *testing.T) {
 	}}, nil)
 	press(m, "ctrl+p")
 	press(m, "enter")
-	view := shown(m)
-	assert.Contains(t, view, "end-of-line-word", "the end of a timed line is not cut")
-	assert.Regexp(t, `\+ \[1/1\] render the secrets.* +~3 s`, view, "the time beside its first line")
+	assert.Contains(t, shown(m), "1 step runs.", "counted beside the facts")
+	assert.NotContains(t, shown(m), "render the secrets")
+	press(m, "p")
+	assert.Regexp(t, `·  render the secrets.*… +~3 s`, shown(m))
+	assert.Contains(t, litOff(m)[0].text, "Restart web", "its buttons under it, lit as they were")
+	assertFits(t, m)
+	press(m, "s")
+	assert.Contains(t, shown(m), "end-of-line-word")
+	press(m, "esc")
+	press(m, "p")
+	assert.Contains(t, shown(m), "1 step runs.")
 }
 
-// A palette longer than the overlay scrolls its rows and keeps the filter
-// and the selected command's details in view.
+// A palette longer than its column scrolls its rows, and keeps the filter, the
+// cursor's row and what it runs in view.
 func TestALongPaletteKeepsTheSelectedCommandInView(t *testing.T) {
 	actions := []ConsoleAction{backup}
 	for i := range 14 {
@@ -399,21 +412,24 @@ func TestALongPaletteKeepsTheSelectedCommandInView(t *testing.T) {
 		actions = append(actions, ConsoleAction{Label: "restart " + name, Args: []string{"restart", "--", name},
 			Line: "morzer --product=demo restart -- " + name, Service: name, Does: "re-creates " + name})
 	}
-	f := &fakeAct{actions: actions}
-	m := actingConsole(t, f)
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	press(m, "ctrl+p")
-	view := shown(m)
-	assert.Contains(t, view, "$ morzer --product=demo backup", "the selected command, whole")
-	assert.Contains(t, view, "> ", "the filter line")
-	for range 10 {
-		press(m, "down")
+	m := actingConsole(t, &fakeAct{actions: actions})
+	for _, size := range [][2]int{{80, 24}, {120, 30}, {170, 20}} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			press(m, "ctrl+p")
+			assert.Contains(t, shown(m), "$ morzer --product=demo backup", "the selected command, whole")
+			for range 10 {
+				press(m, "down")
+			}
+			view := shown(m)
+			assert.Contains(t, view, "type a command")
+			assert.Contains(t, view, "$ morzer --product=demo restart -- svc09")
+			assert.Contains(t, view, "Re-creates svc09")
+			assert.Contains(t, view, "›    Restart svc09")
+			assertFits(t, m)
+			press(m, "esc")
+		})
 	}
-	view = shown(m)
-	assert.Contains(t, view, "$ morzer --product=demo restart -- svc09")
-	assert.Contains(t, view, "re-creates svc09")
-	assert.Contains(t, view, "restart svc09")
-	assertFits(t, m)
 }
 
 // The strip is cut to the terminal, not wrapped: "not current" comes before
@@ -432,10 +448,9 @@ func TestAStaleRunningOperationSaysSoOnANarrowStrip(t *testing.T) {
 	assert.Contains(t, lines[len(lines)-2], "not current")
 }
 
-// A command whose description is longer than the palette has room for keeps
-// its line and what it says of it whole; the description is cut, marked,
-// and read whole in the review.
-func TestALongDescriptionIsCutAndTheCommandKept(t *testing.T) {
+// A command whose description is longer than the detail has room for is scrolled
+// there, its line after it.
+func TestALongDescriptionIsWhole(t *testing.T) {
 	var names []string
 	for i := range 40 {
 		names = append(names, fmt.Sprintf("svc%09d", i+1))
@@ -443,16 +458,15 @@ func TestALongDescriptionIsCutAndTheCommandKept(t *testing.T) {
 	every := ConsoleAction{Label: "restart every service", Args: []string{"restart"}, CopyOnly: true,
 		Line: "morzer --product=demo restart", Does: "re-creates " + strings.Join(names, ", ") + ": every one is down while it is re-created"}
 	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup, every}})
-	m.Update(tea.WindowSizeMsg{Width: 60, Height: 16})
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 27})
 	press(m, "ctrl+p")
 	press(m, "down")
 	view := shown(m)
-	assert.Contains(t, view, "restart every service", "the selected row")
-	assert.Contains(t, view, "$ morzer --product=demo restart", "the command, whole")
-	assert.Contains(t, view, "enter or tab copies it", "what it says of the command")
-	assert.Contains(t, view, "svc000000001")
-	assert.NotContains(t, view, "every one is down", "the description is cut")
-	assert.Contains(t, view, "…")
+	assert.Contains(t, view, "Restart every service", "the selected row")
+	for _, part := range []string{"svc000000001", "every one is down", "$ morzer --product=demo restart", "enter copies it"} {
+		assert.Contains(t, view, part)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 16})
 	assertFits(t, m)
 }
 
@@ -462,11 +476,11 @@ func TestTheReviewNamesARestorePointAsWhatItKeeps(t *testing.T) {
 	m := newTestConsole(t, 120, 40, nil)
 	m.acting = &acting{product: "demo"}
 	keep := ReviewStep{ID: "restore-point", Description: "keep 1.3.0 to bring back on failure", WillRun: true}
-	lines := stripped(strings.Join(m.reviewSafety(ConsoleReview{Steps: []ReviewStep{keep}}), "\n"))
+	lines := stripped(strings.Join(m.reviewFacts(ConsoleReview{Steps: []ReviewStep{keep}}), "\n"))
 	assert.Contains(t, lines, "keep 1.3.0 to bring back on failure")
-	assert.NotContains(t, lines, "backup", "a rollback was said to take a backup")
+	assert.NotContains(t, strings.ToLower(lines), "backup", "a rollback was said to take a backup")
 
 	backup := ReviewStep{ID: "pre-update-backup", Description: "back up before updating", WillRun: true}
-	lines = stripped(strings.Join(m.reviewSafety(ConsoleReview{Steps: []ReviewStep{backup, keep}}), "\n"))
-	assert.Contains(t, lines, "a backup is taken first: back up before updating")
+	lines = stripped(strings.Join(m.reviewFacts(ConsoleReview{Steps: []ReviewStep{backup, keep}}), "\n"))
+	assert.Regexp(t, `Backup +taken first`, lines)
 }

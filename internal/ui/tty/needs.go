@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
 )
 
@@ -49,7 +48,7 @@ func (m *consoleModel) needsOf(in installation) []need {
 				continue
 			}
 			out = append(out, need{level: levelFail, what: svc.Name + " " + serviceVerb(svc.State),
-				buttons: append([]button{{label: "Read " + svc.Name + "'s log", key: "l", press: func() tea.Cmd { return m.readLogIn(product, svc) }}},
+				buttons: append([]button{{label: "Read " + svc.Name + "'s log", key: "l", press: func() tea.Cmd { return m.readServiceLog(product, svc.Name) }}},
 					review("Restart "+svc.Name, "R", "restart "+svc.Name, func(a ConsoleAction) bool { return a.Service == svc.Name })...)})
 		}
 	}
@@ -139,25 +138,7 @@ func (m *consoleModel) installationButtons(product string) []button {
 			}
 		}
 	}
-	return append(out, button{label: "Open it", key: m.openKey(), press: func() tea.Cmd { return m.openIn(product, viewOverview) }})
-}
-
-// openKey is the key that opens a row's installation, none while it opens the
-// run put away with h.
-func (m *consoleModel) openKey() string {
-	if m.run != nil && m.run.hidden {
-		return ""
-	}
-	return "o"
-}
-
-// readLogIn is a failed service's log, in its installation's Services.
-func (m *consoleModel) readLogIn(product string, svc ports.ServiceState) tea.Cmd {
-	cmd := m.openIn(product, viewServices)
-	m.goRow(int(viewServices), serviceKey(svc))
-	logs := m.showLogs(svc.Name, svc.Name)
-	m.nav.logRow = serviceKey(svc)
-	return tea.Batch(cmd, logs)
+	return append(out, button{label: "Open it", key: "o", press: func() tea.Cmd { return m.openIn(product, viewOverview) }})
 }
 
 // lately are the last operations of every installation, under the list of them

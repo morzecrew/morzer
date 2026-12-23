@@ -219,6 +219,13 @@ type observation struct {
 	// commands had been handed the terminal when it was asked for.
 	bound time.Duration
 	asked int
+	// service is whose log it is of, "" for every service's.
+	service string
+	// from is the installation its product was when it was asked for, or was
+	// first said to be since, and names how many times one had been named by
+	// then.
+	from  string
+	names int
 }
 
 type panelKey struct {
@@ -226,13 +233,11 @@ type panelKey struct {
 	panel   panelKind
 }
 
+// logTail is the end of the log of a service, or of every service.
+type logTail struct{ text string }
+
 // perInstallation is a machine read: one answer, or one error, for each
 // installation the inventory listed when it was asked.
-// logTail is the end of the log of a service, or of every service.
-type logTail struct {
-	service, text string
-}
-
 type perInstallation[T any] struct {
 	values map[string]T
 	errs   map[string]error
@@ -281,6 +286,8 @@ type consoleModel struct {
 	dark      bool
 	profile   colorprofile.Profile
 	choice    theme.ConsoleTheme
+	themeNote string // what came of the last choice, and whether it was kept
+	themeKept bool
 	saveTheme func(theme.ConsoleTheme) error
 	saving    sync.Mutex
 	choices   atomic.Int64
@@ -313,7 +320,11 @@ type consoleModel struct {
 	selStop   context.CancelFunc
 
 	panels map[panelKey]*observation
-	ids    map[string]string
+	// ids is the installation each product is, by the newest read to say so,
+	// named the count of names it was given at, and names that count.
+	ids   map[string]string
+	named map[string]int
+	names int
 	// slots are the reads counted against the four, by number. A read
 	// leaves when it returns, or when it outlives its deadline by
 	// consoleGrace (RFC 0073 decision 23).
@@ -331,9 +342,6 @@ type consoleModel struct {
 	// run is the one command running in place, until its panel is closed
 	// after it ended (spec 0085 §5.4).
 	run *running
-	// runFocus is the last line of the run's body a short panel must show,
-	// as runBody last drew it.
-	runFocus int
 	// quitting is q pressed while a run was starting: asked once it runs.
 	quitting bool
 	// checks are what this console's update checks found, by installation
@@ -395,6 +403,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		panels:    map[panelKey]*observation{},
 		slots:     map[int]bool{},
 		ids:       map[string]string{},
+		named:     map[string]int{},
 		nav:       newNavigation(),
 	}
 	m.startTheme(opts.LoadTheme)
@@ -428,7 +437,7 @@ func (m *consoleModel) start(o *observation, bound time.Duration, read func(slot
 	m.nextSlot++
 	slot := m.nextSlot
 	m.slots[slot] = true
-	o.pending, o.tried, o.slot, o.bound, o.asked = true, m.now(), slot, bound, m.handovers
+	o.pending, o.tried, o.slot, o.bound, o.asked, o.names = true, m.now(), slot, bound, m.handovers, m.names
 	return tea.Batch(
 		func() tea.Msg { return read(slot) },
 		tea.Tick(bound+consoleGrace, func(time.Time) tea.Msg { return slotExpiredMsg(slot) }),
@@ -469,7 +478,17 @@ func (m *consoleModel) readPanelOf(product string, kind panelKind, ctx context.C
 		return nil
 	}
 	k := panelKey{product, kind}
-	gen, reads, service := m.gen, m.reads, m.nav.service
+	gen, reads, service := m.gen, m.reads, ""
+	if v := m.nav.log; v != nil && v.kind == logService && kind == panelLogs && v.product == product {
+		service = v.service
+	}
+	if o := m.observation(k); !o.pending {
+		if o.service != service {
+			// What is kept is another service's.
+			o.value, o.err = nil, nil
+		}
+		o.service, o.from = service, m.ids[product]
+	}
 	bound := consoleTimeout
 	switch kind {
 	case panelDoctor:
@@ -498,7 +517,7 @@ func (m *consoleModel) readPanelOf(product string, kind panelKind, ctx context.C
 			// their end, so a quiet service's are not crowded out.
 			var text string
 			text, err = reads.Logs(c, k.product, service)
-			v = logTail{service: service, text: text}
+			v = logTail{text: text}
 		case panelDoctor:
 			v, err = reads.Doctor(c, k.product)
 		case panelConfig:
@@ -684,7 +703,7 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg, tea.MouseClickMsg:
 		return m.take(msg)
 	}
-	if m.focused() != panePreview || m.settingUp != nil {
+	if m.nav.focus != panePreview || m.settingUp != nil {
 		return m.take(msg)
 	}
 	row, b := m.underLight()
@@ -721,14 +740,14 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.field += typeable(msg.Content)
 			return m, nil
 		}
-		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && !m.runShown() {
+		if s := m.settingUp; s != nil && s.inForm && m.held() == nil && m.scene() == sceneNone {
 			return m, m.formUpdate(msg)
 		}
 		return m, nil
 
 	case tea.KeyPressMsg:
 		defer m.heard()
-		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && !m.runShown() {
+		if s := m.settingUp; s != nil && s.inForm && m.held() == nil && m.scene() == sceneNone {
 			return m, m.setupFormKey(msg)
 		}
 		return m, m.key(msg.String())
@@ -763,7 +782,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.now().Sub(m.inventory.tried) >= consoleSlow {
 			cmds = append(cmds, m.readInventory())
 		}
-		return m, tea.Batch(append(cmds, m.readVisible(false), m.readHeld())...)
+		return m, tea.Batch(append(cmds, m.readVisible(false), m.readHeld(), m.readShownLog(), m.checkNext())...)
 
 	case slotExpiredMsg:
 		delete(m.slots, int(msg))
@@ -797,7 +816,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch s := m.settingUp; {
 		case s != nil && s.waiting:
 			cmds = append(cmds, m.setupMade())
-		case s == nil && len(m.entries) == 0 && m.nav.view != viewMorzer:
+		case s == nil && len(m.entries) == 0 && !scopeless(m.nav.view):
 			// No installation: the setup screen is the console, but for
 			// morzer's own place.
 			cmds = append(cmds, m.openSetup())
@@ -830,7 +849,8 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		o := m.observation(msg.key)
 		o.pending = false
 		machine := msg.key.product == ""
-		current := machine || msg.gen == m.gen || m.heldRead(msg.key)
+		wanted := machine || msg.gen == m.gen || m.heldRead(msg.key) || m.logOf(msg.key)
+		current := wanted && (o.from == "" || o.from == m.ids[msg.key.product])
 		if !current || o.asked != m.handovers {
 			// Read for an installation no longer selected, under a
 			// cancelled context, or before a command the console
@@ -840,32 +860,42 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if o.value == nil && o.err == nil {
 				o.tried = time.Time{}
 			}
-			if current && onRequest(msg.key.panel) && msg.key.product == m.selected {
-				// Asked for, and only stale: asked again now its slot
-				// is free, as no tick reads it.
-				return m, m.request(msg.key.panel)
+			if wanted && onRequest(msg.key.panel) && (msg.key.product == m.selected || m.logOf(msg.key)) {
+				// Asked for, and only stale, or the log shown: asked again
+				// now its slot is free, as no tick reads it.
+				return m, m.requestOf(msg.key.product, msg.key.panel)
 			}
 			return m, nil
 		}
-		if tail, ok := msg.value.(logTail); ok && m.nav.logs && tail.service != m.nav.service && msg.key.product == m.selected {
-			// Another service's log, asked for before the cursor moved
-			// on: read or failed, it is not the one shown, which is read
-			// now that its slot is free.
-			return m, m.request(panelLogs)
+		if m.logOf(msg.key) && o.service != m.nav.log.service {
+			// Another service's log, asked for before this one was
+			// opened: read or failed, it is not the one shown, which is
+			// read now that its slot is free.
+			return m, m.requestOf(msg.key.product, panelLogs)
 		}
 		if msg.err != nil {
 			o.err = msg.err
 			return m, nil
 		}
-		if s, ok := msg.value.(ops.Status); ok {
-			m.sameInstallation(msg.key.product, s.InstallationID)
+		var again []tea.Cmd
+		switch read := msg.value.(type) {
+		case ops.Status:
+			again = append(again, m.name(o, msg.key.product, read.InstallationID))
 			o = m.observation(msg.key)
+		case perInstallation[ops.Status]:
+			for product, s := range read.values {
+				again = append(again, m.name(o, product, s.InstallationID))
+			}
+		case perInstallation[ops.Summary]:
+			for product, s := range read.values {
+				again = append(again, m.name(o, product, s.InstallationID))
+			}
 		}
 		if read, ok := msg.value.(interface{ over(any) any }); ok {
 			msg.value = read.over(o.value)
 		}
 		o.value, o.ok, o.err = msg.value, msg.at, nil
-		return m, nil
+		return m, tea.Batch(again...)
 
 	default:
 		// The form's own messages: a field moving on, a cursor's blink.
@@ -876,27 +906,53 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// sameInstallation drops what was read about a product when the installation
-// answering to its name is a different one: removed and initialised again.
-func (m *consoleModel) sameInstallation(product, id string) {
-	if prev, seen := m.ids[product]; seen && prev != id {
-		for k, o := range m.panels {
-			switch {
-			case k.product != product:
-			case o.pending:
-				// A read still out keeps its place, so it is not asked
-				// twice; the new gen discards it on landing.
-				m.panels[k] = &observation{pending: true, slot: o.slot, bound: o.bound}
-			default:
-				delete(m.panels, k)
+// name takes the installation a read says product is. Another than it was, the one
+// before was removed and this one initialised under its name: what was read of it goes,
+// and doctor's report and the fleet's rows of the scope are asked for again, as no tick
+// reads them. A read asked for before the last was named may be of the one before that:
+// it names nothing, and is read again on the next tick.
+func (m *consoleModel) name(read *observation, product, id string) tea.Cmd {
+	before := m.ids[product]
+	if id == "" || id == before {
+		return nil
+	}
+	if read.names < m.named[product] {
+		read.tried = time.Time{}
+		return nil
+	}
+	m.names++
+	m.ids[product], m.named[product] = id, m.names
+	var asked []panelKind
+	for k, o := range m.panels {
+		switch {
+		case k.product != product:
+		case before == "":
+			// The first to say: what was read is this one's.
+			o.from = id
+		case o.pending:
+			// A read still out keeps its place, so it is not asked
+			// twice; it is of the one before, and dropped as it lands.
+			o.value, o.err = nil, nil
+		default:
+			if product == m.selected && (k.panel == panelDoctor || k.panel == panelFleet) {
+				asked = append(asked, k.panel)
 			}
+			delete(m.panels, k)
 		}
-		// What a check found was the other installation's (§5.7).
-		delete(m.checks, product)
-		m.gen++
+	}
+	if before == "" {
+		return nil
+	}
+	// What a check found was the other installation's (spec 0085 §5.7).
+	delete(m.checks, product)
+	if product == m.selected {
 		m.nav.preview = 0
 	}
-	m.ids[product] = id
+	var cmds []tea.Cmd
+	for _, kind := range asked {
+		cmds = append(cmds, m.requestOf(product, kind))
+	}
+	return tea.Batch(cmds...)
 }
 
 // peek is a read's observation for drawing: never stored, so View changes

@@ -11,8 +11,8 @@ import (
 )
 
 // The console's theme (RFC 0083 decision 10, as amended): the terminal's own
-// background, or a dark or light one the console paints, chosen in the ctrl+p
-// palette and kept for the next run where the console can write.
+// background, or a dark or light one the console paints, chosen on morzer's place
+// and kept for the next run where the console can write.
 
 // startTheme starts the console in the theme load reads: system, and said
 // under the header, when it cannot be read or this terminal cannot paint it.
@@ -65,10 +65,10 @@ func (m *consoleModel) useTheme(t theme.ConsoleTheme) tea.Cmd {
 	m.repaint()
 	n := m.choices.Add(1)
 	if m.saveTheme == nil {
-		m.themeNoted(n, fmt.Sprintf("theme: %s for this session only", t), true)
+		m.themeSaid(fmt.Sprintf("theme: %s for this session only", t), false)
 		return nil
 	}
-	m.themeNoted(n, "theme: "+string(t), false)
+	m.themeSaid("theme: "+string(t), true)
 	save := m.saveTheme
 	return func() tea.Msg {
 		m.saving.Lock()
@@ -93,25 +93,28 @@ func (m *consoleModel) flushTheme() {
 	}
 }
 
-// themeSaved says whether a theme was kept, where the palette's note is
-// still that choice's: a later choice, a copy, or a palette opened since
-// keeps its own.
+// themeSaved says whether a theme was kept, while what is said is still that
+// choice's: a later one, or anything done since, keeps its own.
 func (m *consoleModel) themeSaved(msg themeSavedMsg) {
-	if a := m.acting; a == nil || !a.themeNote || a.themeN != msg.n {
+	if m.choices.Load() != msg.n || !strings.HasPrefix(m.outcome, themeWord) {
 		return
 	}
 	if msg.err != nil {
-		m.themeNoted(msg.n, fmt.Sprintf("theme: %s for this session only: %s", msg.theme, oneLine(msg.err.Error())), true)
+		m.themeSaid(fmt.Sprintf("theme: %s for this session only: %s", msg.theme, oneLine(msg.err.Error())), false)
 		return
 	}
-	m.themeNoted(msg.n, fmt.Sprintf("theme: %s, kept for the next run", msg.theme), false)
+	m.themeSaid(fmt.Sprintf("theme: %s, kept for the next run", msg.theme), true)
 }
 
-// themeNoted puts the note of the n-th choice in the palette, if it is open.
-func (m *consoleModel) themeNoted(n int64, note string, warn bool) {
-	if a := m.acting; a != nil {
-		a.note, a.noteWarn, a.themeNote, a.themeN = note, warn, true, n
+const themeWord = "theme: "
+
+// themeSaid says what came of a choice, and why it is not painted where it is not.
+func (m *consoleModel) themeSaid(said string, ok bool) {
+	m.themeNote, m.themeKept = said, ok
+	if held := m.themeHeld(); held != "" {
+		said, ok = said+"; "+held, false
 	}
+	m.outcome, m.outcomeOK = said, ok
 }
 
 // askTruecolor asks the terminal itself whether it takes 24-bit colour, when
@@ -148,8 +151,19 @@ func (m *consoleModel) colourProfile(p colorprofile.Profile) {
 	if m.notice == held {
 		m.notice = m.themeHeld()
 	}
+	if strings.HasPrefix(m.outcome, themeWord) {
+		// Said again of the terminal as it is now.
+		m.themeSaid(m.themeNote, m.themeKept)
+	}
 }
 
 // heard drops the notice once the operator has acted: after the key or click,
 // so a click lands on the rows it was aimed at.
 func (m *consoleModel) heard() { m.notice = "" }
+
+// themeDoes is what each theme draws, as its row spells it out.
+var themeDoes = map[theme.ConsoleTheme]string{
+	theme.ThemeSystem: "draws on the terminal's own background",
+	theme.ThemeDark:   "paints a dark background, on 256 colours or more",
+	theme.ThemeLight:  "paints a light background, on 256 colours or more",
+}

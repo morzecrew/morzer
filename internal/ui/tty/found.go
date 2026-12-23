@@ -24,29 +24,15 @@ type checked struct {
 	id string
 }
 
-// idOf is the installation known under product: its status's, else its
-// summary's.
-func (m *consoleModel) idOf(product string) string {
-	if id := m.ids[product]; id != "" {
-		return id
-	}
-	return m.summaries().values[product].InstallationID
-}
-
 // checkOf is product's last check, while the installation it checked is
 // the one every read since names (§5.7): one replaced under the name, as a
 // summary or a status says, starts unchecked.
 func (m *consoleModel) checkOf(product string) (checked, bool) {
 	c, ok := m.checks[product]
-	if !ok || c.id == "" {
-		return c, ok
+	if id := m.ids[product]; ok && c.id != "" && id != "" && id != c.id {
+		return checked{}, false
 	}
-	for _, id := range []string{m.ids[product], m.summaries().values[product].InstallationID} {
-		if id != "" && id != c.id {
-			return checked{}, false
-		}
-	}
-	return c, true
+	return c, ok
 }
 
 // said is the check's finding as the panel and the lists say it.
@@ -121,6 +107,10 @@ func (m *consoleModel) checkEvery() tea.Cmd {
 	if m.oneAtATime() {
 		return nil
 	}
+	if len(m.toCheck) > 0 || m.acting != nil {
+		m.outcome, m.outcomeOK = oneAtATime+"check for updates", false
+		return nil
+	}
 	m.toCheck = m.checkable()
 	return m.checkNext()
 }
@@ -137,9 +127,10 @@ func (m *consoleModel) checkable() []string {
 	return out
 }
 
-// checkNext checks the next installation c has still to check.
+// checkNext checks the next installation c has still to check, once no command goes
+// and nothing is open: a tick asks again.
 func (m *consoleModel) checkNext() tea.Cmd {
-	if len(m.toCheck) == 0 {
+	if _, going := m.going(); going || len(m.toCheck) == 0 || m.acting != nil {
 		return nil
 	}
 	product := m.toCheck[0]
@@ -149,4 +140,17 @@ func (m *consoleModel) checkNext() tea.Cmd {
 		a.queued = true
 	}
 	return cmd
+}
+
+// endRound ends a check of every installation at the one that could not start: its
+// row says why, and a line wherever the operator is, and the rest wait for c.
+func (m *consoleModel) endRound(why string) {
+	a := m.acting
+	if m.checks == nil {
+		m.checks = map[string]checked{}
+	}
+	m.checks[a.product] = checked{at: m.now(), err: why, id: m.ids[a.product]}
+	m.outcome, m.outcomeOK = "cannot check "+a.product+": "+why, false
+	m.closeAct()
+	m.toCheck = nil
 }

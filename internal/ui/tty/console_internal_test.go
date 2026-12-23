@@ -164,6 +164,7 @@ func TestAnotherInstallationUnderTheSameNameDropsWhatWasRead(t *testing.T) {
 	require.Contains(t, shown(m), "old-target")
 
 	// The status is read on every tick whichever tab is shown.
+	require.NotNil(t, m.readPanel(panelStatus))
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
 	assert.NotContains(t, shown(m), "old-target", "the sync read belonged to the installation that was removed")
 	_, kept := m.panels[panelKey{"demo", panelSync}]
@@ -366,12 +367,12 @@ func TestEscComesBackOneStepAtATime(t *testing.T) {
 	m.key("enter")
 	require.Equal(t, panePreview, m.focused())
 	m.key("l")
-	assert.True(t, m.nav.logs)
-	assert.Equal(t, "web", m.nav.service)
+	require.NotNil(t, m.nav.log)
+	assert.Equal(t, "web", m.nav.log.service)
 	assert.True(t, m.observation(panelKey{"demo", panelLogs}).pending, "the log is read when asked for")
-	assert.Contains(t, shown(m), "Services › web")
+	assert.Contains(t, shown(m), "web's log")
 	m.key("esc")
-	assert.False(t, m.nav.logs)
+	assert.Nil(t, m.nav.log)
 	assert.Equal(t, viewServices, m.nav.view)
 	assert.Equal(t, panePreview, m.focused(), "back on the button it was opened from")
 	m.key("esc")
@@ -698,15 +699,15 @@ func TestDoctorTheLogsAndTheFleetRunOnlyWhenAskedFor(t *testing.T) {
 		show  func(m *consoleModel)
 		kind  panelKind
 		says  string
+		by    string // the key that asks
 		value any
 	}{
-		{"doctor", func(m *consoleModel) { m.nav.list(overviewList).key = rowDoctor }, panelDoctor, "not run yet", ops.DoctorReport{}},
+		{"doctor", func(m *consoleModel) { m.nav.list(overviewList).key = rowDoctor }, panelDoctor, "not run yet", "r", ops.DoctorReport{}},
 		{"logs", func(m *consoleModel) {
 			answer(m, panelStatus, ops.Status{Product: "demo", Services: []ports.ServiceState{svcUp}}, nil)
 			m.key("2")
-			m.nav.logs = true
-		}, panelLogs, "not read yet", logTail{text: "app | ready"}},
-		{"fleet", func(m *consoleModel) { m.key("6") }, panelFleet, "the rows on this installation's targets are not read yet", ops.FleetReport{}},
+		}, panelLogs, clean(svcUp.Name), "l", logTail{text: "app | ready"}},
+		{"fleet", func(m *consoleModel) { m.key("6") }, panelFleet, "the rows on this installation's targets are not read yet", "r", ops.FleetReport{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newTestConsole(t, 160, 40, nil)
@@ -720,8 +721,8 @@ func TestDoctorTheLogsAndTheFleetRunOnlyWhenAskedFor(t *testing.T) {
 			assert.True(t, o().tried.IsZero(), "it ran before it was asked for")
 			assert.Contains(t, shown(m), tc.says)
 
-			m.key("r")
-			require.True(t, o().pending, "r with it shown runs it")
+			m.key(tc.by)
+			require.True(t, o().pending, "asked for, it runs")
 			answer(m, tc.kind, tc.value, nil)
 			asked := o().tried
 			for range 3 {
@@ -757,8 +758,8 @@ func TestDAndLOpenAndRunWhatTheyName(t *testing.T) {
 	assert.Equal(t, viewReleases, m.nav.view, "esc goes back where d was pressed")
 
 	m.key("l")
-	assert.Equal(t, viewServices, m.nav.view)
-	assert.True(t, m.nav.logs)
+	assert.Equal(t, viewReleases, m.nav.view, "a log is over the place it was asked for on")
+	assert.Equal(t, sceneLog, m.scene())
 	assert.True(t, m.peek(panelKey{"demo", panelLogs}).pending)
 }
 
@@ -766,7 +767,7 @@ func TestEveryPlaceIsOnScreenAtTheSmallestSize(t *testing.T) {
 	m := newTestConsole(t, consoleMinW, consoleMinH, nil)
 	listed(m, entries("demo"), nil)
 	m.key("left")
-	for _, name := range viewNames {
+	for _, name := range viewNames[:viewRun] {
 		assert.Contains(t, columnText(m, paneRail), name)
 	}
 	assertFits(t, m)
@@ -890,8 +891,8 @@ func TestRRunsDoctorOnlyWithItsTabShown(t *testing.T) {
 	wide.nav.list(overviewList).key = rowDoctor
 	wide.key("?")
 	wide.key("r")
-	assert.False(t, doctor(wide).pending, "r ran doctor under the help")
-	wide.key("?")
+	assert.False(t, doctor(wide).pending, "r ran doctor under the keys")
+	wide.key("esc")
 	wide.key("r")
 	assert.True(t, doctor(wide).pending, "r with the tab shown runs it")
 }

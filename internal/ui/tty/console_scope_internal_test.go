@@ -3,6 +3,8 @@ package tty
 import (
 	"context"
 	"errors"
+	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui/theme"
@@ -198,17 +201,17 @@ func TestThePaletteIsGroupedAndTheAKeyIsGone(t *testing.T) {
 	assert.Nil(t, m.acting)
 
 	press(m, "ctrl+p")
-	r, rowAt := m.paletteBox()
-	box := strings.Split(shown(m), "\n")[r.y : r.y+r.h]
+	r := m.layout().list
+	drawn, rowAt := m.paletteDrawn(r)
 	var groups []string
-	for i, line := range box {
+	for i, line := range drawn {
 		if rowAt[i] < 0 {
-			if g := strings.TrimSpace(ansi.Cut(line, r.x+1, r.x+r.w-1)); g == "demo" || g == "Go to" || g == "Everything" {
+			if g := strings.TrimSpace(stripped(line)); g == "demo" || g == "Go to" {
 				groups = append(groups, g)
 			}
 		}
 	}
-	assert.Equal(t, []string{"demo", "Go to", "Everything"}, groups)
+	assert.Equal(t, []string{"demo", "Go to"}, groups)
 	rows := m.paletteShown()
 	require.NotEmpty(t, rows)
 	assert.Equal(t, "backup", rows[0].label, "the scope's commands first")
@@ -222,7 +225,8 @@ func TestAClickOnAPaletteRowRunsItAndOutsideClosesIt(t *testing.T) {
 	m := overviewWith(t, f, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
 
 	press(m, "ctrl+p")
-	r, rowAt := m.paletteBox()
+	r := m.layout().list
+	_, rowAt := m.paletteDrawn(r)
 	wheel(m, r.x+2, r.y+2, tea.MouseWheelDown)
 	assert.Equal(t, 1, m.acting.cursor)
 	wheel(m, r.x+2, r.y+2, tea.MouseWheelUp)
@@ -245,26 +249,66 @@ func TestAClickOnAPaletteRowRunsItAndOutsideClosesIt(t *testing.T) {
 	assert.Nil(t, m.acting, "a click outside closes it")
 }
 
-// Row 20: behind an overlay the screen is in the shade role, its colours
-// stripped; with colour off it is blank.
-func TestBehindAnOverlayTheScreenIsShaded(t *testing.T) {
-	m := newTestConsole(t, 180, 44, nil)
-	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
-	listed(m, entries("alpha", "beta"), nil)
-	press(m, "?")
-	lines := strings.Split(m.View().Content, "\n")
-	last := lines[len(lines)-1]
-	assert.Contains(t, last, "\x1b[38;2;43;45;72m", "the dark shade, #2B2D48")
-	assert.NotRegexp(t, `[\pL\pN]`, stripped(last), "bars, no words: a terminal with a least contrast lifts words")
-	assert.Contains(t, stripped(last), "▄▄")
-	assert.NotContains(t, last, "\x1b[38;2;93;97;144m", "and not the faint role it replaces")
+// Row 15: a column a scene keeps out of reach is drawn as bars, its words and its
+// colours gone, on its own ground; the rest stays as it is, and the keys that work
+// too. With colour off it is blank.
+func TestAColumnOutOfReachIsBars(t *testing.T) {
+	bars := regexp.MustCompile(`^[ ▄▀-▟]*$`)
+	column := func(m *consoleModel, r rect) (words bool, text string) {
+		var out []string
+		for _, l := range strings.Split(m.View().Content, "\n")[r.y : r.y+r.h] {
+			out = append(out, stripped(ansi.Cut(l, r.x, r.x+r.w)))
+		}
+		text = strings.Join(out, "\n")
+		for _, l := range out {
+			words = words || !bars.MatchString(l)
+		}
+		return words, text
+	}
+	for name, tc := range map[string]struct {
+		open                 func(m *consoleModel)
+		places, list, detail bool // which have words
+	}{
+		"a place":      {func(*consoleModel) {}, true, true, true},
+		"the commands": {func(m *consoleModel) { drain(m, m.key("ctrl+p")) }, false, true, true},
+		"the keys":     {func(m *consoleModel) { m.key("?") }, false, true, false},
+		"a review":     {func(m *consoleModel) { drain(m, m.key("b")) }, false, true, true},
+		"a restore's field": {func(m *consoleModel) {
+			m.acting = &acting{product: "demo", stage: actTyping, stop: func() {}, actions: []ConsoleAction{restoreAct}, review: ConsoleReview{Action: restoreAct}}
+		}, false, false, true},
+		"quitting while it runs": {func(m *consoleModel) {
+			m.run = &running{product: "demo", action: backup, steps: New(m.theme, nil), started: consoleClock}
+			m.key("q")
+		}, false, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeAct{actions: []ConsoleAction{backup}, review: ConsoleReview{Passed: true, Plan: "would run", Steps: backupPlan}}
+			m := overviewWith(t, f, demoStatus())
+			m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+			tc.open(m)
+			lay := m.layout()
+			for _, c := range []struct {
+				name  string
+				r     rect
+				words bool
+			}{{"places", lay.places, tc.places}, {"list", lay.list, tc.list}, {"detail", lay.detail, tc.detail}} {
+				words, text := column(m, c.r)
+				assert.Equal(t, c.words, words, "%s:\n%s", c.name, text)
+				if !c.words {
+					assert.Contains(t, text, "▄▄", "%s: there is something there", c.name)
+				}
+			}
+			last := strings.Split(m.View().Content, "\n")
+			assert.Regexp(t, `[a-z]`, stripped(last[len(last)-1]), "the keys that work are said")
+			if !tc.places {
+				assert.Contains(t, m.View().Content, "\x1b[38;2;43;45;72m", "in the dark shade, #2B2D48")
+			}
 
-	blank := newTestConsole(t, 180, 44, nil)
-	listed(blank, entries("alpha", "beta"), nil)
-	press(blank, "?")
-	screen := strings.Split(shown(blank), "\n")
-	assert.Empty(t, strings.TrimSpace(screen[0]), "the header is blank behind the keys")
-	assert.Empty(t, strings.TrimSpace(screen[len(screen)-1]))
+			m.palette = theme.NewConsoleOn(true, true, colorprofile.NoTTY)
+			_, text := column(m, lay.places)
+			assert.Equal(t, tc.places, strings.Trim(text, " │\n") != "", "blank with colour off")
+		})
+	}
 }
 
 // The brand and the host stand atop the places.
@@ -287,9 +331,15 @@ func TestTheKeysAreInTheirGroups(t *testing.T) {
 	for _, g := range m.helpGroups() {
 		names = append(names, g.name)
 	}
-	assert.Equal(t, []string{"Move", "Act on the row", "Read", "Find", "While it runs", "Anywhere"}, names)
+	assert.Equal(t, []string{"Move", "Do", "Read", "Anywhere"}, names)
 	press(m, "?")
-	assert.NotContains(t, shown(m), "a hands a command the terminal")
+	for _, size := range [][3]int{{180, 44, 2}, {120, 40, 2}, {80, 24, 2}, {64, 24, 1}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			assert.Equal(t, size[2] == 2, regexp.MustCompile(`Move +[A-Z]`).MatchString(shown(m)), "%s", shown(m))
+			assertFits(t, m)
+		})
+	}
 }
 
 // Row 22, #790: the setup opens beside the rail, and ctrl+p, ? and the mouse
@@ -330,10 +380,10 @@ func TestSetupOpensBesideTheRailWithThePaletteHelpAndMouse(t *testing.T) {
 func TestChoosingTheInstallationChosenKeepsWhatIsOpen(t *testing.T) {
 	m := servicesConsole(t, &fakeAct{})
 	press(m, "l")
-	require.True(t, m.nav.logs)
+	require.NotNil(t, m.nav.log)
 	drain(m, m.choose("demo"))
 	assert.Equal(t, "demo", m.selected)
-	assert.True(t, m.nav.logs, "the log is still open")
+	assert.NotNil(t, m.nav.log, "the log is still open")
 	assert.Equal(t, viewServices, m.nav.view)
 }
 
@@ -387,7 +437,8 @@ func TestTheMouseChoosesPressesAndRunsInTheProgram(t *testing.T) {
 	at := slices.IndexFunc(detail.buttons, func(b button) bool { return strings.TrimSpace(b.key) == "b" })
 	require.GreaterOrEqual(t, at, 0)
 	drain(twin, twin.key("ctrl+p"))
-	box, rowAt := twin.paletteBox()
+	box := twin.layout().list
+	_, rowAt := twin.paletteDrawn(box)
 	restart := -1
 	for y, row := range rowAt {
 		if row >= 0 && twin.paletteShown()[row].label == "restart web" {
@@ -582,38 +633,41 @@ func TestTheMouseReachesOnlyWhatIsDrawn(t *testing.T) {
 	wheel(m, list.x+5, list.y+10, tea.MouseWheelDown)
 	assert.Zero(t, m.nav.list(int(viewOverview)).offset)
 
-	m.Update(tea.WindowSizeMsg{Width: 3, Height: 1})
 	press(m, "ctrl+p")
 	require.NotNil(t, m.acting)
+	m.Update(tea.WindowSizeMsg{Width: 3, Height: 1})
 	cursor := m.acting.cursor
 	assert.NotPanics(t, func() { click(m, 0, 0); click(m, 1, 0); wheel(m, 0, 0, tea.MouseWheelDown) })
 	assert.Equal(t, cursor, m.acting.cursor, "the wheel moves no palette row it does not draw")
 }
 
-// A read from the palette leaves the setup, its answers kept, to show what
-// it reads.
-func TestAPaletteReadLeavesTheSetup(t *testing.T) {
-	for _, read := range []struct {
-		name  string
-		shows func(m *consoleModel) bool
-	}{
-		{"run doctor", func(m *consoleModel) bool { return m.tab() == tabDoctor }},
-		{"read the logs", func(m *consoleModel) bool { return m.nav.logs }},
-	} {
-		t.Run(read.name, func(t *testing.T) {
-			m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
-			m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
-			m.goScope("alpha")
-			m.goTo(place{setup: true})
-			require.NotNil(t, m.settingUp)
-			press(m, "ctrl+p")
-			typed(m, read.name)
-			press(m, "enter")
-			assert.Nil(t, m.settingUp)
-			assert.NotNil(t, m.setupKept)
-			assert.True(t, read.shows(m), "what it reads is shown")
-		})
+// Doctor from the palette leaves the setup, its answers kept, to show its row; a
+// log is over it, and esc is back in it.
+func TestAPaletteReadOverTheSetup(t *testing.T) {
+	over := func(t *testing.T, read string) *consoleModel {
+		m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
+		m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
+		m.goScope("alpha")
+		m.goTo(place{setup: true})
+		require.NotNil(t, m.settingUp)
+		press(m, "ctrl+p")
+		typed(m, read)
+		press(m, "enter")
+		return m
 	}
+	t.Run("run doctor", func(t *testing.T) {
+		m := over(t, "run doctor")
+		assert.Nil(t, m.settingUp)
+		assert.NotNil(t, m.setupKept)
+		assert.Equal(t, tabDoctor, m.tab())
+	})
+	t.Run("read the logs", func(t *testing.T) {
+		m := over(t, "read the logs")
+		assert.Contains(t, shown(m), "Every service's log")
+		press(m, "esc")
+		assert.NotNil(t, m.settingUp)
+		assert.Contains(t, shown(m), "1 New")
+	})
 }
 
 // All chosen again is still the operator's choice: an inventory of one does
@@ -664,18 +718,16 @@ func TestEveryTabReadsTheChosenJournal(t *testing.T) {
 	assert.True(t, m.observation(panelKey{"beta", panelHistory}).pending, "beta's journal is read on Services")
 }
 
-// Doctor opened from a service's log leaves the log, so l opens it again
-// where it is drawn.
+// Doctor asked for in a log closes it, and l opens it again.
 func TestDoctorFromALogLeavesIt(t *testing.T) {
 	m := servicesConsole(t, &fakeAct{})
 	press(m, "l")
-	require.True(t, m.nav.logs)
+	require.NotNil(t, m.nav.log)
 	press(m, "d")
 	require.Equal(t, viewOverview, m.nav.view)
-	assert.False(t, m.nav.logs, "the log stays the Services view's")
+	assert.Nil(t, m.nav.log)
 	press(m, "l")
-	assert.Equal(t, viewServices, m.nav.view)
-	assert.True(t, m.nav.logs)
+	assert.NotNil(t, m.nav.log)
 }
 
 // More installations than the column has rows scroll, the place shown kept in
@@ -720,28 +772,22 @@ func TestTheRailBesideTheSetupSaysItsOwnKeys(t *testing.T) {
 	assert.Contains(t, m.hints(), "enter open")
 }
 
-// Back to a service's log after another log was read reads that service's
-// again, so it is not left reading.
-func TestBackToALogReadsItAgain(t *testing.T) {
+// Another service's log read since is not drawn as this one's: it is read again.
+func TestALogOpenedAgainIsReadAgain(t *testing.T) {
 	m := servicesConsole(t, &fakeAct{})
 	press(m, "l")
-	require.True(t, m.nav.logs)
-	web := m.nav.service
+	require.NotNil(t, m.nav.log)
+	web := m.nav.log.service
 	require.NotEmpty(t, web)
-	answer(m, panelLogs, logTail{service: web, text: "web | ready"}, nil)
-	press(m, "d")
-	answer(m, panelDoctor, ops.DoctorReport{}, nil)
-	press(m, "l")
-	require.Empty(t, m.nav.service, "every service's log")
+	answer(m, panelLogs, logTail{text: "web | ready"}, nil)
+	press(m, "esc")
+	m.readServiceLog("demo", "")
 	answer(m, panelLogs, logTail{text: "web | ready\napi | ready"}, nil)
-	for range 6 {
-		if m.nav.logs && m.nav.service == web {
-			break
-		}
-		press(m, "esc")
-	}
-	require.Equal(t, web, m.nav.service)
-	assert.True(t, m.observation(panelKey{"demo", panelLogs}).pending, "the log restored is read")
+	press(m, "esc")
+	press(m, "l")
+	require.Equal(t, web, m.nav.log.service)
+	assert.NotContains(t, shown(m), "api | ready")
+	assert.True(t, m.observation(panelKey{"demo", panelLogs}).pending)
 }
 
 // Spec 0086 row 10: what a key does now is said in the last row alone.
@@ -764,9 +810,12 @@ func TestTheLastRowAloneSaysWhatTheKeysDo(t *testing.T) {
 	assert.NotContains(t, above, "now ago")
 	assert.Contains(t, keys, "r read again")
 
-	m.key("l")
-	answer(m, panelLogs, logTail{text: strings.Repeat("app-1 | a line\n", 60)}, nil)
-	m.nav.focus = paneTable
+	m.key("d")
+	var report ops.DoctorReport
+	for i := range 60 {
+		report.Results = append(report.Results, events.CheckResult{ID: fmt.Sprintf("check.%d", i), Status: events.CheckWarn, Message: "a line"})
+	}
+	answer(m, panelDoctor, report, nil)
 	above, keys = last()
 	assert.Regexp(t, `\d+ more lines`, above)
 	assert.NotContains(t, above, "J scrolls")
@@ -781,7 +830,7 @@ func TestTheLastRowAloneSaysWhatTheKeysDo(t *testing.T) {
 		press(m, k)
 	}
 	above, keys = last()
-	assert.Contains(t, above, "match 1 of 61", "the head's line and the log's")
+	assert.Contains(t, above, "match 1 of 60")
 	assert.Contains(t, keys, "n N match")
 }
 
@@ -838,20 +887,6 @@ func TestARowAskedForByNameIsNotFiltered(t *testing.T) {
 			assert.Equal(t, want, m.overviewRow())
 		})
 	}
-}
-
-// So is a service whose log is opened from the Overview.
-func TestALogOpenedFromTheOverviewShowsItsService(t *testing.T) {
-	m := overviewWith(t, &fakeAct{}, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0"),
-		Services: []ports.ServiceState{{Name: "app", State: "running"}, {Name: "worker", State: "running"}}})
-	m.nav.filter[int(viewServices)] = "worker"
-	m.key("j")
-	require.Contains(t, m.overviewRow(), "app")
-	m.key("l")
-	require.True(t, m.nav.logs)
-	r, ok := m.currentRow(int(viewServices))
-	require.True(t, ok)
-	assert.Equal(t, "app", r.label)
 }
 
 // Every button the light can reach is on the screen, whole and with its key,
@@ -914,8 +949,9 @@ func TestTheButtonsFollowTheLightWhereTheyDoNotFit(t *testing.T) {
 	for i, s := range d.spans[:len(d.spans)-1] { // the last, Open it, leaves the row
 		m.nav.button = len(bs) - 1
 		m.click(tea.Mouse{X: s[1] + 1, Y: s[0], Button: tea.MouseLeft})
-		assert.Equal(t, strings.TrimSpace(d.buttons[i].label), bs[m.buttonAt()].label)
 		m.closeAct()
+		m.closeLog()
+		assert.Equal(t, strings.TrimSpace(d.buttons[i].label), bs[m.buttonAt()].label)
 	}
 }
 

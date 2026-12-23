@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -27,8 +26,8 @@ import (
 	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
-// Spec 0085 P2: a reviewed command runs in place, as the console's child,
-// drawn from its event stream in a panel that h hides and o opens again.
+// Spec 0085 P2, spec 0086 rows 18 to 20: a reviewed command runs in place, as the
+// console's child, drawn from its event stream on a place of its own.
 
 // backupPlan is a backup's reviewed plan: two steps.
 var backupPlan = []ReviewStep{{ID: "take", Description: "Take the backup", WillRun: true}, {ID: "verify", Description: "Verify it", WillRun: true}}
@@ -114,44 +113,48 @@ func finished(id string, d time.Duration, err *domain.Error) string {
 var opStarted = event(events.Event{Kind: events.KindOperationStarted, OpID: "op_1", OpType: domain.OpTypeBackup,
 	StepCount: 2, Steps: []string{"Take the backup", "Verify it"}})
 
-// Rows 10, 11, 13 and 14, and p2#6: the panel is drawn from the stream as it
-// grows, counts the reviewed plan's steps, says how long the rest took last
-// time, and at the end reads the envelope, removes both files and reads the
+// The run's place is drawn from its stream as it grows: it counts the reviewed
+// plan's steps, says how long the rest took last time, keeps every step on its
+// row, and at the end reads the envelope, removes both files and reads the
 // installation again.
 func TestARunIsDrawnFromItsStream(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
 	assert.Nil(t, m.acting, "the review closes on the run")
+	assert.Equal(t, viewRun, m.nav.view, "the console opens on it")
 	answer(m, panelHistory, ops.History{Operations: []domain.OperationRecord{{ID: "op_0", Type: domain.OpTypeBackup,
 		Status: domain.StatusSucceeded, Steps: []domain.StepRecord{
 			{ID: "take", Status: domain.StepSucceeded, DurationMS: 3000}, {ID: "verify", Status: domain.StepSucceeded, DurationMS: 5000}}}}}, nil)
 	screen := shown(m)
-	assert.Contains(t, screen, "Backing up · demo")
-	assert.Contains(t, screen, "Hide      h")
-	assert.Contains(t, screen, "Copy log      y")
-	assert.Contains(t, screen, "starting · <1 s", "no step yet, so none is counted")
-	assert.Contains(t, screen, "· Verify it", "the reviewed plan, pending, until the stream lists its steps")
+	assert.Contains(t, screen, "Backing up")
+	assert.Contains(t, screen, "starting · about 8 s left", "no step yet, so none is counted")
+	assert.Regexp(t, `·  Verify it +~5 s`, screen, "the reviewed plan, until the stream starts its steps")
+	assert.Equal(t, []string{"Read the log  l", "Copy the log  y"}, buttonsOf(m), "none stops it")
+	row := func(step string) int { return lineIndex(t, shown(m), step) }
+	verify := row("Verify it")
 
-	// The run has a step its review did not plan: it is drawn, and not
-	// counted (row 13).
+	// The run has a step its review did not plan: it is drawn at the end of its
+	// group, and not counted.
 	emit(t, m, event(events.Event{Kind: events.KindOperationStarted, OpID: "op_1", OpType: domain.OpTypeBackup,
 		StepCount: 3, Steps: []string{"Take the backup", "Something else", "Verify it"}}),
 		startedAs("take", 0, 3, "Take the backup"), event(events.Event{Kind: events.KindStepOutput, StepID: "take", Message: "copying volumes"}),
 		"level=INFO msg=\"a log record\"")
 	screen = shown(m)
 	assert.Contains(t, screen, "step 1 of 2")
-	assert.Contains(t, screen, "~8 s left", "the steps not finished, as long as they took last time")
-	assert.Contains(t, screen, "copying volumes", "the step's output beside the steps")
+	assert.Contains(t, screen, "about 8 s left", "the steps not finished, as long as they took last time")
+	assert.Contains(t, screen, "copying volumes", "what it printed last")
 	assert.NotContains(t, screen, "a log record")
+	assert.Contains(t, litOff(m)[0].text, "Take the backup", "the step running is the row chosen")
 
 	emit(t, m, finished("take", 3*time.Second, nil), startedAs("unlisted", 1, 3, "Something else"))
-	assert.Contains(t, shown(m), "Something else", "a step the plan did not list is drawn")
+	assert.Greater(t, row("Something else  "), verify, "a step the plan did not list is drawn")
 	assert.Contains(t, shown(m), "step 1 of 2", "and not counted")
 
 	emit(t, m, finished("unlisted", time.Second, nil), startedAs("verify", 2, 3, "Verify it"))
 	screen = shown(m)
 	assert.Contains(t, screen, "step 2 of 2")
-	assert.Contains(t, screen, "~5 s left")
-	assert.Contains(t, screen, "✓ Take the backup  3 s")
+	assert.Contains(t, screen, "about 5 s left")
+	assert.Regexp(t, `✓  Take the backup +3 s`, screen)
+	assert.Equal(t, verify, row("Verify it  "), "every step keeps its row")
 
 	emit(t, m, finished("verify", 5*time.Second, nil))
 	before := m.handovers
@@ -159,50 +162,61 @@ func TestARunIsDrawnFromItsStream(t *testing.T) {
 	assert.NotNil(t, ended(t, m, `{"ok":true}`, nil), "the installation is read again")
 	assert.Equal(t, before+1, m.handovers, "a read out across the run is read again")
 	screen = shown(m)
-	assert.Contains(t, screen, "Backed up · demo")
-	assert.Contains(t, screen, "Close  enter")
-	assert.Contains(t, screen, "Read the log      l")
+	assert.Contains(t, screen, "Backed up")
+	assert.Contains(t, litOff(m)[0].text, "Close enter")
+	assert.Equal(t, verify, row("Verify it  "), "once done too")
 	for _, f := range []string{stream, result} {
 		_, err := os.Stat(f)
 		assert.True(t, errors.Is(err, os.ErrNotExist), "row 11: %s is removed once read", f)
 	}
 	press(m, "enter")
 	assert.Nil(t, m.run, "Close ends it")
+	assert.Equal(t, viewOverview, m.nav.view, "and goes back to where it was started")
+	assert.NotContains(t, columnText(m, paneRail), "Backup  ", "its place gone")
 }
 
-// Rows 14 and 15: a failed run says where, what the envelope's error says and
-// its hint; its log is its primary button, and y copies the error.
+// lineIndex is the screen's row that holds text.
+func lineIndex(t *testing.T, screen, text string) int {
+	t.Helper()
+	i := slices.IndexFunc(strings.Split(screen, "\n"), func(l string) bool { return strings.Contains(l, text) })
+	require.GreaterOrEqual(t, i, 0, "%q is not on the screen:\n%s", text, screen)
+	return i
+}
+
+// A failed run says where, what the envelope's error says and its hint, and what
+// now holds; its log is what Enter reads, and y copies the error.
 func TestAFailedRunSaysWhy(t *testing.T) {
-	m, f := runningConsole(t, backupPlan)
+	m, f := runningConsole(t, append(slices.Clone(backupPlan), ReviewStep{ID: "prune", Description: "Prune old ones", WillRun: true}))
 	emit(t, m, opStarted, started("take", 0), finished("take", time.Second, nil), started("verify", 1),
 		finished("verify", time.Second, &domain.Error{Message: "checksum mismatch"}))
 	ended(t, m, `{"ok":false,"error":{"code":"backup_failed","category":"internal","message":"the backup did not verify",`+
 		`"hint":"take another with morzer backup"}}`, errors.New("exit status 1"))
 	screen := shown(m)
-	assert.Contains(t, screen, "Backup failed · demo")
-	assert.Contains(t, screen, "failed at step 2")
+	assert.Contains(t, screen, "Backup failed")
+	assert.Contains(t, screen, "at Verify it, after <1 s")
 	assert.Contains(t, screen, "checksum mismatch", "the step's own error")
 	assert.Contains(t, screen, "take another with morzer backup", "the envelope's hint")
-	for _, b := range []string{"[› Read the log  enter]", "Copy error      y", "Close    esc"} {
-		assert.Contains(t, screen, b)
-	}
-	press(m, "y")
-	assert.Equal(t, "copied: the backup did not verify\ntake another with morzer backup", m.outcome)
+	assert.Regexp(t, `·  Prune old ones +not reached`, screen)
+	assert.Equal(t, []string{"Read the log  l", "Copy the error  y", "Close  esc"}, buttonsOf(m))
+	assert.Contains(t, litOff(m)[0].text, "Read the log enter")
+	assert.Equal(t, tea.SetClipboard("the backup did not verify\ntake another with morzer backup")(), m.key("y")())
+	assert.Equal(t, "copied the error", m.outcome)
 
 	// z rolls back only from a run that did what it was asked: a failed one
-	// neither draws the hint nor takes the key, its release read again or not.
+	// neither offers it nor takes the key, its release read again or not.
 	answer(m, panelStatus, demoStatus(), nil)
 	f.actions = append(f.actions, ConsoleAction{Label: "rollback to 1.1.0", Args: []string{"rollback", "--to=1.1.0"}, Line: "morzer rollback --to=1.1.0"})
-	assert.NotContains(t, shown(m), "z roll back")
+	assert.Regexp(t, `Runs +1\.2\.0`, shown(m), "what now holds")
+	assert.NotContains(t, shown(m), "Roll back to")
 	reviews := len(f.reviewed)
 	drain(m, m.key("z"))
 	require.NotNil(t, m.run, "z does nothing on a failed run")
 	assert.Len(t, f.reviewed, reviews)
 	press(m, "enter")
-	require.True(t, m.run.reading, "enter is its primary: the log")
+	require.Equal(t, sceneLog, m.scene())
 	assert.Contains(t, shown(m), "[2/2] Verify it", "the log is the run as plain mode prints it (p2#5)")
 	press(m, "esc")
-	assert.False(t, m.run.reading)
+	assert.Equal(t, sceneNone, m.scene())
 	press(m, "esc")
 	assert.Nil(t, m.run)
 }
@@ -222,22 +236,23 @@ func TestARunWithoutAnEnvelopeSaysWhatItSaid(t *testing.T) {
 // Row 41: a stream with no step events is one step, the command's.
 func TestARunWithoutStepsIsOneStep(t *testing.T) {
 	m, _ := runningConsole(t, nil)
-	assert.Contains(t, shown(m), "Back up  <1 s")
+	assert.Regexp(t, `Back up +<1 s`, shown(m))
 	assert.NotContains(t, shown(m), "step 0", "no plan, nothing counted")
 	ended(t, m, `{"ok":true}`, nil)
-	assert.Contains(t, shown(m), "✓ Back up")
+	assert.Regexp(t, `✓  Back up +<1 s`, shown(m))
 }
 
-// Rows 16 and 49: h hides the run; the places and Activity say it goes; o, a click
-// on its line, or Activity's button opens it; a run that ends hidden is marked
-// until it is opened.
-func TestAHiddenRunIsChippedAndOpenedAgain(t *testing.T) {
+// Row 18: the run is a place like any other. The console can go anywhere while it
+// runs; its line says how far it is, and it is reached by the arrows, a click, its
+// row in Activity, :run and the palette. One that ends elsewhere is marked there,
+// and nothing on the screen changes place.
+func TestTheRunIsAPlace(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
 	emit(t, m, opStarted, started("take", 0))
-	press(m, "h")
-	assert.True(t, m.run.hidden)
+	assert.Regexp(t, `▌ .+ Backup +1 of 2`, columnText(m, paneRail))
+	press(m, "1")
+	assert.Equal(t, viewOverview, m.nav.view)
 	assert.Regexp(t, `Backup +1 of 2`, columnText(m, paneRail))
-	assert.Contains(t, m.hints(), "o open the run")
 
 	m.jumpTo(viewActivity)
 	answer(m, panelHistory, ops.History{Total: 2, Operations: []domain.OperationRecord{
@@ -248,28 +263,50 @@ func TestAHiddenRunIsChippedAndOpenedAgain(t *testing.T) {
 	require.Len(t, rows, 2, "the run's own journal row is not drawn twice (p2#13)")
 	assert.Equal(t, runRowKey, rows[0].key, "the run is Activity's first row")
 	assert.Equal(t, "demo/op_0", rows[1].key)
-	assert.Contains(t, buttonsOf(m), "Open the run  o")
-	press(m, "o")
-	assert.False(t, m.run.hidden)
+	assert.Regexp(t, `Take the backup`, previewText(m), "its steps beside it")
+	for name, open := range map[string]func(){
+		"its button": func() {
+			press(m, "enter")
+			assert.Equal(t, viewActivity, m.nav.view, "Enter on a row goes to its buttons")
+			press(m, "enter")
+		},
+		":run": func() { presses(m, ":", "r", "u", "n", "enter") },
+		"the palette": func() {
+			drain(m, m.key("ctrl+p"))
+			typed(m, "shows the command")
+			m.acting.typed = "go to backup"
+			m.acting.cursor = slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.kind == paletteView && r.label == "backup" })
+			press(m, "enter")
+		},
+		"the arrows": func() {
+			m.nav.focus = paneRail
+			for range m.places() {
+				drain(m, m.key("down"))
+			}
+		},
+	} {
+		m.jumpTo(viewActivity)
+		open()
+		assert.Equal(t, viewRun, m.nav.view, name)
+	}
 
-	press(m, "h")
+	press(m, "1")
 	ended(t, m, `{"ok":true}`, nil)
-	assert.True(t, m.run.hidden, "a run that ends hidden stays hidden")
-	assert.Contains(t, columnText(m, paneRail), "✓ Backup")
+	assert.Equal(t, viewOverview, m.nav.view, "the console stays where it was")
+	assert.Regexp(t, `✓ Backup +done`, columnText(m, paneRail))
 	for i, l := range placeText(m) {
 		if strings.Contains(stripped(l), "✓ Backup") {
 			pressAt(m, 6, i)
 		}
 	}
-	assert.False(t, m.run.hidden, "a click on its line opens it")
-	assert.Contains(t, shown(m), "Backed up · demo")
+	assert.Contains(t, shown(m), "Backed up", "a click on its line opens it")
 }
 
 // Row 17: one run at a time. A write button is faint and, pressed, says which
 // runs; a review's command refuses the same way. Reads go on.
 func TestOneRunAtATime(t *testing.T) {
 	m, f := runningConsole(t, backupPlan)
-	press(m, "h")
+	press(m, "1")
 	i := slices.IndexFunc(m.buttons(), func(b button) bool { return b.key == "b" })
 	require.GreaterOrEqual(t, i, 0)
 	assert.True(t, m.buttons()[i].faint)
@@ -290,26 +327,28 @@ func TestOneRunAtATime(t *testing.T) {
 	assert.NotNil(t, press(m, "r"), "reads go on")
 }
 
-// Row 19, p2#7 and p2#11: q, or ctrl+c, while it runs asks; Wait keeps the
-// console, the run shown, until it ends, when q quits at once; Leave it
-// running quits now; esc stays.
+// Row 15: q, or ctrl+c, while it runs asks, in the detail, everything else out of
+// reach. Waiting shows the run until it ends, when q quits at once; Leave it
+// running quits now; esc is back where it was.
 func TestQuittingWhileItRunsAsks(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
-	press(m, "h")
+	press(m, "2")
 	assert.Nil(t, press(m, "q"))
-	require.True(t, m.run.asking)
-	screen := shown(m)
-	assert.Contains(t, screen, "Wait  enter")
-	assert.Contains(t, screen, "Leave it running      q")
+	require.Equal(t, sceneQuit, m.scene())
+	assert.Contains(t, shown(m), "Back up is running in demo.")
+	assert.Equal(t, []string{"Wait for it", "Leave it running  q"}, buttonsOf(m))
+	press(m, "3")
+	assert.Equal(t, viewServices, m.nav.view, "a place is out of reach")
 	press(m, "esc")
-	assert.False(t, m.run.asking)
+	assert.Equal(t, sceneNone, m.scene())
+	assert.Equal(t, viewServices, m.nav.view)
 	assert.Nil(t, press(m, "ctrl+c"), "ctrl+c asks as q does")
 	require.True(t, m.run.asking)
 	press(m, "enter")
 	assert.False(t, m.run.asking)
-	assert.False(t, m.run.hidden, "the run is shown while it is waited for")
+	assert.Equal(t, viewRun, m.nav.view, "the run is shown while it is waited for")
 	ended(t, m, `{"ok":true}`, nil)
-	assert.Contains(t, shown(m), "Backed up · demo", "what it did is read before the console goes")
+	assert.Contains(t, shown(m), "Backed up", "what it did is read before the console goes")
 	cmd := press(m, "q")
 	require.NotNil(t, cmd)
 	assert.IsType(t, tea.QuitMsg{}, cmd(), "once it ended, q quits at once")
@@ -321,88 +360,80 @@ func TestQuittingWhileItRunsAsks(t *testing.T) {
 	assert.IsType(t, tea.QuitMsg{}, cmd(), "Leave it running quits now")
 }
 
-// Row 9: the review's buttons. The command is the first, only once the review
+// Row 17: the review's buttons. The command is the first, only once the review
 // passed; tab and the arrows move; enter or a click presses; y still runs.
 func TestTheReviewsButtons(t *testing.T) {
-	m, f := reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
-	screen := shown(m)
-	assert.Contains(t, screen, "› Back up  enter")
-	assert.Contains(t, screen, "Copy command      c")
-	assert.Contains(t, screen, "Cancel    esc")
-	assert.Contains(t, screen, "Back up demo", "the title is the action and the installation")
+	m, f := reviewed(t, ConsoleReview{Plan: "would run", Passed: true, Steps: backupPlan})
+	assert.Equal(t, []string{"Back up  enter", "Cancel  esc", "Show the dry run  s", "Copy the command  c"}, buttonsOf(m))
+	assert.Contains(t, shown(m), "Back up demo", "the title is the action and the installation")
 
-	press(m, "tab")
-	assert.Equal(t, 1, m.reviewButton())
-	screen = shown(m)
-	assert.Contains(t, screen, "[› Copy command  enter]", "the light is on the one Enter presses")
-	assert.Contains(t, screen, "[  Back up      y]", "and off the command, whose key is y meanwhile")
+	presses(m, "tab", "tab", "tab")
+	assert.Equal(t, "Copy the command enter", litOff(m)[0].text, "the light is on the one Enter presses")
+	assert.Regexp(t, `\[  Back up +y\]`, shown(m), "and off the command, whose key is y meanwhile")
 	press(m, "enter")
 	assert.Equal(t, "copied: "+backup.Line, m.acting.note, "enter presses the button tab is on")
 	assert.Empty(t, f.handed)
-	press(m, "left")
+	press(m, "tab")
 	press(m, "enter")
 	assert.Len(t, f.handed, 1, "enter on the command runs it")
 
+	spans := func(m *consoleModel) drawnDetail { return m.drawDetail(m.layout().detail) }
 	m, _ = reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
-	d := m.reviewBox()
-	cancel := d.spans[len(d.spans)-1]
-	pressAt(m, cancel[1], cancel[0])
+	d := spans(m)
+	pressAt(m, d.spans[1][1], d.spans[1][0])
 	assert.Nil(t, m.acting, "a click presses Cancel")
 
-	// On an ASCII terminal the primary has no mark: '>' marks the button
-	// tab is on (row 61).
 	m, _ = reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
-	m.palette.Unicode = false
-	assert.Equal(t, "Back up", m.reviewButtons()[0].label)
-	m.palette.Unicode = true
+	pressAt(m, 40, 5)
+	pressAt(m, 5, 6)
+	assert.NotNil(t, m.acting, "a click on the plan or on a place does nothing")
+	assert.Equal(t, viewOverview, m.nav.view)
 
-	// Where the row is too narrow for them, the buttons take two, every one
+	// Where the row is too narrow for them, the buttons take more, every one
 	// drawn whole and pressed where it is drawn.
-	m, _ = reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
+	m, _ = reviewed(t, ConsoleReview{Plan: "would run", Passed: true, Steps: backupPlan})
 	m.acting.review.Action.Label = "backup into the offsite bucket"
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
-	screen = shown(m)
-	assert.Contains(t, screen, "› Back up into the offsite bucket  enter")
-	assert.Contains(t, screen, "Cancel    esc", "Cancel is not cut")
-	d = m.reviewBox()
-	assert.Greater(t, d.spans[2][0], d.spans[0][0], "Cancel on the row below")
-	pressAt(m, d.spans[2][1], d.spans[2][0])
+	assert.Equal(t, "Back up into the offsite bucket enter", litOff(m)[0].text)
+	d = spans(m)
+	require.Len(t, d.spans, 5)
+	assert.Greater(t, d.spans[1][0], d.spans[0][0], "Cancel on the row below")
+	pressAt(m, d.spans[1][1], d.spans[1][0])
 	assert.Nil(t, m.acting, "a click on the second row presses Cancel")
 
-	m, _ = reviewed(t, ConsoleReview{Plan: "error: the lock is held"})
-	assert.NotContains(t, shown(m), "› Back up  enter", "a review that did not pass has no command")
-	assert.Contains(t, shown(m), "[› Copy command  enter]", "the light is on Copy")
+	m, _ = reviewed(t, ConsoleReview{Plan: "+ [1/2] take the backup\n\nerror: the lock is held\nhint:  wait for it"})
+	assert.Equal(t, []string{"Cancel  esc", "Copy the command  c"}, buttonsOf(m), "a review that did not pass has no command")
+	assert.Contains(t, previewText(m), "the dry run did not pass, so there is nothing to run")
+	assert.Contains(t, previewText(m), "error: the lock is held", "and why, in place of the facts")
+	assert.Contains(t, previewText(m), "hint: wait for it")
+	assert.Contains(t, columnText(m, paneTable), "+ [1/2] take the backup", "what it printed in the plan's")
 }
 
-// Row 61: the light is on the button Enter presses, in every box, and it alone
-// says enter; the keys and the pointer move it or light what they are over.
+// Spec 0086 row 4: the light is on the button Enter presses, of every question
+// and of the run, and it alone says enter; the keys and the pointer move it or
+// light what they are over.
 func TestTheLightIsOnTheButtonEnterPresses(t *testing.T) {
 	on := func(t *testing.T, m *consoleModel) string {
 		t.Helper()
-		lit := regexp.MustCompile(`\[› (.*?)  enter\]`).FindAllStringSubmatch(shown(m), -1)
-		require.LessOrEqual(t, len(lit), 1, "one light")
-		if len(lit) == 0 {
-			return ""
-		}
-		return lit[0][1]
+		l := litOff(m)
+		require.Len(t, l, 1, "one light:\n%s", shown(m))
+		return strings.TrimSuffix(l[0].text, " enter")
 	}
-	m, _ := reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
-	width := func() int { d := m.reviewBox(); return d.spans[2][2] - d.spans[0][1] }
+	m, _ := reviewed(t, ConsoleReview{Plan: "would run", Passed: true, Steps: backupPlan})
+	width := func() int { d := m.drawDetail(m.layout().detail); return d.spans[2][2] - d.spans[0][1] }
 	wide := width()
-	for _, tc := range [][2]string{{"right", "Copy command"}, {"right", "Cancel"}, {"right", "Back up"}, {"left", "Cancel"}} {
+	for _, tc := range [][2]string{{"right", "Cancel"}, {"right", "Show the dry run"}, {"right", "Copy the command"}, {"right", "Back up"}, {"left", "Copy the command"}} {
 		press(m, tc[0])
 		assert.Equal(t, tc[1], on(t, m))
 		assert.Equal(t, wide, width(), "nothing shifts")
 	}
 
 	m, _ = runningConsole(t, backupPlan)
-	assert.Empty(t, on(t, m), "none while it runs, until it is moved")
+	assert.Contains(t, on(t, m), "Take the backup", "the step, while it runs")
 	press(m, "enter")
-	assert.False(t, m.run.hidden, "so a second Enter does nothing")
-	press(m, "right")
-	assert.Equal(t, "Hide", on(t, m))
+	assert.Equal(t, "Read the log", on(t, m), "so a second Enter does nothing")
 	press(m, "q")
-	assert.Equal(t, "Wait", on(t, m), "the question starts on Wait")
+	assert.Equal(t, "Wait for it", on(t, m), "the question starts on waiting")
 	press(m, "right")
 	assert.Equal(t, "Leave it running", on(t, m))
 	cmd := press(m, "enter")
@@ -410,24 +441,23 @@ func TestTheLightIsOnTheButtonEnterPresses(t *testing.T) {
 	assert.IsType(t, tea.QuitMsg{}, cmd())
 	press(m, "esc")
 	press(m, "q")
-	assert.Equal(t, "Wait", on(t, m), "asked again, on Wait again")
+	assert.Equal(t, "Wait for it", on(t, m), "asked again, on waiting again")
+	press(m, "esc")
+	assert.Equal(t, "Read the log", on(t, m), "the place's own light is where it was")
 	press(m, "esc")
 	ended(t, m, `{"ok":true}`, nil)
 	assert.Equal(t, "Close", on(t, m))
 	press(m, "right")
+	assert.Equal(t, "Roll back to 1.1.0", on(t, m))
+	press(m, "right")
 	assert.Equal(t, "Read the log", on(t, m))
 	press(m, "enter")
-	assert.True(t, m.run.reading, "and not Close, whose own key is enter")
-	assert.Equal(t, "Back", on(t, m))
-	press(m, "right")
-	assert.Equal(t, "Copy log", on(t, m))
+	assert.Equal(t, sceneLog, m.scene(), "and not Close")
+	assert.Empty(t, litOff(m), "a log is read: Enter does nothing")
+	press(m, "enter")
 	press(m, "esc")
-	assert.False(t, m.run.reading)
-	assert.Equal(t, "Close", on(t, m), "the panel's own, not the log's")
-	press(m, "l")
-	press(m, "enter")
-	assert.False(t, m.run.reading)
-	press(m, "enter")
+	assert.Equal(t, "Read the log", on(t, m))
+	presses(m, "left", "left", "enter")
 	assert.Nil(t, m.run, "back on Close")
 }
 
@@ -436,33 +466,33 @@ func TestTheLightIsOnTheButtonEnterPresses(t *testing.T) {
 func TestNoButtonIsLitWhereEnterPressesNothing(t *testing.T) {
 	m, _ := reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
 	m.acting.stage = actReviewing
-	screen := shown(m)
-	assert.Contains(t, screen, "[  Copy command      c]")
-	assert.NotContains(t, screen, "  enter]")
-	assert.NotContains(t, screen, "tab moves")
+	assert.Contains(t, buttonsOf(m), "Copy the command  c")
+	assert.Empty(t, litOff(m), shown(m))
+	assert.NotContains(t, m.hints(), "enter")
 	press(m, "tab")
 	m.acting.stage = actReview
-	assert.Contains(t, shown(m), "[› Back up  enter]", "a tab before the light was there moved nothing")
+	assert.Equal(t, "Back up enter", litOff(m)[0].text, "a tab before the light was there moved nothing")
 
 	m.acting.stage, m.acting.field = actTyping, ""
-	assert.Contains(t, shown(m), "[  Cancel    esc]")
-	assert.NotContains(t, shown(m), "  enter]")
-	m.acting.field = "i"
-	assert.Contains(t, shown(m), "[› Review  enter]")
+	assert.Empty(t, litOff(m), shown(m))
+	assert.Nil(t, press(m, "enter"))
+	assert.Equal(t, actTyping, m.acting.stage, "an Enter over nothing typed is not a Cancel")
+	press(m, "i")
+	assert.Equal(t, "Review it enter", litOff(m)[0].text)
 }
 
-// A box's buttons answer the pointer: the one under it on a ground of its own,
-// the light where it was. Only a box asks the terminal for the motion.
+// A question's buttons answer the pointer: the one under it on a ground of its
+// own, the light where it was. Only a question asks the terminal for the motion.
 func TestAButtonUnderThePointerIsLighter(t *testing.T) {
 	m, _ := reviewed(t, ConsoleReview{Plan: "would run", Passed: true})
 	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
 	over := "48;2;69;70;122"
 	assert.Equal(t, tea.MouseModeAllMotion, m.View().MouseMode)
 	assert.NotContains(t, m.View().Content, over)
-	s := m.reviewBox().spans[1]
+	s := m.drawDetail(m.layout().detail).spans[1]
 	m.Update(tea.MouseMotionMsg{X: s[1], Y: s[0]})
 	assert.Contains(t, m.View().Content, over)
-	assert.Equal(t, 0, m.reviewButton(), "Enter presses what it did")
+	assert.Equal(t, 0, m.litButton(), "Enter presses what it did")
 	press(m, "right")
 	assert.NotContains(t, m.View().Content, over, "the lit one stays on the accent")
 	press(m, "left")
@@ -543,10 +573,10 @@ e '{"kind":"step.finished","operation_id":"op_1","step_id":"verify","status":"su
 echo '{"ok":true}'
 `
 
-// §6: a stand-in morzer drives the panel: it counts the plan's steps, draws
-// progress, hides and opens again, and shows done; quitting during the run
-// leaves the stand-in running.
-func TestAStandInDrivesThePanel(t *testing.T) {
+// §6: a stand-in morzer drives the run's place: it counts the plan's steps, draws
+// progress, goes on while another place is shown, and shows done; quitting during
+// the run leaves the stand-in running.
+func TestAStandInDrivesTheRun(t *testing.T) {
 	m, f := reviewed(t, ConsoleReview{Plan: "would run", Passed: true, Steps: backupPlan})
 	script, gate := f.dir+"/morzer", f.dir+"/go-on"
 	require.NoError(t, os.WriteFile(script, []byte(standIn), 0o700)) //nolint:gosec // a stand-in
@@ -577,12 +607,11 @@ func TestAStandInDrivesThePanel(t *testing.T) {
 	require.Eventually(t, func() bool { tailed(m); return strings.Contains(shown(m), "41 of 64 MB") }, 5*time.Second, 20*time.Millisecond)
 	screen := shown(m)
 	assert.Contains(t, screen, "step 1 of 2")
-	assert.Contains(t, screen, "▰▰▰▰▰▰▱▱▱▱ 41 of 64 MB", "the step's progress")
 
-	press(m, "h")
+	press(m, "1")
 	assert.Regexp(t, `Backup +1 of 2`, columnText(m, paneRail))
-	press(m, "o")
-	assert.Contains(t, shown(m), "Backing up · demo")
+	drain(m, m.openRun())
+	assert.Contains(t, shown(m), "Backing up")
 
 	press(m, "q")
 	quit := press(m, "q")
@@ -596,8 +625,8 @@ func TestAStandInDrivesThePanel(t *testing.T) {
 	m.Update(runExitedMsg{run: m.run, err: m.run.files.Wait()})
 	require.Eventually(t, func() bool { tailed(m); return m.run.ended }, 5*time.Second, 20*time.Millisecond)
 	screen = shown(m)
-	assert.Contains(t, screen, "Backed up · demo")
-	assert.Contains(t, screen, "✓ Verify it  1 s")
+	assert.Contains(t, screen, "Backed up")
+	assert.Regexp(t, `✓  Verify it +1 s`, screen)
 }
 
 // Row 2: a setup that needs root has sudo -v ask too, and is then handed the
@@ -614,9 +643,9 @@ func TestASetupThatNeedsRootHasSudosCredentialsFirst(t *testing.T) {
 	require.Len(t, f.handed, 1, "then the setup is handed the terminal")
 }
 
-// p2#4: done, beside the steps is what now holds, read again since it ended:
-// the release, the services, the newest backup, and z to roll back, which
-// reviews the rollback. The status line says how long its down steps took.
+// Row 20: done, beside the steps is what now holds, read again since it ended:
+// the release, the services, the newest backup, and the way back, which z reviews.
+// Under the title is how long it took, and its down steps.
 func TestADoneRunSaysWhatNowHolds(t *testing.T) {
 	m, f := runningConsole(t, []ReviewStep{{ID: "recreate-services", Description: "Re-create web", WillRun: true}})
 	emit(t, m, event(events.Event{Kind: events.KindOperationStarted, OpID: "op_1", StepCount: 1, Steps: []string{"Re-create web"}}),
@@ -627,13 +656,14 @@ func TestADoneRunSaysWhatNowHolds(t *testing.T) {
 	assert.Contains(t, shown(m), "reading what now holds", "the status read before it ended is not what holds")
 	st := demoStatus()
 	st.LastBackup = &ops.BackupSummary{At: domain.Time{Time: consoleClock}}
+	st.Services = []ports.ServiceState{svcUp}
 	m.Update(panelMsg{slot: m.observation(panelKey{"demo", panelStatus}).slot, key: panelKey{"demo", panelStatus}, gen: m.gen, value: st, at: m.now()})
 	screen := shown(m)
-	assert.Contains(t, screen, "9 s · web down 8 s", "the engine's own total")
-	assert.Contains(t, screen, "release 1.2.0")
-	assert.Contains(t, screen, "web running")
-	assert.Contains(t, screen, "backup 1 s ago")
-	assert.Contains(t, screen, "z roll back to 1.1.0")
+	assert.Contains(t, screen, "in 9 s, web down for 8 s", "the engine's own total")
+	assert.Regexp(t, `Runs +1\.2\.0`, screen)
+	assert.Regexp(t, `Services +1 of 1 up`, screen)
+	assert.Regexp(t, `Backup +1 s ago`, screen)
+	assert.Contains(t, buttonsOf(m), "Roll back to 1.1.0  z")
 	f.actions = append(f.actions, ConsoleAction{Label: "rollback to 1.1.0", Args: []string{"rollback", "--to=1.1.0"}, Line: "morzer rollback --to=1.1.0"})
 	drain(m, m.key("z"))
 	require.NotEmpty(t, f.reviewed)
@@ -642,7 +672,7 @@ func TestADoneRunSaysWhatNowHolds(t *testing.T) {
 	assert.NotNil(t, m.run, "over the run, which stays until another starts")
 	assert.Contains(t, shown(m), "Roll back to 1.1.0", "the review is what is drawn")
 	press(m, "esc")
-	assert.Contains(t, shown(m), "Backed up · demo", "a rollback not run leaves the run as it was")
+	assert.Contains(t, shown(m), "Backed up", "a rollback not run leaves the run as it was")
 }
 
 // A command starting cannot be cancelled: its child may run already, which
@@ -682,7 +712,6 @@ func TestAStartingRunIsNotCancelledAndQuitWaitsForIt(t *testing.T) {
 // does not drop it.
 func TestAnEndedRunIsReadForItsOwnInstallation(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
-	press(m, "h")
 	m.selectProduct("beta")
 	m.now = func() time.Time { return consoleClock.Add(time.Second) }
 	ended(t, m, `{"ok":true}`, nil)
@@ -692,16 +721,14 @@ func TestAnEndedRunIsReadForItsOwnInstallation(t *testing.T) {
 	slot, gen := o.slot, m.gen
 	m.selectProduct("gamma")
 	m.Update(panelMsg{slot: slot, key: k, gen: gen, value: demoStatus(), at: m.now()})
-	press(m, "o")
-	assert.Contains(t, shown(m), "What now holds")
-	assert.Contains(t, shown(m), "release 1.2.0")
+	assert.Contains(t, shown(m), "demo · in", "which it names, not the scope's")
+	assert.Regexp(t, `Runs +1\.2\.0`, shown(m))
 }
 
 // A read asked for that a run's end made stale is asked again when it lands:
 // no tick reads it.
 func TestAReadAskedForIsAskedAgainOnceARunMadeItStale(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
-	press(m, "h")
 	require.NotNil(t, m.request(panelDoctor))
 	k := panelKey{"demo", panelDoctor}
 	slot := m.observation(k).slot
@@ -740,7 +767,7 @@ func TestAnEnvelopeNotOKIsAFailure(t *testing.T) {
 // Wait over the palette closes it: the run is what is shown.
 func TestWaitShowsTheRunOverThePalette(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
-	press(m, "h")
+	press(m, "1")
 	drain(m, m.key("ctrl+p"))
 	require.NotNil(t, m.acting)
 	press(m, "ctrl+c")
@@ -750,7 +777,18 @@ func TestWaitShowsTheRunOverThePalette(t *testing.T) {
 	assert.Equal(t, before, m.acting.cursor, "nothing under the question moves")
 	press(m, "enter")
 	assert.Nil(t, m.acting, "the palette is closed")
-	assert.Contains(t, shown(m), "Backing up · demo")
+	assert.Contains(t, shown(m), "Backing up")
+
+	press(m, "l")
+	require.Equal(t, sceneLog, m.scene())
+	press(m, "q")
+	require.Equal(t, sceneQuit, m.scene(), "asked over its log")
+	press(m, "enter")
+	assert.Equal(t, sceneNone, m.scene(), "the log is closed too: the run is shown")
+	assert.Equal(t, viewRun, m.nav.view)
+
+	presses(m, "?", "ctrl+c", "enter")
+	assert.Equal(t, sceneNone, m.scene(), "and the keys")
 }
 
 // The log opens at its end, counted in rows as drawn: one long line wraps
@@ -766,38 +804,44 @@ func TestTheLogOpensAtItsEnd(t *testing.T) {
 	screen := shown(m)
 	assert.Contains(t, screen, "end-2", "the last row")
 	assert.NotContains(t, screen, "line-0", "not the first")
-	assert.Contains(t, screen, "j/k scroll", "three lines that scroll")
+	press(m, "g")
+	assert.Contains(t, shown(m), "line-0", "it scrolls")
 }
 
-// Activity's run row is no installation's: an installation named run is opened by
-// its button, and Enter on the places moves the arrows to the list.
+// An installation named run is opened by its button and by its name typed whole,
+// and is not the run's place; Enter on the places moves the arrows to the list.
 func TestAnInstallationNamedRunIsNotTheRun(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
-	press(m, "h")
 	listed(m, entries("demo", "run"), nil)
 	drain(m, m.choose(""))
-	m.nav.view, m.nav.focus = viewOverview, paneTable
+	m.jumpTo(viewOverview)
 	m.nav.list(int(viewOverview)).key = "run"
-	assert.Equal(t, []string{"Open it"}, buttonsOf(m), "o is the hidden run's")
+	assert.Equal(t, []string{"Open it  o"}, buttonsOf(m))
 	drain(m, m.enter())
 	drain(m, m.enter())
 	assert.Equal(t, "run", m.selected, "the installation is chosen")
-	assert.True(t, m.run.hidden, "the run stays hidden")
+	assert.Equal(t, viewOverview, m.nav.view)
+	_, miss := m.jump("run")
+	assert.Empty(t, miss)
+	assert.Equal(t, viewRun, m.nav.view, ":run is the run's")
+	_, miss = m.jump("installation run")
+	assert.Empty(t, miss)
+	assert.Equal(t, viewOverview, m.nav.view)
 
-	// On Activity, the run's row current, Enter from the rail moves focus.
+	// On Activity, the run's row current, Enter from the places moves the arrows.
 	drain(m, m.choose("demo"))
 	m.jumpTo(viewActivity)
 	require.Equal(t, runRowKey, m.listRows(int(viewActivity))[0].key)
 	m.nav.focus = paneRail
 	drain(m, m.enter())
-	assert.True(t, m.run.hidden, "the rail's Enter does not open the run")
-	assert.NotEqual(t, paneRail, m.focused())
+	assert.Equal(t, viewActivity, m.nav.view)
+	assert.Equal(t, paneTable, m.focused())
 }
 
-// A run put away with h is under the places, and in the first row where they are
-// not drawn; a click there opens it.
-func TestAHiddenRunIsOpenedWhereItIsDrawn(t *testing.T) {
-	underThePlaces := func(m *consoleModel) (x, y int) {
+// A click opens the run where it is drawn: among the places, and in the first row
+// where they are not drawn.
+func TestTheRunIsOpenedWhereItIsDrawn(t *testing.T) {
+	amongThePlaces := func(m *consoleModel) (x, y int) {
 		return 6, slices.IndexFunc(placeText(m), func(l string) bool {
 			return strings.Contains(stripped(l), "Backup") && !strings.Contains(stripped(l), "Backups")
 		})
@@ -807,32 +851,34 @@ func TestAHiddenRunIsOpenedWhereItIsDrawn(t *testing.T) {
 		width int
 		at    func(m *consoleModel) (x, y int)
 	}{
-		{"wide", 180, underThePlaces},
+		{"wide", 180, amongThePlaces},
 		{"narrow", 80, func(*consoleModel) (x, y int) { return 74, 0 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, _ := runningConsole(t, backupPlan)
-			press(m, "h")
+			press(m, "1")
 			m.Update(tea.WindowSizeMsg{Width: tc.width, Height: 30})
 			x, y := tc.at(m)
 			require.GreaterOrEqual(t, y, 0)
 			pressAt(m, 60, 12)
-			assert.True(t, m.run.hidden)
+			assert.Equal(t, viewOverview, m.nav.view)
 			pressAt(m, x, y)
-			assert.False(t, m.run.hidden)
+			assert.Equal(t, viewRun, m.nav.view)
 		})
 	}
 }
 
-// o reaches a run hidden under the setup's tabs.
-func TestOOpensARunHiddenUnderTheSetup(t *testing.T) {
+// The run is a place beside the setup's: going to it leaves the setup, whose
+// answers are kept.
+func TestTheRunIsReachedFromTheSetup(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
-	press(m, "h")
 	m.setup = (&fakeSetup{}).setup()
 	m.openSetup()
 	require.NotNil(t, m.settingUp)
-	press(m, "o")
-	assert.False(t, m.run.hidden)
+	drain(m, m.goTo(place{product: m.selected, view: viewRun}))
+	assert.Nil(t, m.settingUp)
+	assert.NotNil(t, m.setupKept)
+	assert.Contains(t, shown(m), "Backing up")
 }
 
 // A read of what now holds that failed says so, not that it is reading.
@@ -848,40 +894,42 @@ func TestAFailedReadOfWhatNowHoldsSaysSo(t *testing.T) {
 	assert.NotContains(t, screen, "reading what now holds")
 }
 
-// Where steps and output do not fit side by side, the output is under the
-// step running; once done, the result is above the steps, where a short panel
-// keeps it.
-func TestANarrowPanelKeepsWhatMatters(t *testing.T) {
-	m, _ := runningConsole(t, backupPlan)
-	m.Update(tea.WindowSizeMsg{Width: 70, Height: 40})
-	emit(t, m, opStarted, started("take", 0),
-		event(events.Event{Kind: events.KindStepOutput, OpID: "op_1", StepID: "take", Message: "dumping the database"}))
+// On a narrow terminal the steps have the screen, what is said of the run and its
+// buttons under them; Enter gives the detail the screen, with what it printed. A
+// short one keeps the step running in sight.
+func TestANarrowRunKeepsWhatMatters(t *testing.T) {
+	var plan []ReviewStep
+	for i := range 20 {
+		plan = append(plan, ReviewStep{ID: fmt.Sprintf("s%02d", i), Description: fmt.Sprintf("Step %02d", i), WillRun: true})
+	}
+	m, _ := runningConsole(t, plan)
+	m.Update(tea.WindowSizeMsg{Width: 70, Height: 24})
+	var names []string
+	for _, s := range plan {
+		names = append(names, s.Description)
+	}
+	emit(t, m, event(events.Event{Kind: events.KindOperationStarted, OpID: "op_1", OpType: domain.OpTypeBackup, StepCount: 20, Steps: names}),
+		startedAs("s15", 15, 20, "Step 15"),
+		event(events.Event{Kind: events.KindStepOutput, OpID: "op_1", StepID: "s15", Message: "dumping the database"}))
 	screen := shown(m)
-	out, pending := strings.Index(screen, "dumping the database"), strings.Index(screen, "Verify it")
-	require.GreaterOrEqual(t, out, 0)
-	assert.Less(t, out, pending, "the output under the step running, before the next")
+	assert.Contains(t, litOff(m)[0].text, "Step 15", "followed")
+	assert.Contains(t, screen, "step 16 of 20")
+	assert.Contains(t, screen, "Read the log")
+	assert.NotContains(t, screen, "Step 00")
+	presses(m, "up", "up", "up", "up", "up", "up", "up", "up", "up", "up", "up", "up", "up", "up")
+	assert.Contains(t, shown(m), "Step 00", "until the arrows scroll them")
+	press(m, "enter")
+	assert.Contains(t, shown(m), "dumping the database")
+	assertFits(t, m)
 
-	// One line of output wrapping into more rows than the panel has
-	// leaves the step running in sight, under it the output's newest rows.
-	m.Update(tea.WindowSizeMsg{Width: 70, Height: 16})
-	emit(t, m, event(events.Event{Kind: events.KindStepOutput, OpID: "op_1", StepID: "take",
-		Message: "begin " + strings.Repeat("chunk ", 120) + "newest"}))
-	screen = shown(m)
-	assert.Contains(t, screen, "Take the backup", "the step running")
-	assert.Contains(t, screen, "newest")
-	assert.NotContains(t, screen, "begin")
-	m.Update(tea.WindowSizeMsg{Width: 70, Height: 40})
-
-	emit(t, m, finished("take", time.Second, nil), started("verify", 1), finished("verify", time.Second, nil))
 	m.now = func() time.Time { return consoleClock.Add(time.Second) }
 	ended(t, m, `{"ok":true}`, nil)
 	m.Update(panelMsg{slot: m.observation(panelKey{"demo", panelStatus}).slot, key: panelKey{"demo", panelStatus}, gen: m.gen, value: demoStatus(), at: m.now()})
 	m.Update(tea.WindowSizeMsg{Width: 70, Height: 16})
 	screen = shown(m)
-	assert.Contains(t, screen, "What now holds", "the result in a short panel")
-	assert.Less(t, strings.Index(screen, "What now holds"), strings.Index(screen, "✓ Take the backup"), "above the steps")
-	assert.Contains(t, screen, "z roll back to 1.1.0")
-	assert.Contains(t, m.hints(), "roll back to 1.1.0", "z in the status bar, which no panel cuts")
+	assert.Regexp(t, `Runs +1\.2\.0`, screen, "the result in a short one")
+	assert.Contains(t, buttonsOf(m), "Roll back to 1.1.0  z")
+	assertFits(t, m)
 }
 
 // A restart's time left is from the same service's last restart, not

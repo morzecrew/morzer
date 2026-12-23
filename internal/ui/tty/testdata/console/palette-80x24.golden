@@ -1,24 +1,24 @@
+  ▬ ▬ morzer   demo › / ▏ type a command                                0.26.0
 
-  ╭─ ▸ Commands for demo ────────────────────────────────────────────────────╮
-  │> ▏                                                                       │
-  │  demo                                                                    │
-  │▌ backup                 morzer --product=demo backup                     │
-  │  run doctor                                                             d│
-  │  read the logs                                                          l│
-  │  read the fleet's rows                                                   │
-  │  Go to                                                                   │
-  │  all installations                                                    esc│
-  │  overview                                                               1│
-  │  services                                                               2│
-  │  releases                                                               3│
-  │  backups                                                                4│
-  │  activity                                                               5│
-  │  fleet                                                                  6│
-  │  Everything                                                              │
-  │  theme: system                                                     in use│
-  │  theme: dark                                                             │
-  │  theme: light                                                            │
-  │                                                                          │
-  │$ morzer --product=demo backup                                            │
-  ╰────────────────── type to filter · enter runs · tab copies · esc closes ─╯
+  demo
+›    Back up
+     Run doctor                                                              d
+     Read the logs                                                           l
+     Read the fleet's rows
 
+  Go to
+     All installations                                                     esc
+     Overview                                                                1
+     Services                                                                2
+     Releases                                                                3
+     Backups                                                                 4
+     Activity                                                                5
+     Fleet                                                                   6
+────────────────────────────────────────────────────────────────────────────────
+  Back up
+  You see the plan before anything runs.
+  $ morzer --product=demo backup
+
+
+
+  ↑↓ row   enter review it   tab copy the command   esc back

@@ -107,10 +107,10 @@ func TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver(t *testing.T) {
 
 	press(m, "ctrl+p")
 	view := shown(m)
-	assert.Contains(t, view, "Commands for demo")
-	assert.Contains(t, view, "backup")
-	assert.Contains(t, view, "update to 1.3.0")
-	assert.Contains(t, view, "$ morzer --product=demo backup", "the row under the cursor is spelled out")
+	assert.Contains(t, view, "type a command")
+	assert.Contains(t, view, "›    Back up", "the row Enter does")
+	assert.Contains(t, view, "Update to 1.3.0")
+	assert.Contains(t, view, "$ morzer --product=demo backup", "what the row under the cursor runs is in the detail")
 	press(m, "y")
 	assert.Empty(t, f.handed, "y is a letter of the palette's filter, never a hand-over")
 	press(m, "backspace")
@@ -125,8 +125,8 @@ func TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver(t *testing.T) {
 	require.Len(t, f.reviewed, 1)
 	assert.Equal(t, []string{"update", "--to=1.3.0"}, f.reviewed[0].Args)
 	view = shown(m)
-	assert.Contains(t, view, "create-backup")
-	assert.Contains(t, view, "› Update to 1.3.0  enter", "the command is the review's first button")
+	assert.Contains(t, view, "create-backup", "with no steps to draw, the dry run as printed")
+	assert.Equal(t, "Update to 1.3.0 enter", litOff(m)[0].text, "the command is the review's first button")
 	assert.Empty(t, f.handed)
 
 	next := press(m, "y")
@@ -158,8 +158,8 @@ func TestARefusedOrVoidedReviewRunsNothing(t *testing.T) {
 	assert.Nil(t, press(m, "y"), "a voided review is not confirmed twice")
 	assert.Len(t, f.handed, 1)
 
-	press(m, "ctrl+p")
-	assert.Contains(t, shown(m), "Commands for demo", "ctrl+p reviews again from the palette")
+	drain(m, m.key("ctrl+p"))
+	assertCommandsOnBackUp(t, m)
 }
 
 // A review that could not be made is not one that passed.
@@ -176,14 +176,12 @@ func TestAReviewThatFailedOffersNothingToRun(t *testing.T) {
 	assert.Nil(t, press(m, "y"))
 	assert.Empty(t, f.handed)
 
-	press(m, "ctrl+p")
-	assert.Contains(t, shown(m), "Commands for demo", "ctrl+p reviews again from the palette")
+	drain(m, m.key("ctrl+p"))
+	assertCommandsOnBackUp(t, m)
 }
 
-// While an action is open only the keys that act there are named: the panel
-// keys, refresh and help do nothing until Esc closes it. The console behind
-// the palette is shaded, blank with colour off, so the palette's own footer
-// names its keys.
+// While an action is open only the keys that act there are named: the columns'
+// keys, refresh and help do nothing until Esc closes it.
 func TestTheFooterNamesOnlyTheKeysAnOpenActionTakes(t *testing.T) {
 	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
 	press(m, "ctrl+p")
@@ -191,7 +189,7 @@ func TestTheFooterNamesOnlyTheKeysAnOpenActionTakes(t *testing.T) {
 	for _, inert := range []string{"enter buttons", "/ find", "? keys"} {
 		assert.NotContains(t, shown(m), inert)
 	}
-	assert.Contains(t, shown(m), "esc closes")
+	assert.Contains(t, footer(), "enter review it   tab copy the command   esc back")
 	press(m, "esc")
 	assert.Contains(t, footer(), "? keys")
 }
@@ -236,7 +234,7 @@ func TestAStrayAKeepsAnOpenActionWhereItIs(t *testing.T) {
 			switch tc.pending {
 			case "enter":
 				m.Update(out())
-				assert.Contains(t, shown(m), "Back up  enter", "the dry run still out is shown when it lands")
+				assert.Equal(t, "Back up enter", litOff(m)[0].text, "the dry run still out is shown when it lands")
 			case "y":
 				_, next := m.Update(out())
 				assert.NotNil(t, next, "the check still out starts the run")
@@ -255,7 +253,7 @@ func TestALateAnswerForAClosedActionIsDropped(t *testing.T) {
 	press(m, "ctrl+p")
 	stale.actions = []ConsoleAction{{Label: "rollback to 0.9.0"}}
 	m.Update(stale)
-	assert.NotContains(t, shown(m), "rollback to 0.9.0")
+	assert.NotContains(t, shown(m), "0.9.0")
 }
 
 // The command's outcome is the console's status line, a failure shown as one,
@@ -360,4 +358,13 @@ func TestAConsoleWithNoControllerOffersNoAction(t *testing.T) {
 	for _, r := range m.paletteShown() {
 		assert.NotEqual(t, paletteRun, r.kind, r.label)
 	}
+}
+
+// assertCommandsOnBackUp says the commands are drawn, the light on Back up, with
+// what it runs beside them: where ctrl+p goes from a review that cannot be run.
+func assertCommandsOnBackUp(t *testing.T, m *consoleModel) {
+	t.Helper()
+	require.Len(t, litOff(m), 1)
+	assert.Contains(t, litOff(m)[0].text, "Back up")
+	assert.Contains(t, columnText(m, panePreview), "$ "+backup.Line)
 }

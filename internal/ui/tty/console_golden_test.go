@@ -102,24 +102,51 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 			return m
 		},
 		"review": func(t *testing.T) *consoleModel {
-			m, _ := reviewed(t, ConsoleReview{Plan: "+ [1/2] take the backup\n+ [2/2] verify it\n", Passed: true, Steps: backupPlan})
-			return m
+			return updateReviewed(t)
 		},
 		"run-going": func(t *testing.T) *consoleModel {
-			m, _ := runningConsole(t, backupPlan)
-			emit(t, m, started("take", 0))
+			m := updateReviewed(t)
+			press(m, "y")
+			updateTo(t, m, "start-services")
 			return m
 		},
 		"run-done": func(t *testing.T) *consoleModel {
-			m, _ := runningConsole(t, backupPlan)
-			emit(t, m, started("take", 0), finished("take", 3*time.Second, nil), started("verify", 1), finished("verify", time.Second, nil))
+			m := updateReviewed(t)
+			press(m, "y")
+			updateTo(t, m, "")
 			ended(t, m, `{"ok":true}`, nil)
+			answer(m, panelStatus, demoStatus(), nil)
 			return m
 		},
 		"run-failed": func(t *testing.T) *consoleModel {
+			m := updateReviewed(t)
+			press(m, "y")
+			updateTo(t, m, "start-services")
+			emit(t, m, finished("start-services", 4*time.Second, &domain.Error{Message: "web did not start"}),
+				undone("stage-release"))
+			ended(t, m, `{"ok":false,"error":{"message":"the update failed and was put back","hint":"see morzer logs web"}}`, errors.New("exit status 1"))
+			answer(m, panelStatus, demoStatus(), nil)
+			return m
+		},
+		"quit": func(t *testing.T) *consoleModel {
 			m, _ := runningConsole(t, backupPlan)
-			emit(t, m, started("take", 0))
-			ended(t, m, `{"ok":false,"error":{"message":"the disk is full","hint":"free some space"}}`, errors.New("exit status 1"))
+			emit(t, m, opStarted, started("take", 0))
+			presses(m, "2", "q")
+			return m
+		},
+		"dry-run": func(t *testing.T) *consoleModel {
+			m, _ := reviewed(t, ConsoleReview{Plan: "+ [1/2] take the backup\n+ [2/2] verify it\n", Passed: true, Steps: backupPlan})
+			press(m, "s")
+			return m
+		},
+		"review-refused": func(t *testing.T) *consoleModel {
+			m, _ := reviewed(t, ConsoleReview{Plan: "+ [1/2] take the backup\n\nerror: the lock is held\nhint:  wait for it\n"})
+			return m
+		},
+		"log": func(t *testing.T) *consoleModel {
+			m := goldenDemo(t)
+			presses(m, "2", "l")
+			answer(m, panelLogs, logTail{text: "app-web-1 | starting\napp-web-1 | ready"}, nil)
 			return m
 		},
 		"run-restart": func(t *testing.T) *consoleModel {
@@ -216,11 +243,10 @@ func TestTheConsolesGoldenScreens(t *testing.T) {
 
 // Spec 0086 rows 4 and 12, the author's first note as a property: on every board
 // one thing is lit, by its mark with colour off and by its ground with colour on,
-// on the same cells; none where Enter does nothing, as while a run goes. The
-// palette and the keys are boxes with a cursor of their own until P2, and the
+// on the same cells; none where Enter does nothing, as over the keys and a log. The
 // setup's form lights its own until P3.
 func TestExactlyOneThingIsLit(t *testing.T) {
-	none := map[string]bool{"palette": true, "keys": true, "setup": true, "run-going": true}
+	none := map[string]bool{"keys": true, "log": true, "dry-run": true, "setup": true}
 	for name, board := range goldenBoards(t) {
 		for _, size := range goldenSizes {
 			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
@@ -279,10 +305,10 @@ func litOff(m *consoleModel) []lit {
 // on every button of it: a place goes to its list, a row to its buttons, and a
 // button does what its key does.
 func TestEnterDoesWhatIsLit(t *testing.T) {
-	boxed := map[string]bool{"palette": true, "keys": true, "setup": true}
+	scenes := map[string]bool{"setup": true}
 	for name, board := range goldenBoards(t) {
-		if m := board(t); boxed[name] || m.acting != nil || m.runShown() {
-			continue // a box's buttons: TestTheLightIsOnTheButtonEnterPresses
+		if m := board(t); scenes[name] || m.scene() != sceneNone {
+			continue // a question's buttons: TestTheLightIsOnTheButtonEnterPresses
 		}
 		for _, size := range goldenSizes {
 			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
@@ -299,7 +325,11 @@ func TestEnterDoesWhatIsLit(t *testing.T) {
 				assert.Equal(t, paneTable, m.focused(), "a place goes to its list")
 
 				m, text := open(paneTable, 0)
-				if len(m.listRows(m.listID())) > 0 {
+				if m.nav.view == viewRun {
+					assert.Contains(t, text, m.runPlan().step().name)
+					m.key("enter")
+					assert.Contains(t, litOff(m)[0].text, clean(m.buttons()[0].label), "the run's step goes to its buttons")
+				} else if len(m.listRows(m.listID())) > 0 {
 					row, _ := m.currentRow(m.listID())
 					cell := row.cells[slices.IndexFunc(row.cells, func(c string) bool { return stripped(c) != "" })]
 					assert.Contains(t, text, strings.Fields(stripped(cell))[0])
@@ -332,10 +362,13 @@ func TestTheColumnsStayWhereTheyAre(t *testing.T) {
 		var first *layout
 		for name, board := range goldenBoards(t) {
 			m := board(t)
-			if m.settingUp != nil || m.empty() {
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			if s := m.scene(); m.settingUp != nil || m.empty() || s == sceneLog || !m.placesFit() && s != sceneNone && (s != sceneCommands || size[1] < shortH) {
+				// A log is over the list and the detail, a narrow terminal
+				// gives a question the screen, and a short one too shows what
+				// a command does under it.
 				continue
 			}
-			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 			m.nav.focus = paneTable
 			lay := m.layout()
 			lay.list.h, lay.detail.h, lay.detail.y, lay.strip = 0, 0, 0, rect{} // the line of what runs takes a row

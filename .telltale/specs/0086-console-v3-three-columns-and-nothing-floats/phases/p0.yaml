@@ -128,3 +128,69 @@ entries:
   options:
   - "keep its place: Enter opens the review of a command nobody chose"
   lean: back to the list
+- n: 9
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T03:21:52Z"
+  attempt: 1
+  claim: |-
+    review of #911: a command whose detail does not fit could not be scrolled, as every letter is typed into the filter, J and K among them
+  evidence: internal/ui/tty/palette.go:189-195
+  action: departed
+  proposal: |-
+    ASSUMED: among the commands ctrl+d and ctrl+u scroll the detail a line, as does the wheel over it, and the last row says 'ctrl+d scroll' while there is more; another command's detail starts at its start.
+  options:
+  - "shift and the arrows: not every terminal sends them"
+  lean: ctrl+d
+- n: 10
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T03:21:52Z"
+  attempt: 1
+  claim: |-
+    review of #911: under 110 columns and 20 rows the commands were the list alone, so a command that is only copied was copied without its text or its warning seen
+  evidence: internal/ui/tty/columns.go:78-87
+  action: departed
+  proposal: |-
+    ASSUMED: the commands keep the 7-row strip under them on a terminal shorter than 20 rows too, and a strip with no buttons draws its text whole under its title, no line beside it.
+  options:
+  - |-
+    Enter shows the detail first: one key more for each command on a short terminal
+  lean: the strip
+- n: 11
+  decision: 18
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-23T03:21:52Z"
+  attempt: 1
+  claim: |-
+    review of #911: closing a run whose installation had gone chose that installation again, and with none left crashed the console
+  evidence: internal/ui/tty/runpanel.go:558-574
+  action: departed
+  proposal: |-
+    ASSUMED: closing a run whose installation has gone goes to its view in every installation's scope, and with no installation left to the setup, where the console can set one up; morzer's own place is gone back to all the same.
+  options:
+  - "stay on the ended run: Close does nothing"
+  lean: where there is something to show
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-23T05:57:08Z"
+  attempt: 1
+  claim: |-
+    review of #911: a log is read for an installation that need not be the scope (row 68), so the scope's own check that an installation was replaced under its name did not cover it, and the old one's log was shown as the new one's; the scope line says the reads stay as they are and names internal/ui only
+  evidence: internal/ui/tty/console.go:916-952
+  action: decided
+  proposal: |-
+    ASSUMED: a read keeps the installation its product was named by when it was asked for, by its own status, its summary and every installation's status; where one of them names another since, what was read is dropped, and a log shown, doctor's report and the fleet's rows of the scope are asked for again. A summary that finds another installation under the name connects to it, as a status does (internal/cli/tui.go).
+  options:
+  - |-
+    tie a log to the scope again, as before phase 2: opening one of another installation switches to it
+  lean: check each read
+- n: 13
+  at: "2026-12-23T08:26:11Z"
+  note: |-
+    Beside rows 4 and 61: a check of every installation starts unseen (consoleModel.held), takes neither the screen nor a key, and waits while the commands, a review or a question is open; one that cannot start ends the round and says so in a line and on its row. Below the least size only q and ctrl+c act. What a log's copy says is 'copied the log', not the log.

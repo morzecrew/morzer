@@ -1,0 +1,337 @@
+# telltale: the log of phase 2 of spec 0086: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 86
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-23T01:35:07Z"
+  plan: |-
+    P2 moves the palette, the review, a restore's field, the quit question, a run, the keys and the logs into the columns, and deletes the boxes. One function says what the columns hold in place of the place's own (a scene: commands, review, field, quit, keys, log); layout, drawDetail, buttons, hints, click and wheel ask it, so everything is drawn by the columns' own code.
+    Files, internal/ui/tty: scene.go new (the scenes, which columns are bars: rows 13 to 15; the keys' two columns: row 14); plan.go new (the plan as a list for the review and the run: rows 16, 19); logview.go new (row 21); columns.go (scenes in layout and drawing), console_act.go and review.go (the review's facts and buttons: row 17; the field: row 15), palette.go (row 13; the theme rows go: row 39), console_theme.go (a theme's note is the outcome, not the palette's), runpanel.go (the run as a place and its detail: rows 18, 20), rail.go (the run's place: rows 18, 43), focus.go (keys, click, wheel; h, o and the followed log go), help.go, shell.go (hints, the box functions deleted), detail.go, toolbar.go, view_services.go, needs.go, jump.go (:run), manager.go. Tests in the console_* files, the golden boards with the log, the quit question and the dry run added, and the palette and the keys back in the one-light test (row 51). test/clitest, .github/scripts/acceptance.sh, pages/docs/operating/the-console.md and CHANGELOG.md follow.
+    Not settled by the spec, decided and logged as built:
+    1. What is lit in a run's list: its running, failed or last step, so row 4's one light holds, and Enter goes to the buttons; row 20 keeps the buttons unlit until then.
+    2. Esc on an ended run closes it, as the board's last row says; a going one's goes back as anywhere.
+    3. A check of every installation stays where it was asked; the rows say what each found. Every other run opens its place.
+    4. A command with no review (a check, a verify) never shows a review; one that does not start says so in one.
+    5. Below 110 columns a review is its detail, with the phases as three bars, and p shows the plan in its place (the approved narrow board's key).
+    6. The keys keep their symbols and the mouse under the groups.
+    7. A log is read for its own installation without changing the scope, so Esc is back where it was opened.
+    8. Doctor's report keeps scrolling in its detail (row 26) and has a button that opens it as a log (row 21).
+- n: 2
+  decision: 20
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    while a run goes none of its buttons is lit, and row 4 wants one thing lit that Enter acts on
+  evidence: internal/ui/tty/runplan.go:176-208
+  action: departed
+  proposal: |-
+    ASSUMED: in a run's list the step it is on is the row chosen, lit while the arrows are there: the one running, else the one that failed, else the last done. Enter goes to the buttons, and when the run ends with the arrows in the list they move to its first button.
+  options:
+  - "nothing lit: Enter goes to the buttons from nowhere"
+  lean: the step
+- n: 3
+  decision: 18
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    an ended run's place is closed by Close, and row 6's Esc would only go to the places
+  evidence: internal/ui/tty/runpanel.go:558-572
+  action: departed
+  proposal: |-
+    ASSUMED: Esc from an ended run's list or buttons closes it, and closing goes back to the place it was started from. From the places Esc is row 6's.
+  options:
+  - "Esc goes to the places: two keys more to leave a result that was read"
+  lean: close it
+- n: 4
+  decision: 18
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    checking every installation runs one command after another, and opening on each would take the list of what they found away
+  evidence: internal/ui/tty/runpanel.go:227-231
+  action: departed
+  proposal: |-
+    ASSUMED: a check of every installation stays where it was asked for, its runs' place beside it; every other run opens its place.
+  options:
+  - "open on each: the last one's result is all that is left on the screen"
+  lean: stay
+- n: 5
+  decision: 18
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    the line that names what runs on the machine named the console's own run too, beside its place
+  evidence: internal/ui/tty/jump.go:162-164
+  action: departed
+  proposal: |-
+    ASSUMED: the row above the last does not name the run in place, whose place says it.
+  options:
+  - "both: one thing said twice"
+  lean: the place
+- n: 6
+  decision: 17
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    a check and a verify have no review, and the review was drawn empty while they start
+  evidence: internal/ui/tty/scene.go:47-49
+  action: departed
+  proposal: |-
+    ASSUMED: a command with no review draws none while it starts, the last row saying 'starting'; one that does not start says why in one.
+  options:
+  - an empty review for a moment
+  lean: none
+- n: 7
+  decision: 17
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    below 110 columns the facts have the screen, and the plan has nowhere to be
+  evidence: internal/ui/tty/review.go:132-167
+  action: departed
+  proposal: |-
+    ASSUMED: below 110 columns a review is its detail, with a line for each group, how long it takes and a bar of it, and how many steps run; a button 'Show the plan p' puts the plan in its place, the detail's first line and buttons under it, and 'Show the facts p' brings them back.
+  options:
+  - "the plan under the facts: the buttons scroll away"
+  lean: p
+- n: 8
+  decision: 17
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: a dry run that did not pass, or carries no steps, has no plan to draw
+  evidence: internal/ui/tty/runplan.go:410-434
+  action: departed
+  proposal: |-
+    ASSUMED: a review with no plan to draw shows in the list what the dry run printed, titled 'The dry run', with no 's' beside it where the list shows it already; its detail repeats the error and its hint.
+  options:
+  - an empty list
+  lean: as printed
+- n: 9
+  decision: 17
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    a restore point is not a backup (#855), and a service that is not well before the command starts was said in the review
+  evidence: internal/ui/tty/review.go:285-350
+  action: departed
+  proposal: |-
+    ASSUMED: a review's facts also have 'Keeps', what a restore point keeps, in place of Backup where the plan takes none, and 'Now' for each service that failed. 'Undo' says 'if the migrations can be undone'.
+  options:
+  - "row 17's five alone"
+  lean: both
+- n: 10
+  decision: 19
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    a step the plan did not list has no group in the plan, and one it said had nothing to do may run
+  evidence: internal/ui/tty/runplan.go:64-73
+  action: departed
+  proposal: |-
+    ASSUMED: a step the plan did not list, or said had nothing to do and that ran, goes to the end of Switch or Check where the console knows it for theirs, else of Prepare; one skipped is counted among those with nothing to do.
+  options:
+  - always the last group
+  lean: by what it is
+- n: 11
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    the keys had the symbols and the mouse under them, which row 14 does not mention
+  evidence: internal/ui/tty/scene.go:217-263
+  action: departed
+  proposal: |-
+    ASSUMED: the keys' groups are Move, Do, Read and Anywhere, then the symbols beside their ASCII form, and the mouse; in one column where two of 34 cells do not fit. Every letter is typed there, q among them; the arrows scroll, and ? with nothing typed closes them.
+  options:
+  - "the keys alone: nothing says what a mark means"
+  lean: all
+- n: 12
+  decision: 21
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    a service's log opened from every installation's changed the scope, and a log's newest lines are at its end
+  evidence: internal/ui/tty/logview.go:41-57
+  action: departed
+  proposal: |-
+    ASSUMED: a log is read for its own installation, the scope left as it is; a service's and a run's open at their end and stay there until scrolled, a dry run and doctor's report at their start. A digit, d, :, ctrl+p and ? close it and do what they do, but over a review.
+  options:
+  - "make the installation the scope: Esc is not where it was opened"
+  lean: the scope stays
+- n: 13
+  decision: 21
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    row 26 has doctor's report scroll in its detail, and row 21 reads it in the log view
+  evidence: internal/ui/tty/toolbar.go:225-227
+  action: departed
+  proposal: |-
+    ASSUMED: doctor's report scrolls in its row's detail, and a button there, 'Read it in full', opens it as a log, which can be searched and copied.
+  options:
+  - the detail alone
+  lean: both
+- n: 14
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:09:56Z"
+  attempt: 1
+  claim: |-
+    the board draws the commands' filter after a '›', which row 4 keeps for what is lit
+  evidence: internal/ui/tty/columns.go:218-223
+  action: departed
+  proposal: |-
+    ASSUMED: the filter line of the commands and of the keys starts with '/', as every other filter does, and says what to type while it is empty. A click outside the list closes the commands.
+  options:
+  - |-
+    '›' as on the board: two things on the screen start with the mark of the lit one
+  lean: "'/'"
+- n: 15
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:30Z"
+  attempt: 1
+  claim: |-
+    in a review the arrows are on the buttons, where row 5 has up and down scroll the detail, and the plan beside it is what is long
+  evidence: internal/ui/tty/console_act.go:421-435
+  action: departed
+  proposal: |-
+    ASSUMED: in a review up and down scroll the plan, as on its approved board, and J and K the detail; where the detail does not fit the last row says so. Below 110 columns, with the detail alone, up and down scroll it.
+  options:
+  - "up and down scroll the detail: a long plan is read with the wheel alone"
+  lean: the plan
+- n: 16
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-23T02:40:30Z"
+  attempt: 1
+  claim: |-
+    at 45% of the height a restore's question hid the field it asks for on a 120x24 terminal, and no key scrolls a question
+  evidence: internal/ui/tty/columns.go:82-89
+  action: departed
+  proposal: |-
+    ASSUMED: with the detail under the list, a restore's question and whether to quit take the height their text needs, 45% at least; the id to type and its field come first in it.
+  options:
+  - |-
+    scroll the question: every letter is typed, so the arrows and the wheel alone could
+  lean: the height it needs
+- n: 17
+  decision: 20
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:30Z"
+  attempt: 1
+  claim: |-
+    after an update of morzer itself, what to do next is to restart into it (spec 0085 5.8), and row 20 puts Close first
+  evidence: internal/ui/tty/manager.go:271-285
+  action: departed
+  proposal: |-
+    ASSUMED: after a self-update the first button is 'Restart into <v>', and 'Later esc' closes in place of Close.
+  options:
+  - "Close first: the console goes on as the version before"
+  lean: restart
+- n: 18
+  decision: 20
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:31Z"
+  attempt: 1
+  claim: |-
+    row 20 names the first button of an ended run and not the others, nor what a run's detail says where the journal has no times
+  evidence: internal/ui/tty/runpanel.go:565-591
+  action: departed
+  proposal: |-
+    ASSUMED: a run that did what it was asked also has 'Roll back to <v> z' where a release was kept, 'Read the log l' and 'Copy the log y'; one that failed 'Copy the error y' and 'Close esc'. Its bar is of time where the journal has every step left, else of the plan's steps finished. What a failure put back is said by the number of steps undone.
+  options:
+  - "the first button alone: the log of a run that worked is not read"
+  lean: all of them
+- n: 19
+  decision: 19
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:31Z"
+  attempt: 1
+  claim: |-
+    a planned step may be skipped, or undone after a failure, and one that fails or goes on says something of itself; row 19 has no word for either and keeps each step on its row
+  evidence: internal/ui/tty/runplan.go:221-250
+  action: departed
+  proposal: |-
+    ASSUMED: a planned step that is skipped keeps its row and says 'nothing to do', one undone has '↺' and 'undone', and the one running says how long it has gone of what it took last time. What a step says of itself, its progress or its error, is in the detail, never a line under it.
+  options:
+  - "a line under the step: every step after it moves"
+  lean: the detail
+- n: 20
+  decision: 18
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:31Z"
+  attempt: 1
+  claim: |-
+    a command can be started while an ended one's place is still there, and there is one place for both
+  evidence: internal/ui/tty/runpanel.go:217-229
+  action: departed
+  proposal: |-
+    ASSUMED: a command that starts takes an ended one's place; closing it goes back to where the first was started from, if it was started on that place.
+  options:
+  - "a place for each: they gather until each is closed"
+  lean: one place
+- n: 21
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:31Z"
+  attempt: 1
+  claim: |-
+    row 5 has ← from the first button go back to the list, which a question holds out of reach
+  evidence: internal/ui/tty/scene.go:110-136
+  action: departed
+  proposal: |-
+    ASSUMED: in a question the arrows and tab go round its buttons, from the last to the first.
+  options:
+  - stop at the ends
+  lean: go round
+- n: 22
+  at: "2026-12-23T02:40:31Z"
+  note: |-
+    Beside p2#9: a review that passed also says 'Nothing has run yet. The command checks all of this again when it starts.' Beside p2#11: below 110 columns the keys take the screen. Beside p2#12: ← → do nothing in a log, whose list and detail are one column, and a dry run read over a review has the places as bars. On row 18: the run's row in Activity opens it by its button, 'Open the run', which has no letter; o is All installations' alone. The palette and Activity both reach the run, and :run does. The reviewer's 25th line names .claude/CLAUDE.md and .claude/settings.json, which are in nobody's commit.
+- n: 23
+  at: "2026-12-23T02:40:31Z"
+  note: |-
+    On §9: of spec 0085's rows this phase replaces the layout of 9, 14 to 16, 20 to 24, 41, 46, 48, 52 to 55, 57, 69 and 71: the palette, the review, the run and its log are no longer boxes. What they say of the commands, their review, sudo, the lock and the run's files stands.
+- n: 24
+  at: "2026-12-23T02:40:45Z"
+  note: |-
+    Corrects note 23, whose list of spec 0085's rows was not read from the rows. This phase replaces the drawing in: 9 (the review's buttons), 14 to 16 (the run panel, its buttons, hiding it), 20 (what is behind a box: a column out of reach now), 21 (the palette's, the review's and the panel's mouse), 54 (what the palette says of the last copy), 61 (the lit button of the review, the panel, its log and its question), 69 and 71 (where the panel's parts and a box's buttons fit), and 107's 'panel'. 41 stands: a command with no steps is one step, in the run's list. The others design §9 names were phase 1's or are phase 3's.
+- n: 25
+  at: "2026-12-23T02:43:46Z"
+  review: |-
+    25 findings: 8 fixed (1, 2, 3 with p2#15, 10, 12, 13, 14, 16; the first also p2#16), 6 logged (p2#17-21), 10 already logged (p2#2-5, 7-9, 11, 12), 1 names files no commit has (25)

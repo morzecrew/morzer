@@ -67,7 +67,7 @@ func TestAReadSaysWhenOnlyWhenItIsLate(t *testing.T) {
 		{Name: "app", Container: "demo-app-1", State: "running"}}}, nil)
 	m.key("2")
 	m.key("l")
-	answer(m, panelLogs, logTail{service: "app", text: "up"}, nil)
+	answer(m, panelLogs, logTail{text: "up"}, nil)
 	assert.Contains(t, shown(m), "read at 12:31:08")
 	m.now = func() time.Time { return consoleClock.Add(time.Minute) }
 	assert.Contains(t, shown(m), "read at 12:31:08", "a log read on request does not grow late")
@@ -127,7 +127,7 @@ func TestOneServicesLogDropsItsOwnPrefix(t *testing.T) {
 		{Name: "killswitch", Container: "demo-killswitch-1", State: "running"}}}, nil)
 	m.key("2")
 	m.key("l")
-	answer(m, panelLogs, logTail{service: "killswitch", text: "killswitch-1  | killswitch: on\nkillswitch-1  | done\n"}, nil)
-	assert.Contains(t, previewText(m), "killswitch: on done")
-	assert.NotContains(t, previewText(m), "killswitch-1 |")
+	answer(m, panelLogs, logTail{text: "killswitch-1  | killswitch: on\nkillswitch-1  | done\n"}, nil)
+	assert.Regexp(t, `│  killswitch: on +\n`, shown(m))
+	assert.NotContains(t, shown(m), "killswitch-1  |")
 }
