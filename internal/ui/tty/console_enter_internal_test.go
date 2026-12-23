@@ -254,6 +254,18 @@ func TestAReadDoesNotMoveTheLightToAnotherButton(t *testing.T) {
 		answer(m, panelStatus, one, nil)
 		assert.Equal(t, paneTable, m.focused(), "Check for updates was not chosen")
 	})
+	t.Run("another row has the same button", func(t *testing.T) {
+		both := running
+		both.Services = []ports.ServiceState{svcUp, {Name: "worker", Container: "app-worker-1", State: "running", Health: ports.HealthHealthy}}
+		m := overviewWith(t, acts, both)
+		presses(m, "2", "enter")
+		require.Contains(t, litOff(m)[0].text, "Restart web")
+		one := running
+		one.Services = both.Services[1:]
+		answer(m, panelStatus, one, nil)
+		require.Contains(t, buttonsOf(m), "Restart worker  R")
+		assert.Equal(t, paneTable, m.focused(), "worker was not chosen")
+	})
 	t.Run("a log's service is gone", func(t *testing.T) {
 		up := running
 		up.Services = []ports.ServiceState{svcUp}
