@@ -1012,7 +1012,11 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 	lay := m.layout()
 	switch m.scene() {
 	case sceneCommands:
-		m.acting.cursor = max(0, min(len(m.paletteShown())-1, m.acting.cursor+step/3))
+		if lay.detail.contains(at.X, at.Y) {
+			m.scrollPreview(step)
+			return
+		}
+		m.acting.cursor, m.acting.text = max(0, min(len(m.paletteShown())-1, m.acting.cursor+step/3)), 0
 		return
 	case sceneKeys:
 		m.nav.helpAt += step

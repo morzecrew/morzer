@@ -75,7 +75,7 @@ func (m *consoleModel) layout() layout {
 	case !m.placesFit() && focus == panePreview && (scene != sceneReview || !m.acting.plan):
 		// The whole detail, in the list's place.
 		l.detail = area
-	case !m.placesFit() && m.height < shortH:
+	case !m.placesFit() && m.height < shortH && scene != sceneCommands:
 		l.list = area
 	default:
 		h := stripH
@@ -439,6 +439,8 @@ type drawnDetail struct {
 	rows int
 	// first is which of the row's buttons the first one drawn is.
 	first int
+	// more says there is text below what is drawn.
+	more bool
 }
 
 // detailText is the detail's text under its title, each line wrapped to width:
@@ -470,19 +472,17 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 		room = max(0, room-1)
 	}
 	if strip {
+		text = slices.DeleteFunc(text, func(l string) bool { return strings.TrimSpace(stripped(l)) == "" })
+	}
+	if strip && len(grid) > 0 {
 		// Its title with its first line beside it, then its buttons.
 		first := ""
-		if i := slices.IndexFunc(text, func(l string) bool { return strings.TrimSpace(stripped(l)) != "" }); i >= 0 {
-			first = strings.Join(strings.Fields(stripped(text[i])), " ")
+		if len(text) > 0 {
+			first = strings.Join(strings.Fields(stripped(text[0])), " ")
 		}
 		lines = append(lines, "  "+p.Bold(title)+"   "+p.Secondary(ui.Truncate(first, max(0, inner-ui.Width(title)-3), g.more)), "")
 		room--
-		if len(grid) > 0 {
-			text = nil
-		} else {
-			// Nothing to press: the rest of it, as what a command runs.
-			text = slices.DeleteFunc(text[min(1, len(text)):], func(l string) bool { return strings.TrimSpace(stripped(l)) == "" })
-		}
+		text = nil
 	} else {
 		lines = append(lines, m.sides("  "+p.Bold(title), right, r.w))
 	}
@@ -510,7 +510,7 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 		}
 	}
 	rows := max(0, room-len(grid)-gap)
-	shown := text
+	shown, more := text, false
 	if rows == 0 {
 		shown, gap = nil, 0
 	} else if len(text) > rows {
@@ -518,7 +518,8 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 		rows = max(0, rows-1)
 		from := max(0, min(*m.textAt(), len(text)-rows))
 		shown = append(slices.Clone(text[from:from+rows]), "")
-		if left := len(text) - from - rows; left > 0 {
+		left := len(text) - from - rows
+		if more = left > 0; more {
 			shown[rows] = p.Secondary(pluralise(left, "more line", "more lines"))
 		} else {
 			shown[rows] = p.Secondary("the end")
@@ -544,7 +545,7 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 			}
 		}
 	}
-	out := drawnDetail{rows: rows, drawnBox: drawnBox{at: r, lines: m.fit(lines, r.w, r.h)}}
+	out := drawnDetail{rows: rows, more: more, drawnBox: drawnBox{at: r, lines: m.fit(lines, r.w, r.h)}}
 	for i, s := range spans {
 		if s[0] >= 0 && s[0] < len(grid) {
 			if len(out.buttons) == 0 {

@@ -163,6 +163,11 @@ func (m *consoleModel) paletteShown() []paletteRow {
 func (m *consoleModel) paletteKey(k string) tea.Cmd {
 	a := m.acting
 	rows := m.paletteShown()
+	defer func(was int) {
+		if a.cursor != was {
+			a.text = 0
+		}
+	}(a.cursor)
 	switch k {
 	case "ctrl+c":
 		return m.quit()
@@ -180,6 +185,13 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 		return nil
 	case "pgdown":
 		a.cursor = max(0, min(len(rows)-1, a.cursor+m.height/2))
+		return nil
+	case "ctrl+d":
+		// Every letter is typed, J and K among them.
+		m.scrollPreview(1)
+		return nil
+	case "ctrl+u":
+		m.scrollPreview(-1)
 		return nil
 	case "tab":
 		if a.cursor < len(rows) && rows[a.cursor].line != "" {
@@ -202,7 +214,7 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 		}
 	}
 	if typed, ok := typeInto(a.typed, k); ok {
-		a.typed, a.cursor = typed, 0
+		a.typed, a.cursor, a.text = typed, 0, 0
 	}
 	return nil
 }

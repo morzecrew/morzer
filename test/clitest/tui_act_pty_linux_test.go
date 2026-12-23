@@ -23,6 +23,10 @@ import (
 	"github.com/morzecrew/morzer/test/clitest"
 )
 
+// reviewPassed is said of a review only once its dry run passed: until then y
+// runs nothing.
+const reviewPassed = "Nothing has run yet."
+
 // The whole flow at a terminal (spec 0085 §5.4): an action chosen, reviewed
 // with the command's own dry run, confirmed, and run in place, its steps drawn
 // in the console, which keeps the terminal. The command it ran is journalled
@@ -39,7 +43,7 @@ func TestTheConsoleRunsAnActionInPlaceAsTyped(t *testing.T) {
 	// itself is never written whole.
 	c.waitForNew(t, "Takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "Cancel", "enter")
+	c.waitForNew(t, reviewPassed)
 
 	c.press(t, "y")
 	// Its title is drawn over the review's, only the cells that differ.
@@ -69,7 +73,7 @@ func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "Takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "Cancel", "enter")
+	c.waitForNew(t, reviewPassed)
 	release, err := lock.New(domain.PathsUnder(r.Root, "demo").LockDir()).Acquire(context.Background(), "deployment",
 		ports.LockOptions{Owner: ports.LockOwner{PID: os.Getpid(), OperationID: "op-held", Type: "update"}})
 	require.NoError(t, err)
@@ -80,7 +84,7 @@ func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "Takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "Cancel", "enter")
+	c.waitForNew(t, reviewPassed)
 	c.press(t, "y")
 	c.waitForNew(t, "failed after", "the deployment lock is held")
 	c.press(t, "\x1b")
@@ -178,7 +182,7 @@ func running(t *testing.T, c *consoleRun) int {
 	c.press(t, "\x10") // ctrl+p
 	c.waitForNew(t, "Takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "Cancel", "enter")
+	c.waitForNew(t, reviewPassed)
 	c.press(t, "y")
 	c.waitForNew(t, "Go anywhere meanwhile.")
 	var children []int

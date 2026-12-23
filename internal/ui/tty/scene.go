@@ -113,6 +113,10 @@ func (m *consoleModel) askKey(k string) (tea.Cmd, bool) {
 	bs, at := m.buttons(), m.litButton()
 	switch k {
 	case "tab", "right", "shift+tab", "left":
+		if at < 0 && m.scene() == sceneField {
+			// Nothing typed lights nothing, and its Cancel is still reached.
+			at = m.buttonAt()
+		}
 		if at < 0 {
 			return nil, true
 		}
@@ -151,7 +155,7 @@ func (m *consoleModel) lightAt() *int {
 // textAt is how far the detail drawn is scrolled, or the log over it.
 func (m *consoleModel) textAt() *int {
 	switch m.scene() {
-	case sceneReview, sceneField:
+	case sceneCommands, sceneReview, sceneField:
 		return &m.acting.text
 	case sceneLog:
 		return &m.nav.log.scroll

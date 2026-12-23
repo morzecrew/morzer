@@ -15,10 +15,10 @@
      Activity                                                                5
      Fleet                                                                   6
 ────────────────────────────────────────────────────────────────────────────────
-  Back up   You see the plan before anything runs.
-
+  Back up
   You see the plan before anything runs.
   $ morzer --product=demo backup
+
 
 
   ↑↓ row   enter review it   tab copy the command   esc back

@@ -155,8 +155,11 @@ func (m *consoleModel) logCopy() string {
 	case logDryRun:
 		return m.acting.review.Plan
 	case logService:
-		tail, _ := m.logRead(v)
-		return tail.text
+		if tail, ok := m.logRead(v); ok {
+			return tail.text
+		}
+		// Another service's, kept while this one's is read.
+		return ""
 	}
 	_, _, lines := m.logText(1 << 10)
 	return stripped(strings.Join(lines, "\n"))
@@ -221,7 +224,9 @@ func (m *consoleModel) logKey(k string) tea.Cmd {
 	case matches(k, km.prevMatch):
 		m.jumpMatch(-1)
 	case matches(k, km.copy):
-		return m.copyLine(m.logCopy())
+		if text := m.logCopy(); text != "" {
+			return m.copyLine(text)
+		}
 	case matches(k, km.refresh), matches(k, km.logs) && m.nav.log.kind == logService:
 		if m.nav.log.kind == logDoctor {
 			return m.requestOf(m.nav.log.product, panelDoctor)

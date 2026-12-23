@@ -219,6 +219,9 @@ type observation struct {
 	// commands had been handed the terminal when it was asked for.
 	bound time.Duration
 	asked int
+	// dropped says the installation it is read from has been replaced by
+	// another of its name since.
+	dropped bool
 }
 
 type panelKey struct {
@@ -830,9 +833,10 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case panelMsg:
 		delete(m.slots, msg.slot)
 		o := m.observation(msg.key)
-		o.pending = false
+		dropped := o.dropped
+		o.pending, o.dropped = false, false
 		machine := msg.key.product == ""
-		current := machine || msg.gen == m.gen || m.heldRead(msg.key) || m.logOf(msg.key)
+		current := machine || msg.gen == m.gen || !dropped && (m.heldRead(msg.key) || m.logOf(msg.key))
 		if !current || o.asked != m.handovers {
 			// Read for an installation no longer selected, under a
 			// cancelled context, or before a command the console
@@ -842,9 +846,9 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if o.value == nil && o.err == nil {
 				o.tried = time.Time{}
 			}
-			if current && onRequest(msg.key.panel) && (msg.key.product == m.selected || m.logOf(msg.key)) {
-				// Asked for, and only stale: asked again now its slot
-				// is free, as no tick reads it.
+			if current && onRequest(msg.key.panel) && msg.key.product == m.selected || m.logOf(msg.key) {
+				// Asked for, and only stale, or the log shown: asked again
+				// now its slot is free, as no tick reads it.
 				return m, m.requestOf(msg.key.product, msg.key.panel)
 			}
 			return m, nil
@@ -888,7 +892,7 @@ func (m *consoleModel) sameInstallation(product, id string) {
 			case o.pending:
 				// A read still out keeps its place, so it is not asked
 				// twice; the new gen discards it on landing.
-				m.panels[k] = &observation{pending: true, slot: o.slot, bound: o.bound}
+				m.panels[k] = &observation{pending: true, slot: o.slot, bound: o.bound, dropped: true}
 			default:
 				delete(m.panels, k)
 			}

@@ -71,7 +71,7 @@ func TestSetupHandsInitTheTerminalAndOpensOnWhatItMade(t *testing.T) {
 	c.press(t, "demo.example\r")
 	c.waitForNew(t, "an age public key I have")
 	c.press(t, down+"\r")
-	c.waitForNew(t, "Review: set up demo", "Cancel")
+	c.waitForNew(t, "Review: set up demo", reviewPassed)
 	require.Equal(t, before, treeOf(t, r.Root), "setup wrote before its review was answered")
 
 	c.press(t, "y")
@@ -110,7 +110,7 @@ func TestSetupHandsImportTheTerminalAndOpensOnWhatItMade(t *testing.T) {
 	c.press(t, export+"\r")
 	c.waitForNew(t, "Recovery identity")
 	c.press(t, identity+"\r")
-	c.waitForNew(t, "Review: rebuild from demo.export", "enter")
+	c.waitForNew(t, "Review: rebuild from demo.export", reviewPassed)
 
 	c.press(t, "y")
 	c.waitForNew(t, "Press Enter to return to the console.")

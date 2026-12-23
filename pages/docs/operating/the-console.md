@@ -223,6 +223,7 @@ the newest backup), and the command it runs, whole, starting with the console's 
 `--root` and `--config` or `--product`. A key at a row's right is the button's that
 does the same. `Enter` or a click does the row, and a click outside the list closes
 it. `Tab` copies the command, through the terminal's clipboard where it allows that.
+Where all of that does not fit, `Ctrl+D` and `Ctrl+U`, or the wheel over it, scroll it.
 
 The console runs a backup, a restart of one service, an update to a newer
 release the installation already holds, a rollback to an older one it kept, a

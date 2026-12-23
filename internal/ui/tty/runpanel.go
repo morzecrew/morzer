@@ -557,9 +557,18 @@ func (m *consoleModel) openRun() tea.Cmd {
 
 // closeRun takes an ended run's place away, and goes back to where it was started.
 func (m *consoleModel) closeRun() tea.Cmd {
-	from := m.run.from
+	to := m.run.from
+	if !slices.Contains(m.products(), to.product) {
+		// Every installation's, or its installation went meanwhile.
+		to.product = m.selected
+	}
 	m.run = nil
-	return m.goTo(from)
+	m.setView(viewOverview)
+	if m.noInstallation() && m.canSetUp() && !scopeless(to.view) {
+		// Nothing left to go back to: what the console opens on then.
+		to = place{setup: true}
+	}
+	return m.goTo(to)
 }
 
 // runButtons are those of the run's place (row 20): what is first is what Enter

@@ -170,8 +170,8 @@ func (m *consoleModel) hintsNow(say func(keys, what string)) {
 // draws.
 func (m *consoleModel) detailLonger() bool {
 	lay := m.layout()
-	return m.placesFit() && lay.list.w > 0 && lay.detail.w > 0 &&
-		*m.textAt()+m.paneRows(panePreview) < len(m.detailText(m.textWidth()))
+	// Without the places, Enter opens the whole detail, but on a command.
+	return (m.placesFit() || m.scene() == sceneCommands) && lay.list.w > 0 && lay.detail.w > 0 && m.drawDetail(lay.detail).more
 }
 
 // hints is the last row: the keys that work now and their verbs, from the same
@@ -226,7 +226,10 @@ func (m *consoleModel) hints() string {
 				}
 			}
 			say("enter", what)
-			if rows[a.cursor].line != "" {
+			if m.detailLonger() {
+				say("ctrl+d", "scroll")
+			}
+			if r := rows[a.cursor]; r.line != "" && r.kind != paletteCopy {
 				say("tab", "copy the command")
 			}
 		}

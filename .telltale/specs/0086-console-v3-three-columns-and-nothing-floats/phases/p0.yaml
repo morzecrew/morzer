@@ -128,3 +128,49 @@ entries:
   options:
   - "keep its place: Enter opens the review of a command nobody chose"
   lean: back to the list
+- n: 9
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T03:21:52Z"
+  attempt: 1
+  claim: |-
+    review of #911: a command whose detail does not fit could not be scrolled, as every letter is typed into the filter, J and K among them
+  evidence: internal/ui/tty/palette.go:189-195
+  action: departed
+  proposal: |-
+    ASSUMED: among the commands ctrl+d and ctrl+u scroll the detail a line, as does the wheel over it, and the last row says 'ctrl+d scroll' while there is more; another command's detail starts at its start.
+  options:
+  - "shift and the arrows: not every terminal sends them"
+  lean: ctrl+d
+- n: 10
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T03:21:52Z"
+  attempt: 1
+  claim: |-
+    review of #911: under 110 columns and 20 rows the commands were the list alone, so a command that is only copied was copied without its text or its warning seen
+  evidence: internal/ui/tty/columns.go:78-87
+  action: departed
+  proposal: |-
+    ASSUMED: the commands keep the 7-row strip under them on a terminal shorter than 20 rows too, and a strip with no buttons draws its text whole under its title, no line beside it.
+  options:
+  - |-
+    Enter shows the detail first: one key more for each command on a short terminal
+  lean: the strip
+- n: 11
+  decision: 18
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-23T03:21:52Z"
+  attempt: 1
+  claim: |-
+    review of #911: closing a run whose installation had gone chose that installation again, and with none left crashed the console
+  evidence: internal/ui/tty/runpanel.go:558-574
+  action: departed
+  proposal: |-
+    ASSUMED: closing a run whose installation has gone goes to its view in every installation's scope, and with no installation left to the setup, where the console can set one up; morzer's own place is gone back to all the same.
+  options:
+  - "stay on the ended run: Close does nothing"
+  lean: where there is something to show

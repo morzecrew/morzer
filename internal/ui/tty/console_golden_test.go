@@ -363,9 +363,10 @@ func TestTheColumnsStayWhereTheyAre(t *testing.T) {
 		for name, board := range goldenBoards(t) {
 			m := board(t)
 			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-			if s := m.scene(); m.settingUp != nil || m.empty() || s == sceneLog || !m.placesFit() && s != sceneNone && s != sceneCommands {
-				// A log is over the list and the detail, and a narrow
-				// terminal gives a question the screen.
+			if s := m.scene(); m.settingUp != nil || m.empty() || s == sceneLog || !m.placesFit() && s != sceneNone && (s != sceneCommands || size[1] < shortH) {
+				// A log is over the list and the detail, a narrow terminal
+				// gives a question the screen, and a short one too shows what
+				// a command does under it.
 				continue
 			}
 			m.nav.focus = paneTable

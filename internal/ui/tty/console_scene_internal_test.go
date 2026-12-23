@@ -365,3 +365,137 @@ func TestNoConsoleOpensOnARunItDoesNotHave(t *testing.T) {
 	m.resume("demo/" + jumpAliases[viewRun])
 	assert.Equal(t, viewOverview, m.nav.view)
 }
+
+// Closing a run whose installation has gone goes where there is something to show:
+// every installation, or with none left the setup.
+func TestClosingARunWhoseInstallationWentGoesSomewhere(t *testing.T) {
+	for name, tc := range map[string]struct {
+		left  []string
+		setup bool
+	}{"others are left": {left: []string{"alpha", "beta"}}, "none is": {}, "none is, and it can set one up": {setup: true}} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := runningConsole(t, backupPlan)
+			if tc.setup {
+				m.setup = (&fakeSetup{}).setup()
+			}
+			listed(m, entries(tc.left...), nil)
+			ended(t, m, `{"ok":true}`, nil)
+			require.Equal(t, viewRun, m.nav.view)
+			press(m, "esc")
+			assert.Nil(t, m.run)
+			assert.NotEqual(t, viewRun, m.nav.view)
+			assert.Empty(t, m.selected, "not the one that went")
+			assert.NotPanics(t, func() { shown(m) })
+			assert.Equal(t, tc.setup, m.settingUp != nil)
+		})
+	}
+}
+
+// y copies the log shown, and nothing while it is still read.
+func TestOnlyTheLogShownIsCopied(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("demo"), nil)
+	m.readServiceLog("demo", "web")
+	answer(m, panelLogs, logTail{service: "web", text: "from web"}, nil)
+	assert.Equal(t, tea.SetClipboard("from web")(), m.key("y")())
+	m.readServiceLog("demo", "db")
+	assert.Nil(t, m.key("y"))
+	answer(m, panelLogs, nil, errors.New("no"))
+	assert.Nil(t, m.key("y"))
+}
+
+// A log read for an installation since replaced by another of its name is dropped,
+// and the one shown is read again.
+func TestALogOfAReplacedInstallationIsReadAgain(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_1"}, nil)
+	m.readServiceLog("demo", "web")
+	k := panelKey{"demo", panelLogs}
+	slot, gen := m.observation(k).slot, m.gen
+	m.readPanel(panelStatus)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_2"}, nil)
+	_, cmd := m.Update(panelMsg{slot: slot, key: k, gen: gen, value: logTail{service: "web", text: "the old one's"}, at: consoleClock})
+	assert.NotContains(t, shown(m), "the old one's")
+	require.NotNil(t, cmd, "asked again")
+	answer(m, panelLogs, logTail{service: "web", text: "the new one's"}, nil)
+	assert.Contains(t, shown(m), "the new one's")
+}
+
+// With nothing typed the arrows still reach Cancel, and Enter there cancels.
+func TestAnEmptyFieldsCancelIsReached(t *testing.T) {
+	for _, k := range []string{"tab", "right", "left"} {
+		m := demoBackups(t, &fakeAct{actions: []ConsoleAction{restoreAct}})
+		drain(m, m.key("e"))
+		press(m, "enter")
+		require.Equal(t, sceneField, m.scene(), "Enter reviews nothing")
+		presses(m, k, "enter")
+		assert.Equal(t, sceneNone, m.scene(), k)
+	}
+}
+
+// What a command does, costs and runs is read whole at every size: scrolled where
+// it does not fit, by a key the last row names or the wheel over it.
+func TestACommandIsReadWholeAtEverySize(t *testing.T) {
+	long := ConsoleAction{Label: "restart every service", CopyOnly: true, Args: []string{"restart"},
+		Does: "restarts " + strings.Repeat("a-service, ", 200) + "in turn", Line: "morzer --product=demo restart --the-end"}
+	for _, size := range [][2]int{{170, 24}, {120, 24}, {110, 20}, {100, 24}, {80, 24}, {60, 20}, {60, 16}} {
+		for _, by := range []string{"ctrl+d", "wheel"} {
+			m := overviewWith(t, &fakeAct{actions: []ConsoleAction{long, backup}}, demoStatus())
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			drain(m, m.key("ctrl+p"))
+			typed(m, "every service")
+			require.Contains(t, shown(m), "more line", "%v", size)
+			assert.Contains(t, stripped(m.hints()), "ctrl+d scroll", "%v", size)
+			at := m.layout().detail
+			for range 80 {
+				if by == "wheel" {
+					wheel(m, at.x+2, at.y+2, tea.MouseWheelDown)
+				} else {
+					m.key("ctrl+d")
+				}
+				shown(m)
+			}
+			assert.Contains(t, shown(m), "--the-end", "%v by %s", size, by)
+			assert.NotContains(t, stripped(m.hints()), "ctrl+d", "%v: at its end", size)
+			end := *m.textAt()
+			m.key("ctrl+u")
+			assert.Equal(t, end-1, *m.textAt())
+			m.key("backspace")
+			assert.Zero(t, *m.textAt(), "what is typed starts at its start")
+		}
+	}
+}
+
+// Another command's detail starts at its start, reached by a key or the wheel, and
+// one that can only be copied names one key for it.
+func TestAnotherCommandsDetailStartsAtItsStart(t *testing.T) {
+	stop := ConsoleAction{Label: "stop", CopyOnly: true, Args: []string{"stop"}, Line: "morzer stop"}
+	m := overviewWith(t, &fakeAct{actions: []ConsoleAction{stop, backup}}, demoStatus())
+	drain(m, m.key("ctrl+p"))
+	assert.Equal(t, 1, strings.Count(stripped(m.hints()), "copy the command"))
+	list := m.layout().list
+	for name, move := range map[string]func(){
+		"a key":     func() { m.key("down") },
+		"the wheel": func() { wheel(m, list.x+2, list.y+4, tea.MouseWheelDown) },
+	} {
+		m.acting.cursor, m.acting.text = 0, 3
+		move()
+		require.Equal(t, 1, m.acting.cursor, name)
+		assert.Zero(t, m.acting.text, name)
+	}
+	assert.Contains(t, stripped(m.hints()), "tab copy the command")
+}
+
+// morzer's own place is there with no installation, so a run started on it goes
+// back to it.
+func TestMorzersOwnRunGoesBackToItsPlace(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	m.setup = (&fakeSetup{}).setup()
+	m.run.from = place{view: viewMorzer}
+	listed(m, nil, nil)
+	ended(t, m, `{"ok":true}`, nil)
+	press(m, "esc")
+	assert.Equal(t, viewMorzer, m.nav.view)
+	assert.Nil(t, m.settingUp)
+}
