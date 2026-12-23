@@ -143,7 +143,8 @@ func (m *consoleModel) choose(product string) tea.Cmd {
 			n.focus = focus
 		}
 	}
-	if n.focus == panePreview {
+	if n.focus == panePreview && !scopeless(n.view) {
+		// Its rows are another scope's now; the setup's and morzer's are not.
 		n.focus = paneTable
 	}
 	// Its Overview opens where it needs a look (row 8).

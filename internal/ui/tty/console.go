@@ -827,7 +827,10 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if !m.chosen && len(m.entries) == 1 {
 			// The only one is the scope; of several, every one is (p1#4).
+			// Nobody chose it: how the last command ended is still said.
+			outcome, ok := m.outcome, m.outcomeOK
 			cmds = append(cmds, m.selectProduct(m.entries[0].Product))
+			m.outcome, m.outcomeOK = outcome, ok
 		}
 		if l := m.nav.list(int(viewOverview)); l.key == "" {
 			// A list not yet moved starts on the installation previewed,

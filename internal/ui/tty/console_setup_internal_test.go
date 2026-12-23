@@ -186,6 +186,9 @@ func TestAMachineWithNoInstallationOpensSetup(t *testing.T) {
 	assert.Equal(t, "demo", m.selected, "the console opens on the installation made")
 	require.NotNil(t, m.acting, "with its commands, among them what is left to do")
 	assert.Contains(t, columnText(m, paneTable), "set up demo finished", "said above the list, under the palette")
+	press(m, "esc")
+	land(m, m.openSetup())
+	assert.Equal(t, "kind", m.question().key, "the next one is asked from the start")
 }
 
 // An installation that was there before is not the one a setup made: with
@@ -279,10 +282,47 @@ func TestSetupKeepsItsAnswersUntilItIsDone(t *testing.T) {
 	require.Len(t, f.reviewed, 2, "nothing is left to ask")
 	press(m, "y")
 	_, again := m.Update(handedBackMsg{label: "set up demo", err: assert.AnError})
-	land(m, again)
+	send(m, inventoryMsg{slot: m.inventory.slot, entries: entries("other"), at: consoleClock})
+	assert.Equal(t, viewSetup, m.nav.view, "it made nothing, whatever is listed next")
 	assert.Equal(t, "recovery", m.question().key, "a command that failed does too")
 	assert.Equal(t, "demo", m.settingUp.fields.product)
 	assert.Contains(t, shown(m), "set up demo did not run")
+	land(m, again)
+	assert.Equal(t, viewSetup, m.nav.view)
+
+	press(m, "esc")
+	press(m, "enter")
+	assert.Equal(t, "Go without one enter", litOff(m)[0].text, "from the list too, the light is on its answer")
+}
+
+// A command that ended and made nothing the list has keeps the setup and its answers;
+// one that made something starts it over, from its first question.
+func TestTheSetupStartsOverOnlyOnceItMadeSomething(t *testing.T) {
+	made := func(products ...string) *consoleModel {
+		m := setupConsole(t, &fakeAct{review: ConsoleReview{Passed: true}}, &fakeSetup{}, nil)
+		send(m, right)
+		send(m, enter)
+		typed(m, "/srv/wiki.export")
+		send(m, enter)
+		typed(m, "/root/recovery.key")
+		send(m, enter)
+		press(m, "y")
+		m.Update(handedBackMsg{label: "rebuild"})
+		send(m, inventoryMsg{slot: m.inventory.slot, entries: entries(products...), at: consoleClock})
+		return m
+	}
+	m := made()
+	assert.Equal(t, viewSetup, m.nav.view)
+	assert.Equal(t, "identity", m.question().key)
+	assert.Equal(t, "/srv/wiki.export", m.settingUp.fields.export)
+
+	m = made("wiki")
+	assert.Equal(t, "wiki", m.selected)
+	press(m, "esc")
+	land(m, m.openSetup())
+	assert.Equal(t, "kind", m.question().key)
+	assert.Empty(t, m.settingUp.fields.export)
+	assert.Equal(t, "A new installation enter", litOff(m)[0].text)
 }
 
 // An answer changed later is asked for again, and Next goes to what is not answered
@@ -305,6 +345,10 @@ func TestNextGoesToWhatIsNotAnsweredYet(t *testing.T) {
 	send(m, back)
 	send(m, back)
 	require.Equal(t, "release", m.question().key)
+	send(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	require.Equal(t, "profile", m.question().key, "tab goes on, past what is answered")
+	send(m, back)
+	send(m, back)
 	typed(m, "2")
 	assert.False(t, m.settingUp.done["release"])
 	send(m, enter)
@@ -332,6 +376,21 @@ func TestNextGoesToWhatIsNotAnsweredYet(t *testing.T) {
 	assert.Contains(t, stripped(m.hints()), "enter review it")
 	send(m, enter)
 	assert.Len(t, f.reviewed, 2)
+}
+
+// Answered out of order, what is left above is asked after the last question.
+func TestWhatWasPassedOverIsAskedAtTheEnd(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
+	send(m, enter)
+	m.toQuestion("recovery")
+	send(m, right)
+	send(m, enter)
+	assert.Equal(t, "release", m.question().key)
+	assert.Nil(t, m.acting, "not the review yet")
+	send(m, enter)
+	require.Contains(t, previewText(m), "a release is needed")
+	send(m, back)
+	assert.NotContains(t, previewText(m), "a release is needed", "which is said of the release alone")
 }
 
 // hitRow puts the list's cursor on the row labelled what.
@@ -389,8 +448,20 @@ func TestAQuestionIsEditedAsALineIs(t *testing.T) {
 	send(m, tea.KeyPressMsg{Code: tea.KeyHome})
 	assert.Contains(t, shown(m), "▏./aaa")
 	assertFits(t, m)
+	type other struct{} // as what ctrl+v read comes back
+	m.settingUp.inputFor = ""
+	send(m, other{})
+	assert.Equal(t, "release", m.settingUp.inputFor, "a message of the field's own reaches it")
+	m.Update(tea.WindowSizeMsg{Width: 50, Height: 12})
+	typed(m, "z")
+	assert.NotContains(t, m.settingUp.fields.release, "z", "nothing is typed unseen")
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
+
 	send(m, esc)
 	assert.NotContains(t, columnText(m, panePreview), "▏", "nothing is typed there now")
+	d := m.layout().detail
+	pressAt(m, d.x+4, d.y+3)
+	assert.True(t, m.typing(), "a click on the question is there again")
 }
 
 // T7's last clause in the model: the form asks for no secret and offers no key
@@ -560,6 +631,7 @@ func TestSetupChoosesItsRuntimeAgainAsTheReadsLand(t *testing.T) {
 	assert.Equal(t, "docker", st.fields.runtime, "the one found here, once it is known")
 	assert.Equal(t, "quadlet enter", litOff(m)[0].text, "the light where it was: Enter presses what it was on")
 	assert.Equal(t, "./bundle\x00docker", st.checkedFor, "the checks run for the runtime chosen")
+	assert.Equal(t, "docker", s.answers[len(s.answers)-1].Init.Runtime, "and the command names it")
 	require.NotEmpty(t, s.checked)
 	assert.Equal(t, "docker", s.checked[len(s.checked)-1].Init.Runtime)
 
@@ -569,6 +641,10 @@ func TestSetupChoosesItsRuntimeAgainAsTheReadsLand(t *testing.T) {
 		{Name: "quadlet", Problem: "podman is not installed"}, {Name: "docker", Found: true},
 	}})
 	assert.Equal(t, "quadlet", st.fields.runtime, "a choice of the operator's is kept")
+
+	send(m, setupReleaseMsg{release: st.releaseFor, read: SetupRelease{Runtimes: []string{"docker"}}})
+	assert.Equal(t, "docker", st.fields.runtime, "but not one the release has no longer")
+	assert.False(t, st.done["runtime"], "which is asked again")
 }
 
 // A profile the next release read does not have is none, and is asked for again.
@@ -594,6 +670,10 @@ func TestSetupDropsAProfileTheReleaseNoLongerHas(t *testing.T) {
 	assert.Empty(t, st.fields.profile)
 	assert.False(t, st.done["profile"])
 	assert.Equal(t, paneTable, m.focused(), "its button gone, the light is on the question")
+
+	st.fields.profile = "typed"
+	send(m, setupReleaseMsg{release: st.releaseFor, read: SetupRelease{}})
+	assert.Equal(t, "typed", st.fields.profile, "one of a release whose profiles are not known is kept")
 }
 
 // While the release is read its profile is neither typed nor chosen: nothing typed on
@@ -618,6 +698,16 @@ func TestTheProfileWaitsForTheRelease(t *testing.T) {
 	assert.Equal(t, []string{"None", "embedded", "Back"}, buttonsOf(m))
 	assert.Equal(t, "None enter", litOff(m)[0].text)
 
+	send(m, right)
+	send(m, enter)
+	m.toQuestion("release")
+	typed(m, "/")
+	_, read = m.Update(enter)
+	m.toQuestion("profile")
+	require.Contains(t, previewText(m), "Reading the release")
+	land(m, read)
+	assert.Equal(t, "embedded enter", litOff(m)[0].text, "on the answer it had")
+
 	// Left for the list meanwhile, the light stays there.
 	m.toQuestion("release")
 	typed(m, "2")
@@ -625,7 +715,7 @@ func TestTheProfileWaitsForTheRelease(t *testing.T) {
 	send(m, esc)
 	land(m, read)
 	assert.Equal(t, paneTable, m.focused())
-	assert.Equal(t, "./bundle2", m.settingUp.releaseFor)
+	assert.Equal(t, "./bundle/2", m.settingUp.releaseFor)
 
 	// The setup opened again takes a read asked for before.
 	m.toQuestion("release")
@@ -730,6 +820,37 @@ func TestTheSetupOnASmallTerminal(t *testing.T) {
 		assert.Contains(t, shown(m), "›", "the row shows at %v:\n%s", size, shown(m))
 		assertFits(t, m)
 	}
+	for h := consoleMinH; h <= 44; h++ {
+		m.Update(tea.WindowSizeMsg{Width: 120, Height: h})
+		list := columnText(m, paneTable)
+		whole := strings.Contains(list, "What it will run")
+		assert.Equal(t, whole, strings.Contains(list, "What init checks first"), "the checks go with the command, 120x%d:\n%s", h, list)
+		if whole {
+			assert.Contains(t, list, "tool.sops")
+			assert.NotContains(t, list, "init's checks:")
+		}
+	}
+	kind := m.settingUp.fields.kind
+	m.settingUp.fields.kind = setupNames[SetupExport]
+	for h := consoleMinH; h <= 44; h++ {
+		m.Update(tea.WindowSizeMsg{Width: 120, Height: h})
+		list := columnText(m, paneTable)
+		assert.Contains(t, list, "$ morzer init", "one with no checks, 120x%d:\n%s", h, list)
+	}
+	m.settingUp.fields.kind = kind
+	m.toQuestion("product")
+	m.nav.focus = paneTable
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	assert.Contains(t, shown(m), "Name   The installation's name on this machine.", "the strip says what is asked")
+
+	m.toQuestion("product")
+	at := m.nav.preview
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 16})
+	send(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	assert.Equal(t, at+1, m.nav.preview, "down scrolls the question")
+	send(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	m.nav.focus = paneTable
+
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
 	short := columnText(m, paneTable)
 	assert.Contains(t, short, "$ morzer init --product=", "a row for the command")
@@ -743,4 +864,56 @@ func TestTheSetupOnASmallTerminal(t *testing.T) {
 	list := columnText(m, paneTable)
 	assert.Contains(t, list, "tool.sops", "what failed first")
 	assert.Regexp(t, `\d+ more checks`, list)
+}
+
+// Under the questions: sudo is named where the command needs it, init's checks for each
+// kind of setup that runs init, and an option with nothing to say of it is one row.
+func TestWhatStandsUnderTheQuestions(t *testing.T) {
+	m := goldenSetup(t)
+	m.Update(tea.WindowSizeMsg{Width: 140, Height: 60})
+	made := m.setup.Action
+	m.setup.Action = func(a SetupAnswers) (ConsoleAction, error) {
+		action, err := made(a)
+		action.Sudo = true
+		return action, err
+	}
+	for kind, checks := range [setupKinds]bool{SetupNew: true, SetupJoin: true} {
+		m.toQuestion("kind")
+		land(m, m.buttons()[kind].press())
+		list := columnText(m, paneTable)
+		assert.Contains(t, list, "sudo asks for your password after the hand-over.", setupNames[kind])
+		assert.Equal(t, checks, strings.Contains(list, "What init checks first"), setupNames[kind])
+	}
+
+	m.settingUp.runtimes[1].Problem = strings.Repeat("podman is not installed ", 6)
+	m.toQuestion("runtime")
+	_, _, lines := m.setupDetail(60)
+	i := slices.IndexFunc(lines, func(l string) bool { return stripped(l) == "As the release names it" })
+	require.Positive(t, i, "%q", lines)
+	assert.Equal(t, "docker", stripped(lines[i+1]))
+	assert.Equal(t, "  found", stripped(lines[i+2]))
+}
+
+// Installations that come and go take nothing from the question being typed, nor what
+// is said of a command that failed: an init that failed may have listed one.
+func TestTheSetupOutlivesTheInstallationsBesideIt(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "wiki", "blog")
+	drain(m, m.goScope("wiki"))
+	land(m, m.openSetup())
+	send(m, enter)
+	typed(m, "./bun")
+	for _, left := range [][]string{{"blog"}, {}, {"demo"}} {
+		m.readInventory()
+		m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries(left...), at: consoleClock})
+		assert.True(t, m.typing(), "%v listed", left)
+	}
+	typed(m, "dle")
+	assert.Equal(t, "./bundle", m.settingUp.fields.release)
+
+	m = setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
+	m.outcome, m.outcomeOK = "set up demo did not run", false
+	m.readInventory()
+	m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries("demo"), at: consoleClock})
+	assert.Equal(t, "demo", m.selected, "the only one is the scope")
+	assert.Contains(t, shown(m), "set up demo did not run")
 }

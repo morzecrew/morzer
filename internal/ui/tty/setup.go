@@ -685,7 +685,7 @@ func (m *consoleModel) setupButtons() []button {
 	return out
 }
 
-// setupUnder is what stands under the questions, in height rows: the command the
+// setupUnder is what stands under the questions, for height rows: the command the
 // answers make, and init's checks, what failed first.
 func (m *consoleModel) setupUnder(width, height int) []string {
 	s, p := m.settingUp, m.palette
@@ -708,13 +708,13 @@ func (m *consoleModel) setupUnder(width, height int) []string {
 	}
 	k := s.fields.answers().Kind
 	checks := s.checkedFor != "" && (k == SetupNew || k == SetupJoin)
-	if checks && len(out)+3 > height || len(out) > height {
-		// Short of room, a row for each of what there is.
+	if checks && len(out)+4 > height || len(out) > height {
+		// No room for a check and how many more there are: a row for each.
 		short := []string{ui.Truncate(strings.Join(out[2:], " "), width, m.g().more)}
 		if checks {
 			short = append(short, m.checksShort())
 		}
-		return short[:max(0, min(len(short), height))]
+		return short
 	}
 	if !checks {
 		return out
