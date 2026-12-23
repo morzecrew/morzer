@@ -199,8 +199,8 @@ func TestAFailedRunSaysWhy(t *testing.T) {
 	assert.Regexp(t, `·  Prune old ones +not reached`, screen)
 	assert.Equal(t, []string{"Read the log  l", "Copy the error  y", "Close  esc"}, buttonsOf(m))
 	assert.Contains(t, litOff(m)[0].text, "Read the log enter")
-	press(m, "y")
-	assert.Equal(t, "copied: the backup did not verify\ntake another with morzer backup", m.outcome)
+	assert.Equal(t, tea.SetClipboard("the backup did not verify\ntake another with morzer backup")(), m.key("y")())
+	assert.Equal(t, "copied the error", m.outcome)
 
 	// z rolls back only from a run that did what it was asked: a failed one
 	// neither offers it nor takes the key, its release read again or not.

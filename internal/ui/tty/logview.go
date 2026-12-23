@@ -42,7 +42,7 @@ type logView struct {
 // openLog shows a log in full, at its end where that is what is new.
 func (m *consoleModel) openLog(v logView) tea.Cmd {
 	v.end = v.kind == logService || v.kind == logRun
-	m.nav.log, m.nav.search = &v, ""
+	m.nav.log, m.nav.search, m.outcome = &v, "", ""
 	return m.readLogAgain()
 }
 
@@ -190,10 +190,13 @@ func (m *consoleModel) logColumn(r rect) []string {
 	out := m.listTop(r)
 	lines, v := m.logLines(r.w-4), m.nav.log
 	height := max(0, r.h-len(out))
+	// Held to its end where it is drawn, and not in the view: a match on the last
+	// page is past that, and the next one is after it.
+	at := v.scroll
 	if v.end {
-		v.scroll = len(lines)
+		at = len(lines)
 	}
-	for _, l := range scrolled(lines, &v.scroll, height) {
+	for _, l := range scrolled(lines, &at, height) {
 		out = append(out, "  "+l)
 	}
 	return out
@@ -203,7 +206,7 @@ func (m *consoleModel) logColumn(r rect) []string {
 func (m *consoleModel) scrollLog(step int) {
 	v := m.nav.log
 	last := max(0, len(m.logLines(m.layout().list.w-4))-m.logRows())
-	at := v.scroll
+	at := min(last, v.scroll)
 	if v.end {
 		at = last
 	}
@@ -239,7 +242,14 @@ func (m *consoleModel) logKey(k string) tea.Cmd {
 		m.jumpMatch(-1)
 	case matches(k, km.copy):
 		if text := m.logCopy(); text != "" {
-			return m.copyLine(text)
+			said := "copied the log"
+			switch m.nav.log.kind {
+			case logDryRun:
+				said = "copied the dry run"
+			case logDoctor:
+				said = "copied doctor's report"
+			}
+			return m.copyAs(said, text)
 		}
 	case matches(k, km.refresh), matches(k, km.logs) && m.nav.log.kind == logService:
 		if m.nav.log.kind == logDoctor {
@@ -250,7 +260,9 @@ func (m *consoleModel) logKey(k string) tea.Cmd {
 		m.closeLog()
 	case matches(k, km.quit):
 		return m.quit()
-	case m.acting == nil && (matches(k, km.views) || matches(k, km.doctor) || matches(k, km.palette) || matches(k, km.jump) || matches(k, km.help)):
+	case m.settingUp != nil && (matches(k, km.views) || matches(k, km.doctor) || matches(k, km.jump)):
+		// The setup under it has none of these, and its digits are its own.
+	case m.held() == nil && (matches(k, km.views) || matches(k, km.doctor) || matches(k, km.palette) || matches(k, km.jump) || matches(k, km.help)):
 		m.closeLog()
 		return m.key(k)
 	}
@@ -264,6 +276,11 @@ func (m *consoleModel) logTitle() (left, right string) {
 	left = p.Bold(title)
 	if m.nav.search != "" {
 		left += "   " + p.Secondary("/"+clean(m.nav.search)+"  "+m.searchWhere())
+	}
+	if a := m.held(); a != nil && a.note != "" {
+		left += "   " + p.OK(clean(a.note))
+	} else if m.outcome != "" {
+		left += "   " + m.outcomeLine()
 	}
 	if n := len(m.logLines(max(1, m.layout().list.w-4))); right == "" && n > 0 {
 		right = p.Secondary(fmt.Sprintf("%d lines", n))

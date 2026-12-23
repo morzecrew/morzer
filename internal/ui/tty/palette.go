@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ui"
 )
 
@@ -199,7 +200,8 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 		}
 		return nil
 	case "enter":
-		if a.cursor >= len(rows) || a.onActions && !a.read {
+		if a.cursor >= len(rows) || (a.onActions || a.want != nil) && !a.read {
+			// Asked for by a key, its command is still to come.
 			return nil
 		}
 		r := rows[a.cursor]
@@ -221,13 +223,17 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 
 // copyLine puts a line on the clipboard, by OSC 52 where the terminal
 // takes it, and says so: under what the palette's row does, or above the list.
-func (m *consoleModel) copyLine(line string) tea.Cmd {
-	if m.acting != nil {
-		m.acting.note, m.acting.noteWarn = "copied: "+line, false
+func (m *consoleModel) copyLine(line string) tea.Cmd { return m.copyAs("copied: "+line, line) }
+
+// copyAs copies text and says so in said's words: a log in full would take the list
+// it is said over.
+func (m *consoleModel) copyAs(said, text string) tea.Cmd {
+	if a := m.held(); a != nil {
+		a.note, a.noteWarn = said, false
 	} else {
-		m.outcome, m.outcomeOK = "copied: "+line, true
+		m.outcome, m.outcomeOK = said, true
 	}
-	return tea.SetClipboard(line)
+	return tea.SetClipboard(text)
 }
 
 // paletteLines are the commands in their groups, width wide, and the row each
@@ -364,15 +370,15 @@ func (m *consoleModel) cursorServiceName() string {
 	return ""
 }
 
-// historyOf is product's journal, as the console's read last had it.
+// historyOf is product's journal, as the console's read last had it, whichever
+// installation is the scope.
 func (m *consoleModel) historyOf(product string) []domain.OperationRecord {
-	var out []domain.OperationRecord
-	for _, e := range m.journal() {
-		if e.product == product {
-			out = append(out, e.rec)
-		}
+	own, read := m.peek(panelKey{product, panelHistory}).value.(ops.History)
+	all, _ := m.peek(panelKey{"", panelAllHistory}).value.(perInstallation[ops.History])
+	if h, ok := all.values[product]; ok && (m.selected == "" || !read) {
+		return h.Operations
 	}
-	return out
+	return own.Operations
 }
 
 // about is an estimate: a time some earlier run took.

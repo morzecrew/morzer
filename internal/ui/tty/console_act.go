@@ -237,10 +237,29 @@ func (m *consoleModel) openActOf(product string) tea.Cmd {
 }
 
 func (m *consoleModel) closeAct() {
-	if m.acting != nil {
-		m.acting.stop()
-		m.acting = nil
+	a := m.acting
+	if a == nil {
+		return
 	}
+	if v := m.nav.log; v != nil && v.kind == logDryRun {
+		m.closeLog()
+	}
+	if a.queued {
+		// The operator opened something over it: it waits, and is checked
+		// once that is closed.
+		m.toCheck = slices.Insert(m.toCheck, 0, a.product)
+	}
+	a.stop()
+	m.acting = nil
+}
+
+// held is what the operator has open: a check of every installation's, which starts
+// where nothing shows it, holds neither the screen nor the keys.
+func (m *consoleModel) held() *acting {
+	if a := m.acting; a != nil && !a.queued {
+		return a
+	}
+	return nil
 }
 
 func (m *consoleModel) startReview(i int) tea.Cmd {
@@ -338,11 +357,14 @@ func (m *consoleModel) proceed(ctx context.Context) tea.Cmd {
 	}
 }
 
+// oneAtATime begins what is said of a command that waits for the one that goes.
+const oneAtATime = "one at a time: "
+
 // oneAtATime says a command goes, and that another waits for it.
 func (m *consoleModel) oneAtATime() bool {
 	label, going := m.going()
 	if going {
-		m.outcome, m.outcomeOK = "one at a time: "+label, false
+		m.outcome, m.outcomeOK = oneAtATime+label, false
 	}
 	return going
 }
@@ -493,7 +515,19 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		if a == nil || msg.gen != a.gen {
 			return nil
 		}
+		at := func(row paletteRow) bool { return false }
+		if rows := m.paletteShown(); a.cursor > 0 && a.cursor < len(rows) {
+			on := rows[a.cursor]
+			at = func(row paletteRow) bool {
+				return row.kind == on.kind && row.label == on.label && row.group == on.group
+			}
+		}
 		a.actions, a.err, a.read = msg.actions, msg.err, true
+		if i := slices.IndexFunc(m.paletteShown(), at); i >= 0 {
+			// The commands land above the reads: the light stays on the row
+			// it was moved to.
+			a.cursor = i
+		}
 		if a.want != nil {
 			var found []int
 			for i, action := range a.actions {
@@ -511,10 +545,8 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 				if msg.err != nil {
 					why = oneLine(msg.err.Error())
 				}
-				if m.checks == nil {
-					m.checks = map[string]checked{}
-				}
-				m.checks[a.product], m.toCheck = checked{at: m.now(), err: why, id: m.ids[a.product]}, nil
+				m.endRound(why)
+				return nil
 			}
 			a.typed = a.wantFilter
 		}

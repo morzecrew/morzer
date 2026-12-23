@@ -192,7 +192,7 @@ func (m *consoleModel) hints() string {
 			say("esc", esc)
 		}
 	}
-	switch a, s, scene := m.acting, m.settingUp, m.scene(); {
+	switch a, s, scene := m.held(), m.settingUp, m.scene(); {
 	case m.nav.input != inputNone && (scene == sceneNone || scene == sceneLog):
 		say("enter", map[inputKind]string{inputFilter: "keep it", inputSearch: "find", inputJump: "go"}[m.nav.input])
 		say("esc", "cancel")
@@ -241,6 +241,10 @@ func (m *consoleModel) hints() string {
 		return "  " + m.palette.Secondary("starting"+m.g().more)
 	case scene == sceneReview:
 		question("")
+		if m.layout().detail.w == 0 {
+			// Too short for its buttons beside the plan.
+			say("p", "the facts")
+		}
 		what := "scroll the plan"
 		if m.layout().list.w == 0 {
 			what = "scroll"
@@ -259,7 +263,9 @@ func (m *consoleModel) hints() string {
 	case m.focused() == paneRail:
 		bind(km.move, "place")
 		say("enter", "open")
-		if m.selected != "" && m.severalScopes() {
+		if s != nil && len(m.entries) > 0 {
+			say("esc", "leave the setup")
+		} else if m.selected != "" && m.severalScopes() {
 			say("esc", "all installations")
 		} else if !m.placesFit() {
 			say("esc", "close")

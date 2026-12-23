@@ -633,9 +633,9 @@ func TestTheMouseReachesOnlyWhatIsDrawn(t *testing.T) {
 	wheel(m, list.x+5, list.y+10, tea.MouseWheelDown)
 	assert.Zero(t, m.nav.list(int(viewOverview)).offset)
 
-	m.Update(tea.WindowSizeMsg{Width: 3, Height: 1})
 	press(m, "ctrl+p")
 	require.NotNil(t, m.acting)
+	m.Update(tea.WindowSizeMsg{Width: 3, Height: 1})
 	cursor := m.acting.cursor
 	assert.NotPanics(t, func() { click(m, 0, 0); click(m, 1, 0); wheel(m, 0, 0, tea.MouseWheelDown) })
 	assert.Equal(t, cursor, m.acting.cursor, "the wheel moves no palette row it does not draw")

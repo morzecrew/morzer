@@ -41,17 +41,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     to where it was opened, and reading another installation's no longer leaves the
     one you are in.
   - `?` lists the keys in two columns, and typing finds one, without `/`.
-- In the console, what is behind a box is drawn as bars, not as dark words.
-  Terminals with a least contrast, VS Code's among them, lift dark words back to
-  a readable grey, so the screen behind a box was hardly dimmed there.
+- In the console, what a question keeps out of reach is drawn as bars, not as dark
+  words. Terminals with a least contrast, VS Code's among them, lift dark words back
+  to a readable grey, so the screen behind a box was hardly dimmed there.
 
 ### Fixed
 
 - In the console's review, `Tab` and the arrows move the highlight with them:
   the button `Enter` presses is the lit one, and it alone says `enter`. The main
-  button used to stay lit wherever you were. The panel of a running command, its
-  log and its question about quitting take the same keys, and a button under the
+  button used to stay lit wherever you were. A running command's buttons and the
+  question about quitting take the same keys, and a question's button under the
   pointer is drawn lighter.
+- In the console, checking every installation for updates no longer takes the screen
+  and the keys from what you are doing between one check and the next. It waits while
+  the commands, a review or a question is open, and goes on once that is closed.
+- The console starts nothing while its terminal is too small to draw it: `y` and
+  `Enter` used to act on what was not on the screen.
 - `apply` keeps the date the release was installed on. It used to write its own,
   so the console and `status --json`'s `installed_at` said when the release last
   converged. A date already written over stays until the next update.

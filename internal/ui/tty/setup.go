@@ -680,7 +680,7 @@ func (m *consoleModel) setupTabs() (string, [][2]int) {
 // its form left (row 22).
 func (m *consoleModel) setupClick(x, y int) tea.Cmd {
 	s := m.settingUp
-	if y != 1 || m.acting != nil {
+	if y != 1 || m.held() != nil {
 		return nil
 	}
 	_, spans := m.setupTabs()

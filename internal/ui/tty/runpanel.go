@@ -214,6 +214,9 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		if ours(msg.gen) {
 			m.closeAct()
 		}
+		if msg.queued {
+			m.toCheck = slices.DeleteFunc(m.toCheck, func(p string) bool { return p == msg.product })
+		}
 		// Taken whatever was closed since: the child is running.
 		r := &running{product: msg.product, action: msg.review.Action, plan: msg.review.Steps,
 			steps: New(m.theme, nil), started: m.now(), files: msg.run, queued: msg.queued, id: m.ids[msg.product],
@@ -224,7 +227,7 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 			r.from = m.run.from
 		}
 		m.run = r
-		if !r.queued || m.nav.view == viewRun {
+		if !r.queued || m.nav.view == viewRun && m.scene() == sceneNone {
 			// A check of every installation's stays where it was asked:
 			// their rows say what each found.
 			m.jumpTo(viewRun)
@@ -373,9 +376,15 @@ func (m *consoleModel) finish() tea.Cmd {
 	m.found(r, data)
 	_ = os.Remove(r.files.Stream)
 	_ = os.Remove(r.files.Result)
-	if m.nav.view == viewRun && m.nav.focus == paneTable {
-		// What it came to, and what to do now.
-		m.nav.focus, m.nav.button = panePreview, 0
+	if m.nav.view == viewRun {
+		// What it came to, from its start, and what to do now.
+		m.nav.preview = 0
+		if m.nav.focus == paneTable {
+			m.nav.focus, m.nav.button = panePreview, 0
+		}
+	}
+	if strings.HasPrefix(m.outcome, oneAtATime) {
+		m.outcome = "" // it is over
 	}
 	if r.queued {
 		// One that failed does not stop the rest: its row says so.
@@ -460,8 +469,8 @@ func (m *consoleModel) readHeld() tea.Cmd {
 		// A self-update's is morzer, no installation's.
 		return nil
 	}
-	if _, ok := m.heldNow(); ok {
-		return nil
+	if _, ok := m.heldNow(); ok && m.nav.view != viewRun {
+		return nil // read again while it is shown
 	}
 	return m.readPanelOf(r.product, panelStatus, m.ctx)
 }
@@ -512,12 +521,8 @@ func (m *consoleModel) notStarted(err error) tea.Cmd {
 	a := m.acting
 	a.stage, a.err, a.review.Passed = actReview, err, false
 	if a.queued {
-		// A check of every installation's that did not start ends the
-		// round, as sudo refused would refuse the rest: its row says why.
-		if m.checks == nil {
-			m.checks = map[string]checked{}
-		}
-		m.checks[a.product], m.toCheck = checked{at: m.now(), err: oneLine(err.Error()), id: m.ids[a.product]}, nil
+		// As sudo refused would refuse the rest.
+		m.endRound(oneLine(err.Error()))
 	}
 	if m.quitting {
 		m.quitting = false
@@ -592,11 +597,11 @@ func (m *consoleModel) runButtons() []button {
 		}
 		return append(out, read, copyLog)
 	}
-	return []button{read, {label: "Copy the error", key: "y", press: func() tea.Cmd { return m.copyLine(m.runError()) }}, closer}
+	return []button{read, {label: "Copy the error", key: "y", press: func() tea.Cmd { return m.copyAs("copied the error", m.runError()) }}, closer}
 }
 
 func (m *consoleModel) copyLog() tea.Cmd {
-	return m.copyLine(strings.Join(m.run.log.all(), "\n"))
+	return m.copyAs("copied the log", strings.Join(m.run.log.all(), "\n"))
 }
 
 // runError is the envelope's error and its hint, one line each.

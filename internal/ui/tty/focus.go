@@ -274,16 +274,21 @@ func (m *consoleModel) keys() keyMap {
 func matches(k string, b binding) bool { return b.Enabled() && slices.Contains(b.Keys(), k) }
 
 func (m *consoleModel) key(k string) tea.Cmd {
-	switch scene := m.scene(); {
+	scene := m.scene()
+	if !m.fits() && k != "ctrl+c" && k != "q" {
+		// Only that it needs more room is drawn: nothing starts unseen.
+		return nil
+	}
+	switch {
 	case scene == sceneQuit:
 		return m.quitKey(k)
-	case m.nav.input != inputNone && (scene == sceneLog || scene == sceneNone && m.acting == nil):
+	case m.nav.input != inputNone && (scene == sceneLog || scene == sceneNone && m.held() == nil):
 		return m.inputKey(k)
 	case scene == sceneLog:
 		return m.logKey(k)
 	case scene == sceneKeys:
 		return m.helpKey(k)
-	case m.acting != nil:
+	case m.held() != nil:
 		return m.actKey(k)
 	}
 	km := m.keys()
@@ -438,6 +443,8 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 // setView shows v, its list focused.
 func (m *consoleModel) setView(v viewKind) {
 	m.nav.view, m.nav.focus, m.nav.preview, m.nav.button, m.nav.log = v, paneTable, 0, 0, nil
+	// What was typed there, and what the last thing pressed did, are not its.
+	m.nav.input, m.nav.typed, m.outcome = inputNone, "", ""
 }
 
 // scopeless says a view is of no installation: morzer's own, or the run's.
@@ -502,11 +509,12 @@ func (m *consoleModel) toButton(at int) {
 	m.nav.focus, m.nav.button = panePreview, at
 }
 
-// underLight is the row whose buttons the arrows are on, and the one lit.
+// underLight is the row whose buttons the arrows are on, and the one lit, or that is
+// once what is drawn over them closes.
 func (m *consoleModel) underLight() (key string, lit button) {
 	r, _ := m.currentRow(m.listID())
-	if bs := m.buttons(); len(bs) > 0 {
-		lit = bs[m.buttonAt()]
+	if bs := m.placeButtons(); len(bs) > 0 {
+		lit = bs[min(m.nav.button, len(bs)-1)]
 	}
 	return r.key, lit
 }
@@ -515,11 +523,11 @@ func (m *consoleModel) underLight() (key string, lit button) {
 // it among the row's. Where the row or the button is gone, or its command is of
 // another release or backup now, the light goes back to the list.
 func (m *consoleModel) holdLight(key string, lit button) {
-	if m.scene() != sceneNone || m.focused() != panePreview {
+	if m.nav.focus != panePreview {
 		return
 	}
 	if r, _ := m.currentRow(m.listID()); r.key == key {
-		at := slices.IndexFunc(m.buttons(), func(b button) bool {
+		at := slices.IndexFunc(m.placeButtons(), func(b button) bool {
 			return b.key == lit.key && b.command == lit.command && (b.key != "" || b.label == lit.label)
 		})
 		if at >= 0 {
@@ -916,12 +924,12 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 	case sceneKeys:
 		return nil
 	case sceneLog:
-		if m.acting != nil || !lay.places.contains(at.X, at.Y) {
+		if m.held() != nil || !lay.places.contains(at.X, at.Y) {
 			return nil
 		}
 		m.closeLog()
 	}
-	if m.acting != nil {
+	if m.held() != nil {
 		return nil // a command with no review, starting
 	}
 	switch {
@@ -1035,7 +1043,7 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 		// Nothing under the question moves.
 		return
 	}
-	if m.acting != nil || m.settingUp != nil {
+	if m.held() != nil || m.settingUp != nil {
 		// Nothing under the setup scrolls.
 		return
 	}

@@ -190,3 +190,7 @@ entries:
   - |-
     tie a log to the scope again, as before phase 2: opening one of another installation switches to it
   lean: check each read
+- n: 13
+  at: "2026-12-23T08:26:11Z"
+  note: |-
+    Beside rows 4 and 61: a check of every installation starts unseen (consoleModel.held), takes neither the screen nor a key, and waits while the commands, a review or a question is open; one that cannot start ends the round and says so in a line and on its row. Below the least size only q and ctrl+c act. What a log's copy says is 'copied the log', not the log.

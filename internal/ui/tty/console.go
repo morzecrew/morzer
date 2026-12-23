@@ -703,7 +703,7 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg, tea.MouseClickMsg:
 		return m.take(msg)
 	}
-	if m.scene() != sceneNone || m.focused() != panePreview || m.settingUp != nil {
+	if m.nav.focus != panePreview || m.settingUp != nil {
 		return m.take(msg)
 	}
 	row, b := m.underLight()
@@ -740,14 +740,14 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.field += typeable(msg.Content)
 			return m, nil
 		}
-		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && m.scene() == sceneNone {
+		if s := m.settingUp; s != nil && s.inForm && m.held() == nil && m.scene() == sceneNone {
 			return m, m.formUpdate(msg)
 		}
 		return m, nil
 
 	case tea.KeyPressMsg:
 		defer m.heard()
-		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && m.scene() == sceneNone {
+		if s := m.settingUp; s != nil && s.inForm && m.held() == nil && m.scene() == sceneNone {
 			return m, m.setupFormKey(msg)
 		}
 		return m, m.key(msg.String())
@@ -782,7 +782,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.now().Sub(m.inventory.tried) >= consoleSlow {
 			cmds = append(cmds, m.readInventory())
 		}
-		return m, tea.Batch(append(cmds, m.readVisible(false), m.readHeld(), m.readShownLog())...)
+		return m, tea.Batch(append(cmds, m.readVisible(false), m.readHeld(), m.readShownLog(), m.checkNext())...)
 
 	case slotExpiredMsg:
 		delete(m.slots, int(msg))

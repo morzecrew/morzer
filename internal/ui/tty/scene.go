@@ -34,7 +34,7 @@ const (
 )
 
 func (m *consoleModel) scene() sceneKind {
-	a := m.acting
+	a := m.held()
 	switch {
 	case m.run != nil && m.run.asking:
 		return sceneQuit
@@ -64,7 +64,7 @@ func (m *consoleModel) barred() (places, list, detail bool) {
 		return true, false, false
 	case sceneLog:
 		// The dry run's, read before the review is answered.
-		return m.acting != nil, false, false
+		return m.held() != nil, false, false
 	case sceneField, sceneQuit:
 		return true, true, false
 	case sceneKeys:
