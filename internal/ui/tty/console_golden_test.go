@@ -1,21 +1,26 @@
 package tty
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
 // updatingGolden is -update, which a test dependency registers already
@@ -25,14 +30,16 @@ func updatingGolden() bool {
 	return f != nil && f.Value.String() == "true"
 }
 
-// The sizes every board is pinned at (spec 0085 row 57): the convention,
-// and a terminal with room for the list and its detail side by side.
-var goldenSizes = [][2]int{{80, 24}, {120, 40}}
+// The sizes every board is pinned at (spec 0086 row 12): the list alone with a
+// strip of its detail, the places beside a list over its detail, and the three
+// columns.
+var goldenSizes = [][2]int{{80, 24}, {120, 40}, {170, 27}}
 
-// goldenBoards are the boards as they ship (row 57): every tab of one
-// installation and of every installation, a review, a run going, a run that
-// put a newer morzer in place, and setup. Colour is off, as in
-// internal/ui/views' golden files: what is pinned is layout.
+// goldenBoards are the boards as they ship (row 12): every place of one
+// installation and of several, a review, a run going, done and failed, a run that
+// put a newer morzer in place, a restore's question, the palette, the keys and
+// setup. Colour is off, as in internal/ui/views' golden files: what is pinned is
+// layout.
 func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 	one := func(tab string) func(t *testing.T) *consoleModel {
 		return func(t *testing.T) *consoleModel {
@@ -60,6 +67,40 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 		"every-releases": every("3"),
 		"every-backups":  every("4"),
 		"every-activity": every("5"),
+		"one-buttons": func(t *testing.T) *consoleModel {
+			m := goldenDemo(t)
+			presses(m, "1", "right")
+			return m
+		},
+		"one-places": func(t *testing.T) *consoleModel {
+			m := goldenDemo(t)
+			presses(m, "1", "left")
+			return m
+		},
+		"morzer": func(t *testing.T) *consoleModel {
+			m := goldenEvery(t)
+			m.jumpTo(viewMorzer)
+			return m
+		},
+		"palette": func(t *testing.T) *consoleModel {
+			m := goldenDemo(t)
+			drain(m, m.key("ctrl+p"))
+			return m
+		},
+		"keys": func(t *testing.T) *consoleModel {
+			m := goldenDemo(t)
+			press(m, "?")
+			return m
+		},
+		"restore": func(t *testing.T) *consoleModel {
+			f := &fakeAct{actions: []ConsoleAction{restoreAct}}
+			m := demoBackups(t, f)
+			drain(m, m.key("e"))
+			require.NotNil(t, m.acting)
+			require.Equal(t, actTyping, m.acting.stage)
+			press(m, "i")
+			return m
+		},
 		"review": func(t *testing.T) *consoleModel {
 			m, _ := reviewed(t, ConsoleReview{Plan: "+ [1/2] take the backup\n+ [2/2] verify it\n", Passed: true, Steps: backupPlan})
 			return m
@@ -67,6 +108,18 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 		"run-going": func(t *testing.T) *consoleModel {
 			m, _ := runningConsole(t, backupPlan)
 			emit(t, m, started("take", 0))
+			return m
+		},
+		"run-done": func(t *testing.T) *consoleModel {
+			m, _ := runningConsole(t, backupPlan)
+			emit(t, m, started("take", 0), finished("take", 3*time.Second, nil), started("verify", 1), finished("verify", time.Second, nil))
+			ended(t, m, `{"ok":true}`, nil)
+			return m
+		},
+		"run-failed": func(t *testing.T) *consoleModel {
+			m, _ := runningConsole(t, backupPlan)
+			emit(t, m, started("take", 0))
+			ended(t, m, `{"ok":false,"error":{"message":"the disk is full","hint":"free some space"}}`, errors.New("exit status 1"))
 			return m
 		},
 		"run-restart": func(t *testing.T) *consoleModel {
@@ -157,6 +210,139 @@ func TestTheConsolesGoldenScreens(t *testing.T) {
 				require.NoError(t, err, "run go test -run TestTheConsolesGoldenScreens ./internal/ui/tty/ -update")
 				assert.Equal(t, string(want), got)
 			})
+		}
+	}
+}
+
+// Spec 0086 rows 4 and 12, the author's first note as a property: on every board
+// one thing is lit, by its mark with colour off and by its ground with colour on,
+// on the same cells; none where Enter does nothing, as while a run goes. The
+// palette and the keys are boxes with a cursor of their own until P2, and the
+// setup's form lights its own until P3.
+func TestExactlyOneThingIsLit(t *testing.T) {
+	none := map[string]bool{"palette": true, "keys": true, "setup": true, "run-going": true}
+	for name, board := range goldenBoards(t) {
+		for _, size := range goldenSizes {
+			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
+				m := board(t)
+				m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+				off := litOff(m)
+				if none[name] {
+					assert.Empty(t, off, shown(m))
+				} else {
+					require.Len(t, off, 1, "with colour off:\n%s", shown(m))
+				}
+				for _, dark := range []bool{true, false} {
+					m.palette = theme.NewConsoleOn(true, dark, colorprofile.TrueColor)
+					open, end, _ := strings.Cut(m.palette.Lit("x"), "x")
+					var on []lit
+					for i, l := range strings.Split(m.View().Content, "\n") {
+						for before, rest, ok := strings.Cut(l, open); ok; before, rest, ok = strings.Cut(rest, open) {
+							text, after, _ := strings.Cut(rest, end)
+							on = append(on, lit{i, strings.Join(strings.Fields(stripped(text)), " ")})
+							_, rest = before, after
+						}
+					}
+					require.Len(t, on, len(off), "with colour on, dark %t", dark)
+					for i := range on {
+						assert.Equal(t, off[i].row, on[i].row)
+						assert.NotEmpty(t, on[i].text)
+						assert.True(t, strings.HasPrefix(off[i].text, on[i].text) || strings.HasPrefix(on[i].text, off[i].text),
+							"marked %q, on the accent ground %q", off[i].text, on[i].text)
+					}
+				}
+			})
+		}
+	}
+}
+
+// lit is what the screen marks as what Enter acts on: its row and its words.
+type lit struct {
+	row  int
+	text string
+}
+
+// litOff are the things marked with colour off, each with the words after its
+// mark, to the end of the button or of the column.
+func litOff(m *consoleModel) []lit {
+	marked := regexp.MustCompile(`(?:^|│|\[)› ([^│\]]*)`)
+	var out []lit
+	for i, l := range strings.Split(shown(m), "\n") {
+		for _, f := range marked.FindAllStringSubmatch(l, -1) {
+			out = append(out, lit{i, strings.Join(strings.Fields(f[1]), " ")})
+		}
+	}
+	return out
+}
+
+// What is lit is what Enter does (spec 0086 §6), on each place, on its list and
+// on every button of it: a place goes to its list, a row to its buttons, and a
+// button does what its key does.
+func TestEnterDoesWhatIsLit(t *testing.T) {
+	boxed := map[string]bool{"palette": true, "keys": true, "setup": true}
+	for name, board := range goldenBoards(t) {
+		if m := board(t); boxed[name] || m.acting != nil || m.runShown() {
+			continue // a box's buttons: TestTheLightIsOnTheButtonEnterPresses
+		}
+		for _, size := range goldenSizes {
+			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
+				open := func(focus paneKind, button int) (*consoleModel, string) {
+					m := board(t)
+					m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+					m.nav.focus, m.nav.button = focus, button
+					on := litOff(m)
+					require.Len(t, on, 1, shown(m))
+					return m, on[0].text
+				}
+				m, _ := open(paneRail, 0)
+				m.key("enter")
+				assert.Equal(t, paneTable, m.focused(), "a place goes to its list")
+
+				m, text := open(paneTable, 0)
+				if len(m.listRows(m.listID())) > 0 {
+					row, _ := m.currentRow(m.listID())
+					cell := row.cells[slices.IndexFunc(row.cells, func(c string) bool { return stripped(c) != "" })]
+					assert.Contains(t, text, strings.Fields(stripped(cell))[0])
+					m.key("enter")
+					assert.Equal(t, panePreview, m.focused(), "a row goes to its buttons")
+					assert.Contains(t, litOff(m)[0].text, clean(m.buttons()[0].label), "and lights the first")
+				} else {
+					assert.Contains(t, text, m.buttons()[0].label, "an empty list lights the first button")
+				}
+				for i, b := range m.buttons() {
+					m, text := open(panePreview, i)
+					assert.Contains(t, text, strings.TrimSpace(clean(b.label)))
+					if b.key == "" {
+						continue
+					}
+					m.key("enter")
+					by, _ := open(panePreview, i)
+					by.key(b.key)
+					assert.Equal(t, shown(by), shown(m), "%s is not what %s does", b.label, b.key)
+				}
+			})
+		}
+	}
+}
+
+// The columns start at the same cells on every place at one size (spec 0086
+// §6), so moving between places moves nothing but what they hold.
+func TestTheColumnsStayWhereTheyAre(t *testing.T) {
+	for _, size := range append(goldenSizes, [2]int{60, 16}, [2]int{149, 30}, [2]int{150, 30}) {
+		var first *layout
+		for name, board := range goldenBoards(t) {
+			m := board(t)
+			if m.settingUp != nil || m.empty() {
+				continue
+			}
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			m.nav.focus = paneTable
+			lay := m.layout()
+			lay.list.h, lay.detail.h, lay.detail.y, lay.strip = 0, 0, 0, rect{} // the line of what runs takes a row
+			if first == nil {
+				first = &lay
+			}
+			assert.Equal(t, *first, lay, "%s at %v", name, size)
 		}
 	}
 }

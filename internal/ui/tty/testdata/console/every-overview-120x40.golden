@@ -1,40 +1,40 @@
-▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0  ↑ 0.27.0                                                       ●  r refresh
-╭─ Installations ────────────────╮▸ All installations  2 on web-1                               sort attention · 2 of 2
-│▌≡ All installations  2         │[Overview 2 ✗1]  Services 3 ✗1   Releases ↑1   Backups !1   Activity
-│▌  1 needs you · 1 old backup   │[⋯ More  ctrl+p]
-│────────────────────────────────│╭─ ▸ Overview ───────────────────────────────────────────────────────────────────────╮
-│ ✓ alpha                        ││   NAME   RELEASE  READY TO INSTALL  SERVICES      HEAL…  LAST…  INSTALLED    STATE │
-│   1.0.0                        ││▌✗ beta   2.0.0    → 2.1.0           ●✗ 1 of 2 up  —      —      Dec 1 12:31  worke…│
-│ ✗ beta                         ││ ✓ alpha  1.0.0    —                 ● 1 of 1 up   —      ! 3 …  Dec 1 12:31        │
-│   2.0.0 → 2.1.0 · worker down  │╰────────────────────────────────────────────────────────────────────── 1 needs you ─╯
-│                                │╭─ Needs you ────────────────────────────────────────────────────────────────────────╮
-│                                ││   INSTALLATION  NEEDS                                                              │
-│                                ││▌↑ morzer        0.27.0 is published     [Update morzer]                            │
-│                                ││ ✗ beta          worker down             [Open services]                            │
-│                                ││ ↑ beta          2.1.0 ready to install  [Review update]                            │
-│                                ││ ! alpha         newest backup 3 d old   [Back up now]                              │
-│                                │╰────────────────────────────────────────────────────────────────────────────────────╯
-│                                │╭─ Activity ─────────────────────────────────────────────────────────────────────────╮
-│                                ││   OPERATION       INSTALLATION  RESULT     WHEN                                    │
-│                                ││▌✓ manager-update  beta          in 5h00m   today 07:31                             │
-│                                ││ ✓ backup          alpha         in 72h00m  Nov 30 12:31                            │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────── 5 all of it ─╯
- ↑↓ row  enter open  tab next pane  / filter  1–5 tabs  ctrl+p commands  ? all keys
+                           │
+  ▬ ▬ morzer               │  All installations                                                        2 of 2 need you
+  web-1                    │
+                           │     Name                Runs   Services   Checks                                   Backup
+  All installations      2 │› ✗  beta                2.0.0  1 of 2 up  —                                             —
+▌   Overview         ✗ ! 2 │  !  alpha               1.0.0  1 of 1 up  —                                   3 d · 4 MiB
+    Services           ✗ 3 │
+    Releases             ↑ │  Lately
+    Backups              ! │  ✓  manager-update      beta                                                  today 07:31
+    Activity               │  ✓  backup              alpha                                                Nov 30 12:31
+                           │
+  ! alpha                  │
+  ✗ beta                   │
+                           │
+  morzer          ↑ 0.26.0 │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  beta
+                           │  worker down
+                           │
+                           │  ↑  2.1.0 is ready to install
+                           │
+                           │  Runs      2.0.0  since Dec 1
+                           │  Service   worker  exited (0)
+                           │  Services  1 of 2 up
+                           │  Backup    —
+                           │
+                           │
+                           │  [  Read worker's log      l]  [  Restart worker         R]  [  Update to 2.1.0        u]
+                           │
+                           │  [  Open it                o]
+                           │
+                           │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys

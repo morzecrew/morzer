@@ -107,7 +107,7 @@ const (
 	consoleFleet   = 2 * time.Minute  // the fleet's read: every row on every target
 	consoleGrace   = 10 * time.Second // past its deadline, a read gives back its place
 	consoleMaxRead = 4                // at most this many reads at once
-	consoleWide    = 110              // the list and the preview side by side from this width
+	consoleWide    = 110              // the setup's form and its command side by side from this width
 	consoleMinW    = 60
 	consoleMinH    = 16
 )
@@ -677,7 +677,23 @@ func (m *consoleModel) selectProduct(product string) tea.Cmd {
 	return m.readVisible(false)
 }
 
+// Update takes a message. A key or a click moves the light; what anything else
+// changes under it does not.
 func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.MouseClickMsg:
+		return m.take(msg)
+	}
+	if m.focused() != panePreview || m.settingUp != nil {
+		return m.take(msg)
+	}
+	row, b := m.underLight()
+	model, cmd := m.take(msg)
+	m.holdLight(row, b)
+	return model, cmd
+}
+
+func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -781,8 +797,9 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch s := m.settingUp; {
 		case s != nil && s.waiting:
 			cmds = append(cmds, m.setupMade())
-		case s == nil && len(m.entries) == 0:
-			// No installation: the setup screen is the console.
+		case s == nil && len(m.entries) == 0 && m.nav.view != viewMorzer:
+			// No installation: the setup screen is the console, but for
+			// morzer's own place.
 			cmds = append(cmds, m.openSetup())
 		}
 		if m.selected != "" && !slices.ContainsFunc(m.entries, func(e ops.InstallationEntry) bool { return e.Product == m.selected }) {

@@ -1,0 +1,27 @@
+                           │                                                                               │
+  ▬ ▬ morzer               │  Activity   [All]  Running   Updates   Backups   Failed                       │ Backup                                            succeeded
+  web-1                    │                                                                               │ today 09:31
+                           │› ✓  backup                                                       today 09:31  │
+  demo                   ✗ │  ✓  update              1.1.0 → 1.2.0                        yesterday 10:31  │
+    Overview               │                                                                               │ op_2
+    Services           ✗ 2 │                                                                               │
+    Releases               │                                                                               │
+    Backups              2 │                                                                               │ [  Copy its id      y]
+▌   Activity               │                                                                               │
+    Fleet                  │                                                                               │
+                           │                                                                               │
+  morzer            0.26.0 │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ← → column   ↑↓ row   enter buttons   [ ] filter   / find   ctrl+p commands   ? keys

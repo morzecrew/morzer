@@ -1,0 +1,27 @@
+                           │
+  ▬ ▬ morzer               │  no installation on this machine yet
+  web-1                    │  1 New   2 Rebuild from an export   3 Rebuild from a backup   4 Join a fleet
+                           │  Release › Product › Profile › Runtime › Domain › Recovery key › Review
+▌ Set up another           │
+  morzer            0.26.0 │  `morzer init`: a new installation of a release.                             │ Command
+                           │                                                                              │ built as you answer
+                           │  Enter starts it. Nothing is written until you have reviewed                 │
+                           │  its --dry-run and answered y.                                               │ Checks init runs first, read only
+                           │                                                                              │ run once a field is answered
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ← → kind   enter start   ctrl+p commands   ? keys   q quit

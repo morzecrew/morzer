@@ -37,7 +37,7 @@ func TestBareMorzerOpensTheConsoleOnlyWhereItCanDraw(t *testing.T) {
 
 	t.Run("a terminal", func(t *testing.T) {
 		c := onTerminal(t, terminalRun{}, "--root", r.Root)
-		c.waitFor(t, "\x1b[?1049h", "Installations", "demo")
+		c.waitFor(t, "\x1b[?1049h", "Overview", "demo")
 		c.quit(t)
 	})
 

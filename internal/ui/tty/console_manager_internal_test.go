@@ -9,13 +9,13 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
 // Spec 0085 P5: morzer's own update (§5.8).
@@ -60,8 +60,8 @@ func (f *fakeManager) read(_ context.Context, asked bool) (ManagerFound, error) 
 	return ManagerFound{Newer: f.newer}, nil
 }
 
-// managerConsole is every installation's Releases, morzer 0.26.0 running,
-// its check made at start.
+// managerConsole is the morzer place over every installation, morzer 0.26.0
+// running, its check made at start.
 func managerConsole(t *testing.T, f *fakeAct, check *fakeManager) *consoleModel {
 	t.Helper()
 	m := everyConsole(t, f)
@@ -70,10 +70,27 @@ func managerConsole(t *testing.T, f *fakeAct, check *fakeManager) *consoleModel 
 	require.True(t, ok)
 	m.managerUpdate(msg)
 	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
-	press(m, "3")
-	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{
-		"alpha": {{Version: domain.MustParseVersion("1.0.0"), Current: true}}}, nil)
+	m.jumpTo(viewMorzer)
 	return m
+}
+
+// managerNote is morzer's Version row as its place draws it.
+func managerNote(t *testing.T, m *consoleModel) string {
+	t.Helper()
+	view := m.nav.view
+	defer m.setView(view)
+	m.setView(viewMorzer)
+	return tableLine(t, m, "Version")
+}
+
+// morzerPlace is morzer's line in the places.
+func morzerPlace(m *consoleModel) string {
+	for _, l := range placeText(m) {
+		if s := stripped(l); strings.Contains(s, "morzer") && !strings.Contains(s, "▬") {
+			return s
+		}
+	}
+	return ""
 }
 
 // check lands what c, or the palette's row, asked.
@@ -90,34 +107,27 @@ func TestMorzerIsCheckedAtStartOnlyWithConsent(t *testing.T) {
 		c := &fakeManager{newer: "0.27.0"}
 		m := managerConsole(t, nil, c)
 		assert.Equal(t, []bool{false}, c.asked)
-		row, ok := m.currentRow(int(viewReleases))
-		require.True(t, ok)
-		assert.Equal(t, managerKey, row.key, "morzer first")
-		out := shown(m)
-		assert.Equal(t, "not checked", ansi.Strip(m.managerCell()), "not asked is not up to date")
-		assert.Contains(t, out, "not checked: no installation here has manager.check on")
-		assert.NotContains(t, out, "↑ 0.27.0", "nothing was asked")
-		assert.Contains(t, out, "Check for a newer morzer  c")
-		assert.NotContains(t, out, "enter open", "morzer's row opens nothing")
-		assert.Nil(t, m.key("enter"))
+		assert.Contains(t, managerNote(t, m), "not checked", "not asked is not up to date")
+		assert.Contains(t, previewText(m), "not checked: no installation here has manager.check on")
+		assert.NotContains(t, morzerPlace(m), "↑", "nothing was asked")
+		assert.Contains(t, buttonsOf(m), "Check for a newer one  c")
 
 		check(t, m, m.key("c"))
 		assert.Equal(t, []bool{false, true}, c.asked, "c asks, the asking being the consent")
-		out = shown(m)
-		assert.Contains(t, strings.Split(out, "\n")[0], "↑ 0.27.0", "beside the header's version")
-		assert.Contains(t, out, "→ 0.27.0", "NEWEST FOUND")
-		assert.NotContains(t, out, "Update morzer", "a console that only observes offers no update")
+		assert.Contains(t, morzerPlace(m), "↑ 0.26.0", "the place is marked")
+		assert.Contains(t, managerNote(t, m), "0.27.0 is out")
+		assert.NotContains(t, buttonsOf(m), "Update morzer  u", "a console that only observes offers no update")
 	})
 	t.Run("consent", func(t *testing.T) {
 		c := &fakeManager{consent: true, newer: "0.27.0"}
 		m := managerConsole(t, nil, c)
-		assert.Contains(t, strings.Split(shown(m), "\n")[0], "↑ 0.27.0")
+		assert.Contains(t, morzerPlace(m), "↑")
 	})
 	t.Run("up to date", func(t *testing.T) {
 		m := managerConsole(t, nil, &fakeManager{consent: true})
 		out := shown(m)
 		assert.Contains(t, out, "up to date")
-		assert.NotContains(t, strings.Split(out, "\n")[0], "↑")
+		assert.NotContains(t, morzerPlace(m), "↑")
 	})
 }
 
@@ -125,7 +135,7 @@ func TestMorzerIsCheckedAtStartOnlyWithConsent(t *testing.T) {
 func TestAFailedMorzerCheckIsSaidOnlyWhenAsked(t *testing.T) {
 	c := &fakeManager{consent: true, err: errors.New("cannot reach github.com")}
 	m := managerConsole(t, nil, c)
-	assert.Equal(t, "not checked", ansi.Strip(m.managerCell()), "a failed check at start draws nothing")
+	assert.Contains(t, managerNote(t, m), "not checked", "a failed check at start draws nothing")
 	assert.NotContains(t, shown(m), "cannot check")
 	assert.NotContains(t, shown(m), "manager.check on", "an installation did consent")
 
@@ -143,9 +153,7 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		t.Helper()
 		f := &fakeAct{actions: []ConsoleAction{selfAct}, review: ConsoleReview{Plan: "would replace", Passed: true}}
 		m := managerConsole(t, f, &fakeManager{consent: true, newer: "0.27.0"})
-		out := shown(m)
-		assert.Contains(t, out, "↑ Update morzer  u")
-		assert.Contains(t, out, "Check for a newer morzer  c")
+		assert.Equal(t, []string{"Update morzer  u", "Check for a newer one  c", "Copy the version  y"}, buttonsOf(m))
 
 		drain(m, m.key("u"))
 		require.Len(t, f.reviewed, 1)
@@ -156,12 +164,12 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		assert.Empty(t, m.run.product)
 		assert.Contains(t, shown(m), "Updating morzer")
 		emit(t, m, selfUpdating()...)
-		out = shown(m)
+		out := shown(m)
 		assert.Contains(t, out, "✓ download the release", "each step as it ran")
 		assert.Contains(t, out, "record it on each installation")
 		assert.NotContains(t, out, "Update morzer to 0.27.0  ", "the steps, not the run as one")
 		press(m, "h")
-		assert.Contains(t, strings.Split(shown(m), "\n")[0], "morzer · manager-update", "the header names what runs")
+		assert.Contains(t, columnText(m, paneRail), "Manager-update", "the places name what runs")
 		press(m, "o")
 		ended(t, m, `{"ok":true,"data":{"path":"/usr/local/bin/morzer","from":"0.26.0","to":"0.27.0","updated":true}}`, nil)
 		out = shown(m)
@@ -182,9 +190,10 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		m, _ := updated(t)
 		press(m, "esc")
 		require.Nil(t, m.run)
-		out := shown(m)
-		assert.Contains(t, strings.Split(out, "\n")[0], "restart for 0.27.0", "row 36")
-		assert.NotContains(t, out, "Update morzer", "it is in place")
+		assert.Contains(t, morzerPlace(m), "↻ 0.26.0", "the place says a restart waits")
+		assert.Contains(t, managerNote(t, m), "restart for 0.27.0")
+		assert.Equal(t, "Restart into 0.27.0", buttonsOf(m)[0])
+		assert.NotContains(t, strings.Join(buttonsOf(m), "\n"), "Update morzer", "it is in place")
 		assert.Empty(t, m.restartInto)
 		// One installation's palette has morzer's group too (p5#5).
 		drain(m, m.choose("alpha"))
@@ -194,16 +203,14 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 			assert.NotContains(t, r.label, "update morzer", "the palette: nothing to install")
 		}
 		press(m, "esc")
-		drain(m, m.choose(""))
-		press(m, "1")
-		assert.NotContains(t, shown(m), "is published", "Needs you: nothing to install")
+		assert.NotContains(t, shown(m), "is published", "nothing to install")
 	})
 	t.Run("restart", func(t *testing.T) {
 		m, _ := updated(t)
 		cmd := m.key("enter")
 		require.NotNil(t, cmd)
 		assert.IsType(t, tea.QuitMsg{}, cmd(), "the console ends, for the CLI to start the new one")
-		assert.Equal(t, "/rel", m.restartInto, "every installation's Releases")
+		assert.Equal(t, "/morzer", m.restartInto, "the place it was on")
 	})
 	// ran ends the update with what the child that ran it said.
 	ran := func(t *testing.T, data string) *consoleModel {
@@ -238,7 +245,7 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		assert.Contains(t, out, "0.27.0 is in place already")
 		assert.Contains(t, out, "↻ Restart into 0.27.0  enter")
 		press(m, "esc")
-		assert.Contains(t, strings.Split(shown(m), "\n")[0], "restart for 0.27.0")
+		assert.Contains(t, managerNote(t, m), "restart for 0.27.0")
 		assert.Empty(t, m.managerNewer(), "not offered again")
 	})
 }
@@ -279,19 +286,15 @@ func TestQuitWhileSudoAsksBeforeAReview(t *testing.T) {
 	assert.Empty(t, f.reviewed, "no review after q")
 }
 
-// §5.8 and row 34: Needs you lists a newer morzer first, its button the
-// review of its update; the palette offers the check, and the update under
-// morzer's own group.
-func TestANewerMorzerNeedsYou(t *testing.T) {
+// Spec 0086 row 22: a newer morzer is marked on its place, whose row reviews its
+// update; the palette offers the check, and the update under morzer's own group.
+func TestANewerMorzerIsOnItsPlace(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{selfAct}, review: ConsoleReview{Passed: true}}
 	m := managerConsole(t, f, &fakeManager{consent: true, newer: "0.27.0"})
-	press(m, "1")
-	needs := m.needs()
-	require.NotEmpty(t, needs)
-	assert.Equal(t, managerKey, needs[0].key, "morzer's first")
-	assert.Contains(t, shown(m), "0.27.0 is published")
-	assert.Contains(t, shown(m), "Update morzer")
-	drain(m, needs[0].press())
+	assert.Contains(t, morzerPlace(m), "↑")
+	assert.Contains(t, previewText(m), "0.27.0 is published")
+	press(m, "enter")
+	drain(m, m.key("enter"))
 	require.Len(t, f.reviewed, 1)
 	assert.Equal(t, selfAct.Args, f.reviewed[0].Args)
 
@@ -336,6 +339,7 @@ func TestARestartedConsoleOpensWhereItWas(t *testing.T) {
 	}{
 		{"/rel", "", "", viewReleases},
 		{"/rel", "demo", "", viewReleases},
+		{"demo/morzer", "", "demo", viewMorzer},
 		{"demo/bak", "", "demo", viewBackups},
 		{"nonsense", "", "demo", viewOverview},
 	} {
@@ -398,17 +402,24 @@ func TestACheckAskedWhileTheStartsGoesIsAsked(t *testing.T) {
 	assert.Equal(t, "0.27.0", m.managerNewer())
 }
 
-// Rows 34 and 36: a long host strip gives way to the version mark, which
-// says what to do, at the narrowest console.
-func TestTheVersionMarkFitsANarrowHeader(t *testing.T) {
+// Where the places are not drawn, the first row marks morzer's version.
+func TestTheVersionIsMarkedOnANarrowTerminal(t *testing.T) {
 	m := managerConsole(t, nil, &fakeManager{consent: true, newer: "0.27.0"})
-	m.host = []string{"prod-web-eu-west-1", "Red Hat Enterprise Linux 9.4 (Plow)", "v0.26.0"}
 	m.Update(tea.WindowSizeMsg{Width: consoleMinW, Height: consoleMinH})
-	head := strings.Split(shown(m), "\n")[0]
-	assert.Contains(t, head, "↑ 0.27.0")
-	assert.Contains(t, head, "prod-web", "the host still named")
+	head := func() string { return strings.Split(shown(m), "\n")[0] }
+	assert.Contains(t, head(), "↑ 0.26.0")
 	m.manager.installed = "0.27.0"
-	assert.Contains(t, strings.Split(shown(m), "\n")[0], "restart for 0.27.0")
+	assert.Contains(t, head(), "↻ 0.26.0")
+}
+
+// The theme is chosen on morzer's place too.
+func TestTheThemeIsChosenOnMorzersPlace(t *testing.T) {
+	m := managerConsole(t, nil, &fakeManager{})
+	press(m, "down")
+	assert.Equal(t, []string{"System, in use", "Dark", "Light"}, buttonsOf(m))
+	presses(m, "enter", "right", "enter")
+	assert.Equal(t, theme.ThemeDark, m.choice)
+	assert.Equal(t, []string{"System", "Dark, in use", "Light"}, buttonsOf(m))
 }
 
 func isElevate(msg tea.Msg) bool { _, ok := msg.(elevateMsg); return ok }

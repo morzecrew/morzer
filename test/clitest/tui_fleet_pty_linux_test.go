@@ -39,17 +39,15 @@ func TestTheFleetPanelVerifiesWhatItReadsOnlyWhenAsked(t *testing.T) {
 	before := treeOf(t, r.Root)
 
 	// Wide enough for every column of the table, the verdict's included.
-	console := openConsoleSized(t, nil, 220, r.Root, "--product", "sandbox", "--expect="+roster)
+	console := openConsoleSized(t, nil, 300, r.Root, "--product", "sandbox", "--expect="+roster)
 	// The scope drawn first: a key before it has nothing to move.
 	console.waitFor(t, "Fleet", "demo")
 	console.press(t, ":demo")
 	console.press(t, "\r")
-	// The scope's title, not its id: the two ids were made a second apart,
-	// so they begin alike, and the renderer writes only the cells that
-	// change.
-	console.waitForNew(t, "demo  embedded")
+	// Its Services are the only one's that runs any: sandbox's profile and
+	// demo's are drawn on the same cells, which the renderer writes once.
 	console.press(t, "6")
-	console.waitForNew(t, "not read: r reads the fleet's rows off this installation's targets")
+	console.waitForNew(t, "the rows on this installation's targets are not read yet")
 	console.press(t, "r")
 	console.waitForNew(t, "verified")
 	// Each row's problem in full, in the preview of the row under the

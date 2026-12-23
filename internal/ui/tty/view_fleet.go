@@ -64,8 +64,8 @@ func (m *consoleModel) fleetColumns() []column {
 	// The installation and its health keep their width: a row cut to an
 	// unknown name, or a stale mark cut off its health, reads as another.
 	// The problem gives way; the preview has it in full.
-	return []column{{title: "INSTALLATION"}, {title: "RELEASE"}, {title: "HEALTH"}, {title: "PUBLISHED"},
-		{title: "SIGNATURE", flex: true}, {title: "BACKUP", flex: true}, {title: "PROBLEM", flex: true}}
+	return []column{{title: "Name", least: firstCol}, {title: "Runs"}, {title: "Health"}, {title: "Published"},
+		{title: "Signature", flex: true}, {title: "Backup", flex: true}, {title: "Problem", flex: true}}
 }
 
 func (m *consoleModel) fleetRows() []row {
@@ -108,7 +108,7 @@ func (m *consoleModel) fleetHead() []string {
 	f, ok := m.fleetReport()
 	if !ok {
 		if o := m.peek(panelKey{m.selected, panelFleet}); o.value == nil && o.err == nil && !o.pending && o.tried.IsZero() {
-			return []string{m.palette.Secondary("not read: r reads the fleet's rows off this installation's targets")}
+			return []string{m.palette.Secondary("the rows on this installation's targets are not read yet")}
 		}
 		return nil
 	}
@@ -134,21 +134,20 @@ func (m *consoleModel) fleetLines() []string {
 			continue
 		}
 		lvl := fleetLevel(r)
-		lines := []string{m.symbol(lvl) + " " + p.Bold(clean(views.FleetNameCell(r)))}
+		lines := []string{m.tone(lvl)(clean(views.FleetHealthCell(r))), ""}
 		add := func(name, v string) {
 			if v != "" {
-				lines = append(lines, p.Secondary(fmt.Sprintf("%-11s", name))+p.Text(clean(oneLine(v))))
+				lines = append(lines, m.fact(name, p.Text(clean(oneLine(v)))))
 			}
 		}
-		add("target", r.Target)
-		add("key", r.Key)
-		add("id", r.InstallationID)
-		add("release", views.FleetVersionCell(r))
-		add("health", views.FleetHealthCell(r))
-		add("published", views.FleetPublishedCell(r))
-		add("signature", views.FleetSignatureCell(r))
-		add("backup", views.FleetBackupCell(r))
-		add("drift", views.FleetDriftCell(r))
+		add("Runs", views.FleetVersionCell(r))
+		add("Published", views.FleetPublishedCell(r))
+		add("Signature", views.FleetSignatureCell(r))
+		add("Backup", views.FleetBackupCell(r))
+		add("Drift", views.FleetDriftCell(r))
+		add("From", r.Target)
+		add("Key", r.Key)
+		add("Id", r.InstallationID)
 		if r.Row != nil && r.Row.Health.Problem != "" {
 			lines = append(lines, "", p.Fail(p.Symbols.Fail+" health: "+clean(oneLine(r.Row.Health.Problem))))
 		}

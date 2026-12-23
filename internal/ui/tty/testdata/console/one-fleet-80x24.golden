@@ -1,24 +1,24 @@
-▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0                         ●  r refresh
-▸ demo                                                                   0 of 0
- Overview   Services 2 ✗1   Releases   Backups 2   Activity  [Fleet 0]
-[Read the rows again  f] [⋯ More  ctrl+p]
-╭─ ▸ Fleet ────────────────────────────────────────────────────────────────────╮
-│no row on this installation's targets                                         │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-╰─────────────────────────────────────────────────────────── read at 12:31:08 ─╯
- ↑↓ row  f read  enter open  tab next pane  / filter  1–6 tabs  esc all  ctrl+p…
+  ▬ ▬ morzer   demo › Fleet                                   read at 12:31:08
+
+  no row on this installation's targets
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+
+
+  [› Read the rows  enter]
+
+
+
+  ← → column   enter press   / find   ctrl+p commands   ? keys

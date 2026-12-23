@@ -55,29 +55,33 @@ func TestTheConsoleShowsEveryPanelAndChangesNothing(t *testing.T) {
 	console.waitFor(t, "All installations", "sandbox")
 	console.press(t, ":demo")
 	console.press(t, "\r")
+	// The Overview's rows: its last, which names the installation, sync above
+	// it, and the configuration; doctor runs only when asked. Then the
+	// services, the releases, the logs and doctor, each asked for (T11).
+	console.waitFor(t, "Installation")
+	console.press(t, "G")
 	console.waitFor(t, demoID)
-	// The overview's tabs on sight: configuration, then sync past doctor,
-	// which runs only when asked; then the services and releases tabs, the
-	// logs and doctor, each asked for (T11).
-	console.press(t, "]")
-	console.waitFor(t, "log_level", "Settings")
-	console.press(t, "]")
-	console.press(t, "]")
+	console.press(t, "k")
+	console.waitFor(t, "sync is off for this installation")
+	console.press(t, ":cfg")
+	console.press(t, "\r")
+	console.waitFor(t, "drifted") // never applied, so its file is not there
+	console.press(t, "\t")
+	console.press(t, "G")
 	console.waitFor(t, "15m0s")
+	console.press(t, "\x1b[5~") // a page up
+	console.waitFor(t, "log_level", "Settings")
 	console.press(t, "2")
 	console.waitFor(t, "nothing installed, or nothing running")
 	console.press(t, "3")
-	console.waitFor(t, "current")
+	console.waitFor(t, "runs now")
 	console.press(t, "l")
 	console.waitFor(t, "no lines in the log")
 	console.press(t, "d")
 	console.await(t, time.Minute, "release.update-available")
-	// The tab stays as the scope changes: doctor, then sync, then the
-	// overview, which names the installation.
 	console.press(t, ":sandbox")
 	console.press(t, "\r")
-	console.press(t, "]")
-	console.press(t, "]")
+	console.press(t, "G")
 	console.waitFor(t, sandboxID)
 
 	assert.NotContains(t, console.quit(t), consoleCanary)
@@ -110,10 +114,9 @@ func TestNothingIsLoggedOverTheConsole(t *testing.T) {
 	r.SetSecret("chat_webhook", "https://hooks.example/T0/B1/console")
 	r.Run("notify", "target", "add", "--name", "chat", "--url-secret", "chat_webhook").ExitCode(0)
 	r.Run("secret", "remove", "chat_webhook", "--force").ExitCode(0)
-	id := fmt.Sprint(r.Run("--json", "status").Field("data.installation_id"))
 
 	console := openConsole(t, r.Root)
-	console.waitFor(t, id)
+	console.waitFor(t, "Release", "1.2.0")
 	_, screen, ok := strings.Cut(console.quit(t), "\x1b[?1049h")
 	require.True(t, ok)
 	assert.NotContains(t, screen, "notify target was dropped")
@@ -126,6 +129,8 @@ func TestAConsoleOpenedOnAConfigShowsThatInstallationAlone(t *testing.T) {
 	demoID := fmt.Sprint(r.Run("--json", "--product", "demo", "status").Field("data.installation_id"))
 
 	console := openConsole(t, r.Root, "--config", r.Path("etc", "demo", "installation.yaml"))
+	console.waitFor(t, "Installation")
+	console.press(t, "G")
 	console.waitFor(t, demoID)
 	assert.NotContains(t, console.quit(t), "sandbox")
 }
@@ -150,9 +155,10 @@ func TestABackupsPanelWithNoReleaseSaysSo(t *testing.T) {
 	console.waitFor(t, "no backup taken yet")
 	backupTaken(t, r, "console-backup")
 	console.press(t, "1")
-	// The overview's line, which only the status read names; Bubble Tea
-	// redraws only what changed, so "Backup" is not written again beside it.
-	console.waitForNew(t, "console-backup · 1 h ago")
+	// The Overview's row, which only the status read gives, and its detail.
+	console.press(t, "/Backup")
+	console.waitForNew(t, "console-backup")
+	console.press(t, "\r")
 	console.quit(t)
 }
 
@@ -166,9 +172,11 @@ func TestAStateThatWouldNotLoadIsWiredAgainWhenItDoes(t *testing.T) {
 	require.NoError(t, os.Rename(file, file+".away"))
 
 	console := openConsole(t, r.Root)
-	console.waitFor(t, "could not read")
+	console.waitFor(t, "can't read")
 	require.NoError(t, os.Rename(file+".away", file))
-	console.waitFor(t, "console-backup · 1 h ago")
+	console.press(t, "/Backup")
+	console.waitFor(t, "console-backup")
+	console.press(t, "\r")
 	console.quit(t)
 }
 

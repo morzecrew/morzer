@@ -14,11 +14,11 @@ import (
 
 func (m *consoleModel) releaseColumns() []column {
 	if m.selected != "" {
-		return []column{{title: "VERSION"}, {title: "STATE"}, {title: "ROOT", flex: true}}
+		return []column{{title: "Version", least: firstCol}, {title: "State", least: secondCol}, {title: "Where", flex: true}}
 	}
-	// One row per installation (row 29). NEWEST FOUND is what this
-	// console's update --check found.
-	return []column{{title: "INSTALLATION"}, {title: "RUNS"}, {title: "STAGED"}, {title: "NEWEST FOUND"}, {title: "KEPT", flex: true}}
+	// One row per installation (spec 0085 row 29). Newest found is what
+	// this console's update --check found.
+	return []column{{title: "Name", least: firstCol}, {title: "Runs"}, {title: "Ready"}, {title: "Newest found"}, {title: "Kept", flex: true, right: true}}
 }
 
 // installationReleases is product's releases, newest first, as the machine
@@ -53,10 +53,6 @@ func (m *consoleModel) newerRelease(product string) (string, bool) {
 func (m *consoleModel) installationReleaseRows() []row {
 	p := m.palette
 	var rows []row
-	if m.reads.Manager != nil {
-		// morzer first (row 34).
-		rows = append(rows, m.managerRow())
-	}
 	for _, e := range m.entries {
 		entries, ok := m.installationReleases(e.Product)
 		if !ok {
@@ -70,7 +66,7 @@ func (m *consoleModel) installationReleaseRows() []row {
 			case r.Current:
 				runs, lvl = p.Text(v), min(lvl, levelOK)
 			case r.Staged:
-				staged, lvl = p.Accent(m.g().arrow+" "+v), min(lvl, levelUpdate)
+				staged, lvl = p.Accent(v), min(lvl, levelUpdate)
 			default:
 				kept = append(kept, v)
 			}
@@ -85,7 +81,7 @@ func (m *consoleModel) installationReleaseRows() []row {
 	return rows
 }
 
-// foundCell is NEWEST FOUND (row 29): what this console's last check of
+// foundCell is Newest found (spec 0085 row 29): what this console's last check of
 // product found, "—" before one.
 func (m *consoleModel) foundCell(product string) string {
 	c, ok := m.checkOf(product)
@@ -96,7 +92,7 @@ func (m *consoleModel) foundCell(product string) string {
 	case c.err != "":
 		return p.Fail("cannot check")
 	case c.available:
-		return p.Accent(m.g().arrow + " " + clean(c.latest.String()))
+		return p.Accent(clean(c.latest.String()))
 	}
 	return p.Secondary("up to date")
 }
@@ -139,11 +135,11 @@ func (m *consoleModel) checkedWhen() string {
 		}
 	}
 	if at.IsZero() {
-		return m.palette.Secondary("not checked for updates")
+		return m.palette.Secondary("not checked")
 	}
 	when := "checked " + ago(m.now().Sub(at))
 	if c, ok := m.checkOf(m.selected); ok && c.err != "" {
-		// Why it could not be: the list's NEWEST FOUND row is not drawn.
+		// Why it could not be: the list's newest found row is not drawn.
 		return m.palette.Fail(clean(c.said())) + m.palette.Secondary(", "+when)
 	}
 	return m.palette.Secondary(when)
@@ -174,11 +170,11 @@ func (m *consoleModel) machineReleases() []installedRelease {
 func releaseState(e ops.ReleaseEntry) (level, string) {
 	switch {
 	case e.Current:
-		return levelOK, "current"
+		return levelOK, "runs now"
 	case e.Staged:
-		return levelUpdate, "staged, ready"
+		return levelUpdate, "ready"
 	case e.Previous:
-		return levelIdle, "previous"
+		return levelIdle, "before it"
 	}
 	return levelIdle, "kept"
 }
@@ -218,48 +214,49 @@ func (m *consoleModel) releasesTable() ([]column, string, *observation) {
 	return m.releaseColumns(), empty, m.peek(panelKey{"", panelAllReleases})
 }
 
-func (m *consoleModel) releaseLines() []string {
-	row, ok := m.currentRow(int(viewReleases))
-	if !ok {
-		return nil
-	}
+// releaseLines are the title and the detail of a Releases row.
+func (m *consoleModel) releaseLines(r row) (string, []string) {
 	p := m.palette
-	if row.key == managerKey {
-		return m.managerLines()
-	}
 	if m.selected == "" {
-		entries, _ := m.installationReleases(row.product)
-		lines := []string{p.Bold(clean(row.product))}
+		entries, _ := m.installationReleases(r.product)
+		lines := []string{""}
 		for _, e := range entries {
 			lvl, state := releaseState(e)
-			lines = append(lines, m.symbol(lvl)+" "+p.Text(clean(e.Version.String()))+"  "+m.tone(lvl)(state))
+			lines = append(lines, m.fact(clean(e.Version.String()), m.tone(lvl)(state)))
 		}
-		if c, ok := m.checkOf(row.product); ok {
-			// What NEWEST FOUND says in a word, whole.
+		if c, ok := m.checkOf(r.product); ok {
+			// What Newest found says in a word, whole.
 			lines = append(lines, "", p.Secondary(clean(c.said())))
 		}
-		return append(lines, "", m.keyHint("enter", "open its releases"))
-	}
-	if v, ok := m.newestFound(row.product); ok && row.key == foundKey(row.product) {
-		lines := []string{m.symbol(levelUpdate) + " " + p.Bold(clean(row.product)+" "+clean(v.String())),
-			p.Secondary("state  ") + p.Accent("newest found, not on this machine")}
-		if ch := m.channelOf(row.product); ch != "" {
-			// Row 38: a download fetches what the channel points at,
-			// which may be older than what the check found.
-			lines = append(lines, "", m.keyHint("u", "download what "+clean(ch)+" points at"))
+		if ch := m.channelOf(r.product); ch != "" {
+			lines = append(lines, "", m.fact("Follows", p.Text(clean(ch))))
 		}
-		return lines
+		return clean(r.product), lines
 	}
-	for _, r := range m.machineReleases() {
-		if r.product+"/"+r.entry.Version.String() != row.key {
+	if v, ok := m.newestFound(r.product); ok && r.key == foundKey(r.product) {
+		lines := []string{p.Accent("out, and not on this machine")}
+		if ch := m.channelOf(r.product); ch != "" {
+			// Spec 0085 row 38: a download fetches what the channel points
+			// at, which may be older than what the check found.
+			lines = append(lines, "", m.fact("Follows", p.Text(clean(ch))), "", p.Text("A download fetches what "+clean(ch)+" points at now."))
+		}
+		return clean(v.String()), lines
+	}
+	for _, e := range m.machineReleases() {
+		if e.product+"/"+e.entry.Version.String() != r.key {
 			continue
 		}
-		lvl, state := releaseState(r.entry)
-		return []string{
-			m.symbol(lvl) + " " + p.Bold(clean(r.product)+" "+clean(r.entry.Version.String())),
-			p.Secondary("state  ") + m.tone(lvl)(state),
-			p.Secondary("root   ") + p.Text(clean(r.entry.Root)),
+		lvl, state := releaseState(e.entry)
+		lines := []string{m.tone(lvl)(state), "", m.fact("Where", p.Text(clean(e.entry.Root)))}
+		if e.entry.Staged {
+			if took, down, ok := m.updateCost(r.product); ok {
+				lines = append(lines, "", m.fact("Takes", p.Text("about "+clock(took))))
+				if down > 0 {
+					lines = append(lines, m.fact("Down", p.Text("about "+clock(down))))
+				}
+			}
 		}
+		return clean(e.entry.Version.String()), lines
 	}
-	return nil
+	return clean(r.label), nil
 }

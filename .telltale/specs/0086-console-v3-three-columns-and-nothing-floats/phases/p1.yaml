@@ -1,0 +1,367 @@
+# telltale: the log of phase 1 of spec 0086: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 86
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-22T20:59:05Z"
+  plan: |-
+    P1 builds rows 1 to 12, and row 23 with them: under the new keys the three stacked panes of every installation's Overview have no way between them, so keeping them for P3 costs more than replacing them. The Overview and Review boards were approved by the author on 2026-12-22.
+    Files: theme/console.go (rows 2, 3: grounds, roles, the lit row); tty/columns.go new (rows 1, 2, 4, 9, 10: where each column is, how it is drawn, the detail's buttons, the key line); shell.go keeps View, the overlays and box; rail.go becomes the places (row 7); overview.go new (row 8: one installation's Overview as a list, its details); needs.go becomes an installation's detail in All installations (row 23); table.go (row 4's marks, columns that start at one cell, right-aligned ones); focus.go (rows 5, 6: the keys between columns, Esc, clicks); toolbar.go (row 9: the row's own buttons); view_*.go (row 11's times and transitions, titles in words); help.go and jump.go where they name tabs; the golden screens at three sizes and the lit test (row 12); pages/docs/operating/the-console.md and CHANGELOG.
+    Not settled by the spec: what the 'morzer' place shows before P3; where a failed read, the : bar and a filter are typed; how a long detail keeps its buttons on screen; which letters work on an Overview row whose own buttons do not include them. Each is logged as built.
+- n: 2
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T20:59:05Z"
+  attempt: 1
+  claim: |-
+    a detail can be longer than its column, so in it the arrows up and down are needed to scroll the text; the review the author approved already uses them so
+  evidence: internal/ui/tty/focus.go:695-701
+  action: departed
+  proposal: |-
+    ASSUMED: ← → move between places, list and buttons; ↑ ↓ move between rows, and in the detail scroll its text; in the buttons ← → move between them in reading order, and ← from the first or Esc goes back to the list. Tab and Shift+Tab move as → and ←. Enter on a row goes to its first button; on a place, to its list. A letter key presses its button from any column.
+  options:
+  - |-
+    ↑ ↓ between rows of buttons: a long detail then scrolls only with J and K
+  lean: scroll
+- n: 3
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T20:59:05Z"
+  attempt: 1
+  claim: |-
+    a detail under the list as tall as its text would move the list's end each time the cursor moves; and under 110 columns an error, doctor's findings or a journal entry do not fit a title and one line
+  evidence: internal/ui/tty/focus.go:618-640
+  action: departed
+  proposal: |-
+    ASSUMED: from 110 to 149 columns the detail under the list has a fixed 45% of the height; below 110 it has 7 rows, its title with its first fact beside it and its buttons, and Enter on a row opens the whole detail in the list's place, its first button lit, until Esc. Under 20 rows it is drawn only so.
+  options:
+  - "a height that follows the text: the list jumps"
+  - |-
+    Enter to the buttons below 110 too: the rest of a detail cannot be read there
+  lean: fixed, and Enter opens it below 110
+- n: 4
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T21:31:57Z"
+  attempt: 1
+  claim: |-
+    at 40% of the width a 170-column terminal, the author's, fits one button a row: 'Roll back to 0.36.0' takes 28 cells, two take 58, and 40% leaves 52
+  evidence: internal/ui/tty/columns.go:93-97
+  action: departed
+  proposal: |-
+    ASSUMED: from 150 columns the detail takes 45% of what the places leave, at least 56.
+  options:
+  - "40%: one button a row at 170 columns"
+  lean: "45%"
+- n: 5
+  decision: 2
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T21:31:57Z"
+  attempt: 1
+  claim: |-
+    on 256 colours the nearest slots made the dark detail and its buttons both #00005F, and light's fail a grey
+  evidence: internal/ui/theme/console.go:128-137
+  action: departed
+  proposal: |-
+    ASSUMED: on 256 colours the roles whose nearest slot is another's or another hue have one chosen by hand: places 233/254, detail 235/255, button 238/189, over 60/146, shade 237/252, fail 204/124, accent 147/56, ok 84/22, dark then light.
+  options:
+  - "the nearest: buttons unseen on the detail"
+  lean: by hand
+- n: 6
+  decision: 8
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T21:31:57Z"
+  attempt: 1
+  claim: |-
+    status also reports held operations, a stop, problems and unset secrets, and with the status unread the list had no row, so doctor was out of reach exactly when Docker is down
+  evidence: internal/ui/tty/overview.go:75-130
+  action: departed
+  proposal: |-
+    ASSUMED: one installation's Overview has above its release a row for each held operation, a stop, each problem status reports and the secrets not set; after Channel a row Installation, with its profile, path, layout, address, lock and id; and while its status is not read, Release from its state files, Status, Config, Doctor and Installation.
+  options:
+  - |-
+    only the rows of row 8: what needs a look is said nowhere, and doctor needs its key
+  lean: the rows
+- n: 7
+  decision: 7
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T21:31:57Z"
+  attempt: 1
+  claim: |-
+    opening another installation by name used to keep the tab, which is how two are compared; walking the places cannot, since each one's views are lines of their own
+  evidence: internal/ui/tty/rail.go:112-125
+  action: departed
+  proposal: |-
+    ASSUMED: an installation opened by its name, from the palette, the : bar, a click or Esc, keeps the view where it has one; reached with the arrows it opens on its Overview.
+  options:
+  - |-
+    always the Overview: comparing two installations takes a key more each time
+  lean: keep the view
+- n: 8
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T21:31:58Z"
+  attempt: 1
+  claim: |-
+    an Overview row has only its own buttons, so u, b, z and c, which worked anywhere on the Overview, would do nothing on most rows
+  evidence: internal/ui/tty/toolbar.go:52-74
+  action: departed
+  proposal: |-
+    ASSUMED: on an installation's Overview the release's keys, and R where it has one service, work from any row. No key presses a button while the places are over the list, or below the least size.
+  options:
+  - "only the row's own keys"
+  lean: "the release's too"
+- n: 9
+  decision: 22
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T21:31:58Z"
+  attempt: 1
+  claim: |-
+    one installation shows no All installations, whose Releases held morzer's row, so the row needed its place in P1
+  evidence: internal/ui/tty/manager.go:140-240
+  action: departed
+  proposal: |-
+    ASSUMED: P1 gives morzer its place with Version and Theme; the palette keeps its theme rows until P2 moves it, and P3 adds Checks for updates and Runs from.
+  options:
+  - |-
+    keep the Releases row until P3: morzer's update unreachable with one installation
+  lean: the place in P1
+- n: 10
+  decision: 23
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T21:31:58Z"
+  attempt: 1
+  claim: |-
+    an installation whose only problem is an old backup was marked healthy beside a warning; the counts the rail kept apart (spec 0085 row 78) are gone with it
+  evidence: internal/ui/tty/view_installations.go:97-101
+  action: departed
+  proposal: |-
+    ASSUMED: an installation whose newest backup is older than its policy allows is marked '!' and counted as needing you, and its detail says so before a release that is ready. Supersedes spec 0085 rows 78 and 91.
+  options:
+  - count it apart, as before
+  lean: one mark
+- n: 11
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-22T21:31:58Z"
+  attempt: 1
+  claim: |-
+    Activity's filters were All installations' alone, and the approved board draws them for one installation
+  evidence: internal/ui/tty/view_operations.go:85-90
+  action: decided
+  proposal: |-
+    ASSUMED: Activity has its filters for one installation too, All, Running, Updates, Backups and Failed, moved by [ and ]; ← → no longer move them. Supersedes spec 0085 row 83's keys.
+  options:
+  - keep them for all installations only
+  lean: both
+- n: 12
+  decision: 23
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: |-
+    under the new keys the three stacked panes of every installation's Overview have no way between them, so P1 could not keep them until P3
+  evidence: internal/ui/tty/needs.go:80-185
+  action: departed
+  proposal: |-
+    ASSUMED: P1 builds row 23: the one list, Lately under it where there is room, what needs you in the detail with its buttons, and 'Open it o'. P3 keeps setup and what row 22 has left.
+  options:
+  - "keep the panes until P3: a way between them to build and throw away"
+  lean: row 23 in P1
+- n: 13
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: |-
+    a list with no row, as Fleet before it is read, has buttons and nothing lit
+  evidence: internal/ui/tty/columns.go:487-502
+  action: departed
+  proposal: |-
+    ASSUMED: where the list has no row, its first button is lit and Enter presses it, where the detail is drawn.
+  options:
+  - |-
+    nothing lit, and Enter goes to the buttons: a key that moves the light from nowhere
+  lean: light the button
+- n: 14
+  decision: 9
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: |-
+    on 60 columns the Release row's four buttons are one to a row and need seven rows, where the detail under the list has four
+  evidence: internal/ui/tty/columns.go:400-405
+  action: departed
+  proposal: |-
+    ASSUMED: buttons give up the blank rows between them where the detail has no room for them. With colour off a button is the widest label's width and 11 cells, for its brackets.
+  options:
+  - "a taller detail on such a row: the list jumps as its cursor moves"
+  - cut the buttons that do not fit
+  lean: give up the blank rows
+- n: 15
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: |-
+    the console runs no start and sets no secret, so a stopped installation's row and the unset secrets' have no button of their own, and Enter would do nothing on them
+  evidence: internal/ui/tty/toolbar.go:221-225
+  action: departed
+  proposal: |-
+    ASSUMED: a row whose commands are only copied, Stopped and Secrets, has a button 'Commands ctrl+p', as Release and Channel have where they have no other.
+  options:
+  - "no button: Enter does nothing there"
+  lean: the button
+- n: 16
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: |-
+    a detail that was read once or runs has a state of its own, a read's time or a step's, and a line under the title for it pushes the facts down
+  evidence: internal/ui/tty/columns.go:414-424
+  action: departed
+  proposal: |-
+    ASSUMED: a detail's title has at its right when what it shows was read, or that it is not current.
+  options:
+  - a line under the title
+  lean: at the right
+- n: 17
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: |-
+    configuration drift, a doctor's report and an operation's steps are the detail itself, and the log view that would hold the rest is P2's
+  evidence: internal/ui/tty/columns.go:425-440
+  action: decided
+  proposal: |-
+    ASSUMED: a detail longer than its column scrolls, with 'N more lines' as its last row; nothing is put behind a button. Replaces design 5.3's two groups and 'Show all'.
+  options:
+  - |-
+    two groups and a button that opens the rest: one step more to read a report
+  lean: scroll
+- n: 18
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: |-
+    an operation another process runs, and the lock's holder, were in the header, which is gone
+  evidence: internal/ui/tty/jump.go:128-165
+  action: departed
+  proposal: |-
+    ASSUMED: while an operation runs on the machine, or the lock is held with none running, a row above the last names it, its step and its time.
+  options:
+  - "only in Activity: not seen from another place"
+  lean: the row
+- n: 19
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: |-
+    a list of installations with no mark on the healthy ones cannot tell healthy from not read yet
+  evidence: internal/ui/tty/rail.go:219-233
+  action: departed
+  proposal: |-
+    ASSUMED: each installation that is not open has a mark before its name: ✗, !, ↑, ✓, or ? while it is not read.
+  options:
+  - a mark only where something needs a look
+  lean: always a mark
+- n: 20
+  decision: 18
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: a run put away with h was a mark in the header, which is gone
+  evidence: internal/ui/tty/rail.go:260-271
+  action: departed
+  proposal: |-
+    ASSUMED: in P1 a run is a line after morzer, which a click or o opens; the arrows skip it until P2 makes it a place.
+  options:
+  - "nothing until P2: a hidden run is not seen"
+  lean: the line
+- n: 21
+  decision: 12
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: the palette, the keys and setup light their own cursor in boxes P1 keeps
+  evidence: internal/ui/tty/console_golden_test.go:218-232
+  action: departed
+  proposal: |-
+    ASSUMED: the test of row 12 leaves out the palette and the keys until P2 and setup until P3, each taken back in when it is in the columns.
+  options:
+  - "test their boxes' cursors now, for code P2 removes"
+  lean: leave them out
+- n: 22
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: |-
+    with the row's buttons the only things Enter reaches, a release, a service with no image and an operation had none
+  evidence: internal/ui/tty/toolbar.go:100-103
+  action: decided
+  proposal: |-
+    ASSUMED: a row with nothing to run has a button that copies its name, version or id, and a held operation 'Show what it did' and 'Copy what clears it'; none runs a command.
+  options:
+  - "no button: Enter does nothing on those rows"
+  lean: copy
+- n: 23
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: |-
+    the detail under the list has no ground to tell it apart with colour off, and the first and last rows are in no column
+  evidence: internal/ui/tty/columns.go:150-166
+  action: departed
+  proposal: |-
+    ASSUMED: where no ground is drawn a '─' ('-' in ASCII) stands above a detail under the list; the first row, the row of what runs and the last take the places' ground.
+  options:
+  - a blank row between them
+  lean: the line
+- n: 24
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-22T22:02:04Z"
+  attempt: 1
+  claim: |-
+    a failed service's need says that it is down and its fact says how it ended
+  evidence: internal/ui/tty/needs.go:104-112
+  action: decided
+  proposal: |-
+    ASSUMED: an installation's detail names a release that is ready once, in what needs you; a failed service it names there and in a fact with its state, as 'relay exited (1)'.
+  options:
+  - "the state in the need alone: a second failed service's is cut"
+  lean: both for a service
+- n: 25
+  at: "2026-12-22T22:02:19Z"
+  review: "25 findings: 7 fixed, 9 logged (p1#12, p1#14-24), 9 already logged"

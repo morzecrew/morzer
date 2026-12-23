@@ -1,0 +1,40 @@
+                           │
+  ▬ ▬ morzer               │  Overview
+  web-1                    │
+                           │  ✓  Release             1.2.0
+  demo                   ✗ │
+›   Overview               │  ●  web                 running, healthy
+    Services           ✗ 2 │▌ ✗  worker              exited (0)
+    Releases               │
+    Backups              2 │  ✓  Backup              today 09:31       12 MiB
+    Activity               │  ·  Config                                open it to compare
+    Fleet                  │  ·  Doctor              not run
+                           │  ·  Channel             none
+  morzer            0.26.0 │  ·  Installation
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  worker
+                           │  exited (0)
+                           │
+                           │  Container app-worker-1
+                           │
+                           │
+                           │  [  Restart worker      R]  [  Read its log        l]
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ↑↓ place   enter open   ctrl+p commands   ? keys

@@ -1,40 +1,40 @@
-▬ ▬ morzer  │  web-1 · Debian 13 · v0.26.0  ↑ 0.27.0                                                       ●  r refresh
-╭─ Installations ────────────────╮▸ All installations  2 on web-1                                                3 of 3
-│▌≡ All installations  2         │ Overview 2 ✗1  [Services 3 ✗1]  Releases ↑1   Backups !1   Activity
-│▌  1 needs you · 1 old backup   │[Restart web  R] [Full log  l] [⋯ More  ctrl+p]
-│────────────────────────────────│╭─ ▸ Services ───────────────────────────────────────────────────────────────────────╮
-│ ✓ alpha                        ││   INSTALLATION  SERVICE  STATE             STATUS                                  │
-│   1.0.0                        ││▌✓ alpha         web      running, healthy                                          │
-│ ✗ beta                         ││ ✓ beta          web      running, healthy                                          │
-│   2.0.0 → 2.1.0 · worker down  ││ ✗ beta          worker   exited (0)                                                │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-│                                ││                                                                                    │
-╰────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────╯
- ↑↓ row  R restart  enter open  tab next pane  / filter  1–5 tabs  ctrl+p commands  ? all keys
+                           │
+  ▬ ▬ morzer               │  Services
+  web-1                    │
+                           │     Installation        Name            State             Status
+  All installations      2 │› ●  alpha               web             running, healthy
+    Overview         ✗ ! 2 │  ●  beta                web             running, healthy
+▌   Services           ✗ 3 │  ✗  beta                worker          exited (0)
+    Releases             ↑ │
+    Backups              ! │
+    Activity               │
+                           │
+  ! alpha                  │
+  ✗ beta                   │
+                           │
+  morzer          ↑ 0.26.0 │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  web
+                           │  running, healthy
+                           │
+                           │  Container app-web-1
+                           │
+                           │
+                           │  [  Restart web       R]  [  Read its log      l]  [  Open it           o]
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys

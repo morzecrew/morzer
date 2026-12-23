@@ -1,6 +1,9 @@
 package tty
 
 import (
+	"strings"
+	"unicode"
+
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
@@ -11,7 +14,7 @@ import (
 // rather than spanning the machine (decision 7).
 
 func (m *consoleModel) backupColumns() []column {
-	return []column{{title: "BACKUP", flex: true}, {title: "TAKEN"}, {title: "AGE"}, {title: "SIZE"}, {title: "DATA"}}
+	return []column{{title: "Taken", least: firstCol}, {title: "Age", least: secondCol}, {title: "Backup", flex: true}, {title: "Size", right: true}}
 }
 
 func (m *consoleModel) backups() []ports.BackupRef {
@@ -28,10 +31,9 @@ func (m *consoleModel) backupRows() []row {
 	rows := make([]row, 0, len(refs))
 	for _, b := range refs {
 		rows = append(rows, row{
-			key: b.ID, product: m.selected, label: b.ID, level: levelOK, when: b.At.Time,
+			key: b.ID, product: m.selected, label: capital(m.when(b.At.Time)), level: levelOK, when: b.At.Time,
 			cells: []string{
-				p.Text(clean(b.ID)), p.Secondary(m.when(b.At.Time)), p.Text(ui.Age(m.now().Sub(b.At.Time))),
-				m.size(b.Size), m.size(b.LogicalSize),
+				p.Text(m.when(b.At.Time)), p.Text(ui.Age(m.now().Sub(b.At.Time))), p.Secondary(clean(b.ID)), m.size(b.Size),
 			},
 		})
 	}
@@ -43,12 +45,16 @@ func (m *consoleModel) size(n int64) string {
 	if n <= 0 {
 		return m.none()
 	}
-	return m.palette.Text(domain.ByteSize(n).String())
+	s := domain.ByteSize(n).String()
+	if i := strings.IndexFunc(s, unicode.IsLetter); i > 0 {
+		s = s[:i] + " " + s[i:]
+	}
+	return m.palette.Text(s)
 }
 
 func (m *consoleModel) backupsTable() ([]column, string, *observation) {
 	if m.selected == "" {
-		cols := []column{{title: "INSTALLATION"}, {title: "NEWEST BACKUP", flex: true}, {title: "AGE"}, {title: "SIZE"}}
+		cols := []column{{title: "Name", least: firstCol}, {title: "Age", least: secondCol}, {title: "Newest backup", flex: true}, {title: "Size", right: true}}
 		return cols, "none on this machine", m.peek(panelKey{"", panelAllStatus})
 	}
 	return m.backupColumns(), "no backup taken yet", m.peek(panelKey{m.selected, panelBackups})
@@ -60,18 +66,14 @@ func (m *consoleModel) backupLines(refs []ports.BackupRef, key string) []string 
 		if b.ID != key {
 			continue
 		}
-		lines := []string{
-			m.symbol(levelOK) + " " + p.Bold(clean(b.ID)),
-			p.Secondary("taken  ") + p.Text(m.when(b.At.Time)+", "+ago(m.now().Sub(b.At.Time))),
-			p.Secondary("size   ") + m.size(b.Size),
-		}
+		lines := []string{p.Secondary(ago(m.now().Sub(b.At.Time))), "", m.fact("Size", m.size(b.Size))}
 		if b.LogicalSize > 0 {
-			lines = append(lines, p.Secondary("data   ")+m.size(b.LogicalSize))
+			lines = append(lines, m.fact("Data", m.size(b.LogicalSize)))
 		}
 		if b.Path != "" {
-			lines = append(lines, p.Secondary("path   ")+p.Text(clean(b.Path)))
+			lines = append(lines, m.fact("Where", p.Text(clean(b.Path))))
 		}
-		return lines
+		return append(lines, "", p.Secondary(clean(b.ID)))
 	}
 	return nil
 }
@@ -87,15 +89,15 @@ func (m *consoleModel) newestBackupRows() []row {
 			continue
 		}
 		r := row{key: e.Product, product: e.Product, label: e.Product, level: levelIdle,
-			cells: []string{p.Text(clean(e.Product)), p.Secondary("none listed"), m.none(), m.none()}}
+			cells: []string{p.Text(clean(e.Product)), m.none(), p.Secondary("none listed"), m.none()}}
 		if b := s.LastBackup; b != nil {
 			age := ui.Age(m.now().Sub(b.At.Time))
 			r.level, r.when = levelOK, b.At.Time
 			if s.BackupOverdue {
 				// Older than its policy allows (row 73).
-				r.level, age = levelWarn, p.Symbols.Warn+" "+age
+				r.level = levelWarn
 			}
-			r.cells = []string{p.Text(clean(e.Product)), p.Text(clean(b.ID)), m.tone(r.level)(age), m.size(b.Size)}
+			r.cells = []string{p.Text(clean(e.Product)), m.tone(r.level)(age), p.Secondary(clean(b.ID)), m.size(b.Size)}
 		}
 		rows = append(rows, r)
 	}
@@ -109,19 +111,16 @@ func (m *consoleModel) newestBackupLines(product string) []string {
 		return nil
 	}
 	p := m.palette
-	lines := []string{p.Bold(clean(product))}
-	if b := s.LastBackup; b != nil {
-		lines = append(lines,
-			p.Secondary("newest ")+p.Text(clean(b.ID)),
-			p.Secondary("taken  ")+p.Text(m.when(b.At.Time)+", "+ago(m.now().Sub(b.At.Time))),
-			p.Secondary("size   ")+m.size(b.Size))
-		if s.BackupOverdue {
-			lines = append(lines, p.Warn(p.Symbols.Warn+" older than its policy allows"))
-		}
-	} else {
-		lines = append(lines, p.Secondary("none listed"))
+	b := s.LastBackup
+	if b == nil {
+		return []string{p.Secondary("none listed")}
 	}
-	return append(lines, "", m.keyHint("enter", "list its backups"))
+	says := ""
+	if s.BackupOverdue {
+		says = p.Warn("older than its policy allows")
+	}
+	return []string{says, "", m.fact("Newest", p.Text(m.when(b.At.Time)+", "+ago(m.now().Sub(b.At.Time)))),
+		m.fact("Size", m.size(b.Size)), "", p.Secondary(clean(b.ID))}
 }
 
 // backupsOverdue counts the installations shown whose newest backup is older

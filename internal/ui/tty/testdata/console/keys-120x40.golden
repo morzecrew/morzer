@@ -1,0 +1,40 @@
+
+                      ╭─ ▸ Keys ─────────────────────────────────────────────────────────────────╮
+                      │/ find a key by name or by what it does                                   │
+                      │                                                                          │
+                      │Move                                                                      │
+                      │  ↑ ↓ j k         a row, or a line of the detail                          │
+                      │  PgDn PgUp       a page                                                  │
+                      │  ctrl+d ctrl+u   half a page                                             │
+                      │  g G             top and bottom                                          │
+                      │  ← → tab         places, list, buttons                                   │
+                      │  1 to 6          a place                                                 │
+                      │  [ ]             Activity's filters                                      │
+                      │  enter           a row's buttons, then the lit one                       │
+                      │  esc             back: the list, the places, all installations           │
+                      │  J K             scroll the detail from the list                         │
+                      │                                                                          │
+                      │Act on the row                                                            │
+                      │  u               the row's next release: update or roll back             │
+                      │  b               back up now                                             │
+                      │  z               roll back to the previous release                       │
+                      │  R               restart the service under the cursor in Services        │
+                      │  c               check for updates; every installation's under all of th…│
+                      │  e               restore the chosen backup, once its installation id is …│
+                      │  v               verify the chosen backup                                │
+                      │  y               copy the row's image, id or line                        │
+                      │                                                                          │
+                      │Read                                                                      │
+                      │  r               read everything again now                               │
+                      │  l               logs                                                    │
+                      │  d               run doctor                                              │
+                      │  f               read the fleet's rows                                   │
+                      │                                                                          │
+                      │Find                                                                      │
+                      │  /               find in the list, or in the detail                      │
+                      │  n N             next and previous match                                 │
+                      │  :               go to a place or an installation by name                │
+                      │  s               sort by attention, name or age                          │
+                      │                                                                          │
+                      ╰──────────────────────────────────────────────── j/k scroll · esc closes ─╯
+

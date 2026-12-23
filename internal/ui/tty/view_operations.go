@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -69,13 +70,12 @@ func opLevel(rec domain.OperationRecord) level {
 
 func (m *consoleModel) operationColumns() []column {
 	if m.selected == "" {
-		return []column{{title: "OPERATION"}, {title: "INSTALLATION"}, {title: "RESULT", flex: true}, {title: "WHEN"}}
+		return []column{{least: firstCol}, {least: secondCol}, {flex: true}, {right: true}, {right: true}}
 	}
-	return []column{{title: "OPERATION"}, {title: "RESULT", flex: true}, {title: "WHEN"}}
+	return []column{{least: firstCol}, {least: secondCol, flex: true}, {right: true}, {right: true}}
 }
 
-// activityChips are Activity's filter chips with All installations chosen
-// (row 30).
+// activityChips are Activity's filter chips (spec 0085 row 30).
 var activityChips = [...]string{"all", "running", "updates", "backups", "failed"}
 
 // inChip says an operation of typ at lvl is in the chip chosen.
@@ -104,13 +104,14 @@ func (m *consoleModel) chipLabels() []string {
 	p := m.palette
 	out := make([]string, len(activityChips))
 	for i, c := range activityChips {
+		c = capital(c)
 		switch {
 		case i != m.nav.chip:
 			out[i] = " " + p.Secondary(c) + " "
 		case !p.Colour:
 			out[i] = "[" + c + "]"
 		default:
-			out[i] = " " + p.Accent(p.Bold(c)) + " "
+			out[i] = paint(p.Text(" "+c+" "), p.Selected())
 		}
 	}
 	return out
@@ -118,9 +119,8 @@ func (m *consoleModel) chipLabels() []string {
 
 func (m *consoleModel) chipLine() string { return strings.Join(m.chipLabels(), " ") }
 
-// chipClick chooses the chip drawn at x on the list pane r's first line.
-func (m *consoleModel) chipClick(r rect, x int) tea.Cmd {
-	from := r.x + 1
+// chipClick chooses the chip drawn at x, the first from the column from.
+func (m *consoleModel) chipClick(from, x int) tea.Cmd {
 	for i, l := range m.chipLabels() {
 		to := from + ui.Width(l)
 		if x >= from && x < to {
@@ -149,50 +149,74 @@ func (m *consoleModel) operationRows(chipped bool) []row {
 		if chipped && !m.inChip(e.rec.Type, lvl) {
 			continue
 		}
-		what := string(e.rec.Type) + " " + clean(e.product)
-		cells := []string{m.palette.Text(what)}
+		cells := []string{m.palette.Text(string(e.rec.Type))}
 		if m.selected == "" {
-			cells = []string{m.palette.Text(string(e.rec.Type)), m.palette.Text(clean(e.product))}
+			cells = append(cells, m.palette.Text(clean(e.product)))
+		}
+		took := ""
+		if lvl != levelRunning && !e.rec.FinishedAt.IsZero() {
+			took = m.palette.Secondary(clock(e.rec.DurationAt(m.now())))
 		}
 		rows = append(rows, row{
-			key: e.product + "/" + e.rec.ID, product: e.product, label: what, level: lvl, when: e.rec.StartedAt.Time,
-			cells: append(cells, m.tone(lvl)(clean(oneLine(m.opResult(e.rec)))), m.palette.Secondary(m.when(e.rec.StartedAt.Time))),
+			key: e.product + "/" + e.rec.ID, product: e.product, label: string(e.rec.Type) + " " + clean(e.product), level: lvl, when: e.rec.StartedAt.Time,
+			cells: append(cells, m.opSays(e.rec, lvl), took, m.palette.Secondary(m.when(e.rec.StartedAt.Time))),
 		})
 	}
 	return rows
 }
 
-// opResult is one phrase for how an operation went.
-func (m *consoleModel) opResult(rec domain.OperationRecord) string {
-	g := m.g()
-	var out string
+// opSays is what an operation did, or why it did not: the release it went to,
+// from which one where they differ (spec 0086 row 11), and its error.
+func (m *consoleModel) opSays(rec domain.OperationRecord, lvl level) string {
+	p := m.palette
+	var parts []string
+	if rec.DryRun {
+		parts = append(parts, p.Secondary("dry run"))
+	}
+	if s := m.opRelease(rec); s != "" {
+		parts = append(parts, p.Text(s))
+	}
+	if s := opProblem(rec); s != "" {
+		parts = append(parts, m.tone(lvl)(clean(oneLine(s))))
+	}
+	return strings.Join(parts, p.Secondary(", "))
+}
+
+// opRelease is the releases an operation went between: both only where they are
+// known and differ.
+func (m *consoleModel) opRelease(rec domain.OperationRecord) string {
+	from, to := rec.From, rec.To
+	switch {
+	case from.IsZero() && to.IsZero():
+		return ""
+	case to.IsZero():
+		return clean(from.String())
+	case from.IsZero(), from.Equal(to):
+		return clean(to.String())
+	}
+	return clean(from.String()) + " " + m.g().arrow + " " + clean(to.String())
+}
+
+// opProblem is one phrase for an operation that did not just succeed.
+func opProblem(rec domain.OperationRecord) string {
 	switch {
 	case rec.Status == domain.StatusRunning:
-		out = "running"
 		if s := currentStep(rec); s != "" {
-			out += ", at " + s
+			return "running, at " + s
 		}
+		return "running"
+	case rec.Status == domain.StatusManualIntervention && rec.Error != nil:
+		return "needs you: " + rec.Error.Message
 	case rec.Status == domain.StatusManualIntervention:
-		out = "needs you"
-		if rec.Error != nil {
-			out += ": " + rec.Error.Message
-		}
+		return "needs you"
 	case rec.Error != nil && rec.Error.StepID != "":
-		out = fmt.Sprintf("%s at %s: %s", rec.Status, rec.Error.StepID, rec.Error.Message)
+		return fmt.Sprintf("%s at %s: %s", rec.Status, rec.Error.StepID, rec.Error.Message)
 	case rec.Error != nil:
-		out = string(rec.Status) + ": " + rec.Error.Message
+		return string(rec.Status) + ": " + rec.Error.Message
 	case rec.Status != domain.StatusSucceeded:
-		out = string(rec.Status)
-	default:
-		out = "in " + ui.Elapsed(rec.DurationAt(m.now()))
+		return string(rec.Status)
 	}
-	if !rec.From.IsZero() || !rec.To.IsZero() {
-		out = fmt.Sprintf("%s %s %s %s %s", rec.From, g.arrow, rec.To, g.dot, out)
-	}
-	if rec.DryRun {
-		out = "dry run " + g.dot + " " + out
-	}
-	return out
+	return ""
 }
 
 func currentStep(rec domain.OperationRecord) string {
@@ -202,6 +226,15 @@ func currentStep(rec domain.OperationRecord) string {
 		}
 	}
 	return ""
+}
+
+// day is when without the time, for what was days ago.
+func (m *consoleModel) day(t time.Time) string {
+	s := m.when(t)
+	if !strings.HasPrefix(s, "today") && !strings.HasPrefix(s, "yesterday") && len(s) > 6 {
+		return s[:strings.LastIndexByte(s, ' ')]
+	}
+	return s
 }
 
 // when is a time as the journal is read by day: the time today, the day and
@@ -223,52 +256,6 @@ func (m *consoleModel) when(t time.Time) string {
 	return local.Format("Jan 2 15:04")
 }
 
-// opsHead is the top of the operations pane: each operation running now and
-// its steps (§5.3), from the journal.
-func (m *consoleModel) opsHead() []string {
-	var lines []string
-	for _, e := range m.journal() {
-		if e.rec.Status != domain.StatusRunning {
-			continue
-		}
-		lines = append(lines,
-			m.symbol(levelRunning)+" "+m.palette.Bold(string(e.rec.Type)+" "+clean(e.product))+"  "+
-				m.palette.Secondary(clean(m.opResult(e.rec))+" "+m.g().dot+" "+ui.Elapsed(e.rec.DurationAt(m.now()))),
-			"  "+m.stepStrip(e.rec))
-	}
-	return lines
-}
-
-// stepStrip is an operation's steps on one line: done, current, to come.
-func (m *consoleModel) stepStrip(rec domain.OperationRecord) string {
-	parts := make([]string, 0, len(rec.Steps))
-	for _, s := range rec.Steps {
-		parts = append(parts, m.stepMark(s.Status)+" "+m.palette.Text(clean(s.ID)))
-	}
-	return strings.Join(parts, " "+m.palette.Border(m.g().h)+" ")
-}
-
-// opsPane is the journal under the installations table.
-func (m *consoleModel) opsPane(r rect) []string {
-	o := m.peek(panelKey{"", panelAllHistory})
-	head := m.listHead(paneOps)
-	rows := m.listRows(opsList)
-	body := append([]string{}, head...)
-	switch {
-	case len(rows) > 0:
-		body = append(body, m.drawTable(m.operationColumns(), rows, opsList, r.w-2, r.h-2-len(head))...)
-	case o.value == nil:
-		body = append(body, m.state(o, "reading"+m.g().more)...)
-	case len(m.unread(paneOps)) > 0:
-		// Not empty: what could not be read is named above.
-	case len(m.allRows(opsList)) > 0:
-		body = append(body, m.palette.Secondary("no row matches the filter"))
-	default:
-		body = append(body, m.palette.Secondary("nothing in the journal"))
-	}
-	return m.box(r, "Activity", m.focused() == paneOps, body, m.freshness(o, m.keyHint("5", "all of it")))
-}
-
 func (m *consoleModel) operationsTable() ([]column, string, *observation) {
 	empty := "nothing in any installation's journal"
 	if m.selected != "" {
@@ -277,44 +264,105 @@ func (m *consoleModel) operationsTable() ([]column, string, *observation) {
 	return m.operationColumns(), empty, m.peek(m.journalKey())
 }
 
-// operationLines are one operation in full: its steps and its error.
-func (m *consoleModel) operationLines(e journalEntry) []string {
-	p, sym := m.palette, m.palette.Symbols
-	rec := e.rec
-	lines := []string{
-		m.symbol(opLevel(rec)) + " " + p.Bold(string(rec.Type)+" "+clean(e.product)),
-		p.Secondary("id       ") + p.Text(clean(rec.ID)),
-		p.Secondary("status   ") + m.tone(opLevel(rec))(string(rec.Status)),
-		p.Secondary("started  ") + p.Text(m.when(rec.StartedAt.Time)),
-	}
+// operationLines are one operation in full: when, what it went between, its
+// error, and its steps, each with a bar of its time.
+func (m *consoleModel) operationLines(e journalEntry, width int) []string {
+	p, rec := m.palette, e.rec
+	when := m.when(rec.StartedAt.Time)
 	if !rec.FinishedAt.IsZero() {
-		lines = append(lines, p.Secondary("took     ")+p.Text(ui.Elapsed(rec.DurationAt(m.now()))))
+		when += ", took " + clock(rec.DurationAt(m.now()))
 	}
-	if !rec.From.IsZero() || !rec.To.IsZero() {
-		lines = append(lines, p.Secondary("release  ")+p.Text(fmt.Sprintf("%s %s %s", rec.From, m.g().arrow, rec.To)))
+	lines := []string{p.Secondary(when), ""}
+	if m.selected == "" {
+		lines = append(lines, m.fact("Of", p.Text(clean(e.product))))
+	}
+	if s := m.opRelease(rec); s != "" {
+		lines = append(lines, m.fact("Release", p.Text(s)))
+	}
+	if rec.DryRun {
+		lines = append(lines, m.fact("Kind", p.Text("dry run")))
+	}
+	if len(lines) > 2 {
+		lines = append(lines, "")
 	}
 	if rec.Error != nil {
-		lines = append(lines, "", p.Fail(sym.Fail+" "+clean(rec.Error.Message)))
-		if rec.Error.Hint != "" {
-			lines = append(lines, p.Secondary(clean(rec.Error.Hint)))
-		}
+		lines = append(append(lines, m.operationError(rec.Error)...), "")
 	}
-	if len(rec.Steps) > 0 {
-		lines = append(lines, "", p.Bold("Steps"))
-		for _, s := range rec.Steps {
-			line := m.stepMark(s.Status) + " " + p.Text(clean(s.ID))
-			if s.DurationMS > 0 {
-				line += p.Secondary("  " + ui.Elapsed(time.Duration(s.DurationMS)*time.Millisecond))
-			}
-			if s.Error != "" {
-				line += "  " + p.Fail(clean(oneLine(s.Error)))
-			} else if s.Message != "" {
-				line += "  " + p.Secondary(clean(oneLine(s.Message)))
-			}
-			lines = append(lines, line)
-		}
+	lines = append(lines, m.stepLines(rec.Steps, width)...)
+	return append(lines, "", p.Secondary(clean(rec.ID)))
+}
+
+// operationError is why an operation failed, and its hint.
+func (m *consoleModel) operationError(err *domain.Error) []string {
+	if err == nil {
+		return nil
+	}
+	lines := []string{m.palette.Fail(clean(err.Message))}
+	if err.Hint != "" {
+		lines = append(lines, m.palette.Secondary(clean(err.Hint)))
 	}
 	return lines
+}
+
+// stepLines are an operation's steps with their times, those that had nothing
+// to do counted in one line.
+func (m *consoleModel) stepLines(steps []domain.StepRecord, width int) []string {
+	p, g := m.palette, m.g()
+	name, idle, longest := 0, 0, time.Duration(0)
+	for _, s := range steps {
+		if s.Status == domain.StepSkipped {
+			idle++
+			continue
+		}
+		name = max(name, ui.Width(clean(s.ID)))
+		longest = max(longest, time.Duration(s.DurationMS)*time.Millisecond)
+	}
+	name = min(name, max(8, width-3-8))
+	room := width - 3 - name - 2 - 6 - 2
+	var lines []string
+	for _, s := range steps {
+		if s.Status == domain.StepSkipped {
+			continue
+		}
+		d := time.Duration(s.DurationMS) * time.Millisecond
+		took := ""
+		if s.Status != domain.StepPending && s.Status != domain.StepPlanned {
+			took = clock(d)
+		}
+		id := ui.Truncate(clean(s.ID), name, g.more)
+		line := m.stepMark(s.Status) + "  " + p.Text(id) + strings.Repeat(" ", name-ui.Width(id)) + "  " + p.Secondary(fmt.Sprintf("%6s", took))
+		if n := barCells(d, longest, min(24, room)); n > 0 {
+			line += "  " + p.Faint(strings.Repeat(m.barGlyph(), n))
+		}
+		lines = append(lines, line)
+		if s.Error != "" {
+			lines = append(lines, "   "+p.Fail(clean(oneLine(s.Error))))
+		}
+		// What it left word of, or why nothing goes back past it.
+		if said := cmp.Or(s.Message, s.NoReturn); said != "" {
+			lines = append(lines, "   "+p.Secondary(clean(oneLine(said))))
+		}
+	}
+	if idle > 0 {
+		lines = append(lines, "   "+p.Secondary(fmt.Sprintf("%d more had nothing to do", idle)))
+	}
+	return lines
+}
+
+// barCells is how many of room cells d takes, longest taking them all; none for
+// what took no time worth a cell.
+func barCells(d, longest time.Duration, room int) int {
+	if longest < time.Second || room < 4 {
+		return 0
+	}
+	return int((float64(d)/float64(longest))*float64(room) + 0.5)
+}
+
+func (m *consoleModel) barGlyph() string {
+	if m.palette.Unicode {
+		return "▄"
+	}
+	return "="
 }
 
 func (m *consoleModel) stepMark(s domain.StepStatus) string {

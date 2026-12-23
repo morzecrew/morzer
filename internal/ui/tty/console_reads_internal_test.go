@@ -59,7 +59,7 @@ func TestAnInstallationAMachineReadMissedIsNamed(t *testing.T) {
 func TestRowsKeptAfterAFailedSummaryReadSaySo(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, entries("alpha"), nil)
-	m.railChoose(railItem{})
+	m.goScope("")
 	machine(m, panelSummaries, map[string]ops.Summary{"alpha": {Product: "alpha"}}, nil)
 	assert.NotContains(t, shown(m), "not current")
 
@@ -87,10 +87,11 @@ func TestAFilterMovesTheSelectionWithTheCursor(t *testing.T) {
 	assert.Equal(t, "beta", cursorKey(m, int(viewOverview)), "the cursor follows the filter")
 	assert.Empty(t, m.selected, "a filter chooses no installation")
 	m.key("enter")
-	m.key("enter")
-	assert.Equal(t, "beta", m.selected, "enter chooses the row the filter left")
-	m.key("esc")
+	m.key("o")
+	assert.Equal(t, "beta", m.selected, "o opens the row the filter left")
+	m.goScope("")
 	require.Empty(t, m.selected)
+	m.nav.focus = paneTable
 
 	m.key("/")
 	for _, r := range "zzz" {
@@ -98,7 +99,8 @@ func TestAFilterMovesTheSelectionWithTheCursor(t *testing.T) {
 	}
 	m.key("enter")
 	m.key("enter")
-	assert.Empty(t, m.selected, "enter chose an installation the filter hides")
+	m.key("o")
+	assert.Empty(t, m.selected, "o opened an installation the filter hides")
 	press(m, "ctrl+p")
 	require.NotNil(t, m.acting)
 	assert.Empty(t, m.acting.product, "the palette offers the commands of an installation the filter hides")
@@ -114,16 +116,16 @@ func TestAClickLandsOnTheRowDrawnAfterTheListMoved(t *testing.T) {
 	l.cursor, l.key, l.follow, l.offset = 35, rows[35].key, true, 0
 	require.Contains(t, shown(m), "p36", "the drawing keeps the cursor on screen")
 
-	r := m.layout().rect(paneTable)
 	visible := m.paneRows(paneTable)
+	x, y := rowAt(m, 0)
 	drawnFirst := rows[35-visible+1]
 	require.Contains(t, lineOf(t, shown(m), drawnFirst.label+" "), drawnFirst.label, "the first row drawn")
-	click(m, r.x+4, r.y+2)
+	click(m, x, y)
 	assert.Equal(t, drawnFirst.key, cursorKey(m, int(viewOverview)), "the row clicked is the row drawn there")
 
 	l.offset = 5
 	before := cursorKey(m, int(viewOverview))
-	click(m, r.x+4, r.y+1)
+	click(m, x, y-1)
 	assert.Equal(t, before, cursorKey(m, int(viewOverview)), "the header selects nothing")
 }
 
@@ -136,7 +138,7 @@ func TestALogDrillShowsTheReplicaItCameFrom(t *testing.T) {
 		{Name: "app", Container: "demo-app-2", State: "running", Health: ports.HealthStarting},
 	}}, nil)
 	m.key("2")
-	m.key("enter")
+	m.key("l")
 	require.True(t, m.nav.logs)
 	assert.Contains(t, previewText(m), "demo-app-1")
 	assert.NotContains(t, previewText(m), "demo-app-2")
@@ -163,7 +165,7 @@ func TestTheSelectedRowIsDrawnInARoleThatReads(t *testing.T) {
 	cols, _, _ := m.viewColumns()
 	var line string
 	for _, l := range m.drawTable(cols, m.listRows(int(viewOverview)), int(viewOverview), 100, 10) {
-		if strings.Contains(stripped(l), "update failed") {
+		if strings.Contains(stripped(l), "alpha") {
 			line = l
 		}
 	}
@@ -178,9 +180,9 @@ func TestARowKeepsItsLastGoodSummaryWhenItsReadFails(t *testing.T) {
 	listed(m, entries("alpha"), nil)
 	machine(m, panelSummaries, map[string]ops.Summary{"alpha": {Product: "alpha", Current: &domain.ReleaseRecord{Version: domain.MustParseVersion("1.4.0")}}}, nil)
 	machine(m, panelSummaries, map[string]ops.Summary{}, map[string]error{"alpha": errors.New("state locked")})
-	row := rowText(m, "alpha")
-	assert.Contains(t, row, "1.4.0", "the last good read is kept")
-	assert.Contains(t, row, "not current: state locked")
+	m.goScope("")
+	assert.Contains(t, rowText(m, "alpha"), "1.4.0", "the last good read is kept")
+	assert.Contains(t, previewText(m), "not current: state locked")
 }
 
 // A machine read cut short keeps the installations it read.
@@ -249,11 +251,11 @@ func TestTheBackupCellIsTheNewestBackup(t *testing.T) {
 		LastBackup: &ops.BackupSummary{ID: "old", At: at(5 * time.Hour), Size: 4 << 20}}, nil)
 	row := rowText(m, "demo")
 	assert.Contains(t, row, "1 m")
-	assert.NotContains(t, row, "4MiB", "the older backup's size is not the newer one's")
+	assert.NotContains(t, row, "4 MiB", "the older backup's size is not the newer one's")
 
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo",
 		LastBackup: &ops.BackupSummary{ID: "new", At: at(90 * time.Second), Size: 4 << 20}}, nil)
-	assert.Contains(t, rowText(m, "demo"), "4MiB", "the same backup carries its size")
+	assert.Contains(t, rowText(m, "demo"), "4 MiB", "the same backup carries its size")
 }
 
 // On a narrow terminal, Enter on a journal row opens that operation, and Esc
@@ -261,27 +263,25 @@ func TestTheBackupCellIsTheNewestBackup(t *testing.T) {
 func TestANarrowEnterOnAJournalRowOpensTheOperation(t *testing.T) {
 	m := newTestConsole(t, 80, 30, nil)
 	listed(m, entries("demo"), nil)
-	m.railChoose(railItem{}) // the journal pane is every installation's
+	m.goScope("") // every installation's journal
+	m.key("5")
 	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
-		{ID: "op_one", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(time.Minute)}}}}, nil)
-	m.key("tab")
-	m.key("tab")
-	require.Equal(t, paneOps, m.focused())
+		{ID: "op_one", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(time.Minute),
+			Steps: []domain.StepRecord{{ID: "take", Status: domain.StepSucceeded}}}}}}, nil)
+	assert.NotContains(t, shown(m), "take", "its steps do not fit under the list")
 	m.key("enter")
-	assert.Equal(t, viewActivity, m.nav.view)
-	assert.Contains(t, previewText(m), "op_one")
-	m.key("enter")
-	assert.Equal(t, viewActivity, m.nav.view, "a second Enter does not open Services")
+	assert.Contains(t, shown(m), "op_one")
+	assert.Contains(t, shown(m), "✓  take")
 	m.key("esc")
-	assert.Equal(t, viewOverview, m.nav.view)
-	assert.Equal(t, paneOps, m.focused())
+	assert.Equal(t, viewActivity, m.nav.view)
+	assert.Equal(t, paneTable, m.focused())
 }
 
 // A retry keeps a kept report marked not current until it succeeds.
 func TestARetryKeepsTheNotCurrentMarkUntilItSucceeds(t *testing.T) {
 	m := newTestConsole(t, 140, 40, nil)
 	listed(m, entries("demo"), nil)
-	m.nav.tab = tabDoctor
+	m.nav.list(overviewList).key = rowDoctor
 	m.key("r")
 	answer(m, panelDoctor, ops.DoctorReport{NotRun: []string{"manager.version"}}, nil)
 	m.key("r")
@@ -302,9 +302,21 @@ func TestRReadsNoLogTheScreenHides(t *testing.T) {
 	answer(m, panelLogs, logTail{service: "app", text: "app-1 | up"}, nil)
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
 	require.True(t, m.nav.logs)
-	require.False(t, m.previewShown(), "the narrow list hides the preview")
+	m.nav.focus = paneTable
+	require.NotContains(t, shown(m), "app-1 | up", "the narrow list hides the log")
 	m.key("r")
 	assert.False(t, m.peek(panelKey{"demo", panelLogs}).pending, "r read a log nothing shows")
+}
+
+// Every service's log is drawn where none runs: what stopped them is in it.
+func TestTheLogsAreDrawnWithNoServiceRunning(t *testing.T) {
+	m := newTestConsole(t, 160, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo"}, nil)
+	m.key("l")
+	require.True(t, m.nav.logs)
+	answer(m, panelLogs, logTail{text: "app-1 | cannot bind port 443"}, nil)
+	assert.Contains(t, columnText(m, panePreview), "app-1 | cannot bind port 443")
 }
 
 // The match drawn is the hit the preview is on, after what it shows changes.
@@ -322,27 +334,7 @@ func TestTheMatchCountFollowsThePreview(t *testing.T) {
 	require.Contains(t, shown(m), "match 3 of 3")
 	answer(m, panelLogs, logTail{text: "app-1 | up"}, nil)
 	assert.NotContains(t, shown(m), "match 3 of 1")
-	assert.Regexp(t, `match 1 of 1|1 match `, shown(m))
-}
-
-// At the narrowest width every view stays named, a badge given up first.
-func TestEveryViewStaysNamedAtTheNarrowestWidthWithBadges(t *testing.T) {
-	for _, scope := range []struct{ name, product string }{{"all installations", ""}, {"alpha", "alpha"}} {
-		t.Run(scope.name, func(t *testing.T) {
-			m := newTestConsole(t, 60, 20, nil)
-			listed(m, entries("alpha", "beta"), nil)
-			machine(m, panelSummaries, map[string]ops.Summary{
-				"alpha": {Product: "alpha", LastOperation: &domain.OperationRecord{Type: domain.OpTypeUpdate, Status: domain.StatusFailed}},
-				"beta":  {Product: "beta", LastOperation: &domain.OperationRecord{Type: domain.OpTypeUpdate, Status: domain.StatusFailed}},
-			}, nil)
-			m.railChoose(railItem{product: scope.product})
-			tabs := strings.Split(shown(m), "\n")[m.layout().main.y+1]
-			for _, v := range m.scopeTabs() {
-				assert.Contains(t, tabs, viewNames[v])
-			}
-			assertFits(t, m)
-		})
-	}
+	assert.Regexp(t, `match 1 of 1|1 match`, shown(m))
 }
 
 // A read error in a pane's footer is cleaned as the body's is.
@@ -411,19 +403,19 @@ func TestALogFollowsTheCursorToAnotherService(t *testing.T) {
 		{Name: "xray", Container: "demo-xray-1", State: "running"},
 	}}, nil)
 	m.key("2")
-	m.key("enter")
-	require.Contains(t, previewText(m), "Log killswitch")
+	m.key("l")
+	require.Equal(t, "killswitch", m.nav.service)
 
 	m.key("shift+tab") // from the log back to the list
 	m.key("down")
-	assert.Contains(t, previewText(m), "Log xray")
+	assert.Equal(t, "xray", m.nav.service)
 	assert.Contains(t, previewText(m), "demo-xray-1")
 	assert.NotContains(t, previewText(m), "killswitch")
-	assert.Contains(t, lineOf(t, shown(m), "esc back"), "xray", "the breadcrumb names the service shown")
+	assert.Contains(t, shown(m), "Services › xray", "the title names the service shown")
 
-	r := m.layout().rect(paneTable)
-	click(m, r.x+4, r.y+2+len(m.listHead(paneTable)))
-	assert.Contains(t, previewText(m), "Log killswitch")
+	x, y := rowAt(m, 0)
+	click(m, x, y)
+	assert.Equal(t, "killswitch", m.nav.service)
 	assert.NotContains(t, previewText(m), "xray")
 
 	m.key("esc")
@@ -469,7 +461,7 @@ func followConsole(t *testing.T, services []ports.ServiceState, logs func(servic
 	m.key("2")
 	// The view's reads the test never runs hold no place among the four.
 	clear(m.slots)
-	open := m.key("enter")
+	open := m.key("l")
 	m.key("shift+tab") // from the log back to the list
 	return m, asked, open
 }
@@ -487,8 +479,8 @@ func TestALogFollowedIsTheOneRead(t *testing.T) {
 	assert.Equal(t, []string{"killswitch", "xray"}, *asked)
 	assert.Contains(t, previewText(m), "xray says hello")
 
-	r := m.layout().rect(paneTable)
-	_, cmd := m.Update(tea.MouseClickMsg{X: r.x + 4, Y: r.y + 2 + len(m.listHead(paneTable)), Button: tea.MouseLeft})
+	x, y := rowAt(m, 0)
+	_, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 	pump(m, cmd)
 	assert.Equal(t, []string{"killswitch", "xray", "killswitch"}, *asked)
 	assert.Contains(t, previewText(m), "killswitch says hello")
@@ -525,7 +517,7 @@ func TestALogFollowsTheCursorAFilterMoves(t *testing.T) {
 	}
 	assert.Contains(t, previewText(m), "xray says hello")
 	assert.Equal(t, []string{"killswitch", "xray"}, *asked)
-	assert.Contains(t, lineOf(t, shown(m), "esc back"), "xray")
+	assert.Contains(t, shown(m), "Services › xray")
 }
 
 // From a one-off run's row, the service of the same name has its log read;
@@ -603,9 +595,10 @@ func TestOneKeyOnTwoTargetsIsTwoRows(t *testing.T) {
 
 // rowText is an installation's row as the table draws its cells.
 func rowText(m *consoleModel, product string) string {
-	for _, r := range m.listRows(int(viewOverview)) {
+	rows := m.listRows(int(viewOverview))
+	for _, r := range rows {
 		if r.product == product {
-			return stripped(strings.Join(r.cells, "  "))
+			return stripped(m.tableRows(m.installationColumns(), []row{r}, 120)[0])
 		}
 	}
 	return ""
@@ -653,38 +646,11 @@ func TestAFooterSaysAMachineReadIsNotAllCurrent(t *testing.T) {
 	assert.Contains(t, shown(m), "1 not current")
 }
 
-// A journal drill-in opens the operation chosen, whatever the Operations
-// filter, and Esc gives the filter back.
-func TestAJournalDrillInOpensItsOperationWhateverTheFilter(t *testing.T) {
-	m := newTestConsole(t, 160, 30, nil)
-	listed(m, entries("demo"), nil)
-	m.railChoose(railItem{}) // the journal pane is every installation's
-	machine(m, panelAllHistory, map[string]ops.History{"demo": {Operations: []domain.OperationRecord{
-		{ID: "op_update", Type: domain.OpTypeUpdate, Status: domain.StatusSucceeded, StartedAt: at(time.Minute)},
-		{ID: "op_backup", Type: domain.OpTypeBackup, Status: domain.StatusSucceeded, StartedAt: at(2 * time.Minute)}}}}, nil)
-	m.nav.filter[int(viewActivity)] = "update"
-	m.key("tab")
-	m.key("tab")
-	require.Equal(t, paneOps, m.focused())
-	for range 3 {
-		if row, _ := m.currentRow(opsList); strings.Contains(row.key, "op_backup") {
-			break
-		}
-		m.key("down")
-	}
-	row, _ := m.currentRow(opsList)
-	require.Contains(t, row.key, "op_backup")
-	m.key("enter")
-	assert.Contains(t, previewText(m), "op_backup")
-	m.key("esc")
-	assert.Equal(t, "update", m.nav.filter[int(viewActivity)])
-}
-
 // r with every slot out keeps a failed read's not current mark.
 func TestARefusedRetryKeepsTheNotCurrentMark(t *testing.T) {
 	m := newTestConsole(t, 140, 40, nil)
 	listed(m, entries("demo"), nil)
-	m.nav.tab = tabDoctor
+	m.nav.list(overviewList).key = rowDoctor
 	m.key("r")
 	answer(m, panelDoctor, ops.DoctorReport{NotRun: []string{"manager.version"}}, nil)
 	m.key("r")
@@ -715,7 +681,7 @@ func TestKMovesThePreviewFromWhereItIsDrawn(t *testing.T) {
 	answer(m, panelLogs, logTail{text: b.String() + "app-1 | needle"}, nil)
 	m.nav.search = "needle"
 	m.jumpMatch(0)
-	last := len(m.previewLines(m.previewWidth())) - m.paneRows(panePreview)
+	last := len(m.detailText(m.textWidth())) - m.paneRows(panePreview)
 	require.Greater(t, m.nav.preview, last, "the hit is past the last offset")
 	m.key("K")
 	assert.Equal(t, last-1, m.nav.preview)
@@ -732,7 +698,7 @@ func TestManyUnreadInstallationsLeaveTheTableItsRoom(t *testing.T) {
 	}
 	m.Update(panelMsg{key: panelKey{"", panelAllReleases}, value: perInstallation[[]ops.ReleaseEntry]{
 		values: map[string][]ops.ReleaseEntry{"p25": {{Current: true}}}, errs: errs}, at: consoleClock})
-	assert.LessOrEqual(t, len(m.unread(paneTable)), unreadShownBound)
+	assert.LessOrEqual(t, len(m.unread()), unreadShownBound)
 	assert.Contains(t, shown(m), "p25", "the row read is drawn")
 	assert.Contains(t, shown(m), "could not read 21 more")
 }
@@ -772,8 +738,61 @@ func TestTheListStartsOnTheInstallationOpened(t *testing.T) {
 	row, ok := m.currentRow(int(viewOverview))
 	require.True(t, ok)
 	assert.Equal(t, "sandbox", row.product, "the cursor is on the installation opened")
-	m.key("esc")
+	presses(m, "esc", "esc")
 	require.Empty(t, m.selected)
-	m.key("k")
+	presses(m, "right", "k")
 	assert.Equal(t, "demo", cursorKey(m, int(viewOverview)), "k moves up from it")
+}
+
+// The channel's report has a read of its own, so its row stays while the status
+// cannot be read, as when Docker is down.
+func TestTheChannelIsReachedWithNoStatus(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, nil, errors.New("cannot connect to the Docker daemon"))
+	for m.overviewRow() != rowChannel {
+		at := m.overviewRow()
+		m.key("j")
+		require.NotEqual(t, at, m.overviewRow(), "no Channel row:\n%s", shown(m))
+	}
+	assert.NotContains(t, tableLine(t, m, "Channel"), "none", "not read is not none")
+	answer(m, panelSync, ops.SyncStatusReport{}, nil)
+	assert.Contains(t, columnText(m, panePreview), "sync is off for this installation")
+}
+
+// A narrow terminal's whole detail takes the list's place, and what its read
+// says of itself with it.
+func TestAWholeDetailSaysItsReadFailed(t *testing.T) {
+	m := newTestConsole(t, 80, 24, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.0.0")}, nil)
+	m.key("4")
+	answer(m, panelBackups, []ports.BackupRef{{ID: "bkp_1", At: at(time.Hour)}}, nil)
+	m.key("enter")
+	require.Zero(t, m.layout().list.w)
+	assert.NotContains(t, shown(m), "not current")
+	answer(m, panelBackups, nil, errors.New("the store did not answer"))
+	assert.Contains(t, shown(m), "the store did not answer")
+	assert.Regexp(t, `as of \d\d:\d\d:\d\d . not current`, shown(m))
+	assertFits(t, m)
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 30})
+	assert.NotContains(t, columnText(m, panePreview), "the store did not answer", "said once, above the list")
+}
+
+// What a step left word of is beside it: where a replaced identity went, why the
+// way back needs a restore.
+func TestAnOperationsStepsSayTheirMessages(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	lines := strings.Join(m.stepLines([]domain.StepRecord{
+		{ID: "pull", Status: domain.StepSkipped, Message: "already satisfied"},
+		{ID: "migrate", Status: domain.StepSucceeded, DurationMS: 1200, Message: "the database was migrated: going back needs a restore", NoReturn: "the database was migrated: going back needs a restore"},
+		{ID: "identity", Status: domain.StepSucceeded, DurationMS: 200, Message: "the identity it replaced is kept at /var/lib/demo/old.key"},
+		{ID: "replace", Status: domain.StepFailed, DurationMS: 300, Error: "disk full", NoReturn: "the volumes were replaced"},
+	}, 70), "\n")
+	lines = stripped(lines)
+	assert.Equal(t, 1, strings.Count(lines, "going back needs a restore"))
+	assert.Contains(t, lines, "disk full")
+	assert.Contains(t, lines, "the volumes were replaced")
+	assert.Contains(t, lines, "kept at /var/lib/demo/old.key")
+	assert.NotContains(t, lines, "already satisfied", "counted instead")
 }

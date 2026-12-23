@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The console is three columns: the places on the left, a list, and the detail of
+  the row the list is on, with the buttons that act on it. `←` `→` move between
+  them and `↑` `↓` within one, and `Enter` acts on the one thing that is lit.
+  Operators may notice:
+  - `←` `→` and `Tab` moved between tabs and panes. The digits still choose a
+    place, and a button's key presses it from any column.
+  - `Esc` goes back a step at a time, from the buttons to the list to the places,
+    before it goes to all installations.
+  - `Enter` on a row goes to its buttons. `o` opens an installation from a row of
+    all of them, and `l` a service's log.
+  - An installation's Overview is a list, which opens on what needs a look. Its
+    Config, Doctor and Sync tabs are rows of it, and all of them stay reachable
+    while its status cannot be read.
+  - With all installations chosen, the detail of each says what needs you there;
+    the "Needs you" pane is gone.
+  - morzer's own version, its update and the theme are on a place of their own,
+    not in Releases.
 - In the console, what is behind a box is drawn as bars, not as dark words.
   Terminals with a least contrast, VS Code's among them, lift dark words back to
   a readable grey, so the screen behind a box was hardly dimmed there.

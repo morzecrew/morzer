@@ -118,8 +118,7 @@ func (m *consoleModel) found(r *running, data json.RawMessage) {
 // checkEvery is c with every installation chosen (row 29): update --check
 // for each with a release, one after another in the inventory's order.
 func (m *consoleModel) checkEvery() tea.Cmd {
-	if label, ok := m.going(); ok {
-		m.outcome, m.outcomeOK = "one at a time: "+label, false
+	if m.oneAtATime() {
 		return nil
 	}
 	m.toCheck = m.checkable()

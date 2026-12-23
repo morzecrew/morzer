@@ -8,6 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/morzecrew/morzer/internal/ui"
 )
 
@@ -73,19 +76,37 @@ type row struct {
 	level               level
 	when                time.Time
 	cells               []string
+	// mark is drawn in place of the level's symbol, where a row has its own.
+	mark string
+	// blank is an empty line between groups, which the cursor steps over.
+	blank bool
 }
 
-// column is a table's column. A flexible one gives up its width first.
+// column is a table's column. A flexible one gives up its width first; one at
+// the right ends where the list does, with those after it. least is its width
+// at the least, so what follows starts at one cell on every list.
 type column struct {
-	title string
-	flex  bool
+	title       string
+	flex, right bool
+	least       int
 }
+
+// firstCol and secondCol are the least widths of a list's first two columns:
+// the second starts at one cell on every list, and so does the third.
+const (
+	firstCol  = 18
+	secondCol = 14
+)
 
 func rowIndex(rows []row, key string, fallback int) int {
 	if i := slices.IndexFunc(rows, func(r row) bool { return r.key == key }); i >= 0 && key != "" {
 		return i
 	}
-	return max(0, min(fallback, len(rows)-1))
+	at := max(0, min(fallback, len(rows)-1))
+	for at > 0 && rows[at].blank {
+		at--
+	}
+	return at
 }
 
 // listRows are a list's rows, filtered by what was typed into its filter and,
@@ -97,7 +118,7 @@ func (m *consoleModel) listRows(id int) []row {
 		return rows
 	}
 	return slices.DeleteFunc(rows, func(r row) bool {
-		return !strings.Contains(strings.ToLower(stripped(strings.Join(r.cells, " "))), q)
+		return r.blank || !strings.Contains(strings.ToLower(stripped(strings.Join(r.cells, " "))), q)
 	})
 }
 
@@ -114,11 +135,12 @@ func (m *consoleModel) allRows(id int) []row {
 	case int(viewBackups):
 		rows = m.backupRows()
 	case int(viewActivity):
-		rows = m.operationRows(m.selected == "")
-	case opsList:
-		rows = m.operationRows(false)
-	case needsList:
-		rows = m.needRows()
+		rows = m.operationRows(true)
+	case overviewList:
+		// In its own groups, never sorted.
+		return m.overviewRows()
+	case int(viewMorzer):
+		return m.managerRows()
 	case int(viewFleet):
 		rows = m.fleetRows()
 	}
@@ -140,7 +162,7 @@ func (m *consoleModel) drawnOffset(id int, rows []row, visible int) int {
 	l := m.nav.list(id)
 	offset := min(l.offset, max(0, len(rows)-visible))
 	if l.follow {
-		offset = keepOnScreen(offset, rowIndex(rows, l.key, l.cursor), visible)
+		offset = keepOnScreen(offset, m.cursorAt(id, rows), visible)
 	}
 	return offset
 }
@@ -155,7 +177,7 @@ func (m *consoleModel) sortOf(id int) sortKind {
 	switch id {
 	case int(viewOverview):
 		return sortAttention
-	case int(viewActivity), opsList, int(viewBackups):
+	case int(viewActivity), int(viewBackups):
 		return sortAge
 	}
 	return sortAsRead
@@ -163,8 +185,13 @@ func (m *consoleModel) sortOf(id int) sortKind {
 
 // listCounts are how many rows the focused list shows, of how many it has.
 func (m *consoleModel) listCounts() (int, int) {
-	id := m.focusedList()
-	return len(m.listRows(id)), len(m.allRows(id))
+	id, n := m.listID(), 0
+	for _, r := range m.allRows(id) {
+		if !r.blank {
+			n++
+		}
+	}
+	return len(m.listRows(id)), n
 }
 
 func (m *consoleModel) currentRow(id int) (row, bool) {
@@ -172,17 +199,95 @@ func (m *consoleModel) currentRow(id int) (row, bool) {
 	if len(rows) == 0 {
 		return row{}, false
 	}
-	l := m.nav.list(id)
-	return rows[rowIndex(rows, l.key, l.cursor)], true
+	r := rows[m.cursorAt(id, rows)]
+	return r, !r.blank
 }
 
-// drawTable draws a list's header and the rows that fit, from where its
-// cursor is on screen, the row under the cursor on the selected role with
-// the accent bar on its left edge (§5.3).
+// cursorAt is the row a list's cursor is on: the one it was moved to, else the
+// first; one installation's Overview, not yet moved, opens on what needs a look,
+// or on its release (spec 0086 row 8).
+func (m *consoleModel) cursorAt(id int, rows []row) int {
+	l := m.nav.list(id)
+	if id == overviewList && l.key == "" {
+		if i := slices.IndexFunc(rows, func(r row) bool { return !r.blank && r.level <= levelWarn }); i >= 0 {
+			return i
+		}
+		return max(0, slices.IndexFunc(rows, func(r row) bool { return r.key == rowRelease }))
+	}
+	return rowIndex(rows, l.key, l.cursor)
+}
+
+// rowsShown is how many of n rows a list height rows tall draws: one fewer
+// where they do not all fit, whose line says how many more there are.
+func rowsShown(n, height int) int {
+	if n > height {
+		return max(1, height-1)
+	}
+	return max(1, height)
+}
+
+// titled says a table has a line of its columns' names.
+func titled(cols []column) bool {
+	return slices.ContainsFunc(cols, func(c column) bool { return c.title != "" })
+}
+
+// drawTable draws a list's column names and the rows that fit in height, from
+// where its cursor is on screen, the cursor's as chosenRow draws it.
 func (m *consoleModel) drawTable(cols []column, rows []row, id, width, height int) []string {
-	p, g := m.palette, m.g()
+	p := m.palette
+	line := m.tableLine(cols, rows, width)
+	var out []string
+	if titled(cols) {
+		titles := make([]string, len(cols))
+		for i, c := range cols {
+			titles[i] = c.title
+		}
+		out, height = append(out, "     "+p.Secondary(line(titles))), height-1
+	}
+	cursor, visible := m.cursorAt(id, rows), rowsShown(len(rows), height)
+	offset := m.drawnOffset(id, rows, visible)
+	for i := offset; i < min(len(rows), offset+visible); i++ {
+		text := m.rowText(rows[i], line)
+		if i == cursor && !rows[i].blank {
+			text = m.chosenRow(text, width, m.focused() == paneTable && m.opens())
+		}
+		out = append(out, text)
+	}
+	if left := len(rows) - offset - visible; len(rows) > height && left > 0 {
+		out = append(out, "     "+p.Secondary(fmt.Sprintf("%d more", left)))
+	}
+	return out
+}
+
+// tableRows are rows as drawTable draws them, with no names and no cursor.
+func (m *consoleModel) tableRows(cols []column, rows []row, width int) []string {
+	line := m.tableLine(cols, rows, width)
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = m.rowText(r, line)
+	}
+	return out
+}
+
+func (m *consoleModel) rowText(r row, line func([]string) string) string {
+	if r.blank {
+		return ""
+	}
+	mark := r.mark
+	if mark == "" {
+		mark = m.symbol(r.level)
+	}
+	return "  " + mark + "  " + line(r.cells)
+}
+
+// tableLine lays cells out in a table's columns, two cells apart; what width is
+// left stands before the first that goes at the right.
+func (m *consoleModel) tableLine(cols []column, rows []row, width int) func([]string) string {
+	g := m.g()
 	widths := m.columnWidths(cols, rows, width)
-	line := func(cells []string) string {
+	spare := max(0, tableRoom(cols, width)-sum(widths))
+	right := slices.IndexFunc(cols, func(c column) bool { return c.right })
+	return func(cells []string) string {
 		var b strings.Builder
 		for i, c := range cells {
 			if i >= len(widths) {
@@ -191,53 +296,40 @@ func (m *consoleModel) drawTable(cols []column, rows []row, id, width, height in
 			if i > 0 {
 				b.WriteString("  ")
 			}
+			if i == right {
+				b.WriteString(strings.Repeat(" ", spare))
+			}
 			c = ui.Truncate(c, widths[i], g.more)
-			b.WriteString(c + strings.Repeat(" ", max(0, widths[i]-ui.Width(c))))
+			pad := strings.Repeat(" ", max(0, widths[i]-ui.Width(c)))
+			if cols[i].right {
+				c = pad + c
+			} else {
+				c += pad
+			}
+			b.WriteString(c)
 		}
 		return b.String()
 	}
-	titles := make([]string, len(cols))
-	for i, c := range cols {
-		titles[i] = c.title
-	}
-	out := []string{"   " + p.Secondary(line(titles))}
-	if len(rows) == 0 {
-		return out
-	}
-	cursor := rowIndex(rows, m.nav.list(id).key, m.nav.list(id).cursor)
-	visible := max(1, height-1)
-	offset := m.drawnOffset(id, rows, visible)
-	for i := offset; i < min(len(rows), offset+visible); i++ {
-		r := rows[i]
-		text := m.symbol(r.level) + " " + line(r.cells)
-		if i == cursor {
-			// On the selected background only the text role meets 4.5:1,
-			// so the row is drawn in it; its symbol keeps its shape.
-			text = p.Accent(p.Symbols.Bar) + p.Text(stripped(text))
-			text = paint(m.fit([]string{text}, width, 1)[0], p.Selected())
-		} else {
-			text = " " + text
-		}
-		out = append(out, text)
-	}
-	return out
 }
+
+// tableRoom is what a table's cells have of width: less the mark and the cells
+// around it, two between columns, and two free at the end.
+func tableRoom(cols []column, width int) int { return width - 5 - 2 - 2*(len(cols)-1) }
 
 // columnWidths are a table's columns as drawTable lays them out in width.
 func (m *consoleModel) columnWidths(cols []column, rows []row, width int) []int {
 	widths := make([]int, len(cols))
 	for i, c := range cols {
-		widths[i] = ui.Width(c.title)
+		widths[i] = max(ui.Width(c.title), c.least)
 		for _, r := range rows {
 			if i < len(r.cells) {
 				widths[i] = max(widths[i], ui.Width(r.cells[i]))
 			}
 		}
 	}
-	// The bar, the symbol and a space, then the cells two apart. What does
-	// not fit comes off the widest flexible column a cell at a time, then
-	// off the widest of the rest.
-	room := width - 3 - 2*(len(cols)-1)
+	// What does not fit comes off the widest flexible column a cell at a
+	// time, then off the widest of the rest.
+	room := tableRoom(cols, width)
 	for total := sum(widths); total > room; total-- {
 		i := widest(cols, widths)
 		if i < 0 {
@@ -262,7 +354,11 @@ func widest(cols []column, widths []int) int {
 	best := -1
 	for _, flexOnly := range []bool{true, false} {
 		for i := range cols {
-			if (cols[i].flex || !flexOnly) && widths[i] > 4 && (best < 0 || widths[i] > widths[best]) {
+			least := 4
+			if flexOnly {
+				least = max(least, cols[i].least)
+			}
+			if (cols[i].flex || !flexOnly) && widths[i] > least && (best < 0 || widths[i] > widths[best]) {
 				best = i
 			}
 		}
@@ -273,68 +369,44 @@ func widest(cols []column, widths []int) int {
 	return best
 }
 
-// tablePane is the view's list in its pane.
-func (m *consoleModel) tablePane(r rect) []string {
-	cols, empty, o := m.viewColumns()
-	rows := m.listRows(int(m.nav.view))
-	head := m.listHead(paneTable)
-	var body []string
-	switch {
-	case len(rows) > 0:
-		body = m.drawTable(cols, rows, int(m.nav.view), r.w-2, r.h-2-len(head))
-	case o == nil:
-		body = []string{m.palette.Secondary(empty)}
-	case o.value == nil && len(head) > 0:
-	case o.value == nil:
-		// Never read is not empty: every list is read as soon as it shows.
-		body = m.state(o, "reading"+m.g().more)
-	case len(m.unread(paneTable)) > 0:
-		// Not empty: what could not be read is named above.
-	case len(m.allRows(int(m.nav.view))) > 0:
-		body = []string{m.palette.Secondary("no row matches the filter")}
-	default:
-		body = []string{m.palette.Secondary(empty)}
+// listHead is what a list draws above its table: what the last thing pressed
+// did, a read that failed, the fleet's notes, an installation a machine read
+// could not read, and a failed read's line while what it read before is kept,
+// so nothing read before the failure is drawn as current.
+func (m *consoleModel) listHead(width, height int) []string {
+	var head []string
+	if s := m.headStrip(); s != "" {
+		head = append(head, s)
 	}
-	// The scope is the main area's title.
-	title := viewNames[m.nav.view]
-	footer := ""
-	if o != nil {
-		footer = m.freshness(o, m.tableKeys())
+	if m.outcome != "" {
+		head = append(head, m.outcomeLine())
 	}
-	return m.box(r, title, m.focused() == paneTable, append(head, body...), footer)
-}
-
-// listHead is what a list's pane draws above its table: the fleet's notes,
-// the operations running now, an installation a machine read could not read,
-// and a failed read's line while what it read before is kept, so nothing read
-// before the failure is drawn as current.
-func (m *consoleModel) listHead(p paneKind) []string {
-	var (
-		head []string
-		o    *observation
-	)
-	switch p {
-	case paneNeeds:
-		return nil
-	case paneOps:
-		head, o = m.opsHead(), m.peek(panelKey{"", panelAllHistory})
-	default:
-		if m.nav.view == viewActivity && m.selected == "" {
-			head = []string{m.chipLine()}
-		}
-		if m.nav.view == viewFleet {
-			head = m.fleetHead()
-		}
-		_, _, o = m.viewColumns()
-		if s := m.peek(panelKey{"", panelSummaries}); m.nav.view == viewOverview && s.value != nil && s.err != nil {
-			head = append(head, m.palette.Warn(m.palette.Symbols.Warn+" rows not current: "+clean(oneLine(s.err.Error()))))
-		}
+	if m.nav.view == viewFleet {
+		head = append(head, m.fleetHead()...)
 	}
-	head = append(head, m.unread(p)...)
-	if o != nil && o.value != nil && o.err != nil {
+	_, _, o := m.viewColumns()
+	if s := m.peek(panelKey{"", panelSummaries}); m.listID() == int(viewOverview) && s.value != nil && s.err != nil {
+		head = append(head, m.palette.Warn(m.palette.Symbols.Warn+" rows not current: "+clean(oneLine(s.err.Error()))))
+	}
+	head = append(head, m.unread()...)
+	if f, _ := m.failedRead(); o != nil && o != f && o.value != nil && o.err != nil {
 		head = append(head, m.state(o, "")...)
 	}
-	return head
+	var out []string
+	for _, l := range head {
+		// Whole, on as many rows as it needs.
+		if ui.Width(l) > width {
+			out = append(out, strings.Split(lipgloss.Wrap(l, max(1, width), ""), "\n")...)
+			continue
+		}
+		out = append(out, l)
+	}
+	if len(out) > height {
+		// Cut, so the rows below keep their place.
+		more := m.g().more
+		out = append(out[:height-1], ansi.Truncate(out[height-1], max(0, width-ui.Width(more)), "")+more)
+	}
+	return out
 }
 
 // unreadShown is how many installations a machine read missed are named
@@ -356,16 +428,16 @@ func (m *consoleModel) inScope(errs map[string]error) map[string]error {
 	return nil
 }
 
-// unread is a line for each installation the pane's machine read could not
+// unread is a line for each installation the list's machine read could not
 // read, so a list missing its rows says why, and is never drawn as empty.
-func (m *consoleModel) unread(p paneKind) []string {
+func (m *consoleModel) unread() []string {
 	kind := panelKind(-1)
 	switch {
-	case p == paneOps, m.nav.view == viewActivity && m.selected == "":
+	case m.nav.view == viewActivity && m.selected == "":
 		kind = panelAllHistory
 	case m.nav.view == viewReleases:
 		kind = panelAllReleases
-	case p == paneTable && m.allStatusShown():
+	case m.allStatusShown():
 		kind = panelAllStatus
 	}
 	if kind < 0 {
@@ -394,25 +466,16 @@ func (m *consoleModel) unread(p paneKind) []string {
 	return lines
 }
 
-// tableKeys is the end of a list's footer: what needs the operator. The
-// keys the status bar shows are not said again here.
+// tableKeys is what a list says at its title's right: how many installations
+// need a look, or when they were last checked for updates.
 func (m *consoleModel) tableKeys() string {
-	if m.nav.view == viewReleases {
+	switch {
+	case m.nav.view == viewReleases:
 		return m.checkedWhen()
+	case m.nav.view == viewOverview && m.selected == "":
+		return m.palette.Secondary(m.needYou())
 	}
-	if m.nav.view != viewOverview {
-		return ""
-	}
-	need := 0
-	for _, r := range m.installationRows() {
-		if r.level <= levelWarn {
-			need++
-		}
-	}
-	if need == 0 {
-		return ""
-	}
-	return m.palette.Secondary(pluralise(need, "needs", "need") + " you")
+	return ""
 }
 
 func pluralise(n int, one, many string) string {
@@ -436,6 +499,13 @@ func (m *consoleModel) viewColumns() ([]column, string, *observation) {
 		return m.operationsTable()
 	case viewFleet:
 		return m.fleetTable()
+	case viewMorzer:
+		return []column{{least: firstCol}, {least: secondCol}, {flex: true}}, "", nil
+	}
+	if m.selected != "" {
+		// A long service's name gives up its end before what is said of the
+		// release does.
+		return []column{{least: firstCol, flex: true}, {least: secondCol}, {flex: true}}, "", m.peek(panelKey{m.selected, panelStatus})
 	}
 	return m.installationsTable()
 }

@@ -8,11 +8,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
-// morzer's own update (spec 0085 §5.8): what this console's check found, the
-// morzer row first in every installation's Releases, and the restart into the
-// release a self-update put in place.
+// morzer itself, a place (spec 0086 row 22): what this console's check found,
+// its update (spec 0085 §5.8) and the restart into the release a self-update put
+// in place, and the console's theme.
 
 // ManagerFound is what a check for a newer morzer found.
 type ManagerFound struct {
@@ -48,8 +49,11 @@ type managerMsg struct {
 	asked bool
 }
 
-// managerKey is the morzer row's: no product's name has a slash.
-const managerKey = "/morzer"
+// The morzer place's rows.
+const (
+	managerKey = "version"
+	themeKey   = "theme"
+)
 
 func isSelfUpdate(a ConsoleAction) bool { return len(a.Args) > 0 && a.Args[0] == "self-update" }
 
@@ -113,68 +117,118 @@ func (m *consoleModel) managerNewer() string {
 	return m.manager.newer
 }
 
-// versionMark is what the header says beside morzer's version (rows 34, 36).
-func (m *consoleModel) versionMark() string {
+// managerMark is morzer's version beside its place, with a mark where a newer
+// one is published, or is in place and waits for a restart (spec 0085 rows 34,
+// 36).
+func (m *consoleModel) managerMark() string {
 	p := m.palette
+	out := p.Secondary(strings.TrimPrefix(clean(m.version), "v"))
 	switch {
 	case m.manager.installed != "":
-		return p.Secondary("restart for " + clean(m.manager.installed))
+		return p.Accent(m.restartMark()) + " " + out
 	case m.managerNewer() != "":
-		return p.Accent(p.Symbols.Update + " " + clean(m.managerNewer()))
+		return p.Accent(p.Symbols.Update) + " " + out
 	}
-	return ""
+	return out
 }
 
-// managerRow is morzer's row, first in every installation's Releases.
-func (m *consoleModel) managerRow() row {
-	p := m.palette
-	running := m.none()
-	if m.version != "" {
-		running = p.Text(clean(m.version))
+func (m *consoleModel) restartMark() string {
+	if m.palette.Unicode {
+		return "↻"
 	}
-	return row{key: managerKey, label: "morzer", level: levelIdle,
-		cells: []string{p.Text("morzer"), running, m.none(), m.managerCell(), m.none()}}
+	return "@"
 }
 
-// managerCell is the morzer row's NEWEST FOUND.
-func (m *consoleModel) managerCell() string {
+// managerRows are the morzer place's.
+func (m *consoleModel) managerRows() []row {
 	p := m.palette
+	lvl, note := levelIdle, ""
 	switch {
 	case m.manager.checking:
-		return p.Secondary("checking" + m.g().more)
+		lvl, note = levelRunning, p.Secondary("checking"+m.g().more)
 	case m.manager.installed != "":
-		return p.Secondary("restart for " + clean(m.manager.installed))
+		lvl, note = levelUpdate, p.Accent("restart for "+clean(m.manager.installed))
 	case m.manager.err != "":
-		return p.Fail("cannot check")
+		lvl, note = levelWarn, p.Fail("cannot check")
 	case !m.manager.checked:
-		return p.Secondary("not checked")
-	case m.manager.newer != "":
-		return p.Accent(m.g().arrow + " " + clean(m.manager.newer))
-	}
-	return p.Secondary("up to date")
-}
-
-// managerLines are the morzer row's preview.
-func (m *consoleModel) managerLines() []string {
-	p := m.palette
-	lines := []string{p.Bold("morzer " + clean(m.version))}
-	switch {
-	case m.manager.installed != "":
-		lines = append(lines, p.Text(clean(m.manager.installed)+" is in place; this console runs "+clean(m.version)))
-	case m.manager.err != "":
-		lines = append(lines, p.Fail("cannot check: "+clean(m.manager.err)))
-	case m.manager.checking:
-		lines = append(lines, p.Secondary("checking"+m.g().more))
-	case !m.manager.checked && m.manager.notAsked:
-		lines = append(lines, p.Secondary("not checked: no installation here has manager.check on"))
-	case !m.manager.checked:
-		lines = append(lines, p.Secondary("not checked"))
-	case m.manager.newer != "":
-		lines = append(lines, p.Accent(clean(m.manager.newer)+" is published"))
+		note = p.Secondary("not checked")
+	case m.managerNewer() != "":
+		lvl, note = levelUpdate, p.Accent(clean(m.managerNewer())+" is out")
 	default:
-		lines = append(lines, p.Secondary("up to date"))
+		lvl, note = levelOK, p.Secondary("up to date")
 	}
-	return append(lines, "", m.keyHint("c", "ask GitHub for the newest morzer"))
+	return []row{
+		{key: managerKey, label: "morzer", level: lvl, cells: []string{p.Text("Version"), p.Text(clean(m.version)), note}},
+		{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(m.themeHeld())}},
+	}
+}
+
+// managerDetail is the detail of a row of the morzer place.
+func (m *consoleModel) managerDetail(r row) (title, right string, lines []string) {
+	p := m.palette
+	if r.key == themeKey {
+		lines = append(lines, "")
+		for _, t := range theme.ConsoleThemes {
+			lines = append(lines, m.fact(capital(string(t)), p.Text(themeDoes[t])))
+		}
+		return "Theme", "", append(lines, "", p.Secondary("The one chosen is kept for the next run."))
+	}
+	says := ""
+	switch {
+	case m.manager.installed != "":
+		says = p.Text(clean(m.manager.installed) + " is in place; this console runs " + clean(m.version))
+	case m.manager.err != "":
+		says = p.Fail("cannot check: " + clean(m.manager.err))
+	case m.manager.checking:
+		says = p.Secondary("checking" + m.g().more)
+	case !m.manager.checked && m.manager.notAsked:
+		says = p.Secondary("not checked: no installation here has manager.check on")
+	case !m.manager.checked:
+		says = p.Secondary("not checked")
+	case m.managerNewer() != "":
+		says = p.Accent(clean(m.managerNewer()) + " is published")
+	default:
+		says = p.Secondary("up to date")
+	}
+	lines = []string{says, "", m.fact("Runs", p.Text(clean(m.version)))}
+	if m.managerNewer() != "" && m.manager.installed == "" {
+		lines = append(lines, m.fact("Services", p.Text("keep running")), m.fact("Then", p.Text("this console starts again where it is")))
+	}
+	return "morzer", "", lines
+}
+
+// managerButtons are the buttons of a row of the morzer place.
+func (m *consoleModel) managerButtons(r row) []button {
+	var out []button
+	if r.key == themeKey {
+		for _, t := range theme.ConsoleThemes {
+			label := capital(string(t))
+			if t == m.choice {
+				label += ", in use"
+			}
+			out = append(out, button{label: label, press: func() tea.Cmd { return m.useTheme(t) }})
+		}
+		return out
+	}
+	if m.manager.installed != "" {
+		_, going := m.going()
+		out = append(out, button{label: "Restart into " + m.manager.installed, faint: going, press: func() tea.Cmd {
+			if m.oneAtATime() {
+				return nil
+			}
+			m.restartInto = m.resumeAt()
+			return tea.Quit
+		}})
+	}
+	if m.managerNewer() != "" && m.act.Offer != nil {
+		b := button{label: "Update morzer", key: "u", want: isSelfUpdate, command: "update morzer to " + m.managerNewer(), press: m.updateMorzer}
+		_, b.faint = m.going()
+		out = append(out, b)
+	}
+	if m.reads.Manager != nil {
+		out = append(out, button{label: "Check for a newer one", key: "c", press: func() tea.Cmd { return m.checkManager(true) }})
+	}
+	return append(out, button{label: "Copy the version", key: "y", press: func() tea.Cmd { return m.copyLine(m.version) }})
 }
 
 // updateMorzer is the review of self-update to the release found.
@@ -219,10 +273,7 @@ func (m *consoleModel) selfUpdated(r *running, data json.RawMessage) {
 func (m *consoleModel) restartButtons() []button {
 	r := m.run
 	v := r.installed
-	mark := "↻ "
-	if !m.palette.Unicode {
-		mark = "@ "
-	}
+	mark := m.restartMark() + " "
 	return []button{
 		{label: mark + "Restart into " + v, key: "enter", main: true, press: func() tea.Cmd {
 			m.restartInto = m.resumeAt()

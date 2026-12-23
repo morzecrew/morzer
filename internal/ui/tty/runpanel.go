@@ -737,18 +737,7 @@ func (m *consoleModel) runChip() string {
 	if n := r.counted(); n != "" && !r.ended {
 		what += " " + n
 	}
-	return m.runSymbol() + " " + p.Text(clean(r.where())+" "+g.dot+" "+what+" "+g.dot+" "+clock(took, false)) +
-		"  " + m.keyHint("o", "open")
-}
-
-// runRail is what the run's installation's rail row says while it goes.
-func (m *consoleModel) runRail() string {
-	r := m.run
-	what := strings.ToLower(r.words()[0])
-	if n := r.counted(); n != "" {
-		what += " " + m.g().dot + " " + n
-	}
-	return m.palette.Accent(m.spinner()) + " " + m.palette.Text(what)
+	return m.runSymbol() + " " + p.Text(clean(r.where())+" "+g.dot+" "+what+" "+g.dot+" "+clock(took))
 }
 
 // runRow is the run as Activity's first row while it goes (row 16).
@@ -759,16 +748,16 @@ func (m *consoleModel) runRow() (row, bool) {
 	}
 	p := m.palette
 	what := runKind(r.action.Args) + " " + clean(r.where())
-	state := clock(m.now().Sub(r.started), false)
+	state := "running"
 	if n := r.counted(); n != "" {
-		state = "step " + n + " " + m.g().dot + " " + state
+		state = "step " + n
 	}
 	cells := []string{p.Text(what)}
 	if m.selected == "" {
 		cells = []string{p.Text(runKind(r.action.Args)), p.Text(clean(r.where()))}
 	}
 	return row{key: runRowKey, product: r.product, label: what, level: levelRunning, when: r.started,
-		cells: append(cells, p.Accent(state), p.Secondary("now"))}, true
+		cells: append(cells, p.Accent(state), p.Secondary(clock(m.now().Sub(r.started))), p.Secondary("now"))}, true
 }
 
 // runRowKey is Activity's row of the run in place: no operation id is one.
@@ -922,31 +911,13 @@ func (m *consoleModel) runBox() drawnBox {
 	return m.boxed(w, title, false, append(append(head, m.fit(body, inner, rows)...), "", ""), bs, footer)
 }
 
-// pressLine is buttons a cell apart, and the columns each takes.
-func (m *consoleModel) pressLine(bs []button) (string, [][2]int) {
-	var b strings.Builder
-	var spans [][2]int
-	x := 0
-	for i, bt := range bs {
-		if i > 0 {
-			b.WriteString(" ")
-			x++
-		}
-		s := m.press(bt)
-		spans = append(spans, [2]int{x, x + ui.Width(s)})
-		x += ui.Width(s)
-		b.WriteString(s)
-	}
-	return b.String(), spans
-}
-
 // runStatus is the panel's status line (row 14).
 func (m *consoleModel) runStatus() string {
 	r, p, g := m.run, m.palette, m.g()
 	dot := " " + g.dot + " "
 	switch {
 	case !r.ended:
-		parts := []string{clock(m.now().Sub(r.started), false)}
+		parts := []string{clock(m.now().Sub(r.started))}
 		switch n := r.counted(); {
 		case n != "":
 			parts = append([]string{"step " + n}, parts...)
@@ -958,9 +929,9 @@ func (m *consoleModel) runStatus() string {
 		}
 		return p.Secondary(strings.Join(parts, dot))
 	case r.ok:
-		out := clock(r.took, true)
+		out := clock(r.took)
 		if down, ok := r.down(); ok {
-			out += dot + m.downWho() + " down " + clock(down, true)
+			out += dot + m.downWho() + " down " + clock(down)
 		}
 		return p.Secondary(out)
 	}
@@ -1119,9 +1090,9 @@ func (m *consoleModel) runSteps() []string {
 		return out
 	}
 	if len(r.steps.steps) == 0 {
-		mark, took := m.runSymbol(), clock(m.now().Sub(r.started), true)
+		mark, took := m.runSymbol(), clock(m.now().Sub(r.started))
 		if r.ended {
-			took = clock(r.took, true)
+			took = clock(r.took)
 		}
 		return []string{mark + " " + p.Text(actionTitle(r.action.Label)) + "  " + p.Secondary(took)}
 	}
@@ -1130,7 +1101,7 @@ func (m *consoleModel) runSteps() []string {
 		desc := clean(s.description)
 		switch s.state {
 		case stateDone:
-			out = append(out, p.OK(sym.OK)+" "+p.Text(desc)+"  "+p.Secondary(clock(s.duration, true)))
+			out = append(out, p.OK(sym.OK)+" "+p.Text(desc)+"  "+p.Secondary(clock(s.duration)))
 		case stateSkipped:
 			out = append(out, p.Secondary(sym.Skipped+" "+desc+" "+g.dot+" skipped"))
 		case stateCompensated:

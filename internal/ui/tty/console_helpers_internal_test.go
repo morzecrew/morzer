@@ -103,7 +103,57 @@ func assertFits(t *testing.T, m *consoleModel) {
 // previewText is the preview's lines as one line of text, so what it wraps
 // reads as it was written.
 func previewText(m *consoleModel) string {
-	return strings.Join(strings.Fields(ansi.Strip(strings.Join(m.previewLines(m.previewWidth()), " "))), " ")
+	return strings.Join(strings.Fields(ansi.Strip(strings.Join(m.detailText(m.textWidth()), " "))), " ")
+}
+
+// placeText is the places column's lines.
+func placeText(m *consoleModel) []string {
+	lines, _ := m.placeLines(m.height)
+	return lines
+}
+
+// columnText is what a column draws, as text.
+func columnText(m *consoleModel, p paneKind) string {
+	lay := m.layout()
+	var lines []string
+	switch p {
+	case paneTable:
+		lines = m.listColumn(lay.list)
+	case panePreview:
+		if lay.detail.w > 0 {
+			lines = m.drawDetail(lay.detail).lines
+		}
+	case paneRail:
+		lines = placeText(m)
+	}
+	return stripped(strings.Join(lines, "\n"))
+}
+
+// rowAt is where the list draws its i-th row on the screen.
+func rowAt(m *consoleModel, i int) (x, y int) {
+	r := m.layout().list
+	cols, _, _ := m.viewColumns()
+	y = r.y + len(m.listTop(r)) + i
+	if titled(cols) {
+		y++
+	}
+	return r.x + 6, y
+}
+
+// buttonsOf are the detail's buttons, each its label and its key.
+func buttonsOf(m *consoleModel) []string {
+	var out []string
+	for _, b := range m.buttons() {
+		out = append(out, strings.TrimSpace(b.label+"  "+b.key))
+	}
+	return out
+}
+
+// presses are keys, typed one after another.
+func presses(m *consoleModel, keys ...string) {
+	for _, k := range keys {
+		press(m, k)
+	}
 }
 
 func at(d time.Duration) domain.Time { return domain.Time{Time: consoleClock.Add(-d)} }
@@ -121,4 +171,33 @@ func report[T any](t *testing.T, reports []uitest.Report, name string) T {
 	t.Fatalf("no report named %q", name)
 	var zero T
 	return zero
+}
+
+// Spec 0086 row 11: times and releases as the console writes them.
+func TestTimesAndReleasesAreWrittenShort(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		0: "<1 s", 999 * time.Millisecond: "<1 s", time.Second: "1 s", 16*time.Second + 40*time.Millisecond: "16 s",
+		59*time.Second + 700*time.Millisecond: "1:00", 255 * time.Second: "4:15", 2*time.Hour + 10*time.Minute: "2 h 10 m",
+	} {
+		t.Run(d.String(), func(t *testing.T) { assert.Equal(t, want, clock(d)) })
+	}
+	assert.Equal(t, "<1 s", about(300*time.Millisecond), "not ~<1 s")
+	assert.Equal(t, "~8 s", about(8*time.Second))
+	m := newTestConsole(t, 170, 30, nil)
+	one, two := domain.MustParseVersion("1.0.0"), domain.MustParseVersion("1.1.0")
+	for _, tc := range []struct {
+		name     string
+		from, to domain.Version
+		want     string
+	}{
+		{name: "neither", want: ""},
+		{name: "to alone", to: one, want: "1.0.0"},
+		{name: "from alone", from: one, want: "1.0.0"},
+		{name: "the same", from: one, to: one, want: "1.0.0"},
+		{name: "both", from: one, to: two, want: "1.0.0 → 1.1.0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, m.opRelease(domain.OperationRecord{From: tc.from, To: tc.to}))
+		})
+	}
 }

@@ -1,0 +1,27 @@
+                           │                                                                               │
+  ▬ ▬ morzer               │  Backups                                                                      │ Today 09:31
+  web-1                    │                                                                               │ 3 h ago
+                           │     Taken               Age             Backup                          Size  │
+  demo                   ✗ │› ✓  today 09:31         3 h             bkp_2                         12 MiB  │ Size      12 MiB
+    Overview               │  ✓  yesterday 09:31     27 h            bkp_1                         11 MiB  │
+    Services           ✗ 2 │                                                                               │ bkp_2
+    Releases               │                                                                               │
+▌   Backups              2 │                                                                               │
+    Activity               │                                                                               │ [  Verify it        v]  [  Restore it       e]
+    Fleet                  │                                                                               │
+                           │                                                                               │ [  Back up now      b]  [  Copy its id      y]
+  morzer            0.26.0 │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
