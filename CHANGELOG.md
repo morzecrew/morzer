@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the console, what a question keeps out of reach is drawn as bars, not as dark
   words. Terminals with a least contrast, VS Code's among them, lift dark words back
   to a readable grey, so the screen behind a box was hardly dimmed there.
+- `doctor` warns about FileVault or BitLocker being off, where it failed, once
+  `secrets.allow_unencrypted_disk` accepts it. It failed on every run, so its exit
+  code and its scheduled check could not say when something else was wrong. Without
+  the setting it still fails, and `init`, `apply` and every `secret` change refuse.
 
 ### Fixed
 

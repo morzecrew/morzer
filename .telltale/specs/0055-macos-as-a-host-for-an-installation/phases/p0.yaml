@@ -63,3 +63,19 @@ entries:
   - |-
     a test-only flag giving a --root tree units: a path to machine units that only tests use
   lean: "the Mac's own tree, guarded by the recorded id"
+- n: 8
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T17:56:52Z"
+  attempt: 1
+  claim: |-
+    with secrets.allow_unencrypted_disk set, doctor still failed on every run, so its exit code and its scheduled report could not tell a new problem from the one the operator had accepted; on Linux a render directory on disk only warns
+  evidence: internal/lifecycle/ops/doctor.go:1481-1485
+  action: departed
+  proposal: |-
+    ASSUMED: secrets.disk-encryption fails while FileVault is off, or cannot be read, and warns instead once secrets.allow_unencrypted_disk is set; init, every render and every secret change refuse as before without the setting.
+  options:
+  - |-
+    keep failing either way: a check that always fails hides the next problem
+  lean: warn once the operator has accepted it

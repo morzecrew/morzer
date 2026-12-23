@@ -1457,10 +1457,10 @@ func checkMacRouting() preflight.Check {
 }
 
 // checkDiskEncryption fails while the disk under the rendered secrets and the
-// age identity is not encrypted, whether or not secrets.allow_unencrypted_disk
-// lets them render there (RFC 0055 decision 5, RFC 0079 decision 5): whoever
-// has the disk and the identity beside the state reads every secret, rendered
-// or not.
+// age identity is not encrypted: whoever has the disk and the identity beside the
+// state reads every secret, rendered or not. Once secrets.allow_unencrypted_disk
+// accepts that, it warns: a check that always fails hides the next one that does
+// (RFC 0055 decision 5, RFC 0079 decision 5).
 func (d *Deps) checkDiskEncryption(inst domain.Installation) preflight.Check {
 	return preflight.Check{
 		ID:          "secrets.disk-encryption",
@@ -1471,7 +1471,11 @@ func (d *Deps) checkDiskEncryption(inst domain.Installation) preflight.Check {
 			enc := d.encryption()
 			on, err := d.DiskEncrypted(ctx)
 			if err != nil {
-				return preflight.Fail(enc.status, "cannot tell whether %s is on: %v", enc.name, err)
+				unprotected := preflight.Fail
+				if inst.Policy.AllowUnencryptedDisk {
+					unprotected = preflight.Warn
+				}
+				return unprotected(enc.status, "cannot tell whether %s is on: %v", enc.name, err)
 			}
 			if on {
 				return preflight.OK("%s is on", enc.name)
@@ -1479,7 +1483,7 @@ func (d *Deps) checkDiskEncryption(inst domain.Installation) preflight.Check {
 			remedy := enc.remedy + ": it encrypts the volume in place. If this disk left your hands while " +
 				"it was off, treat the age identity and every secret as exposed, and rotate them"
 			if inst.Policy.AllowUnencryptedDisk {
-				return preflight.Fail(remedy, "%s is off, and secrets.allow_unencrypted_disk lets "+
+				return preflight.Warn(remedy, "%s is off, and secrets.allow_unencrypted_disk lets "+
 					"secrets render on it: the age identity and the decrypted secrets are readable by "+
 					"anyone with the disk", enc.name)
 			}

@@ -543,3 +543,19 @@ entries:
   - |-
     refuse release archive on Windows for a release that runs elsewhere: one with no hook and no program archives there well today
   lean: skip the check, warn at the archive
+- n: 48
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T17:56:52Z"
+  attempt: 1
+  claim: |-
+    with secrets.allow_unencrypted_disk set, doctor still failed on every run while BitLocker was off, as on a Mac (spec 0055 row 5)
+  evidence: internal/lifecycle/ops/doctor.go:1481-1485
+  action: departed
+  proposal: |-
+    ASSUMED: secrets.disk-encryption fails while BitLocker does not protect the volume, or cannot be read, and warns instead once secrets.allow_unencrypted_disk is set; init, every render and every secret change refuse as before without the setting.
+  options:
+  - |-
+    keep failing either way: a check that always fails hides the next problem
+  lean: warn once the operator has accepted it

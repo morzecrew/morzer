@@ -123,7 +123,7 @@ on the same disk, so FileVault has to be on:
 
 `init --allow-unencrypted-disk` goes on regardless, and records
 [`secrets.allow_unencrypted_disk`](../reference/parameters.md#installation-settings-are-not-parameters),
-which is journalled. `doctor` still fails while FileVault is off.
+which is journalled. `doctor` then warns while FileVault is off.
 
 Windows has no memory-backed filesystem either, and asks the same of
 BitLocker on the volume that holds the run directory and the age identity.
