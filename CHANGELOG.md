@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-23
+
+The console is drawn in three columns: where you are, a list, and what the row you
+are on says, with the buttons that act on it. Nothing floats over it any more. The
+commands, a review, a command that runs, a log and the setup of an installation are
+each drawn in the columns, and one thing is lit at a time: the one `Enter` acts on.
+
+Installation state stays at schema 32. Operators may notice:
+
+- The console's keys moved. `←` `→` and `Tab` go between its columns, not its tabs,
+  `Enter` on a row goes to the row's buttons, and `h`, which hid a running command,
+  is gone, as the rest of the console stays usable beside one. `?` lists them all.
+- On a Mac or on Windows with `secrets.allow_unencrypted_disk` set, `doctor` exits 0
+  where the unencrypted disk alone made it exit 3. A monitor that watched for that
+  sees a warning in `doctor --json` instead.
+
 ### Changed
 
 - The console is three columns: the places on the left, a list, and the detail of
@@ -4223,7 +4239,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.28.0...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/morzecrew/morzer/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/morzecrew/morzer/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/morzecrew/morzer/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/morzecrew/morzer/compare/v0.25.0...v0.26.0
