@@ -1009,13 +1009,63 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Reading the screen">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-installations-overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One installation's Overview
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#all-installations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        All installations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-buttons" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The buttons
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#on-a-smaller-terminal" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        On a smaller terminal
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-fleet-tab" class="md-nav__link">
+  <a href="#the-fleet-place" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        The Fleet tab
+        The Fleet place
       </span>
     </span>
   </a>
@@ -2519,13 +2569,63 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Reading the screen">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-installations-overview" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One installation's Overview
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#all-installations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        All installations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-buttons" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The buttons
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#on-a-smaller-terminal" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        On a smaller terminal
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-fleet-tab" class="md-nav__link">
+  <a href="#the-fleet-place" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        The Fleet tab
+        The Fleet place
       </span>
     </span>
   </a>
@@ -2669,13 +2769,13 @@
 installations on this machine and shows the one you choose: its status, its
 services, the releases it holds, its local backups, its activity, its
 configuration and its sync, and, when you ask, its logs, <code>doctor</code> and the
-fleet's rows on its targets. It is the same reports the commands print, drawn
-side by side and read again on their own. From it you can also run a backup, a
+fleet's rows on its targets. It is the same reports the commands print, read
+again on their own. From it you can also run a backup, a
 restart, an update or a rollback, which the command itself runs, in the
 console.</p>
 <div class="highlight"><pre><span></span><code>morzer
 morzer<span class="w"> </span>--product<span class="w"> </span>wiki<span class="w">       </span><span class="c1"># start on wiki</span>
-morzer<span class="w"> </span>tui<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml<span class="w">   </span><span class="c1"># verify the Fleet tab's rows</span>
+morzer<span class="w"> </span>tui<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml<span class="w">   </span><span class="c1"># verify the Fleet place's rows</span>
 </code></pre></div>
 <p><code>morzer tui</code> opens the same console. The two differ only where the console
 cannot be drawn: under <code>--json</code>, <code>--plain</code>, <code>CI</code> or <code>TERM=dumb</code>, or with input
@@ -2697,27 +2797,40 @@ secret values as <code>morzer logs</code> scrubs them, and when those values can
 read the console shows no log at all and says so; <code>morzer logs</code> shows it with a
 warning.</p>
 <p>Nothing it reads reaches off the machine through the release source or the
-manager feed, and only the Fleet tab, when you press <code>r</code> on it, reads a backup
-target or the git sync repository. Its <code>doctor</code> therefore leaves out the checks that would reach off it, and names them at the top of the report: whether a newer release or
+manager feed, and only Fleet, when you press <code>f</code> on it, reads a backup target
+or the git sync repository. Its <code>doctor</code> therefore leaves out the checks that would reach off it, and names them at the top of the report: whether a newer release or
 manager is published, whether the backup targets answer and hold recent copies
 and their attestations, and whether the git sync repository answers. On a Mac
 it leaves out the file-sharing probe too, which writes a file in the data
 directory. <code>morzer doctor</code> runs all of them.</p>
 <h2 id="reading-the-screen">Reading the screen<a class="headerlink" href="#reading-the-screen" title="Permanent link">&para;</a></h2>
-<p>The header names the machine: its host name, its system and this <code>morzer</code>'s
-version. On the left, the Installations rail lists <code>All installations</code>, with
-a line of what needs you across them, then each installation in two lines: its
-symbol and name, then its release and what needs it, if anything. <code>↑</code> <code>↓</code> with
-the rail focused, or a click, choose one; <code>Esc</code> goes back to all of them. A
+<p>The console is three columns:</p>
+<ul>
+<li><strong>Places</strong>, on the left: the installation's Overview, Services, Releases,
+  Backups, Activity and Fleet; every other installation; setting up another; and
+  <code>morzer</code> itself. A place shows how many it holds, and a mark where something in
+  it needs a look.</li>
+<li><strong>A list</strong>, in the middle: what the place holds.</li>
+<li><strong>The detail</strong>, on the right: the row the list is on, and the buttons that act
+  on it.</li>
+</ul>
+<p><code>←</code> <code>→</code> move between the columns and <code>↑</code> <code>↓</code> within one. One thing on the screen
+is lit, and <code>Enter</code> acts on it: on a place it goes to the list, on a row to the
+row's buttons, and on a button it presses it. <code>Esc</code> goes back a step at a time:
+from the buttons to the list, to the places, then to all the installations. The
+last row lists the keys that work now.</p>
+<p>A button shows its key, which presses it from any column. The lit one says
+<code>enter</code> in its key's place. A button with nothing to act on is not drawn. Where a
+list is empty, its button is lit.</p>
+<p>With several installations, <code>All installations</code> is the first place and has places
+of its own. Moving onto an installation opens it, its places under its name. A
 machine with one installation opens on it, and one with several on all of them,
-unless you named one with <code>--product</code>. From 110 columns the rail is drawn
-beside everything else; below that, only while it has the focus.</p>
-<p>What you chose is the scope, named above its tabs. The digits choose a tab:</p>
+unless you named one with <code>--product</code>.</p>
 <table>
 <thead>
 <tr>
 <th>Key</th>
-<th>Tab</th>
+<th>Place</th>
 <th>One installation</th>
 <th>All installations</th>
 <th>The same as</th>
@@ -2727,8 +2840,8 @@ beside everything else; below that, only while it has the focus.</p>
 <tr>
 <td><code>1</code></td>
 <td>Overview</td>
-<td>its status, configuration, doctor and sync</td>
-<td>every installation, what needs you, and the machine's journal</td>
+<td>what needs a look, then its release, services, health checks, backup, configuration, doctor, channel and the installation itself</td>
+<td>every installation, and the last operations of all of them</td>
 <td><code>morzer status</code>, <code>morzer ls</code></td>
 </tr>
 <tr>
@@ -2742,7 +2855,7 @@ beside everything else; below that, only while it has the focus.</p>
 <td><code>3</code></td>
 <td>Releases</td>
 <td>the releases it holds, and what a check found</td>
-<td>what each installation runs, has staged and kept, and what a check found</td>
+<td>what each installation runs, has ready and kept, and what a check found</td>
 <td><code>morzer release list</code>, <code>morzer update --check</code></td>
 </tr>
 <tr>
@@ -2762,142 +2875,152 @@ beside everything else; below that, only while it has the focus.</p>
 <tr>
 <td><code>6</code></td>
 <td>Fleet</td>
-<td>the rows on its targets, when you press <code>r</code></td>
+<td>the rows on its targets, when you press <code>f</code></td>
 <td></td>
 <td><code>morzer fleet ls</code>, with <code>tui</code>'s <code>--expect</code></td>
 </tr>
 </tbody>
 </table>
-<p>With all of them chosen, the Overview lists every installation: its release,
-the release ready to install, its services, its health checks, its newest
-backup, when its release was installed, and in a few words what needs you, if
-anything. The list is read from the installations' state files, so it answers
-while Docker is down; the services, health and backups are each installation's
-<code>morzer status</code>, read one installation after another, at most ten seconds
-each, while the Overview, Services or Backups is shown. An installation whose
-state will not load says <code>unreadable</code>, a directory that could not be opened
-says <code>skipped</code>, and a status that could not be read says why. <code>s</code> sorts the
-list by what needs you first, by name or by the newest operation; <code>Enter</code>
-chooses the row's installation. Opened with <code>--config</code>, the list holds that
-installation alone.</p>
-<p>Below it, Needs you has one line for each thing to act on, with its button: a
-held operation (<code>Open</code>), a failed service (<code>Open services</code>), a release ready
-to install (<code>Review update</code>) and a backup older than the installation's
-<code>stale_backup_after</code> allows (<code>Back up now</code>). <code>Tab</code> reaches it, <code>j</code> and <code>k</code>
-choose a line, and <code>Enter</code> or a click on the button presses it. Below that,
-the Activity pane is the machine's journal, with what is running now and its
-steps at the top.</p>
-<p><code>c</code> in Releases checks for updates: <code>morzer update --check</code> for the installation
-chosen, or for each installation with a release in turn with all of them
-chosen; one that cannot be checked does not stop the rest. What a check found
-is kept while the console runs, never written anywhere: one installation's
-list shows a newer release that is not on the machine first, as <code>newest
-found</code>, and all of them have a <code>NEWEST FOUND</code> column, <code>—</code> before a check and
-<code>up to date</code> after one that found nothing newer. The list's footer says when
-the last check ran.</p>
-<p>In Services, Releases and Backups with all of them chosen, <code>Enter</code> on a row
-chooses its installation on the same tab, and <code>Esc</code> comes back. Their buttons
-act on the row's installation. Activity lists every installation's journal
-with an <code>INSTALLATION</code> column, and its chips <code>all</code>, <code>running</code>, <code>updates</code>,
-<code>backups</code> and <code>failed</code> choose which operations: <code>[</code> and <code>]</code> move between them,
-or click one. Whatever tab is shown, a
-line above the keys names each operation running on the machine, the step it
-is on and how long it has run, or the lock on the installation chosen when one
-is held with nothing running. It says a step, never a percentage: no step
-records how far along it is.</p>
-<p>One installation's Overview has tabs of its own, which <code>[</code> and <code>]</code> move
-between:</p>
+<h3 id="one-installations-overview">One installation's Overview<a class="headerlink" href="#one-installations-overview" title="Permanent link">&para;</a></h3>
+<p>It opens on the first thing that needs a look, or on the release when nothing
+does. Above the release stand a held operation, with what clears it, a stop, what
+<code>status</code> reports as a problem, and the secrets not set yet. The other rows each
+show in the detail what a command prints:</p>
 <table>
 <thead>
 <tr>
-<th>Tab</th>
+<th>Row</th>
 <th>The same as</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Status</td>
+<td>Release, a service, a health check, Backup, Installation</td>
 <td><code>morzer status</code></td>
 </tr>
 <tr>
 <td>Config</td>
-<td><code>morzer config diff</code>, <code>config list</code> and <code>config settings</code></td>
+<td><code>morzer config diff</code>, <code>config list</code> and <code>config settings</code>, read while the row is chosen</td>
 </tr>
 <tr>
 <td>Doctor</td>
 <td><code>morzer doctor</code>, less what reaches off the machine, when you press <code>d</code></td>
 </tr>
 <tr>
-<td>Sync</td>
+<td>Channel</td>
 <td><code>morzer sync status</code></td>
 </tr>
 </tbody>
 </table>
-<p>Under the tabs, a row of buttons does what the tab is for, each with its key;
-a click or the key presses it. The first is the tab's own, and
-<code>⋯ More ctrl+p</code>, the palette, is always last. A button with nothing to act on
-is not drawn, and where the row is too narrow the last go first, <code>More</code>
-staying; a button's key works only while it is drawn:</p>
+<p>While the status cannot be read, as when Docker is down, the rows that do not
+need it stay, <code>Doctor</code> and <code>Channel</code> among them.</p>
+<h3 id="all-installations">All installations<a class="headerlink" href="#all-installations" title="Permanent link">&para;</a></h3>
+<p>The list has each installation's release, services, health checks and newest
+backup, what needs you first; <code>s</code> sorts it by what needs you, by name or by the
+newest operation. It is read from the installations' state files, so it answers
+while Docker is down; the services, health and backups are each installation's
+<code>morzer status</code>, read one installation after another, at most ten seconds each,
+while the Overview, Services or Backups is shown.</p>
+<p>The detail says what needs you in the installation, with the buttons that act on
+it: a held operation, a service that failed (<code>Read &lt;service&gt;'s log</code>, <code>Restart
+&lt;service&gt;</code>), a backup older than its <code>stale_backup_after</code> allows (<code>Back up now</code>),
+and a release ready to install (<code>Update to &lt;v&gt;</code>). It says too why an installation
+could not be read. <code>Open it</code> (<code>o</code>) opens it. Opened with <code>--config</code>, the console
+has that installation alone.</p>
+<p><code>c</code> in Releases checks for updates: <code>morzer update --check</code> for the installation
+chosen, or for each installation with a release in turn with all of them
+chosen; one that cannot be checked does not stop the rest. What a check found
+is kept while the console runs, never written anywhere: one installation's
+list shows a newer release that is not on the machine first, as <code>newest
+found</code>, and all of them have a <code>Newest found</code> column, <code>—</code> before a check and
+<code>up to date</code> after one that found nothing newer. The list says at its right when
+the last check ran.</p>
+<p>Activity's filters <code>All</code>, <code>Running</code>, <code>Updates</code>, <code>Backups</code> and <code>Failed</code> choose
+which operations it lists: <code>[</code> and <code>]</code> move between them, or click one. Whatever
+place is shown, a line above the keys names each operation running on the
+machine, the step it is on and how long it has run, or the lock on the
+installation chosen when one is held with nothing running. It says a step, never
+a percentage: no step records how far along it is.</p>
+<h3 id="the-buttons">The buttons<a class="headerlink" href="#the-buttons" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
 <tr>
-<th>Tab</th>
+<th>Row</th>
 <th>Buttons</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Overview</td>
-<td><code>↑ Update to &lt;staged&gt; u</code> when a release is staged, <code>Back up now b</code>, <code>Roll back to &lt;previous&gt; z</code>, and <code>Restart &lt;service&gt; R</code> when there is one service</td>
+<td>A release</td>
+<td><code>Update to &lt;v&gt; u</code> where a newer one is ready, <code>Roll back to &lt;v&gt; z</code>, <code>Check for updates c</code>, <code>Back up now b</code>; in Releases <code>u</code> updates or rolls back to the row's</td>
 </tr>
 <tr>
-<td>Services</td>
-<td><code>Restart &lt;service&gt; R</code>, <code>Full log l</code> and <code>Copy image y</code>, for the service under the cursor</td>
+<td>A newer release not here yet</td>
+<td><code>Download &lt;channel&gt; u</code></td>
 </tr>
 <tr>
-<td>Releases</td>
-<td><code>↑ Update to &lt;v&gt; u</code> on a newer release the installation holds, <code>Roll back to &lt;v&gt; u</code> on an older one it kept, <code>↓ Download &lt;channel&gt; u</code> on the newest found, and <code>Check for updates c</code></td>
+<td>A service</td>
+<td><code>Restart &lt;service&gt; R</code>, <code>Read its log l</code>, <code>Copy its image y</code></td>
 </tr>
 <tr>
-<td>Releases, all of them</td>
-<td><code>↑ Update to &lt;v&gt; u</code> on a row with a newer release held, <code>↓ Download &lt;channel&gt; u</code> on one with none where a channel is followed, and <code>Check every installation c</code></td>
+<td>A backup</td>
+<td><code>Verify it v</code>, <code>Restore it e</code>, <code>Back up now b</code>, <code>Copy its id y</code></td>
 </tr>
 <tr>
-<td>Backups</td>
-<td><code>Back up now b</code>, then <code>Restore e</code>, <code>Verify v</code> and <code>Copy id y</code> for the backup under the cursor, or with all of them chosen the row's newest</td>
-</tr>
-<tr>
-<td>Activity</td>
-<td><code>Copy id y</code></td>
+<td>An operation</td>
+<td><code>Copy its id y</code></td>
 </tr>
 <tr>
 <td>Fleet</td>
-<td><code>Read the rows again f</code>, <code>Copy row y</code></td>
+<td><code>Read the rows f</code>, <code>Copy the row y</code></td>
 </tr>
 </tbody>
 </table>
-<p><code>l</code> opens the logs of the installation chosen, <code>morzer logs --tail 100</code>, or, in
-the Services tab, those of the service under the cursor, <code>morzer logs &lt;service&gt;
---tail 100</code>: the last hundred lines of that service, each replica's under its
-own prefix; a service with one replica shows its lines without one. Both are
-read when you press it. With a service's log open, moving to another service
-in the list shows that service's log instead. A one-off run's output is not in
-its service's log, so its row offers none.</p>
-<p>The status is read every two seconds; the lists and the other tabs every ten,
-and only those on screen. While those reads keep up, the header shows <code>●</code>
-and no pane says a time. A read older than twice its interval says
-<code>as of 14:55:02</code>, in its pane's footer and, for the status and the list of
-installations, in the header. The logs, <code>doctor</code> and the fleet are read
-only when you ask: <code>l</code>, <code>d</code>, or <code>r</code> with the fleet on screen. Opening them,
-the clock and choosing another installation never run them, and each says
-<code>read at</code> the time of the run you asked for. <code>doctor</code> is
+<p>On an installation's Overview <code>u</code>, <code>z</code>, <code>c</code> and <code>b</code> work from any row, and <code>R</code>
+restarts the service where there is only one.</p>
+<p><code>l</code> opens the logs of the installation chosen, <code>morzer logs --tail 100</code>, or, on a
+service's row, that service's, <code>morzer logs &lt;service&gt; --tail 100</code>: the last
+hundred lines of that service, each replica's under its own prefix; a service
+with one replica shows its lines without one. Both are read when you press it.
+With a service's log open, moving to another service in the list shows that
+service's log instead. A one-off run's output is not in its service's log, so its
+row offers none.</p>
+<p>The status is read every two seconds; the lists every ten, and only those on
+screen. A read older than twice its interval says <code>as of 14:55:02</code> at its list's
+right. The logs, <code>doctor</code> and the fleet are read only when you ask: <code>l</code>, <code>d</code> and
+<code>f</code>. Opening them, the clock and choosing another installation never run them, and
+each says <code>read at</code> the time of the run you asked for. <code>doctor</code> is
 given seven minutes, since a release's own checks may take five, the fleet
 two, and the other reads ten seconds. A read that fails leaves the previous
-one on screen, with the error and when it was read, so a daemon that stops
-answering never looks like a deployment that is fine. A list that has never
-been read says <code>reading…</code>, never that it is empty.</p>
-<h2 id="the-fleet-tab">The Fleet tab<a class="headerlink" href="#the-fleet-tab" title="Permanent link">&para;</a></h2>
-<p>The Fleet tab is <a href="../../reference/fleet/#reading"><code>morzer fleet ls</code></a> with no
+one on screen, with the error and when it was read above the list, so a daemon
+that stops answering never looks like a deployment that is fine. A list that has
+never been read says <code>reading…</code>, never that it is empty.</p>
+<h3 id="on-a-smaller-terminal">On a smaller terminal<a class="headerlink" href="#on-a-smaller-terminal" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Width</th>
+<th>What is drawn</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>150 columns or more</td>
+<td>the three columns</td>
+</tr>
+<tr>
+<td>110 to 149</td>
+<td>the places, and the list with the detail under it</td>
+</tr>
+<tr>
+<td>under 110</td>
+<td>the list, and under it the detail's first line and its buttons; <code>←</code> opens the places over the list, and <code>Enter</code> the whole detail in its place</td>
+</tr>
+</tbody>
+</table>
+<p>It needs at least 60 by 16.</p>
+<h2 id="the-fleet-place">The Fleet place<a class="headerlink" href="#the-fleet-place" title="Permanent link">&para;</a></h2>
+<p>Fleet is <a href="../../reference/fleet/#reading"><code>morzer fleet ls</code></a> with no
 target: the rows on the chosen installation's own backup targets, each read
 with the credentials stored for it, or, when it has a git
 <a href="../../reference/desired-state/#in-a-git-repository"><code>sync.target</code></a>, which takes
@@ -2907,7 +3030,7 @@ binds to its installation, so give the console one with <code>--expect</code>, a
 would give it to <code>fleet ls</code>:</p>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>tui<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml
 </code></pre></div>
-<p>Without a roster the tab says on every read that it can authenticate no row
+<p>Without a roster it says on every read that it can authenticate no row
 and cannot show an installation that never published. With one, a row that is
 unsigned, signed by another key, unreadable or older than a day says so, and an
 installation the roster names that published nothing is a row saying it is
@@ -2916,7 +3039,7 @@ answers now: an old row is marked stale, not offline.</p>
 <h2 id="running-a-command-from-it">Running a command from it<a class="headerlink" href="#running-a-command-from-it" title="Permanent link">&para;</a></h2>
 <p><code>Ctrl+P</code> opens the palette, in three groups: the installation chosen, with its
 commands and the reads the console runs when you ask (<code>doctor</code>, the logs, the
-fleet); "Go to", with all installations, each of the others and the tabs; and
+fleet); "Go to", with all installations, each of the others and the places; and
 "Everything", with setting up another installation and the console's
 <a href="#its-theme">theme</a>. With all of them chosen, the installation's group is
 "Every installation", which checks each of them for updates. A "morzer" group
@@ -2935,8 +3058,8 @@ check for updates, a download of what the followed channel points at
 (<code>update --stage</code>), and a verify or a restore of a backup it lists.
 Their buttons review them: <code>u</code> an update, a rollback or a download, <code>b</code> a
 backup, <code>z</code> a rollback to the release before, <code>e</code> a restore of the backup
-under the cursor in the Backups tab, and <code>R</code> the restart of the service under
-the cursor in the Services tab, which the palette shows with that service's
+under the cursor in Backups, and <code>R</code> the restart of the service under
+the cursor in Services, which the palette shows with that service's
 downtime in its last restart (<code>restart web · ~8 s down</code>). The download names
 the channel, not a version: it fetches what the channel points at now, which
 may be older than what a check found. A check (<code>c</code>) and a verify (<code>v</code>) change
@@ -2980,9 +3103,9 @@ journals and refuses as it does typed.</p>
 <p>While it runs, a panel over the console shows its steps: the one it is on, of
 those the review planned, how long it has run and, where the journal holds the
 same command's last run, about how long is left, and the last lines it
-printed. <code>h</code> hides the panel and the console is yours again: the header says
-what runs and how far it is, so does the installation's row on the rail, and
-the Activity tab lists it first. <code>o</code>, a click on what the header says, or
+printed. <code>h</code> hides the panel and the console is yours again: a line under the
+places says what runs and how far it is, and Activity lists it first. <code>o</code>, a
+click on that line, or
 <code>Enter</code> on that row opens it again. One command runs at a time; while one does, the buttons
 that would start another are drawn faint. When it ends, the panel says how long
 it took, or where it failed, with the command's error and its hint; done, a
@@ -3009,15 +3132,14 @@ installation could not be read again, the command is no longer offered, or the
 dry run did not start or finish. Anywhere else in a review it does nothing, so
 a stray key never throws a review away.</p>
 <h3 id="updating-morzer-itself">Updating morzer itself<a class="headerlink" href="#updating-morzer-itself" title="Permanent link">&para;</a></h3>
-<p>Releases, with all installations chosen, lists morzer first: the version that
-runs and, in NEWEST FOUND, what the console found published. It asks GitHub at
-start only where an installation on the machine has <code>manager.check</code> on, as
-<code>doctor</code> does (see <a href="../upgrading-the-manager/">upgrading the manager</a>);
-otherwise the row says "not checked", and <code>c</code> on it, or "check for a newer
-morzer" in the palette, asks once. A check that fails at start shows nothing;
-one you asked for says why. A newer morzer shows as <code>↑ 0.27.0</code> beside the
-header and as a line in Needs you.</p>
-<p><code>u</code> on the row, Needs you's button or the palette reviews <code>self-update
+<p><code>morzer</code>, the last place, has the version that runs and what the console found
+published. It asks GitHub at start only where an installation on the machine has
+<code>manager.check</code> on, as <code>doctor</code> does (see
+<a href="../upgrading-the-manager/">upgrading the manager</a>); otherwise the row says "not
+checked", and <code>c</code> on it, or "check for a newer morzer" in the palette, asks once.
+A check that fails at start shows nothing; one you asked for says why. A newer
+morzer marks the place with <code>↑</code>.</p>
+<p><code>Update morzer</code> on the row, or the palette, reviews <code>self-update
 --to=&lt;version&gt;</code>, naming the release the check found, and runs it in place like
 any other command: its steps are downloading it, checking the signed checksums,
 running it once, holding every installation's lock, putting it in place and
@@ -3027,20 +3149,21 @@ write or read the state of an installation on the machine, whose locks it
 takes; never for installations under your own user, whose locks root would
 not hold. When it is done, the panel
 offers <code>↻ Restart into 0.27.0</code> (<code>Enter</code>), which starts the console again from
-the same path, the same arguments, on the same installation and tab, and
-<code>Later</code> (<code>Esc</code>), which keeps this console on the version it started as, with
-"restart for 0.27.0" beside the header. Activity's <code>updates</code> chip lists it.</p>
-<p><code>:</code> jumps to a tab by name or by alias (<code>:over</code>, <code>:svc</code>, <code>:rel</code>, <code>:bak</code>,
-<code>:act</code>, <code>:fleet</code>), to the Doctor and Config tabs with <code>:doc</code> and <code>:cfg</code>, to
+the same path, the same arguments, on the same installation and place, and
+<code>Later</code> (<code>Esc</code>), which keeps this console on the version it started as, with <code>↻</code>
+on the <code>morzer</code> place until you restart it there. Activity's <code>Updates</code> lists it.</p>
+<p><code>:</code> jumps to a place by name or by alias (<code>:over</code>, <code>:svc</code>, <code>:rel</code>, <code>:bak</code>,
+<code>:act</code>, <code>:fleet</code>, <code>:morzer</code>), to the Overview's Doctor and Config with <code>:doc</code> and
+<code>:cfg</code>, to
 every installation with <code>:all</code>, or to an installation by its name. <code>Tab</code>
 completes the name. A name typed whole wins; otherwise what you typed must
-begin only one of them. An installation with the name of a tab or an alias is
+begin only one of them. An installation with the name of a place or an alias is
 reached as <code>:installation &lt;name&gt;</code>.</p>
 <h2 id="setting-up-an-installation">Setting up an installation<a class="headerlink" href="#setting-up-an-installation" title="Permanent link">&para;</a></h2>
 <p>On a machine with no installation, the console opens on its setup screen;
-elsewhere <code>+ set up another</code>, the rail's last row, or the palette's "set up
-another installation" opens it beside the rail. <code>Esc</code> or choosing an
-installation leaves it. Four tabs,
+elsewhere <code>Set up another</code>, among the places, or the palette's "set up
+another installation" opens it beside them. <code>Esc</code> or choosing another place
+leaves it. Four tabs,
 chosen with <code>←</code> <code>→</code> or <code>1</code> to <code>4</code>, are the four ways to start:</p>
 <table>
 <thead>
@@ -3104,8 +3227,12 @@ setup.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>←</code> <code>→</code>, <code>Shift+Tab</code> <code>Tab</code></td>
+<td>Move between the places, the list and the buttons, and along the buttons</td>
+</tr>
+<tr>
 <td><code>↑</code> <code>↓</code>, <code>j</code> <code>k</code></td>
-<td>Move one line in the focused pane</td>
+<td>Move one place or one row; on the buttons, scroll the detail</td>
 </tr>
 <tr>
 <td><code>PgDn</code> <code>PgUp</code>, <code>Ctrl+D</code> <code>Ctrl+U</code></td>
@@ -3116,36 +3243,32 @@ setup.</p>
 <td>Go to the top or the bottom</td>
 </tr>
 <tr>
-<td><code>Tab</code>, <code>Shift+Tab</code></td>
-<td>Move focus to the next or previous pane; the focused one's border is drawn brighter and its title marked <code>▸</code></td>
-</tr>
-<tr>
 <td><code>Enter</code></td>
-<td>Open what is under the cursor: an installation, a service's logs, an operation in the Activity tab</td>
+<td>Act on what is lit: go to a place's list, to a row's buttons, or press the button</td>
 </tr>
 <tr>
 <td><code>Esc</code></td>
-<td>Go back along the breadcrumb above the tabs, then to all installations</td>
+<td>Go back: from a log to where it was opened, from the buttons to the list, to the places, to all installations</td>
 </tr>
 <tr>
 <td><code>J</code> <code>K</code></td>
-<td>Scroll the detail while the list keeps the focus</td>
+<td>Scroll the detail from the list</td>
 </tr>
 <tr>
-<td><code>[</code> <code>]</code>, <code>←</code> <code>→</code></td>
-<td>The Overview's tabs</td>
+<td><code>[</code> <code>]</code></td>
+<td>Activity's filters</td>
 </tr>
 <tr>
 <td><code>/</code></td>
-<td>Filter the focused list, or search the detail; <code>n</code> <code>N</code> go to the next and previous match</td>
+<td>Filter the list, or with the arrows on the buttons search the detail; <code>n</code> <code>N</code> go to the next and previous match</td>
 </tr>
 <tr>
 <td><code>:</code></td>
-<td>Go to a tab or an installation by name</td>
+<td>Go to a place or an installation by name</td>
 </tr>
 <tr>
 <td><code>Ctrl+P</code></td>
-<td>The palette: every tab, read and command, each with what it runs, and the <a href="#its-theme">theme</a></td>
+<td>The palette: every place, read and command, each with what it runs, and the <a href="#its-theme">theme</a></td>
 </tr>
 <tr>
 <td><code>s</code></td>
@@ -3153,7 +3276,7 @@ setup.</p>
 </tr>
 <tr>
 <td><code>1</code>–<code>6</code></td>
-<td>The tabs: six for one installation, five for all of them</td>
+<td>The places: six for one installation, five for all of them</td>
 </tr>
 <tr>
 <td><code>r</code></td>
@@ -3185,7 +3308,7 @@ setup.</p>
 </tr>
 <tr>
 <td><code>h</code>, <code>o</code></td>
-<td>Hide the running command's panel; open it again</td>
+<td>Hide the running command's panel; open it again. With none hidden, <code>o</code> opens the row's installation</td>
 </tr>
 <tr>
 <td><code>?</code></td>
@@ -3197,16 +3320,14 @@ setup.</p>
 </tr>
 </tbody>
 </table>
-<p>A click chooses an installation, a tab or a row, and presses a button; the
+<p>A click chooses a place or a row, and presses a button; the
 wheel scrolls what is under it. The mouse is the console's while it runs, so select
 text with <code>Shift</code> held, as in other full-screen programs.</p>
-<p>From 144 columns a list and its detail sit side by side beside the rail;
-below that the console shows one pane at a time, <code>Enter</code> opens the detail and
-<code>Esc</code> comes back. It needs at least 60 by 16.</p>
 <h2 id="its-theme">Its theme<a class="headerlink" href="#its-theme" title="Permanent link">&para;</a></h2>
 <p>The console draws on the terminal's own background, in a dark or light palette
-to suit it. To have it paint a background of its own, type <code>theme</code> in the
-palette (<code>Ctrl+P</code>) and pick one:</p>
+to suit it; the places and the detail have grounds of their own. To have it paint
+the whole screen, pick a theme on the <code>morzer</code> place, or type <code>theme</code> in the
+palette (<code>Ctrl+P</code>):</p>
 <table>
 <thead>
 <tr>
@@ -3237,7 +3358,8 @@ beside the installations it lists: <code>/etc/morzer-console.yaml</code> as root
 It holds one line, <code>theme: dark</code>. Where the console cannot write it, the theme
 holds until you quit, and the palette says why.</p>
 <p><code>dark</code> and <code>light</code> need 256 colours. On a 16-colour terminal, or with colour
-off, the console draws as <code>system</code> does, and says so under the header.</p>
+off, the console draws as <code>system</code> does, with a line between the columns, and
+says so above the list.</p>
 <p>When the environment does not say the terminal takes 24-bit colour, the
 console asks the terminal itself. <code>sudo</code> drops <code>COLORTERM</code>, which is what says
 it. A terminal that answers is drawn in the palette's own colours; one that
