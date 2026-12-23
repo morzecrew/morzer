@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -78,14 +79,16 @@ func (m *consoleModel) logRead(v *logView) (logTail, bool) {
 }
 
 // readShownLog reads the service's log shown where no read of it stands: it was
-// refused, as on a terminal too small to draw it. One that failed is left to r.
+// refused, as on a terminal too small to draw it, or for want of a place. One that
+// failed is left to r.
 func (m *consoleModel) readShownLog() tea.Cmd {
 	v := m.nav.log
 	if v == nil || v.kind != logService {
 		return nil
 	}
 	o := m.peek(panelKey{v.product, panelLogs})
-	if _, ok := m.logRead(v); ok || o.pending || o.err != nil {
+	failed := o.err != nil && !errors.Is(o.err, errReadsOut) && !replaced(o.from, m.namedBy(v.product))
+	if _, ok := m.logRead(v); ok || o.pending || failed {
 		return nil
 	}
 	return m.requestOf(v.product, panelLogs)

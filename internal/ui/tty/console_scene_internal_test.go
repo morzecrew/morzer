@@ -586,8 +586,16 @@ func TestALogOfAnotherInstallationReplacedIsReadAgain(t *testing.T) {
 
 			land(m, "inst_3")
 			assert.NotContains(t, shown(m), "the new one's", "nor is one read before it")
+			for i := range consoleMaxRead {
+				m.slots[-1-i] = true // every place held by other reads
+			}
 			m.Update(consoleTickMsg(consoleClock))
-			require.True(t, m.peek(k).pending, "read again")
+			require.False(t, m.peek(k).pending, "refused")
+			assert.NotContains(t, shown(m), "the new one's", "nor while it is asked for")
+			clear(m.slots)
+			m.Update(consoleTickMsg(consoleClock))
+			require.True(t, m.peek(k).pending, "read again once a place is free")
+			assert.NotContains(t, shown(m), "the new one's", "nor while it is read")
 			arrive("the newest one's")
 			assert.Contains(t, shown(m), "the newest one's")
 		})
@@ -668,4 +676,94 @@ func TestARestoresQuestionStartsAtItsStart(t *testing.T) {
 	require.Equal(t, sceneField, m.scene())
 	assert.Contains(t, shown(m), "Type the installation's id")
 	assert.Contains(t, shown(m), m.g().input)
+}
+
+// What a service's log could not be read for is said of that log alone.
+func TestALogsErrorIsItsOwnServices(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("demo"), nil)
+	m.readServiceLog("demo", "web")
+	answer(m, panelLogs, logTail{service: "web", text: "from web"}, nil)
+	m.readServiceLog("demo", "db")
+	answer(m, panelLogs, nil, errors.New("db has no container"))
+	assert.Contains(t, shown(m), "db has no container")
+	for _, other := range []string{"api", "web"} {
+		m.readServiceLog("demo", other)
+		assert.NotContains(t, shown(m), "db has no container", other)
+	}
+}
+
+// What a replaced installation's log could not be read for does not stop the read
+// of the one there now.
+func TestAReplacedInstallationsErrorIsNotTheNewOnes(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	summary := func(id string) {
+		m.readMachine(panelSummaries)
+		machine(m, panelSummaries, map[string]ops.Summary{"beta": {InstallationID: id}}, nil)
+	}
+	summary("inst_1")
+	m.readServiceLog("beta", "web")
+	k := panelKey{"beta", panelLogs}
+	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, err: errors.New("the old one's error"), at: consoleClock})
+	m.Update(consoleTickMsg(consoleClock))
+	require.False(t, m.peek(k).pending, "its own error is left to r")
+	summary("inst_2")
+	m.Update(consoleTickMsg(consoleClock))
+	assert.True(t, m.peek(k).pending)
+	assert.NotContains(t, shown(m), "the old one's error")
+}
+
+// Doctor's report and the fleet's rows asked for before a summary named another
+// installation are asked for again: no tick reads them.
+func TestAReportOfAReplacedInstallationIsAskedForAgain(t *testing.T) {
+	for name, tc := range map[string]struct {
+		kind  panelKind
+		value any
+	}{"doctor": {panelDoctor, ops.DoctorReport{}}, "the fleet": {panelFleet, ops.FleetReport{}}} {
+		t.Run(name, func(t *testing.T) {
+			m := newTestConsole(t, 170, 30, nil)
+			listed(m, entries("alpha", "beta"), nil)
+			drain(m, m.goScope("beta"))
+			summary := func(id string) {
+				m.readMachine(panelSummaries)
+				machine(m, panelSummaries, map[string]ops.Summary{"beta": {InstallationID: id}}, nil)
+			}
+			summary("inst_1")
+			m.request(tc.kind)
+			summary("inst_2")
+			answer(m, tc.kind, tc.value, nil)
+			o := m.peek(panelKey{"beta", tc.kind})
+			assert.Nil(t, o.value, "the old one's")
+			assert.True(t, o.pending)
+			answer(m, tc.kind, tc.value, nil)
+			assert.NotNil(t, m.peek(panelKey{"beta", tc.kind}).value)
+		})
+	}
+}
+
+// A read nobody waits for any more is not asked for again: of a log closed before
+// it landed, or of a report left for another installation.
+func TestAReadLeftIsNotAskedForAgain(t *testing.T) {
+	land := func(m *consoleModel, k panelKey, gen int) {
+		m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: gen, value: nil, at: consoleClock})
+	}
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	k := panelKey{"beta", panelLogs}
+	m.readServiceLog("beta", "web")
+	m.closeLog()
+	m.handovers++ // a command handed the terminal meanwhile: what was read is dropped
+	land(m, k, m.gen)
+	assert.False(t, m.peek(k).pending, "a log closed")
+
+	k = panelKey{"beta", panelDoctor}
+	drain(m, m.goScope("beta"))
+	m.request(panelDoctor)
+	gen := m.gen
+	drain(m, m.goScope("alpha"))
+	drain(m, m.goScope("beta"))
+	require.NotEqual(t, gen, m.gen)
+	land(m, k, gen)
+	assert.False(t, m.peek(k).pending, "a report left")
 }

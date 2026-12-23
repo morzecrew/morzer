@@ -319,7 +319,14 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 			if err != nil {
 				return ops.Summary{}, err
 			}
-			return ops.Summarize(ctx, s.deps)
+			sum, err := ops.Summarize(ctx, s.deps)
+			if err == nil && sum.InstallationID != s.id {
+				// Replaced under its name, as status finds it: the state
+				// is read afresh, and what the console reads next, as its
+				// logs, is read through the runtime wired here.
+				_, err = c.scope(ctx, product, true)
+			}
+			return sum, err
 		},
 		Status: func(ctx context.Context, product string) (ops.Status, error) {
 			s, err := c.scope(ctx, product, false)

@@ -475,8 +475,12 @@ func (m *consoleModel) readPanelOf(product string, kind panelKind, ctx context.C
 	if v := m.nav.log; v != nil && v.kind == logService && v.product == product {
 		service = v.service
 	}
-	if o := m.observation(k); !o.pending {
-		o.from = m.namedBy(product)
+	if o, named := m.observation(k), m.namedBy(product); !o.pending {
+		if tail, ok := o.value.(logTail); ok && tail.service != service || replaced(o.from, named) {
+			// What is kept is another service's, or the one before's.
+			o.value, o.err = nil, nil
+		}
+		o.from = named
 	}
 	bound := consoleTimeout
 	switch kind {
@@ -838,8 +842,8 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		o := m.observation(msg.key)
 		o.pending = false
 		machine := msg.key.product == ""
-		current := machine || !replaced(o.from, m.namedBy(msg.key.product)) &&
-			(msg.gen == m.gen || m.heldRead(msg.key) || m.logOf(msg.key))
+		wanted := machine || msg.gen == m.gen || m.heldRead(msg.key) || m.logOf(msg.key)
+		current := wanted && !replaced(o.from, m.namedBy(msg.key.product))
 		if !current || o.asked != m.handovers {
 			// Read for an installation no longer selected, under a
 			// cancelled context, or before a command the console
@@ -849,7 +853,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if o.value == nil && o.err == nil {
 				o.tried = time.Time{}
 			}
-			if current && onRequest(msg.key.panel) && msg.key.product == m.selected || m.logOf(msg.key) {
+			if wanted && onRequest(msg.key.panel) && (msg.key.product == m.selected || m.logOf(msg.key)) {
 				// Asked for, and only stale, or the log shown: asked again
 				// now its slot is free, as no tick reads it.
 				return m, m.requestOf(msg.key.product, msg.key.panel)

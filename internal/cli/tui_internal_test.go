@@ -81,3 +81,31 @@ func TestTheConsoleHostSaysAReleaseAsVAndItsNumber(t *testing.T) {
 	host = consoleHost("dev")
 	assert.Equal(t, "dev", host[len(host)-1])
 }
+
+// A summary that finds another installation under the name wires it again, as a
+// status does: what is read next, as its logs, is read from the one there now.
+func TestASummaryOfAReplacedInstallationWiresItAgain(t *testing.T) {
+	app := &App{Deps: &ops.Deps{}}
+	app.Flags.root, app.Flags.product = t.TempDir(), "demo"
+	logger, redactor := logging.New(logging.Options{})
+	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor, logger))
+	store := state.New(domain.PathsUnder(app.Flags.root, "demo"))
+	initialised := func(id string) {
+		require.NoError(t, store.SaveInstallation(t.Context(), domain.Installation{Product: "demo", ID: id}))
+	}
+	c := newConsoleScopes(app)
+	summarised := func() *consoleScope {
+		s, err := c.reads().Summary(t.Context(), "demo")
+		require.NoError(t, err)
+		got, err := c.scope(t.Context(), "demo", false)
+		require.NoError(t, err)
+		assert.Equal(t, s.InstallationID, got.id)
+		return got
+	}
+
+	initialised("inst_1")
+	first := summarised()
+	assert.Same(t, first, summarised(), "the same installation is wired once")
+	initialised("inst_2")
+	assert.NotSame(t, first.deps, summarised().deps)
+}
