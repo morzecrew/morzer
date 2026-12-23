@@ -88,6 +88,8 @@ type ConsoleOptions struct {
 	SaveTheme func(theme.ConsoleTheme) error
 	// Version is morzer's own, as the morzer row in Releases shows it.
 	Version string
+	// Path is the morzer that runs, whose commands the console runs.
+	Path string
 	// Resume is where a console that restarted itself was, as
 	// <product>/<tab> (spec 0085 row 35); it opens there.
 	Resume string
@@ -107,7 +109,6 @@ const (
 	consoleFleet   = 2 * time.Minute  // the fleet's read: every row on every target
 	consoleGrace   = 10 * time.Second // past its deadline, a read gives back its place
 	consoleMaxRead = 4                // at most this many reads at once
-	consoleWide    = 110              // the setup's form and its command side by side from this width
 	consoleMinW    = 60
 	consoleMinH    = 16
 )
@@ -272,8 +273,10 @@ type consoleModel struct {
 	now       func() time.Time
 	host      []string
 	// version is morzer's; manager what this console's check found of a
-	// newer one; restartInto, set, ends the console to restart it there.
+	// newer one; restartInto, set, ends the console to restart it there. path is
+	// the file it runs from.
 	version     string
+	path        string
 	manager     manager
 	restartInto string
 
@@ -349,12 +352,12 @@ type consoleModel struct {
 	checks  map[string]checked
 	toCheck []string
 
-	// settingUp is the setup screen while it is shown (§5.6).
+	// settingUp is the setup as answered so far, shown or not.
 	setup     ConsoleSetup
 	settingUp *setupState
-	// setupKept is the setup last left with esc, its answers kept.
-	setupKept *setupState
-	setupGen  int
+	// madeBy is the setup's command last handed the terminal, until what it made is
+	// listed.
+	madeBy *setupRun
 }
 
 type consoleTickMsg time.Time
@@ -397,6 +400,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		now:       time.Now,
 		host:      opts.Host,
 		version:   opts.Version,
+		path:      opts.Path,
 		dark:      dark,
 		profile:   profile,
 		saveTheme: opts.SaveTheme,
@@ -405,6 +409,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		ids:       map[string]string{},
 		named:     map[string]int{},
 		nav:       newNavigation(),
+		settingUp: newSetup(),
 	}
 	m.startTheme(opts.LoadTheme)
 	if opts.Select != "" {
@@ -703,7 +708,7 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg, tea.MouseClickMsg:
 		return m.take(msg)
 	}
-	if m.nav.focus != panePreview || m.settingUp != nil {
+	if m.nav.focus != panePreview {
 		return m.take(msg)
 	}
 	row, b := m.underLight()
@@ -716,10 +721,6 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		if s := m.settingUp; s != nil && s.form != nil {
-			s.form.WithWidth(m.formWidth())
-			s.fit()
-		}
 		return m, nil
 
 	case tea.ColorProfileMsg:
@@ -735,20 +736,20 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.PasteMsg:
 		// Row 37: the installation id, pasted into the restore field; a
-		// paste goes otherwise where a key would, the setup form's field.
+		// paste goes otherwise where a key would, a question of the setup's.
 		if a := m.acting; a != nil && a.stage == actTyping {
 			a.field += typeable(msg.Content)
 			return m, nil
 		}
-		if s := m.settingUp; s != nil && s.inForm && m.held() == nil && m.scene() == sceneNone {
-			return m, m.formUpdate(msg)
+		if m.typing() {
+			return m, m.setupType(msg)
 		}
 		return m, nil
 
 	case tea.KeyPressMsg:
 		defer m.heard()
-		if s := m.settingUp; s != nil && s.inForm && m.held() == nil && m.scene() == sceneNone {
-			return m, m.setupFormKey(msg)
+		if m.typing() {
+			return m, m.setupType(msg)
 		}
 		return m, m.key(msg.String())
 
@@ -813,11 +814,11 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.inventory.err, m.inventory.ok, m.inventory.value = nil, msg.at, true
 		m.entries = msg.entries
 		var cmds []tea.Cmd
-		switch s := m.settingUp; {
-		case s != nil && s.waiting:
+		switch {
+		case m.madeBy != nil && m.madeBy.finished:
 			cmds = append(cmds, m.setupMade())
-		case s == nil && len(m.entries) == 0 && !scopeless(m.nav.view):
-			// No installation: the setup screen is the console, but for
+		case len(m.entries) == 0 && !scopeless(m.nav.view):
+			// No installation: the setup is the console, but for
 			// morzer's own place.
 			cmds = append(cmds, m.openSetup())
 		}
@@ -829,7 +830,10 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if !m.chosen && len(m.entries) == 1 {
 			// The only one is the scope; of several, every one is (p1#4).
+			// Nobody chose it: how the last command ended is still said.
+			outcome, ok := m.outcome, m.outcomeOK
 			cmds = append(cmds, m.selectProduct(m.entries[0].Product))
+			m.outcome, m.outcomeOK = outcome, ok
 		}
 		if l := m.nav.list(int(viewOverview)); l.key == "" {
 			// A list not yet moved starts on the installation previewed,
@@ -898,9 +902,9 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(again...)
 
 	default:
-		// The form's own messages: a field moving on, a cursor's blink.
-		if s := m.settingUp; s != nil && s.inForm {
-			return m, m.formUpdate(msg)
+		// The field's own: what ctrl+v read from the clipboard.
+		if m.typing() {
+			return m, m.setupType(msg)
 		}
 	}
 	return m, nil

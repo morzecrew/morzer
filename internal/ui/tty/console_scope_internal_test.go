@@ -342,8 +342,7 @@ func TestTheKeysAreInTheirGroups(t *testing.T) {
 	}
 }
 
-// Row 22, #790: the setup opens beside the rail, and ctrl+p, ? and the mouse
-// work there.
+// #790: the setup opens beside the places, and ctrl+p, ? and the mouse work there.
 func TestSetupOpensBesideTheRailWithThePaletteHelpAndMouse(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
 	m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
@@ -352,15 +351,19 @@ func TestSetupOpensBesideTheRailWithThePaletteHelpAndMouse(t *testing.T) {
 	press(m, "left")
 	require.Equal(t, paneRail, m.focused())
 	press(m, "down")
-	require.NotNil(t, m.settingUp, "after the installations is the setup")
-	screen := shown(m)
-	assert.Contains(t, screen, "Set up another", "the places stay beside it")
-	assert.Contains(t, screen, "1 New")
+	require.Equal(t, viewSetup, m.nav.view, "after the installations is the setup")
+	assert.Equal(t, paneRail, m.focused(), "walked to, the light stays on the place")
+	assert.Contains(t, columnText(m, paneRail), "Set up another", "the places stay beside it")
 
-	_, spans := m.setupTabs()
-	list := m.layout().list
-	pressAt(m, list.x+spans[2][0], list.y+2)
-	assert.Equal(t, SetupKind(2), m.settingUp.kind, "a click chooses a setup tab")
+	d := m.drawDetail(m.layout().detail)
+	require.Equal(t, "Rebuild from a backup", strings.TrimSpace(d.buttons[2].label))
+	pressAt(m, d.spans[2][1]+1, d.spans[2][0])
+	assert.Equal(t, SetupBackup, m.settingUp.fields.answers().Kind, "a click chooses the kind")
+	assert.Equal(t, "identity", m.question().key, "and goes on")
+	x, y := rowAt(m, 0)
+	pressAt(m, x, y)
+	assert.Equal(t, "kind", m.question().key, "a click on a question goes to it")
+	assert.Equal(t, paneTable, m.focused())
 
 	press(m, "?")
 	assert.True(t, m.nav.help)
@@ -370,9 +373,9 @@ func TestSetupOpensBesideTheRailWithThePaletteHelpAndMouse(t *testing.T) {
 	press(m, "esc")
 
 	pressPlace(t, m, "Overview")
-	assert.Nil(t, m.settingUp, "choosing another place leaves the setup")
+	assert.Equal(t, viewOverview, m.nav.view, "choosing another place leaves the setup")
 	assert.Equal(t, "alpha", m.selected)
-	assert.NotNil(t, m.setupKept, "its answers kept")
+	assert.Equal(t, SetupBackup, m.settingUp.fields.answers().Kind, "its answers kept")
 }
 
 // The rail held at its end, or its chosen row clicked again, chooses nothing
@@ -503,22 +506,23 @@ func TestAClickOnAllInstallationsChoosesThem(t *testing.T) {
 	assert.Empty(t, m.selected)
 }
 
-// #790: ctrl+p opens the palette from inside the setup form too, where ?
-// is typed.
-func TestCtrlPOpensThePaletteInTheSetupForm(t *testing.T) {
+// #790: ctrl+p opens the palette from a question being typed too, where ? is typed.
+func TestCtrlPOpensThePaletteInAQuestion(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
-	require.NotNil(t, m.settingUp)
-	press(m, "enter")
-	require.True(t, m.settingUp.inForm)
+	send(m, enter)
+	require.True(t, m.typing())
+	typed(m, "a?")
+	assert.False(t, m.nav.help)
 	m.Update(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 	assert.NotNil(t, m.acting, "the palette is open")
 	press(m, "esc")
-	assert.True(t, m.settingUp.inForm, "the form is where it was")
+	assert.True(t, m.typing(), "the question is where it was")
+	assert.Equal(t, "a?", m.settingUp.fields.release)
 }
 
-// Setup chosen on a narrow rail is reached with enter or tab: the rail lets
-// go before the setup takes its keys.
-func TestANarrowRailHandsTheSetupItsKeysOnlyOnceItLetsGo(t *testing.T) {
+// The setup chosen on a narrow terminal's places is reached with enter: they close,
+// on its questions.
+func TestNarrowPlacesHandTheSetupItsKeysOnceTheyClose(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.goScope("alpha")
@@ -526,12 +530,12 @@ func TestANarrowRailHandsTheSetupItsKeysOnlyOnceItLetsGo(t *testing.T) {
 	press(m, "left")
 	require.Equal(t, paneRail, m.focused())
 	press(m, "down")
-	require.NotNil(t, m.settingUp)
-	assert.NotContains(t, shown(m), "1 New", "the places are over it")
+	require.Equal(t, viewSetup, m.nav.view)
 	press(m, "enter")
-	assert.NotEqual(t, paneRail, m.focused())
-	assert.False(t, m.settingUp.inForm, "enter left the rail and started no form")
-	assert.Contains(t, shown(m), "1 New")
+	assert.Equal(t, paneTable, m.focused())
+	assert.Empty(t, m.settingUp.done, "nothing was answered")
+	press(m, "enter")
+	assert.Contains(t, shown(m), "Join a fleet")
 }
 
 // Keys typed while the rail alone is drawn, or below the least size, press
@@ -619,7 +623,7 @@ func TestAScopeSaysOnlyItsOwnReads(t *testing.T) {
 	assert.False(t, m.observation(panelKey{"", panelAllHistory}).pending, "the machine's journal is not read for one installation")
 }
 
-// Under the setup the wheel scrolls nothing it hides; below its least size
+// On the setup the wheel scrolls no list but its own; below its least size
 // the console takes no click and no wheel.
 func TestTheMouseReachesOnlyWhatIsDrawn(t *testing.T) {
 	var names []string
@@ -627,8 +631,8 @@ func TestTheMouseReachesOnlyWhatIsDrawn(t *testing.T) {
 		names = append(names, e.Product)
 	}
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, names...)
-	m.goTo(place{setup: true})
-	require.NotNil(t, m.settingUp)
+	m.goTo(place{view: viewSetup})
+	require.Equal(t, viewSetup, m.nav.view)
 	list := m.layout().list
 	wheel(m, list.x+5, list.y+10, tea.MouseWheelDown)
 	assert.Zero(t, m.nav.list(int(viewOverview)).offset)
@@ -648,8 +652,8 @@ func TestAPaletteReadOverTheSetup(t *testing.T) {
 		m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
 		m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
 		m.goScope("alpha")
-		m.goTo(place{setup: true})
-		require.NotNil(t, m.settingUp)
+		m.goTo(place{product: "alpha", view: viewSetup})
+		require.Equal(t, viewSetup, m.nav.view)
 		press(m, "ctrl+p")
 		typed(m, read)
 		press(m, "enter")
@@ -657,16 +661,16 @@ func TestAPaletteReadOverTheSetup(t *testing.T) {
 	}
 	t.Run("run doctor", func(t *testing.T) {
 		m := over(t, "run doctor")
-		assert.Nil(t, m.settingUp)
-		assert.NotNil(t, m.setupKept)
 		assert.Equal(t, tabDoctor, m.tab())
+		press(m, "esc")
+		assert.Equal(t, viewSetup, m.nav.view, "and back")
 	})
 	t.Run("read the logs", func(t *testing.T) {
 		m := over(t, "read the logs")
 		assert.Contains(t, shown(m), "Every service's log")
 		press(m, "esc")
-		assert.NotNil(t, m.settingUp)
-		assert.Contains(t, shown(m), "1 New")
+		assert.Equal(t, viewSetup, m.nav.view)
+		assert.Contains(t, shown(m), "Join a fleet")
 	})
 }
 
@@ -757,19 +761,24 @@ func TestAnInstallationGoneLeavesItsScope(t *testing.T) {
 	assert.Equal(t, viewOverview, m.nav.view)
 }
 
-// The rail focused beside the setup says the rail's keys: enter lets it go
-// to the setup, and starts nothing.
-func TestTheRailBesideTheSetupSaysItsOwnKeys(t *testing.T) {
+// The places focused beside the setup say the places' keys: enter goes to its
+// questions, and starts nothing.
+func TestThePlacesBesideTheSetupSayTheirOwnKeys(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
 	m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
 	m.goScope("alpha")
 	press(m, "6")
 	press(m, "left")
 	press(m, "down")
-	require.NotNil(t, m.settingUp)
+	require.Equal(t, viewSetup, m.nav.view)
 	require.Equal(t, paneRail, m.focused())
-	assert.NotContains(t, m.hints(), "enter start")
-	assert.Contains(t, m.hints(), "enter open")
+	assert.Contains(t, stripped(m.hints()), "enter open")
+	press(m, "enter")
+	assert.Contains(t, stripped(m.hints()), "enter answer it")
+	press(m, "enter")
+	assert.Contains(t, stripped(m.hints()), "enter press")
+	send(m, enter)
+	assert.Contains(t, stripped(m.hints()), "enter next   shift+tab the one before   esc the questions")
 }
 
 // Another service's log read since is not drawn as this one's: it is read again.

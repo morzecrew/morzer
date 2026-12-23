@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   Set up another                                      6 of 8 left
+
+  Name
+
+  [wiki▏                                                 ]
+
+  The installation's name on this machine.
+
+  What it will run
+  $ morzer init --product=wiki --release=./bundle
+
+  What init checks first
+  ✗  tool.sops  sops is not installed
+  ✓  tool.docker  docker 29.7.2
+
+
+  [› Next  enter]  [  Back       ]
+
+
+
+
+
+
+  enter next   shift+tab the one before   esc the questions   ctrl+p commands

@@ -15,12 +15,11 @@ import (
 // installation, the setup and morzer itself. The scope is the installation
 // selected, "" every installation.
 
-// place is one the arrows stop on: a view of a scope, or the setup. morzer's is
-// viewMorzer, and the run's viewRun, of whatever scope is open.
+// place is one the arrows stop on: a view of a scope. The setup's, morzer's and the
+// run's are of whatever scope is open.
 type place struct {
 	product string
 	view    viewKind
-	setup   bool
 }
 
 // severalScopes says there is more to choose from than one installation.
@@ -59,7 +58,7 @@ func (m *consoleModel) places() []place {
 		scope(product)
 	}
 	if m.canSetUp() {
-		out = append(out, place{setup: true})
+		out = append(out, place{product: m.selected, view: viewSetup})
 	}
 	out = append(out, place{product: m.selected, view: viewMorzer})
 	if m.run != nil {
@@ -76,12 +75,7 @@ func (m *consoleModel) noInstallation() bool {
 
 // placeAt is the index of the place shown, noPlace where it has no line.
 func (m *consoleModel) placeAt(places []place) int {
-	return slices.IndexFunc(places, func(p place) bool {
-		if m.settingUp != nil {
-			return p.setup
-		}
-		return !p.setup && p.product == m.selected && p.view == m.nav.view
-	})
+	return slices.Index(places, place{product: m.selected, view: m.nav.view})
 }
 
 // placeMove shows the place step from the one shown.
@@ -95,22 +89,18 @@ func (m *consoleModel) placeMove(step int) tea.Cmd {
 	return m.goTo(places[to])
 }
 
-// goTo shows a place, the arrows left where they are: the setup in the list's
-// and the detail's columns, or a view. With no installation, only morzer's place
-// takes the setup's.
+// goTo shows a place, the arrows left in the places where they are there.
 func (m *consoleModel) goTo(to place) tea.Cmd {
 	focus := m.nav.focus
-	if to.setup {
-		if m.settingUp != nil {
-			return nil
-		}
-		return m.openSetup()
-	}
-	if !m.leaveSetupFor(to.view) {
+	if !m.mayShow(to.view) {
 		return nil
 	}
 	cmd := m.choose(to.product)
-	m.jumpTo(to.view)
+	if to.view == viewSetup {
+		cmd = tea.Batch(cmd, m.openSetup())
+	} else {
+		m.jumpTo(to.view)
+	}
 	if focus == paneRail {
 		m.nav.focus = focus
 	}
@@ -121,7 +111,7 @@ func (m *consoleModel) goTo(to place) tea.Cmd {
 // : bar, a click or Esc. The view stays where the scope has it, so one is
 // compared with another; walking the places goes through each one's own.
 func (m *consoleModel) goScope(product string) tea.Cmd {
-	if !m.leaveSetup() {
+	if !m.mayShow(viewOverview) {
 		return nil
 	}
 	if scopeless(m.nav.view) {
@@ -153,7 +143,8 @@ func (m *consoleModel) choose(product string) tea.Cmd {
 			n.focus = focus
 		}
 	}
-	if n.focus == panePreview {
+	if n.focus == panePreview && !scopeless(n.view) {
+		// Its rows are another scope's now; the setup's and morzer's are not.
 		n.focus = paneTable
 	}
 	// Its Overview opens where it needs a look (row 8).
@@ -169,7 +160,7 @@ func (m *consoleModel) placeClick(y int) tea.Cmd {
 	}
 	m.nav.focus = paneRail
 	to := m.places()[of[y]]
-	if !to.setup && to.product != m.selected {
+	if to.product != m.selected {
 		return m.goScope(to.product)
 	}
 	return m.goTo(to)
@@ -251,7 +242,7 @@ func (m *consoleModel) placeLines(height int) ([]string, []int) {
 		add(noPlace, "", "")
 	}
 	if m.canSetUp() {
-		add(i, "  "+p.Secondary("Set up another"), "")
+		add(i, "  "+p.Secondary(m.setupTitle()), "")
 		i++
 	}
 	add(i, "  "+p.Secondary("morzer"), m.managerMark())

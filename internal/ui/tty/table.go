@@ -141,6 +141,8 @@ func (m *consoleModel) allRows(id int) []row {
 		return m.overviewRows()
 	case int(viewMorzer):
 		return m.managerRows()
+	case int(viewSetup):
+		return m.setupRows()
 	case int(viewFleet):
 		rows = m.fleetRows()
 	}
@@ -381,8 +383,11 @@ func (m *consoleModel) listHead(width, height int) []string {
 	if m.outcome != "" {
 		head = append(head, m.outcomeLine())
 	}
-	if m.nav.view == viewFleet {
+	switch {
+	case m.nav.view == viewFleet:
 		head = append(head, m.fleetHead()...)
+	case m.nav.view == viewSetup && m.noInstallation():
+		head = append(head, m.palette.Secondary("no installation on this machine yet"))
 	}
 	_, _, o := m.viewColumns()
 	if s := m.peek(panelKey{"", panelSummaries}); m.listID() == int(viewOverview) && s.value != nil && s.err != nil {
@@ -472,6 +477,8 @@ func (m *consoleModel) tableKeys() string {
 	switch {
 	case m.nav.view == viewReleases:
 		return m.checkedWhen()
+	case m.nav.view == viewSetup:
+		return m.palette.Secondary(m.setupLeft())
 	case m.nav.view == viewOverview && m.selected == "":
 		return m.palette.Secondary(m.needYou())
 	}
@@ -500,7 +507,10 @@ func (m *consoleModel) viewColumns() ([]column, string, *observation) {
 	case viewFleet:
 		return m.fleetTable()
 	case viewMorzer:
-		return []column{{least: firstCol}, {least: secondCol}, {flex: true}}, "", nil
+		// The path it runs from gives up its end last.
+		return []column{{least: firstCol}, {least: secondCol, flex: true}, {flex: true}}, "", nil
+	case viewSetup:
+		return []column{{least: firstCol}, {flex: true}}, "", nil
 	}
 	if m.selected != "" {
 		// A long service's name gives up its end before what is said of the

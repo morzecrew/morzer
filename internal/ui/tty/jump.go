@@ -15,24 +15,33 @@ import (
 // installation, or one, by name or alias, with tab completion.
 
 // jumpAliases are each tab's alias, in view order.
-var jumpAliases = [viewCount]string{"over", "svc", "rel", "bak", "act", "fleet", "morzer", "run"}
+var jumpAliases = [viewCount]string{"over", "svc", "rel", "bak", "act", "fleet", "morzer", "setup", "run"}
 
 // jumpName is a name the bar takes and where it goes.
 type jumpName struct{ name, to string }
+
+// jumpViews are the views the bar goes to: the setup and a run where there is one.
+func (m *consoleModel) jumpViews() []viewKind {
+	var out []viewKind
+	for v := range viewCount {
+		if v == viewSetup && !m.canSetUp() || v == viewRun && m.run == nil {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
 
 // jumpNames are every name the bar takes, aliases first, so tab completes to
 // the short one, then the installations.
 func (m *consoleModel) jumpNames() []jumpName {
 	var out []jumpName
-	views := viewRun
-	if m.run != nil {
-		views = viewCount
-	}
-	for v := range views {
+	views := m.jumpViews()
+	for _, v := range views {
 		out = append(out, jumpName{jumpAliases[v], viewNames[v]})
 	}
 	out = append(out, jumpName{"all", "all installations"}, jumpName{"doc", "doctor"}, jumpName{"cfg", "config"})
-	for v := range views {
+	for _, v := range views {
 		out = append(out, jumpName{strings.ToLower(viewNames[v]), viewNames[v]})
 	}
 	out = append(out, jumpName{"doctor", "doctor"}, jumpName{"config", "config"})
@@ -47,10 +56,9 @@ func (m *consoleModel) jumpNames() []jumpName {
 	return out
 }
 
-// jumpTo shows tab v with its list focused, as its number key does, in
-// the setup's place where it is open.
+// jumpTo shows tab v with its list focused, as its number key does.
 func (m *consoleModel) jumpTo(v viewKind) {
-	if !m.leaveSetupFor(v) {
+	if !m.mayShow(v) {
 		return
 	}
 	m.nav.crumbs = nil
@@ -114,6 +122,9 @@ func (m *consoleModel) jump(typed string) (tea.Cmd, string) {
 		}
 		if !scopeless(v) && !slices.Contains(m.scopeTabs(), v) {
 			return nil, viewNames[v] + " is one installation's: choose one first"
+		}
+		if v == viewSetup {
+			return m.openSetup(), ""
 		}
 		m.jumpTo(v)
 	}

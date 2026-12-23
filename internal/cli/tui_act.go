@@ -336,19 +336,20 @@ func (c *consoleScopes) lockedByRoot() bool {
 
 // machinePaths is every installation's paths on this machine, the one
 // --config names alone: whose consent the console reads (row 111).
-func (c *consoleScopes) machinePaths(context.Context) []domain.Paths {
+// whole says they are all there are: false where this user cannot look everywhere.
+func (c *consoleScopes) machinePaths(context.Context) (paths []domain.Paths, whole bool) {
 	if c.only != "" {
-		return []domain.Paths{c.machine.Paths}
+		return []domain.Paths{c.machine.Paths}, true
 	}
 	inv, err := ops.DiscoverProducts(c.machine.Paths.Root())
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	out := make([]domain.Paths, 0, len(inv.Products))
 	for _, p := range inv.Products {
 		out = append(out, c.machine.Paths.For(p))
 	}
-	return out
+	return out, len(inv.Undecidable) == 0
 }
 
 // effectiveUID and writable are the console's user and what it may write,

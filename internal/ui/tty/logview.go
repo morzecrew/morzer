@@ -265,8 +265,6 @@ func (m *consoleModel) logKey(k string) tea.Cmd {
 		m.closeLog()
 	case matches(k, km.quit):
 		return m.quit()
-	case m.settingUp != nil && (matches(k, km.views) || matches(k, km.doctor) || matches(k, km.jump)):
-		// The setup under it has none of these, and its digits are its own.
 	case m.held() == nil && (matches(k, km.views) || matches(k, km.doctor) || matches(k, km.palette) || matches(k, km.jump) || matches(k, km.help)):
 		m.closeLog()
 		return m.key(k)

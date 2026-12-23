@@ -68,9 +68,8 @@ func (m *consoleModel) paletteRows() []paletteRow {
 	}
 	if scope := clean(m.selected); m.selected != "" {
 		rows = append(rows,
-			// A read leaves the setup, answers kept, to show what it reads.
 			paletteRow{group: scope, kind: paletteRead, label: "run doctor", key: "d", does: "runs doctor's checks, read only",
-				run: func() tea.Cmd { m.leaveSetup(); return m.openDoctor() }},
+				run: m.openDoctor},
 			paletteRow{group: scope, kind: paletteRead, label: "read the logs", key: "l", does: "reads the end of every service's log, scrubbed",
 				run: func() tea.Cmd { return m.readServiceLog(m.selected, "") }},
 			paletteRow{group: scope, kind: paletteRead, label: "read the fleet's rows", does: "reads the rows on this installation's own targets",
@@ -113,7 +112,7 @@ func (m *consoleModel) paletteRows() []paletteRow {
 	if m.canSetUp() {
 		rows = append(rows, paletteRow{group: everything, kind: paletteRead, label: "set up another installation",
 			does: "opens the setup: init, or rebuilding one from an export or a backup",
-			run:  func() tea.Cmd { return m.goTo(place{setup: true}) }})
+			run:  func() tea.Cmd { return m.goTo(place{product: m.selected, view: viewSetup}) }})
 	}
 	return rows
 }

@@ -141,6 +141,7 @@ func (a *App) runConsole(ctx context.Context, roster domain.FleetRoster, resume 
 		Select:  selected,
 		Host:    consoleHost(a.Build.Version),
 		Version: a.Build.Version,
+		Path:    a.Deps.ManagerPath,
 		Resume:  resume,
 		Restart: func(at string) { restartAt = at },
 		LoadTheme: func() (theme.ConsoleTheme, error) {
@@ -232,14 +233,15 @@ type consoleScopes struct {
 // because the console would otherwise contact GitHub unprompted (spec 0046
 // decision 2, spec 0085 row 34).
 func (c *consoleScopes) checkManager(ctx context.Context, asked bool) (tty.ManagerFound, error) {
-	if !asked && !c.managerConsent(ctx) {
-		return tty.ManagerFound{NotAsked: true}, nil
+	found := c.managerConsent(ctx)
+	if !asked && len(found.AskedBy) == 0 {
+		found.NotAsked = true
+		return found, nil
 	}
 	res, err := ops.CheckManager(ctx, c.machine)
 	if err != nil {
-		return tty.ManagerFound{}, err
+		return found, err
 	}
-	var found tty.ManagerFound
 	if res.Outdated {
 		found.Newer = res.Newest
 	}
@@ -249,17 +251,31 @@ func (c *consoleScopes) checkManager(ctx context.Context, asked bool) (tty.Manag
 	return found, nil
 }
 
-// managerConsent says an installation on this machine has manager.check on.
-func (c *consoleScopes) managerConsent(ctx context.Context) bool {
+// managerConsent is the installations on this machine with manager.check on, those
+// whose setting cannot be read, and whether there may be others; and with it on
+// nowhere, the command that turns it on, for one whose settings are read if any are.
+func (c *consoleScopes) managerConsent(ctx context.Context) tty.ManagerFound {
+	var found tty.ManagerFound
 	if c.machine.StateFor == nil {
-		return false
+		return found
 	}
-	for _, paths := range c.machinePaths(ctx) {
-		if inst, err := c.machine.StateFor(paths).LoadInstallation(ctx); err == nil && inst.Update.ManagerCheck {
-			return true
+	machine, whole := c.machinePaths(ctx)
+	found.Partial = !whole
+	var off []string
+	for _, paths := range machine {
+		switch inst, err := c.machine.StateFor(paths).LoadInstallation(ctx); {
+		case err != nil:
+			found.Unread = append(found.Unread, paths.Product)
+		case inst.Update.ManagerCheck:
+			found.AskedBy = append(found.AskedBy, paths.Product)
+		default:
+			off = append(off, paths.Product)
 		}
 	}
-	return false
+	if off = append(off, found.Unread...); len(off) > 0 && len(found.AskedBy) == 0 {
+		found.TurnOn = commandLine(c.scopeArgs()(off[0]), []string{"config", "set", "manager.check=true"})
+	}
+	return found
 }
 
 // close waits for a build in progress and refuses every later one, so nothing

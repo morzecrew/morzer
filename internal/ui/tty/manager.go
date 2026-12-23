@@ -22,6 +22,14 @@ type ManagerFound struct {
 	// NotAsked is a check at start that nobody consented to (row 34):
 	// nothing was asked.
 	NotAsked bool
+	// AskedBy are the installations with manager.check on: that consent. Unread are
+	// those whose setting could not be read, and Partial says there may be others,
+	// where this user cannot look. All are told beside an error too.
+	AskedBy, Unread []string
+	Partial         bool
+	// TurnOn is the command that consents, as typed for an installation here: "" with
+	// none to turn it on for, and where one has it on.
+	TurnOn string
 }
 
 // manager is morzer as this console knows it.
@@ -38,6 +46,9 @@ type manager struct {
 	err string
 	// notAsked is a start without manager.check's consent: nothing asked.
 	notAsked bool
+	// asked is what the last check read of who consents; known, there was one.
+	asked ManagerFound
+	known bool
 	// installed is the release a self-update put in place while this
 	// console runs the one before (row 36).
 	installed string
@@ -53,6 +64,8 @@ type managerMsg struct {
 const (
 	managerKey = "version"
 	themeKey   = "theme"
+	checksKey  = "checks"
+	pathKey    = "path"
 )
 
 func isSelfUpdate(a ConsoleAction) bool { return len(a.Args) > 0 && a.Args[0] == "self-update" }
@@ -80,6 +93,7 @@ func (m *consoleModel) checkManager(asked bool) tea.Cmd {
 
 func (m *consoleModel) managerUpdate(msg managerMsg) tea.Cmd {
 	m.manager.checking = false
+	m.manager.asked, m.manager.known = msg.found, true
 	if m.manager.askAfter && !msg.asked {
 		// The answer to a check nobody asked for is not the one c
 		// asked for: ask that one now.
@@ -157,21 +171,59 @@ func (m *consoleModel) managerRows() []row {
 	default:
 		lvl, note = levelOK, p.Secondary("up to date")
 	}
-	return []row{
+	out := []row{
 		{key: managerKey, label: "morzer", level: lvl, cells: []string{p.Text("Version"), p.Text(clean(m.version)), note}},
 		{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(m.themeHeld())}},
 	}
+	if m.reads.Manager != nil {
+		says, by := m.checksFor()
+		out = append(out, row{key: checksKey, label: "Checks for updates", level: levelIdle, cells: []string{p.Text("Checks for updates"), p.Text(says), p.Secondary(by)}})
+	}
+	if m.path != "" {
+		out = append(out, row{key: pathKey, label: "Runs from", level: levelIdle, cells: []string{p.Text("Runs from"), p.Text(clean(m.path)), ""}})
+	}
+	return out
+}
+
+// checksFor says whether this console checks for a newer morzer as it opens, and for
+// which installations: one whose setting could not be read is not one with it off.
+func (m *consoleModel) checksFor() (says, by string) {
+	switch g := m.manager.asked; {
+	case len(g.AskedBy) > 0:
+		return "on", "for " + clean(strings.Join(g.AskedBy, ", "))
+	case len(g.Unread) > 0:
+		return "not read", "for " + clean(strings.Join(g.Unread, ", "))
+	case g.Partial:
+		return "not read", "for every installation, as this user"
+	case m.manager.known:
+		return "off", ""
+	}
+	return "reading" + m.g().more, ""
 }
 
 // managerDetail is the detail of a row of the morzer place.
 func (m *consoleModel) managerDetail(r row) (title, right string, lines []string) {
 	p := m.palette
-	if r.key == themeKey {
+	switch r.key {
+	case themeKey:
 		lines = append(lines, "")
 		for _, t := range theme.ConsoleThemes {
 			lines = append(lines, m.fact(capital(string(t)), p.Text(themeDoes[t])))
 		}
-		return "Theme", "", append(lines, "", p.Secondary("The one chosen is kept for the next run."))
+		return r.label, "", append(lines, "", p.Secondary("The one chosen is kept for the next run."))
+	case checksKey:
+		says, by := m.checksFor()
+		lines = []string{p.Text(strings.TrimSpace(says + " " + by)), "",
+			m.fact("Asks", p.Text("GitHub for a newer morzer, once, as this console opens")),
+			m.fact("Set by", p.Text("manager.check, on any installation here"))}
+		if on := m.manager.asked.TurnOn; on != "" {
+			lines = append(lines, m.fact("Turn on", p.Text(clean(on))))
+		}
+		return r.label, "", lines
+	case pathKey:
+		return r.label, "", []string{p.Text(clean(m.path)), "",
+			m.fact("Runs", p.Text("the commands of this console too")),
+			m.fact("Updates", p.Text("Update morzer puts the newer one there"))}
 	}
 	says := ""
 	switch {
@@ -183,6 +235,9 @@ func (m *consoleModel) managerDetail(r row) (title, right string, lines []string
 		says = p.Secondary("checking" + m.g().more)
 	case !m.manager.checked && m.manager.notAsked:
 		says = p.Secondary("not checked: no installation here has manager.check on")
+		if read, by := m.checksFor(); by != "" {
+			says = p.Secondary("not checked: manager.check was " + read + " " + by)
+		}
 	case !m.manager.checked:
 		says = p.Secondary("not checked")
 	case m.managerNewer() != "":
@@ -210,6 +265,13 @@ func (m *consoleModel) managerButtons(r row) []button {
 		}
 		return out
 	}
+	check := button{label: "Check for a newer one", key: "c", press: func() tea.Cmd { return m.checkManager(true) }}
+	switch r.key {
+	case checksKey:
+		return []button{check}
+	case pathKey:
+		return m.copyButton("Copy the path", m.path)
+	}
 	if m.manager.installed != "" {
 		_, going := m.going()
 		out = append(out, button{label: "Restart into " + m.manager.installed, faint: going, press: func() tea.Cmd {
@@ -226,7 +288,7 @@ func (m *consoleModel) managerButtons(r row) []button {
 		out = append(out, b)
 	}
 	if m.reads.Manager != nil {
-		out = append(out, button{label: "Check for a newer one", key: "c", press: func() tea.Cmd { return m.checkManager(true) }})
+		out = append(out, check)
 	}
 	return append(out, button{label: "Copy the version", key: "y", press: func() tea.Cmd { return m.copyLine(m.version) }})
 }
@@ -304,7 +366,7 @@ func (m *consoleModel) resume(at string) {
 	// --product's and over an inventory of one.
 	m.selected, m.chosen = product, true
 	for v, alias := range jumpAliases {
-		if alias == tab && viewKind(v) != viewRun {
+		if alias == tab && viewKind(v) != viewRun && viewKind(v) != viewSetup {
 			m.setView(viewKind(v))
 		}
 	}

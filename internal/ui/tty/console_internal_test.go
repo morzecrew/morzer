@@ -401,7 +401,7 @@ func TestThePlacesAreWalkedWithTheArrows(t *testing.T) {
 	listed(m, entries("demo", "wiki"), nil)
 	m.key("left")
 	at := func() string {
-		if m.settingUp != nil {
+		if m.nav.view == viewSetup {
 			return "setup"
 		}
 		return m.selected + "/" + viewNames[m.nav.view]
@@ -764,10 +764,10 @@ func TestDAndLOpenAndRunWhatTheyName(t *testing.T) {
 }
 
 func TestEveryPlaceIsOnScreenAtTheSmallestSize(t *testing.T) {
-	m := newTestConsole(t, consoleMinW, consoleMinH, nil)
-	listed(m, entries("demo"), nil)
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "demo")
+	m.Update(tea.WindowSizeMsg{Width: consoleMinW, Height: consoleMinH})
 	m.key("left")
-	for _, name := range viewNames[:viewRun] {
+	for _, name := range append(viewNames[:viewSetup:viewSetup], "Set up another") {
 		assert.Contains(t, columnText(m, paneRail), name)
 	}
 	assertFits(t, m)

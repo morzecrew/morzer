@@ -41,6 +41,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     to where it was opened, and reading another installation's no longer leaves the
     one you are in.
   - `?` lists the keys in two columns, and typing finds one, without `/`.
+- The console's setup is in its columns too: its questions are the list, with your
+  answers beside them and the command and `init`'s checks under them, and the
+  question you are on is the detail. Operators may notice:
+  - The four tabs are the first question, `How`, answered as every choice is, with
+    `←` `→` and `Enter` or a click; `1` to `4` go to the console's places there, as
+    they do everywhere else.
+  - Any question can be gone back to and changed, from the list or with `Shift+Tab`.
+    Only what is not answered yet is asked again, and a review closed, or a command
+    that failed, is back on the last question, not the first.
+- The console's `morzer` place says whether it checks for updates by itself, and for
+  which installations, and the path of the `morzer` that runs.
 - In the console, what a question keeps out of reach is drawn as bars, not as dark
   words. Terminals with a least contrast, VS Code's among them, lift dark words back
   to a readable grey, so the screen behind a box was hardly dimmed there.

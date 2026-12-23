@@ -322,14 +322,21 @@ installation could not be read again, the command is no longer offered, or the
 dry run did not start or finish. Anywhere else in a review it does nothing, so
 a stray key never throws a review away.
 
-### Updating morzer itself
+## morzer itself
 
-`morzer`, the last place, has the version that runs and what the console found
-published. It asks GitHub at start only where an installation on the machine has
-`manager.check` on, as `doctor` does (see
-[upgrading the manager](upgrading-the-manager.md)); otherwise the row says "not
-checked", and `c` on it, or "Check for a newer morzer" among the commands, asks
-once.
+The `morzer` place has four rows:
+
+| Row | What it says | Buttons |
+| --- | --- | --- |
+| Version | the version that runs, and what the console found published | `Update morzer u` where a newer one is, `Check for a newer one c`, `Copy the version y` |
+| Theme | [the theme](#its-theme) in use | one for each theme |
+| Checks for updates | `on`, and for which installations, `off`, or `not read` where this user cannot read an installation's settings | `Check for a newer one c` |
+| Runs from | the path of the `morzer` that runs, which also runs the console's commands | `Copy the path y` |
+
+The console asks GitHub for a newer morzer once, as it opens, and only where an
+installation on the machine has `manager.check` on, as `doctor` does (see
+[upgrading the manager](upgrading-the-manager.md)). With it on nowhere, Version says
+"not checked", and `c`, or "Check for a newer morzer" among the commands, asks once.
 A check that fails at start shows nothing; one you asked for says why. A newer
 morzer marks the place with `↑`.
 
@@ -347,51 +354,46 @@ the same path, the same arguments, on the same installation and place, and
 `Later` (`Esc`), which keeps this console on the version it started as, with `↻`
 on the `morzer` place until you restart it there. Activity's `Updates` lists it.
 
-`:` jumps to a place by name or by alias (`:over`, `:svc`, `:rel`, `:bak`,
-`:act`, `:fleet`, `:morzer`, and `:run` for a command in place), to the Overview's Doctor and Config with `:doc` and
-`:cfg`, to
-every installation with `:all`, or to an installation by its name. `Tab`
-completes the name. A name typed whole wins; otherwise what you typed must
-begin only one of them. An installation with the name of a place or an alias is
-reached as `:installation <name>`.
-
 ## Setting up an installation
 
-On a machine with no installation, the console opens on its setup screen;
-elsewhere `Set up another`, among the places, or "Set up
-another installation" among the commands opens it beside them. `Esc` or choosing another place
-leaves it. Four tabs,
-chosen with `←` `→` or `1` to `4`, are the four ways to start:
+On a machine with no installation the console opens on `Set up an installation`.
+Elsewhere it is the place `Set up another`, or "Set up another installation" among the
+commands.
 
-| Tab | Runs |
-| --- | --- |
-| New | `init`, with the release, product, profile, runtime, domains and recovery key you give |
-| Rebuild from an export | `installation import --identity=<file> -- <export>` |
-| Rebuild from a backup | `installation import --from-backup --identity=<file>`, with a backup id, `--target` and `--credentials-file` if you give them |
-| Join a fleet | `init`, with the fleet repository and the authority's recipient. The authority's signing keys are not set here: type `morzer config set sync.authority=<its public keys>` once the installation exists, as [Managing from elsewhere](managing-from-elsewhere.md) shows |
+Its list is what it asks, each with your answer beside it, `✓` once it is given. The
+detail is the question the list is on. The first, `How`, chooses what the rest are:
 
-`Enter` starts the tab's questions, one at a time, with the steps named above
-them. Beside them the command grows as you answer: the same line `morzer
-init` prints after its own questions, with the console's `--root` in front.
-For a bundle on this machine the profile and runtime are chosen from what it
-declares, each runtime marked found or not here. Under the command, `init`'s
-checks of the tools the runtime needs run again as the answers change, by
-their ids, and only read. Your answers stay while the console runs, if you
-leave the screen and come back, and are never written.
+| How | Runs | Asks for |
+| --- | --- | --- |
+| A new installation | `init` | the release, a name, a profile, what it runs with, domains, a recovery key |
+| Rebuild from an export | `installation import --identity=<file> -- <export>` | the export, and the recovery identity's file |
+| Rebuild from a backup | `installation import --from-backup --identity=<file>` | the recovery identity's file, and a backup's id, a target and a credentials file if you have them |
+| Join a fleet | `init`, with the fleet's flags | what a new installation does, the fleet's repository, and the authority's recipient. The authority's signing keys are not set here: type `morzer config set sync.authority=<its public keys>` once the installation exists, as [Managing from elsewhere](managing-from-elsewhere.md) shows |
 
-Nothing secret is asked. The recovery key is a public key you already have,
-or none: to make one, run `morzer secret recipients generate-recovery-key
-<path>` in another terminal, ideally on another machine. The rebuild tabs ask
-for the path of the recovery identity file and never read it. Whether to
-trust the signing key a release ships is `init`'s own question, asked when it
-runs.
+Type an answer and press `Enter` or `Tab`, or press the button of the one you want.
+Either goes on to the next question not answered yet. `Shift+Tab` goes back to the one
+before from a question you type, `Back` from any. `Esc` goes to the list, where you can go to any
+question and change it; one you change is asked for again.
 
-At the last answer the command's own `--dry-run` is reviewed, as any other
-command is, and its first button, or `y`, hands it the terminal:
-`init` asks its own questions there. It runs with `sudo` where
+Under the questions the command grows as you answer: the same line `morzer init` prints
+after its own questions, with the console's `--root` in front. For a bundle on this
+machine the profile and the runtime are chosen from what it declares, each runtime
+marked found or not here. Under the command, `init`'s checks of the tools the runtime
+needs run again as the answers change, and only read; what failed is first. Your answers
+stay while the console runs, wherever else you go in it, and are never written.
+
+Nothing secret is asked. The recovery key is a public key you already have, or none: to
+make one, run `morzer secret recipients generate-recovery-key <path>` in another
+terminal, ideally on another machine. A rebuild asks for the path of the recovery
+identity's file and never reads it. Whether to trust the signing key a release ships is
+`init`'s own question, asked when it runs.
+
+At the last answer the command's own `--dry-run` is reviewed, as any other command's is.
+`Esc` goes back to the question. Its first button, or `y`, hands the command the
+terminal: `init` asks its own questions there. It runs with `sudo` where
 the console is not root and cannot write the directory the installation would
 be made in: for an import, that of the product its dry run names, so the
-review's line can start with `sudo` where the form's did not. It does not run
+review's line can start with `sudo` where the setup's did not. It does not run
 if an installation appeared or went since the review, or if whether it needs
 `sudo` changed. When it ends and you press `Enter`, the console opens on the
 installation it made. After an import, its commands offer the update and the
@@ -401,6 +403,13 @@ A console opened with `--config` shows that installation alone and offers no
 setup.
 
 ## Keys
+
+`:` jumps to a place by name or by alias (`:over`, `:svc`, `:rel`, `:bak`,
+`:act`, `:fleet`, `:morzer`, `:setup`, and `:run` for a command in place), to the
+Overview's Doctor and Config with `:doc` and `:cfg`, to every installation with
+`:all`, or to an installation by its name. `Tab` completes the name. A name typed whole wins; otherwise what you typed must
+begin only one of them. An installation with the name of a place or an alias is
+reached as `:installation <name>`.
 
 | Key | Does |
 | --- | --- |

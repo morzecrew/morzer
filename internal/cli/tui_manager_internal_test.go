@@ -90,27 +90,67 @@ func TestTheConsoleAsksForANewerMorzerOnlyWithConsent(t *testing.T) {
 
 	f := &feed{newest: "0.27.0"}
 	c := managerScopes(t, false, f)
+	// Pasted into a shell, it turns it on where the console looked: this root, and one
+	// installation where there are several.
+	turnOn := func(product string) string {
+		return "morzer " + domain.ShellQuote("--root="+c.app.Flags.root) + " --product=" + product + " config set manager.check=true"
+	}
+	addWiki := func() {
+		wiki := domain.PathsUnder(c.app.Flags.root, "wiki")
+		require.NoError(t, os.MkdirAll(wiki.EtcDir, 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(wiki.EtcDir, domain.InstallationFileName), []byte("product: wiki\n"), 0o600))
+		require.NoError(t, state.New(wiki).SaveInstallation(ctx, domain.Installation{Product: "wiki", ID: "inst_wiki"}))
+	}
 	found, err := c.checkManager(ctx, false)
 	require.NoError(t, err)
-	assert.True(t, found.NotAsked)
+	assert.Equal(t, tty.ManagerFound{NotAsked: true, TurnOn: turnOn("demo")}, found)
 	assert.Zero(t, f.asked, "GitHub was asked unprompted")
 
 	found, err = c.checkManager(ctx, true)
 	require.NoError(t, err)
-	assert.Equal(t, "0.27.0", found.Newer)
+	assert.Equal(t, tty.ManagerFound{Newer: "0.27.0", TurnOn: turnOn("demo")}, found, "asked, it is still nobody's setting")
 	assert.Equal(t, 1, f.asked)
 
 	f = &feed{newest: "0.27.0"}
 	c = managerScopes(t, true, f)
 	found, err = c.checkManager(ctx, false)
 	require.NoError(t, err)
-	assert.Equal(t, tty.ManagerFound{Newer: "0.27.0"}, found)
+	assert.Equal(t, tty.ManagerFound{Newer: "0.27.0", AskedBy: []string{"demo"}}, found)
+
+	f = &feed{err: errors.New("no network")}
+	c = managerScopes(t, true, f)
+	found, err = c.checkManager(ctx, false)
+	require.Error(t, err)
+	assert.Equal(t, tty.ManagerFound{AskedBy: []string{"demo"}}, found, "who has it on is known all the same")
+
+	f = &feed{newest: "0.27.0"}
+	c = managerScopes(t, true, f)
+	require.NoError(t, os.WriteFile(domain.PathsUnder(c.app.Flags.root, "demo").InstallationState(), []byte("{"), 0o600))
+	found, err = c.checkManager(ctx, false)
+	require.NoError(t, err)
+	assert.Equal(t, tty.ManagerFound{NotAsked: true, Unread: []string{"demo"}, TurnOn: turnOn("demo")}, found, "a setting not read is not one that is off")
+	assert.Zero(t, f.asked)
+	addWiki()
+	found, err = c.checkManager(ctx, false)
+	require.NoError(t, err)
+	assert.Equal(t, turnOn("wiki"), found.TurnOn, "one this user can read, where there is one")
+
+	// What cannot be looked into may be an installation, or none: said, never named.
+	require.NoError(t, os.RemoveAll(filepath.Join(c.app.Flags.root, "etc")))
+	require.NoError(t, os.WriteFile(filepath.Join(c.app.Flags.root, "etc"), nil, 0o600))
+	found, err = c.checkManager(ctx, false)
+	require.NoError(t, err)
+	assert.Equal(t, tty.ManagerFound{NotAsked: true, Partial: true}, found)
 
 	f = &feed{newest: "0.26.0"}
 	c = managerScopes(t, true, f)
 	found, err = c.checkManager(ctx, false)
 	require.NoError(t, err)
 	assert.Empty(t, found.Newer, "up to date")
+	addWiki()
+	found, err = c.checkManager(ctx, false)
+	require.NoError(t, err)
+	assert.Equal(t, tty.ManagerFound{AskedBy: []string{"demo"}}, found, "on for one is on: there is nothing to turn on")
 }
 
 // The console's check offers morzer's update to the newest release this
@@ -332,4 +372,22 @@ func TestAReplaceableBinaryIsNotRunWithSudo(t *testing.T) {
 	_, err = started(ctx, exe, nil, []string{"update"}, true)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not run with sudo, since")
+}
+
+// A directory under etc that this user cannot open may hold an installation: the
+// console does not say none has manager.check on.
+func TestADirectoryNotLookedIntoLeavesTheConsentOpen(t *testing.T) {
+	c := managerScopes(t, false, &feed{newest: "0.27.0"})
+	closed := domain.PathsUnder(c.app.Flags.root, "closed").EtcDir
+	require.NoError(t, os.MkdirAll(closed, 0o750))
+	// Its marker cannot be looked at, whoever runs the test: a link to itself.
+	marker := filepath.Join(closed, domain.InstallationFileName)
+	if err := os.Symlink(marker, marker); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	found, err := c.checkManager(context.Background(), false)
+	require.NoError(t, err)
+	assert.True(t, found.NotAsked)
+	assert.True(t, found.Partial)
+	assert.Empty(t, found.Unread)
 }

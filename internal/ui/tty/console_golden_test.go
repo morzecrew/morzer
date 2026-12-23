@@ -159,13 +159,34 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 			ended(t, m, `{"ok":true,"data":{"from":"0.26.0","to":"0.27.0","updated":true}}`, nil)
 			return m
 		},
-		"setup": func(t *testing.T) *consoleModel {
-			return setupConsole(t, &fakeAct{}, &fakeSetup{
-				release:  SetupRelease{Profiles: []string{"embedded"}, Runtimes: []string{"docker", "quadlet"}},
-				runtimes: []ops.RuntimeFound{{Name: "docker", Found: true}},
-			}, nil)
+		"setup": func(t *testing.T) *consoleModel { return goldenSetup(t) },
+		"setup-typed": func(t *testing.T) *consoleModel {
+			m := goldenSetup(t, "alpha")
+			land(m, m.openSetup())
+			send(m, enter)
+			typed(m, "./bundle")
+			send(m, enter)
+			typed(m, "wiki")
+			return m
+		},
+		"setup-chosen": func(t *testing.T) *consoleModel {
+			m := goldenSetup(t, "alpha")
+			land(m, m.openSetup())
+			send(m, enter)
+			typed(m, "./bundle")
+			send(m, enter)
+			m.toQuestion("runtime")
+			return m
 		},
 	}
+}
+
+// goldenSetup is a machine to set an installation up on, with products on it.
+func goldenSetup(t *testing.T, products ...string) *consoleModel {
+	return setupConsole(t, &fakeAct{}, &fakeSetup{
+		release:  SetupRelease{Profiles: []string{"embedded"}, Runtimes: []string{"docker", "quadlet"}},
+		runtimes: []ops.RuntimeFound{{Name: "docker", Found: true}, {Name: "quadlet", Problem: "podman is not installed"}},
+	}, nil, products...)
 }
 
 // goldenDemo is one installation, demo, with something on every tab.
@@ -225,7 +246,7 @@ func TestTheConsolesGoldenScreens(t *testing.T) {
 			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
 				m := board(t)
 				// The header's host strip as the CLI gives it.
-				m.host, m.version = []string{"web-1", "Debian 13", "v0.26.0"}, "0.26.0"
+				m.host, m.version, m.path = []string{"web-1", "Debian 13", "v0.26.0"}, "0.26.0", "/usr/local/bin/morzer"
 				m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 				got := strings.Join(trimmed(shown(m)), "\n") + "\n"
 				path := filepath.Join("testdata", "console", fmt.Sprintf("%s-%dx%d.golden", name, size[0], size[1]))
@@ -243,10 +264,9 @@ func TestTheConsolesGoldenScreens(t *testing.T) {
 
 // Spec 0086 rows 4 and 12, the author's first note as a property: on every board
 // one thing is lit, by its mark with colour off and by its ground with colour on,
-// on the same cells; none where Enter does nothing, as over the keys and a log. The
-// setup's form lights its own until P3.
+// on the same cells; none where Enter does nothing, as over the keys and a log.
 func TestExactlyOneThingIsLit(t *testing.T) {
-	none := map[string]bool{"keys": true, "log": true, "dry-run": true, "setup": true}
+	none := map[string]bool{"keys": true, "log": true, "dry-run": true}
 	for name, board := range goldenBoards(t) {
 		for _, size := range goldenSizes {
 			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
@@ -305,9 +325,8 @@ func litOff(m *consoleModel) []lit {
 // on every button of it: a place goes to its list, a row to its buttons, and a
 // button does what its key does.
 func TestEnterDoesWhatIsLit(t *testing.T) {
-	scenes := map[string]bool{"setup": true}
 	for name, board := range goldenBoards(t) {
-		if m := board(t); scenes[name] || m.scene() != sceneNone {
+		if m := board(t); m.scene() != sceneNone {
 			continue // a question's buttons: TestTheLightIsOnTheButtonEnterPresses
 		}
 		for _, size := range goldenSizes {
@@ -363,7 +382,7 @@ func TestTheColumnsStayWhereTheyAre(t *testing.T) {
 		for name, board := range goldenBoards(t) {
 			m := board(t)
 			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-			if s := m.scene(); m.settingUp != nil || m.empty() || s == sceneLog || !m.placesFit() && s != sceneNone && (s != sceneCommands || size[1] < shortH) {
+			if s := m.scene(); m.empty() || s == sceneLog || !m.placesFit() && s != sceneNone && (s != sceneCommands || size[1] < shortH) {
 				// A log is over the list and the detail, a narrow terminal
 				// gives a question the screen, and a short one too shows what
 				// a command does under it.

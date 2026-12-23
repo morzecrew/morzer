@@ -1,0 +1,40 @@
+                           │
+  ▬ ▬ morzer               │  Set up another                                                               6 of 8 left
+  web-1                    │
+                           │  ✓  How                 A new installation
+  alpha                    │  ✓  Release             ./bundle
+    Overview               │  ·  Name
+    Services               │  ·  Profile
+    Releases               │▌ ·  Runs with
+    Backups                │  ·  Domains
+    Activity               │  ·  Recovery key
+    Fleet                  │  ·  Public key
+                           │
+▌ Set up another           │  What it will run
+  morzer            0.26.0 │  $ morzer init --product= --release=./bundle
+                           │
+                           │  What init checks first
+                           │  ✗  tool.sops  sops is not installed
+                           │  ✓  tool.docker  docker 29.7.2
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Runs with
+                           │  Where the services run. Found: this machine has every tool it needs.
+                           │
+                           │  docker   found
+                           │  quadlet  not found: podman is not installed
+                           │
+                           │
+                           │  [› docker   enter]  [  quadlet       ]  [  Back          ]
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ← → button   enter press   ↑↓ scroll   esc back to the list   / find   ctrl+p commands

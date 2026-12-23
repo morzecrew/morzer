@@ -298,3 +298,25 @@ entries:
   evidence: |-
     `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestTheSetupFormAsksForNoSecret"` 4 passed
   action: decided
+- n: 31
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T13:48:21Z"
+  attempt: 1
+  claim: |-
+    spec 0086 P3 asks the setup's questions in the columns; its command is still init or installation import, reviewed with its own dry run, answered, and handed the terminal; a cancelled review and a failed command now leave the setup where it was, and start nothing
+  evidence: |-
+    `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver|TestARefusedOrVoidedReviewRunsNothing|TestAReviewThatFailedOffersNothingToRun|TestTheConsolesArgvComesFromTheAllowlistAlone|TestAnActionTheAllowlistDoesNotNameIsRefused|TestTheReviewIsTheCommandsOwnDryRun|TestSetupRunsOnlyInitAndImport|TestAMachineWithNoInstallationOpensSetup"` 8 passed
+  action: decided
+- n: 32
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T13:48:21Z"
+  attempt: 1
+  claim: |-
+    spec 0086 P3 draws the setup's questions in fields of the console's own and adds none: a test holds every kind of setup to its list of questions, none a secret and none a trust decision, the recovery key a public one and an identity named by its path; sudo still asks on the terminal handed to sudo -v
+  evidence: |-
+    `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestTheSetupFormAsksForNoSecret"` 4 passed
+  action: decided

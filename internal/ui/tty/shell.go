@@ -192,7 +192,7 @@ func (m *consoleModel) hints() string {
 			say("esc", esc)
 		}
 	}
-	switch a, s, scene := m.held(), m.settingUp, m.scene(); {
+	switch a, scene := m.held(), m.scene(); {
 	case m.nav.input != inputNone && (scene == sceneNone || scene == sceneLog):
 		say("enter", map[inputKind]string{inputFilter: "keep it", inputSearch: "find", inputJump: "go"}[m.nav.input])
 		say("esc", "cancel")
@@ -254,39 +254,33 @@ func (m *consoleModel) hints() string {
 		if m.layout().list.w > 0 && m.detailLonger() {
 			bind(km.scroll, "scroll the detail")
 		}
-	case s != nil && s.inForm:
-		say("enter", "next")
+	case m.typing():
+		what := "next"
+		if m.unanswered(m.question().key) == "" {
+			what = "review it"
+		}
+		if m.litButton() >= 0 {
+			say("enter", what)
+		}
 		say("shift+tab", "the one before")
-		say("esc", "the kinds of setup")
+		say("esc", "the questions")
 		bind(km.palette, "commands")
 		say("ctrl+c", "quit")
 	case m.focused() == paneRail:
 		bind(km.move, "place")
 		say("enter", "open")
-		if s != nil && len(m.entries) > 0 {
-			say("esc", "leave the setup")
-		} else if m.selected != "" && m.severalScopes() {
+		if m.selected != "" && m.severalScopes() {
 			say("esc", "all installations")
 		} else if !m.placesFit() {
 			say("esc", "close")
 		}
 		bind(km.palette, "commands")
 		bind(km.help, "keys")
-	case s != nil:
-		say(km.focus.hint(), "kind")
-		say("enter", "start")
-		if len(m.entries) > 0 {
-			say("esc", "leave it")
-		}
-		bind(km.palette, "commands")
-		bind(km.help, "keys")
-		bind(km.quit, "quit")
 	case m.empty():
 		bind(km.quit, "quit")
 		bind(km.help, "keys")
 	case m.focused() == panePreview:
-		say(km.focus.hint(), "button")
-		say("enter", "press")
+		question("")
 		bind(km.move, "scroll")
 		if m.nav.view == viewRun && m.run.ended {
 			say("esc", "close")
@@ -309,7 +303,7 @@ func (m *consoleModel) hints() string {
 		} else {
 			bind(km.move, map[bool]string{true: "scroll", false: "row"}[m.nav.view == viewRun])
 			if m.opens() {
-				say("enter", "buttons")
+				say("enter", map[bool]string{true: "answer it", false: "buttons"}[m.nav.view == viewSetup])
 			}
 		}
 		m.hintsNow(say)
