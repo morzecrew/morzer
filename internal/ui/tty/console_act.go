@@ -570,11 +570,11 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		label := a.review.Action.Label
-		if s := m.settingUp; a.setup {
+		if a.setup {
 			// What is listed now, to open on what the command makes.
-			s.handed, s.before = true, map[string]bool{}
+			m.madeBy = &setupRun{before: map[string]bool{}, fields: m.settingUp.fields}
 			for _, e := range m.entries {
-				s.before[e.Product] = true
+				m.madeBy.before[e.Product] = true
 			}
 		}
 		m.closeAct()
@@ -588,10 +588,10 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		}
 		m.handing.Store(false)
 		m.outcome, m.outcomeOK = HandOverOutcome(msg.label, msg.err)
-		if s := m.settingUp; s.handed {
-			// Done, the list read next opens on what it made; failed,
-			// the answers are there to change.
-			s.handed, s.waiting = false, m.outcomeOK
+		if m.madeBy != nil {
+			// Done, the list read next opens on what it made; failed, the
+			// answers are there to change.
+			m.madeBy.finished = m.outcomeOK
 		}
 		// What the command changed is not what the views show.
 		return m.readAgain(m.selected)

@@ -355,6 +355,9 @@ type consoleModel struct {
 	// settingUp is the setup as answered so far, shown or not.
 	setup     ConsoleSetup
 	settingUp *setupState
+	// madeBy is the setup's command last handed the terminal, until what it made is
+	// listed.
+	madeBy *setupRun
 }
 
 type consoleTickMsg time.Time
@@ -812,7 +815,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.entries = msg.entries
 		var cmds []tea.Cmd
 		switch {
-		case m.settingUp.waiting:
+		case m.madeBy != nil && m.madeBy.finished:
 			cmds = append(cmds, m.setupMade())
 		case len(m.entries) == 0 && !scopeless(m.nav.view):
 			// No installation: the setup is the console, but for

@@ -23,8 +23,10 @@ type ManagerFound struct {
 	// nothing was asked.
 	NotAsked bool
 	// AskedBy are the installations with manager.check on: that consent. Unread are
-	// those whose setting could not be read. Both are told beside an error too.
+	// those whose setting could not be read, and Partial says there may be others,
+	// where this user cannot look. All are told beside an error too.
 	AskedBy, Unread []string
+	Partial         bool
 }
 
 // manager is morzer as this console knows it.
@@ -41,10 +43,9 @@ type manager struct {
 	err string
 	// notAsked is a start without manager.check's consent: nothing asked.
 	notAsked bool
-	// askedBy are the installations that consent, and unread those whose setting
-	// could not be read, as of the last check; known, there was one.
-	askedBy, unread []string
-	known           bool
+	// asked is what the last check read of who consents; known, there was one.
+	asked ManagerFound
+	known bool
 	// installed is the release a self-update put in place while this
 	// console runs the one before (row 36).
 	installed string
@@ -89,7 +90,7 @@ func (m *consoleModel) checkManager(asked bool) tea.Cmd {
 
 func (m *consoleModel) managerUpdate(msg managerMsg) tea.Cmd {
 	m.manager.checking = false
-	m.manager.askedBy, m.manager.unread, m.manager.known = msg.found.AskedBy, msg.found.Unread, true
+	m.manager.asked, m.manager.known = msg.found, true
 	if m.manager.askAfter && !msg.asked {
 		// The answer to a check nobody asked for is not the one c
 		// asked for: ask that one now.
@@ -184,12 +185,14 @@ func (m *consoleModel) managerRows() []row {
 // checksFor says whether this console checks for a newer morzer as it opens, and for
 // which installations: one whose setting could not be read is not one with it off.
 func (m *consoleModel) checksFor() (says, by string) {
-	switch g := m.manager; {
-	case len(g.askedBy) > 0:
-		return "on", "for " + clean(strings.Join(g.askedBy, ", "))
-	case len(g.unread) > 0:
-		return "not read", "for " + clean(strings.Join(g.unread, ", "))
-	case g.known:
+	switch g := m.manager.asked; {
+	case len(g.AskedBy) > 0:
+		return "on", "for " + clean(strings.Join(g.AskedBy, ", "))
+	case len(g.Unread) > 0:
+		return "not read", "for " + clean(strings.Join(g.Unread, ", "))
+	case g.Partial:
+		return "not read", "for every installation, as this user"
+	case m.manager.known:
 		return "off", ""
 	}
 	return "reading" + m.g().more, ""
@@ -226,8 +229,8 @@ func (m *consoleModel) managerDetail(r row) (title, right string, lines []string
 		says = p.Secondary("checking" + m.g().more)
 	case !m.manager.checked && m.manager.notAsked:
 		says = p.Secondary("not checked: no installation here has manager.check on")
-		if by := m.manager.unread; len(by) > 0 {
-			says = p.Secondary("not checked: manager.check was not read for " + clean(strings.Join(by, ", ")))
+		if read, by := m.checksFor(); by != "" {
+			says = p.Secondary("not checked: manager.check was " + read + " " + by)
 		}
 	case !m.manager.checked:
 		says = p.Secondary("not checked")

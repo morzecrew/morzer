@@ -764,10 +764,10 @@ func TestDAndLOpenAndRunWhatTheyName(t *testing.T) {
 }
 
 func TestEveryPlaceIsOnScreenAtTheSmallestSize(t *testing.T) {
-	m := newTestConsole(t, consoleMinW, consoleMinH, nil)
-	listed(m, entries("demo"), nil)
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "demo")
+	m.Update(tea.WindowSizeMsg{Width: consoleMinW, Height: consoleMinH})
 	m.key("left")
-	for _, name := range viewNames[:viewSetup] {
+	for _, name := range append(viewNames[:viewSetup:viewSetup], "Set up another") {
 		assert.Contains(t, columnText(m, paneRail), name)
 	}
 	assertFits(t, m)

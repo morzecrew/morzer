@@ -495,6 +495,10 @@ func (m *consoleModel) toButton(at int) {
 		l := m.nav.list(id)
 		l.cursor, l.key = m.cursorAt(id, m.listRows(id)), r.key
 	}
+	if m.nav.view == viewSetup {
+		// What is typed changes its row, which a filter could then leave out.
+		delete(m.nav.filter, id)
+	}
 	m.nav.focus, m.nav.button = panePreview, at
 }
 

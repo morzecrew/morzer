@@ -259,7 +259,9 @@ func (m *consoleModel) hints() string {
 		if m.unanswered(m.question().key) == "" {
 			what = "review it"
 		}
-		say("enter", what)
+		if m.litButton() >= 0 {
+			say("enter", what)
+		}
 		say("shift+tab", "the one before")
 		say("esc", "the questions")
 		bind(km.palette, "commands")

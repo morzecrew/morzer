@@ -319,7 +319,14 @@ func TestTheSetupStartsOverOnlyOnceItMadeSomething(t *testing.T) {
 	m = made("wiki")
 	assert.Equal(t, "wiki", m.selected)
 	press(m, "esc")
+	draft := m.settingUp.fields
 	land(m, m.openSetup())
+	m.settingUp.fields.kind, m.settingUp.fields.export, m.settingUp.fields.identity = setupNames[SetupExport], "/srv/wiki.export", "/root/recovery.key"
+	m.readInventory()
+	m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries("wiki"), at: consoleClock})
+	assert.Equal(t, viewSetup, m.nav.view, "opened once, the same answers given again are another's")
+	m.settingUp.fields = draft
+	m.toQuestion("kind")
 	assert.Equal(t, "kind", m.question().key)
 	assert.Empty(t, m.settingUp.fields.export)
 	assert.Equal(t, "A new installation enter", litOff(m)[0].text)
@@ -476,29 +483,31 @@ func TestTheSetupFormAsksForNoSecret(t *testing.T) {
 		SetupBackup: {"Recovery identity", "Backup", "Target", "Credentials file"},
 		SetupJoin:   append(slices.Clone(fresh), "Fleet repository", "Sync recipient"),
 	} {
-		m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
-		for range kind {
-			send(m, right)
-		}
-		send(m, enter)
-		var seen []string
-		for range 20 {
-			if m.acting != nil {
-				break
-			}
-			q := m.question()
-			seen = append(seen, q.name)
-			if q.key == "recovery" {
-				assert.Equal(t, []string{"I have its public key", "Go without one", "Back"}, buttonsOf(m))
-				assert.NotContains(t, strings.ToLower(shown(m)), "trust")
-			}
-			if m.typing() {
-				typed(m, "x")
+		t.Run(setupNames[kind], func(t *testing.T) {
+			m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
+			for range kind {
+				send(m, right)
 			}
 			send(m, enter)
-		}
-		require.NotNil(t, m.acting, "asked for its review")
-		assert.Equal(t, want, seen, setupNames[kind])
+			var seen []string
+			for range 20 {
+				if m.acting != nil {
+					break
+				}
+				q := m.question()
+				seen = append(seen, q.name)
+				if q.key == "recovery" {
+					assert.Equal(t, []string{"I have its public key", "Go without one", "Back"}, buttonsOf(m))
+					assert.NotContains(t, strings.ToLower(shown(m)), "trust")
+				}
+				if m.typing() {
+					typed(m, "x")
+				}
+				send(m, enter)
+			}
+			require.NotNil(t, m.acting, "asked for its review")
+			assert.Equal(t, want, seen)
+		})
 	}
 }
 
@@ -691,7 +700,15 @@ func TestTheProfileWaitsForTheRelease(t *testing.T) {
 	assert.Empty(t, buttonsOf(m))
 	assert.Empty(t, litOff(m), "nothing for Enter to act on:\n%s", shown(m))
 	assert.NotContains(t, stripped(m.hints()), "enter")
-	assert.False(t, m.typing())
+	for _, k := range "qa?1" {
+		_, cmd := m.Update(tea.KeyPressMsg{Code: k, Text: string(k)})
+		assert.Nil(t, cmd, "%q typed on ahead is not the console's", k)
+	}
+	m.Update(tea.PasteMsg{Content: "ahead"})
+	assert.False(t, m.nav.help)
+	assert.Empty(t, m.settingUp.fields.profile)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	assert.Equal(t, "profile", m.question().key, "nor is there anything to go on from")
 	m.Update(inventoryMsg{slot: m.inventory.slot, at: consoleClock})
 	assert.Equal(t, panePreview, m.focused(), "another read leaves it")
 	land(m, read)
@@ -812,13 +829,15 @@ func TestTheSetupOnASmallTerminal(t *testing.T) {
 		m.settingUp.checks = append(m.settingUp.checks, events.CheckResult{ID: fmt.Sprintf("tool.%d", i), Status: events.CheckOK})
 	}
 	for _, size := range [][2]int{{60, 16}, {80, 24}, {110, 16}, {120, 24}, {120, 40}, {170, 27}} {
-		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		m.toQuestion("product")
-		assert.Contains(t, shown(m), "▏", "the field shows at %v:\n%s", size, shown(m))
-		assertFits(t, m)
-		m.nav.focus = paneTable
-		assert.Contains(t, shown(m), "›", "the row shows at %v:\n%s", size, shown(m))
-		assertFits(t, m)
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			m.toQuestion("product")
+			assert.Contains(t, shown(m), "▏", "the field shows")
+			assertFits(t, m)
+			m.nav.focus = paneTable
+			assert.Contains(t, shown(m), "›", "the row shows")
+			assertFits(t, m)
+		})
 	}
 	for h := consoleMinH; h <= 44; h++ {
 		m.Update(tea.WindowSizeMsg{Width: 120, Height: h})
@@ -882,11 +901,13 @@ func TestWhatStandsUnderTheQuestions(t *testing.T) {
 		return action, err
 	}
 	for kind, checks := range [setupKinds]bool{SetupNew: true, SetupJoin: true} {
-		m.toQuestion("kind")
-		land(m, m.buttons()[kind].press())
-		list := columnText(m, paneTable)
-		assert.Contains(t, list, "sudo asks for your password after the hand-over.", setupNames[kind])
-		assert.Equal(t, checks, strings.Contains(list, "What init checks first"), setupNames[kind])
+		t.Run(setupNames[kind], func(t *testing.T) {
+			m.toQuestion("kind")
+			land(m, m.buttons()[kind].press())
+			list := columnText(m, paneTable)
+			assert.Contains(t, list, "sudo asks for your password after the hand-over.")
+			assert.Equal(t, checks, strings.Contains(list, "What init checks first"))
+		})
 	}
 
 	m.settingUp.runtimes[1].Problem = strings.Repeat("podman is not installed ", 6)
@@ -920,4 +941,97 @@ func TestTheSetupOutlivesTheInstallationsBesideIt(t *testing.T) {
 	m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries("demo"), at: consoleClock})
 	assert.Equal(t, "demo", m.selected, "the only one is the scope")
 	assert.Contains(t, shown(m), "set up demo did not run")
+}
+
+// A question found with a filter is the one edited until it is left, whatever its
+// answer becomes: the filter goes as it is opened.
+func TestAFilterDoesNotMoveTheQuestionEdited(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
+	send(m, enter)
+	typed(m, "./demo")
+	send(m, enter)
+	typed(m, "demo")
+	send(m, enter)
+	for _, open := range []string{"enter", "click"} {
+		t.Run(open, func(t *testing.T) {
+			send(m, esc)
+			hit(m, "/", "d", "e", "m", "o", "enter", "g")
+			require.Equal(t, "release", m.question().key)
+			require.Len(t, m.listRows(m.listID()), 2)
+			if open == "enter" {
+				send(m, enter)
+			} else {
+				d := m.layout().detail
+				pressAt(m, d.x+4, d.y+3)
+			}
+			send(m, tea.KeyPressMsg{Code: tea.KeyHome})
+			send(m, tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
+			typed(m, "./demo")
+			assert.Equal(t, "release", m.question().key)
+			assert.Equal(t, "./demo", m.settingUp.fields.release)
+			assert.Equal(t, "demo", m.settingUp.fields.product)
+		})
+	}
+	send(m, esc)
+	hit(m, "/", "d", "e", "m", "o", "enter")
+	require.Len(t, m.listRows(m.listID()), 2)
+	land(m, m.openSetup())
+	assert.Empty(t, m.nav.filter[int(viewSetup)], "nor where it is opened on one")
+}
+
+// What a setup made is opened where the operator still is where it left them. Gone on
+// to something else, or with the answers changed since, that stays as it is.
+func TestWhatASetupMadeTakesNothingFromTheOperator(t *testing.T) {
+	for name, tc := range map[string]struct {
+		meanwhile func(t *testing.T, m *consoleModel)
+		view      viewKind
+		release   string
+	}{
+		"another place": {func(_ *testing.T, m *consoleModel) { press(m, "1") }, viewOverview, ""},
+		"the commands": {func(t *testing.T, m *consoleModel) {
+			send(m, tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+			require.Equal(t, sceneCommands, m.scene())
+		}, viewSetup, ""},
+		"a filter": {func(_ *testing.T, m *consoleModel) { send(m, esc); hit(m, "/", "k") }, viewSetup, ""},
+		"other answers": {func(_ *testing.T, m *consoleModel) {
+			m.toQuestion("release")
+			typed(m, "2")
+		}, viewSetup, "./bundle2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := setupConsole(t, &fakeAct{review: ConsoleReview{Passed: true}}, &fakeSetup{}, nil, "wiki", "blog")
+			land(m, m.openSetup())
+			send(m, enter)
+			typed(m, "./bundle")
+			send(m, enter)
+			typed(m, "demo")
+			for range 4 {
+				send(m, enter)
+			}
+			send(m, right)
+			send(m, enter)
+			press(m, "y")
+			// Read before the command, and landed before how it ended.
+			m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries("wiki", "blog", "other"), at: consoleClock})
+			require.Equal(t, viewSetup, m.nav.view, "the command has not ended")
+			require.Equal(t, "./bundle", m.settingUp.fields.release)
+			m.Update(handedBackMsg{label: "set up demo"})
+			// Its list is read late: what came first failed.
+			m.Update(inventoryMsg{slot: m.inventory.slot, err: errors.New("busy"), at: consoleClock})
+			tc.meanwhile(t, m)
+			acting, input := m.acting, m.nav.input
+			m.readInventory()
+			m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries("wiki", "blog", "demo"), at: consoleClock})
+
+			assert.Equal(t, tc.view, m.nav.view)
+			assert.Empty(t, m.selected, "nothing chosen for them")
+			assert.Same(t, acting, m.acting)
+			assert.Equal(t, input, m.nav.input)
+			assert.Equal(t, tc.release, m.settingUp.fields.release, "answers changed since are kept, those it was made of are not")
+			assert.Contains(t, columnText(m, paneRail), "demo", "it is among the places")
+			m.readInventory()
+			m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries("wiki", "blog", "demo"), at: consoleClock})
+			assert.Equal(t, tc.view, m.nav.view, "nor at the next read")
+		})
+	}
 }

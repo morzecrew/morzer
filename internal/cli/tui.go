@@ -233,8 +233,7 @@ type consoleScopes struct {
 // because the console would otherwise contact GitHub unprompted (spec 0046
 // decision 2, spec 0085 row 34).
 func (c *consoleScopes) checkManager(ctx context.Context, asked bool) (tty.ManagerFound, error) {
-	var found tty.ManagerFound
-	found.AskedBy, found.Unread = c.managerConsent(ctx)
+	found := c.managerConsent(ctx)
 	if !asked && len(found.AskedBy) == 0 {
 		found.NotAsked = true
 		return found, nil
@@ -252,21 +251,24 @@ func (c *consoleScopes) checkManager(ctx context.Context, asked bool) (tty.Manag
 	return found, nil
 }
 
-// managerConsent is the installations on this machine with manager.check on, and
-// those whose setting cannot be read.
-func (c *consoleScopes) managerConsent(ctx context.Context) (on, unread []string) {
+// managerConsent is the installations on this machine with manager.check on, those
+// whose setting cannot be read, and whether there may be others.
+func (c *consoleScopes) managerConsent(ctx context.Context) tty.ManagerFound {
+	var found tty.ManagerFound
 	if c.machine.StateFor == nil {
-		return nil, nil
+		return found
 	}
-	for _, paths := range c.machinePaths(ctx) {
+	machine, whole := c.machinePaths(ctx)
+	found.Partial = !whole
+	for _, paths := range machine {
 		switch inst, err := c.machine.StateFor(paths).LoadInstallation(ctx); {
 		case err != nil:
-			unread = append(unread, paths.Product)
+			found.Unread = append(found.Unread, paths.Product)
 		case inst.Update.ManagerCheck:
-			on = append(on, paths.Product)
+			found.AskedBy = append(found.AskedBy, paths.Product)
 		}
 	}
-	return on, unread
+	return found
 }
 
 // close waits for a build in progress and refuses every later one, so nothing

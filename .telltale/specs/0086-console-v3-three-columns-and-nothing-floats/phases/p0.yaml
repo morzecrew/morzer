@@ -194,3 +194,49 @@ entries:
   at: "2026-12-23T08:26:11Z"
   note: |-
     Beside rows 4 and 61: a check of every installation starts unseen (consoleModel.held), takes neither the screen nor a key, and waits while the commands, a review or a question is open; one that cannot start ends the round and says so in a line and on its row. Below the least size only q and ctrl+c act. What a log's copy says is 'copied the log', not the log.
+- n: 14
+  decision: 22
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-23T15:29:17Z"
+  attempt: 1
+  claim: |-
+    a directory under etc this user cannot open may hold an installation or be the host's own, and the place said 'off' of what it had not looked into
+  evidence: internal/cli/tui_act.go:340
+  action: departed
+  proposal: |-
+    ASSUMED: Checks for updates also says 'not read', 'for every installation, as this user', where none is known to have manager.check on and this user cannot look everywhere; it names no directory, as one may be the host's.
+  options:
+  - "name each directory: /etc/credstore would be listed as an installation"
+  lean: say it of the user
+- n: 15
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-23T15:29:17Z"
+  attempt: 1
+  claim: |-
+    as a place, the setup can be left before what its command made is listed, and the console then opened on it over whatever had been gone on to
+  evidence: internal/ui/tty/setup.go:549
+  action: decided
+  proposal: |-
+    ASSUMED: the console opens on what a setup made only where the operator still is where the command left them, on the setup with nothing open and the answers as they were; else nothing moves, the installation is among the places, and answers changed since are kept.
+  options:
+  - |-
+    always open on it: a review being read, or answers being given, would be lost
+  lean: only where it was left
+- n: 16
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-23T15:29:17Z"
+  attempt: 1
+  claim: |-
+    what is typed in a question changes its row, which a filter on the list could leave out, and the next letters went into another question
+  evidence: internal/ui/tty/focus.go:499
+  action: decided
+  proposal: "ASSUMED: opening a question of the setup takes the list's filter away."
+  options:
+  - |-
+    keep the row the light is on whatever the filter: a second rule for one list
+  lean: take it away

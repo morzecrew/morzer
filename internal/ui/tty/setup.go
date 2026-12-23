@@ -135,12 +135,15 @@ type setupState struct {
 	checking    bool
 	action      ConsoleAction
 	actionErr   error
-	// handed is a command of setup's given the terminal; before, the
-	// installations listed then. waiting, it finished, and the console
-	// opens on the installation it made once the list is read again.
-	handed  bool
-	before  map[string]bool
-	waiting bool
+}
+
+// setupRun is a command of the setup's given the terminal: the installations listed
+// then, and the answers it was made of, which may be changed since. finished, the
+// console opens on the installation it made once the list is read again.
+type setupRun struct {
+	before   map[string]bool
+	fields   setupFields
+	finished bool
 }
 
 func newSetup() *setupState {
@@ -340,6 +343,7 @@ func (m *consoleModel) question() question {
 
 // toQuestion goes to a question, the light on its answer so far.
 func (m *consoleModel) toQuestion(key string) {
+	delete(m.nav.filter, int(viewSetup))
 	m.goRow(int(viewSetup), key)
 	m.nav.focus, m.nav.button = panePreview, m.answerAt()
 }
@@ -350,10 +354,11 @@ func (m *consoleModel) answerAt() int {
 	return max(0, slices.IndexFunc(q.options, func(o option) bool { return o.value == *q.value }))
 }
 
-// typing says the keys are typed into the question at hand.
+// typing says the keys are the question's at hand: typed into it, or, while it waits
+// for a read, into nothing, so what is typed on ahead is not taken for the console's.
 func (m *consoleModel) typing() bool {
 	return m.nav.view == viewSetup && m.nav.focus == panePreview && m.scene() == sceneNone && m.held() == nil &&
-		m.nav.input == inputNone && m.fits() && m.question().typed()
+		m.nav.input == inputNone && m.fits() && len(m.question().options) == 0
 }
 
 // inputOf is the field of a typed question, its cursor where it was left.
@@ -377,10 +382,13 @@ func (m *consoleModel) setupType(msg tea.Msg) tea.Cmd {
 		case "enter", "esc", "up", "down", "pgup", "pgdown", "ctrl+c", "ctrl+p":
 			return m.key(k)
 		case "tab":
-			return m.answered(q)
+			return m.enter()
 		case "shift+tab":
 			return m.questionBefore()
 		}
+	}
+	if q.waits {
+		return nil
 	}
 	in, cmd := m.inputOf(q).Update(msg)
 	s.input, s.inputFor = in, q.key
@@ -535,19 +543,28 @@ func (m *consoleModel) reviewSetup() tea.Cmd {
 // opens on the installation that was not listed before it (p4#7), with its
 // commands, among them what is left to do. Of several new ones, made
 // meanwhile by something else or listed late, the one the answers named.
-// With none new, the selection stays.
+// With none new, the selection stays. Where the operator has gone on to something
+// else meanwhile, or changed the answers, that is left as it is, and what was made is
+// among the places.
 func (m *consoleModel) setupMade() tea.Cmd {
-	s := m.settingUp
-	s.waiting = false
+	made := m.madeBy
+	m.madeBy = nil
 	if len(m.entries) == 0 {
 		return nil
 	}
-	m.settingUp = newSetup()
+	draft := m.settingUp.fields == made.fields
+	if draft {
+		m.settingUp = newSetup()
+		delete(m.nav.lists, int(viewSetup))
+	}
+	if !draft || m.nav.view != viewSetup || m.scene() != sceneNone || m.nav.input != inputNone {
+		return nil
+	}
 	outcome, ok := m.outcome, m.outcomeOK
 	var cmds []tea.Cmd
-	rows := slices.DeleteFunc(m.allRows(int(viewOverview)), func(r row) bool { return s.before[r.product] })
-	if kind := s.fields.answers().Kind; kind == SetupNew || kind == SetupJoin {
-		if i := slices.IndexFunc(rows, func(r row) bool { return r.product == strings.TrimSpace(s.fields.product) }); i > 0 {
+	rows := slices.DeleteFunc(m.allRows(int(viewOverview)), func(r row) bool { return made.before[r.product] })
+	if kind := made.fields.answers().Kind; kind == SetupNew || kind == SetupJoin {
+		if i := slices.IndexFunc(rows, func(r row) bool { return r.product == strings.TrimSpace(made.fields.product) }); i > 0 {
 			rows[0] = rows[i]
 		}
 	} else if len(rows) > 1 {
@@ -556,7 +573,6 @@ func (m *consoleModel) setupMade() tea.Cmd {
 		rows = nil
 	}
 	m.setView(viewOverview)
-	delete(m.nav.lists, int(viewSetup))
 	if len(rows) > 0 {
 		r := rows[0]
 		cmds = append(cmds, m.selectProduct(r.product))

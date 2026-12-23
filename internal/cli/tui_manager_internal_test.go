@@ -120,6 +120,13 @@ func TestTheConsoleAsksForANewerMorzerOnlyWithConsent(t *testing.T) {
 	assert.Equal(t, tty.ManagerFound{NotAsked: true, Unread: []string{"demo"}}, found, "a setting not read is not one that is off")
 	assert.Zero(t, f.asked)
 
+	// What cannot be looked into may be an installation, or none: said, never named.
+	require.NoError(t, os.RemoveAll(filepath.Join(c.app.Flags.root, "etc")))
+	require.NoError(t, os.WriteFile(filepath.Join(c.app.Flags.root, "etc"), nil, 0o600))
+	found, err = c.checkManager(ctx, false)
+	require.NoError(t, err)
+	assert.Equal(t, tty.ManagerFound{NotAsked: true, Partial: true}, found)
+
 	f = &feed{newest: "0.26.0"}
 	c = managerScopes(t, true, f)
 	found, err = c.checkManager(ctx, false)
@@ -346,4 +353,20 @@ func TestAReplaceableBinaryIsNotRunWithSudo(t *testing.T) {
 	_, err = started(ctx, exe, nil, []string{"update"}, true)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not run with sudo, since")
+}
+
+// A directory under etc that this user cannot open may hold an installation: the
+// console does not say none has manager.check on.
+func TestADirectoryNotLookedIntoLeavesTheConsentOpen(t *testing.T) {
+	c := managerScopes(t, false, &feed{newest: "0.27.0"})
+	closed := domain.PathsUnder(c.app.Flags.root, "closed").EtcDir
+	require.NoError(t, os.MkdirAll(closed, 0o750))
+	// Its marker cannot be looked at, whoever runs the test: a link to itself.
+	marker := filepath.Join(closed, domain.InstallationFileName)
+	if err := os.Symlink(marker, marker); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	found, err := c.checkManager(context.Background(), false)
+	require.NoError(t, err)
+	assert.Equal(t, tty.ManagerFound{NotAsked: true, Partial: true}, found)
 }
