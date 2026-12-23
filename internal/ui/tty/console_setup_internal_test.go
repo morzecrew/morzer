@@ -837,6 +837,10 @@ func TestTheSetupOnASmallTerminal(t *testing.T) {
 		list := columnText(m, paneTable)
 		assert.Contains(t, list, "$ morzer init", "one with no checks, 120x%d:\n%s", h, list)
 	}
+	assert.Len(t, m.setupUnder(60, 3), 3, "all of it where it fits")
+	short := m.setupUnder(60, 2)
+	require.Len(t, short, 1, "its title gives way first")
+	assert.Contains(t, stripped(short[0]), "$ morzer init")
 	m.settingUp.fields.kind = kind
 	m.toQuestion("product")
 	m.nav.focus = paneTable
@@ -852,16 +856,16 @@ func TestTheSetupOnASmallTerminal(t *testing.T) {
 	m.nav.focus = paneTable
 
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
-	short := columnText(m, paneTable)
-	assert.Contains(t, short, "$ morzer init --product=", "a row for the command")
-	assert.Contains(t, short, "init's checks: 1 failed, 21 passed", "and one for its checks")
+	list := columnText(m, paneTable)
+	assert.Contains(t, list, "$ morzer init --product=", "a row for the command")
+	assert.Contains(t, list, "init's checks: 1 failed, 21 passed", "and one for its checks")
 	m.settingUp.checking = true
 	assert.Contains(t, columnText(m, paneTable), "init's checks: reading")
 	m.settingUp.checking, m.settingUp.checksErr = false, errors.New("no docker")
 	assert.Contains(t, columnText(m, paneTable), "init's checks: no docker")
 	m.settingUp.checksErr = nil
 	m.Update(tea.WindowSizeMsg{Width: 170, Height: 27})
-	list := columnText(m, paneTable)
+	list = columnText(m, paneTable)
 	assert.Contains(t, list, "tool.sops", "what failed first")
 	assert.Regexp(t, `\d+ more checks`, list)
 }
