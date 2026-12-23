@@ -95,6 +95,12 @@ func TestTheConsoleAsksForANewerMorzerOnlyWithConsent(t *testing.T) {
 	turnOn := func(product string) string {
 		return "morzer " + domain.ShellQuote("--root="+c.app.Flags.root) + " --product=" + product + " config set manager.check=true"
 	}
+	addWiki := func() {
+		wiki := domain.PathsUnder(c.app.Flags.root, "wiki")
+		require.NoError(t, os.MkdirAll(wiki.EtcDir, 0o750))
+		require.NoError(t, os.WriteFile(filepath.Join(wiki.EtcDir, domain.InstallationFileName), []byte("product: wiki\n"), 0o600))
+		require.NoError(t, state.New(wiki).SaveInstallation(ctx, domain.Installation{Product: "wiki", ID: "inst_wiki"}))
+	}
 	found, err := c.checkManager(ctx, false)
 	require.NoError(t, err)
 	assert.Equal(t, tty.ManagerFound{NotAsked: true, TurnOn: turnOn("demo")}, found)
@@ -124,10 +130,7 @@ func TestTheConsoleAsksForANewerMorzerOnlyWithConsent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, tty.ManagerFound{NotAsked: true, Unread: []string{"demo"}, TurnOn: turnOn("demo")}, found, "a setting not read is not one that is off")
 	assert.Zero(t, f.asked)
-	wiki := domain.PathsUnder(c.app.Flags.root, "wiki")
-	require.NoError(t, os.MkdirAll(wiki.EtcDir, 0o750))
-	require.NoError(t, os.WriteFile(filepath.Join(wiki.EtcDir, domain.InstallationFileName), []byte("product: wiki\n"), 0o600))
-	require.NoError(t, state.New(wiki).SaveInstallation(ctx, domain.Installation{Product: "wiki", ID: "inst_wiki"}))
+	addWiki()
 	found, err = c.checkManager(ctx, false)
 	require.NoError(t, err)
 	assert.Equal(t, turnOn("wiki"), found.TurnOn, "one this user can read, where there is one")
@@ -144,6 +147,10 @@ func TestTheConsoleAsksForANewerMorzerOnlyWithConsent(t *testing.T) {
 	found, err = c.checkManager(ctx, false)
 	require.NoError(t, err)
 	assert.Empty(t, found.Newer, "up to date")
+	addWiki()
+	found, err = c.checkManager(ctx, false)
+	require.NoError(t, err)
+	assert.Equal(t, tty.ManagerFound{AskedBy: []string{"demo"}}, found, "on for one is on: there is nothing to turn on")
 }
 
 // The console's check offers morzer's update to the newest release this
