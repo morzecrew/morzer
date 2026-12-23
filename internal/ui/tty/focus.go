@@ -566,8 +566,8 @@ func (m *consoleModel) holdLight(key string, lit button) {
 		at := slices.IndexFunc(m.buttons(), func(b button) bool {
 			return b.key == lit.key && (b.key != "" || b.label == lit.label)
 		})
-		if at >= 0 || lit.press == nil {
-			m.nav.button = max(0, at)
+		if at >= 0 {
+			m.nav.button = at
 			return
 		}
 	}

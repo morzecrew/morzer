@@ -254,6 +254,25 @@ func TestAReadDoesNotMoveTheLightToAnotherButton(t *testing.T) {
 		answer(m, panelStatus, one, nil)
 		assert.Equal(t, paneTable, m.focused(), "Check for updates was not chosen")
 	})
+	t.Run("a log's service is gone", func(t *testing.T) {
+		up := running
+		up.Services = []ports.ServiceState{svcUp}
+		m := overviewWith(t, acts, up)
+		presses(m, "2", "l")
+		answer(m, panelLogs, logTail{service: "web", text: "ready"}, nil)
+		m.key("right")
+		require.Contains(t, litOff(m)[0].text, "Copy it")
+		answer(m, panelStatus, running, nil)
+		assert.Contains(t, litOff(m)[0].text, "Copy it", "its log is still read")
+	})
+	t.Run("buttons with no key", func(t *testing.T) {
+		m := overviewWith(t, acts, running)
+		m.jumpTo(viewMorzer)
+		presses(m, "G", "enter", "right", "right")
+		require.Contains(t, litOff(m)[0].text, "Light")
+		answer(m, panelStatus, running, nil)
+		assert.Contains(t, litOff(m)[0].text, "Light")
+	})
 	t.Run("its words change", func(t *testing.T) {
 		m := overviewWith(t, acts, running)
 		m.nav.list(overviewList).key = rowDoctor
