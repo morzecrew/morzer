@@ -1081,22 +1081,16 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Running a command from it">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#updating-morzer-itself" class="md-nav__link">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#morzer-itself" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Updating morzer itself
+        morzer itself
       </span>
     </span>
   </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -2641,22 +2635,16 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Running a command from it">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#updating-morzer-itself" class="md-nav__link">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#morzer-itself" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        Updating morzer itself
+        morzer itself
       </span>
     </span>
   </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -3143,13 +3131,43 @@ review it again. <code>Ctrl+P</code> does the same after a review that could not
 installation could not be read again, the command is no longer offered, or the
 dry run did not start or finish. Anywhere else in a review it does nothing, so
 a stray key never throws a review away.</p>
-<h3 id="updating-morzer-itself">Updating morzer itself<a class="headerlink" href="#updating-morzer-itself" title="Permanent link">&para;</a></h3>
-<p><code>morzer</code>, the last place, has the version that runs and what the console found
-published. It asks GitHub at start only where an installation on the machine has
-<code>manager.check</code> on, as <code>doctor</code> does (see
-<a href="../upgrading-the-manager/">upgrading the manager</a>); otherwise the row says "not
-checked", and <code>c</code> on it, or "Check for a newer morzer" among the commands, asks
-once.
+<h2 id="morzer-itself">morzer itself<a class="headerlink" href="#morzer-itself" title="Permanent link">&para;</a></h2>
+<p>The <code>morzer</code> place has four rows:</p>
+<table>
+<thead>
+<tr>
+<th>Row</th>
+<th>What it says</th>
+<th>Buttons</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Version</td>
+<td>the version that runs, and what the console found published</td>
+<td><code>Update morzer u</code> where a newer one is, <code>Check for a newer one c</code>, <code>Copy the version y</code></td>
+</tr>
+<tr>
+<td>Theme</td>
+<td><a href="#its-theme">the theme</a> in use</td>
+<td>one for each theme</td>
+</tr>
+<tr>
+<td>Checks for updates</td>
+<td><code>on</code>, and for which installations, <code>off</code>, or <code>not read</code> where this user cannot read an installation's settings</td>
+<td><code>Check for a newer one c</code></td>
+</tr>
+<tr>
+<td>Runs from</td>
+<td>the path of the <code>morzer</code> that runs, which also runs the console's commands</td>
+<td><code>Copy the path y</code></td>
+</tr>
+</tbody>
+</table>
+<p>The console asks GitHub for a newer morzer once, as it opens, and only where an
+installation on the machine has <code>manager.check</code> on, as <code>doctor</code> does (see
+<a href="../upgrading-the-manager/">upgrading the manager</a>). With it on nowhere, Version says
+"not checked", and <code>c</code>, or "Check for a newer morzer" among the commands, asks once.
 A check that fails at start shows nothing; one you asked for says why. A newer
 morzer marks the place with <code>↑</code>.</p>
 <p><code>Update morzer</code> on the row, or among the commands, reviews <code>self-update
@@ -3165,65 +3183,64 @@ offers <code>↻ Restart into 0.27.0</code>, which starts the console again from
 the same path, the same arguments, on the same installation and place, and
 <code>Later</code> (<code>Esc</code>), which keeps this console on the version it started as, with <code>↻</code>
 on the <code>morzer</code> place until you restart it there. Activity's <code>Updates</code> lists it.</p>
-<p><code>:</code> jumps to a place by name or by alias (<code>:over</code>, <code>:svc</code>, <code>:rel</code>, <code>:bak</code>,
-<code>:act</code>, <code>:fleet</code>, <code>:morzer</code>, and <code>:run</code> for a command in place), to the Overview's Doctor and Config with <code>:doc</code> and
-<code>:cfg</code>, to
-every installation with <code>:all</code>, or to an installation by its name. <code>Tab</code>
-completes the name. A name typed whole wins; otherwise what you typed must
-begin only one of them. An installation with the name of a place or an alias is
-reached as <code>:installation &lt;name&gt;</code>.</p>
 <h2 id="setting-up-an-installation">Setting up an installation<a class="headerlink" href="#setting-up-an-installation" title="Permanent link">&para;</a></h2>
-<p>On a machine with no installation, the console opens on its setup screen;
-elsewhere <code>Set up another</code>, among the places, or "Set up
-another installation" among the commands opens it beside them. <code>Esc</code> or choosing another place
-leaves it. Four tabs,
-chosen with <code>←</code> <code>→</code> or <code>1</code> to <code>4</code>, are the four ways to start:</p>
+<p>On a machine with no installation the console opens on <code>Set up an installation</code>.
+Elsewhere it is the place <code>Set up another</code>, or "Set up another installation" among the
+commands.</p>
+<p>Its list is what it asks, each with your answer beside it, <code>✓</code> once it is given. The
+detail is the question the list is on. The first, <code>How</code>, chooses what the rest are:</p>
 <table>
 <thead>
 <tr>
-<th>Tab</th>
+<th>How</th>
 <th>Runs</th>
+<th>Asks for</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>New</td>
-<td><code>init</code>, with the release, product, profile, runtime, domains and recovery key you give</td>
+<td>A new installation</td>
+<td><code>init</code></td>
+<td>the release, a name, a profile, what it runs with, domains, a recovery key</td>
 </tr>
 <tr>
 <td>Rebuild from an export</td>
 <td><code>installation import --identity=&lt;file&gt; -- &lt;export&gt;</code></td>
+<td>the export, and the recovery identity's file</td>
 </tr>
 <tr>
 <td>Rebuild from a backup</td>
-<td><code>installation import --from-backup --identity=&lt;file&gt;</code>, with a backup id, <code>--target</code> and <code>--credentials-file</code> if you give them</td>
+<td><code>installation import --from-backup --identity=&lt;file&gt;</code></td>
+<td>the recovery identity's file, and a backup's id, a target and a credentials file if you have them</td>
 </tr>
 <tr>
 <td>Join a fleet</td>
-<td><code>init</code>, with the fleet repository and the authority's recipient. The authority's signing keys are not set here: type <code>morzer config set sync.authority=&lt;its public keys&gt;</code> once the installation exists, as <a href="../managing-from-elsewhere/">Managing from elsewhere</a> shows</td>
+<td><code>init</code>, with the fleet's flags</td>
+<td>what a new installation does, the fleet's repository, and the authority's recipient. The authority's signing keys are not set here: type <code>morzer config set sync.authority=&lt;its public keys&gt;</code> once the installation exists, as <a href="../managing-from-elsewhere/">Managing from elsewhere</a> shows</td>
 </tr>
 </tbody>
 </table>
-<p><code>Enter</code> starts the tab's questions, one at a time, with the steps named above
-them. Beside them the command grows as you answer: the same line <code>morzer
-init</code> prints after its own questions, with the console's <code>--root</code> in front.
-For a bundle on this machine the profile and runtime are chosen from what it
-declares, each runtime marked found or not here. Under the command, <code>init</code>'s
-checks of the tools the runtime needs run again as the answers change, by
-their ids, and only read. Your answers stay while the console runs, if you
-leave the screen and come back, and are never written.</p>
-<p>Nothing secret is asked. The recovery key is a public key you already have,
-or none: to make one, run <code>morzer secret recipients generate-recovery-key
-&lt;path&gt;</code> in another terminal, ideally on another machine. The rebuild tabs ask
-for the path of the recovery identity file and never read it. Whether to
-trust the signing key a release ships is <code>init</code>'s own question, asked when it
-runs.</p>
-<p>At the last answer the command's own <code>--dry-run</code> is reviewed, as any other
-command is, and its first button, or <code>y</code>, hands it the terminal:
-<code>init</code> asks its own questions there. It runs with <code>sudo</code> where
+<p>Type an answer and press <code>Enter</code> or <code>Tab</code>, or press the button of the one you want.
+Either goes on to the next question not answered yet. <code>Shift+Tab</code> goes back to the one
+before from a question you type, <code>Back</code> from any. <code>Esc</code> goes to the list, where you can go to any
+question and change it; one you change is asked for again.</p>
+<p>Under the questions the command grows as you answer: the same line <code>morzer init</code> prints
+after its own questions, with the console's <code>--root</code> in front. For a bundle on this
+machine the profile and the runtime are chosen from what it declares, each runtime
+marked found or not here. Under the command, <code>init</code>'s checks of the tools the runtime
+needs run again as the answers change, and only read; what failed is first. Your answers
+stay while the console runs, wherever else you go in it, and are never written.</p>
+<p>Nothing secret is asked. The recovery key is a public key you already have, or none: to
+make one, run <code>morzer secret recipients generate-recovery-key &lt;path&gt;</code> in another
+terminal, ideally on another machine. A rebuild asks for the path of the recovery
+identity's file and never reads it. Whether to trust the signing key a release ships is
+<code>init</code>'s own question, asked when it runs.</p>
+<p>At the last answer the command's own <code>--dry-run</code> is reviewed, as any other command's is.
+<code>Esc</code> goes back to the question. Its first button, or <code>y</code>, hands the command the
+terminal: <code>init</code> asks its own questions there. It runs with <code>sudo</code> where
 the console is not root and cannot write the directory the installation would
 be made in: for an import, that of the product its dry run names, so the
-review's line can start with <code>sudo</code> where the form's did not. It does not run
+review's line can start with <code>sudo</code> where the setup's did not. It does not run
 if an installation appeared or went since the review, or if whether it needs
 <code>sudo</code> changed. When it ends and you press <code>Enter</code>, the console opens on the
 installation it made. After an import, its commands offer the update and the
@@ -3231,6 +3248,12 @@ restore that come next, to copy.</p>
 <p>A console opened with <code>--config</code> shows that installation alone and offers no
 setup.</p>
 <h2 id="keys">Keys<a class="headerlink" href="#keys" title="Permanent link">&para;</a></h2>
+<p><code>:</code> jumps to a place by name or by alias (<code>:over</code>, <code>:svc</code>, <code>:rel</code>, <code>:bak</code>,
+<code>:act</code>, <code>:fleet</code>, <code>:morzer</code>, <code>:setup</code>, and <code>:run</code> for a command in place), to the
+Overview's Doctor and Config with <code>:doc</code> and <code>:cfg</code>, to every installation with
+<code>:all</code>, or to an installation by its name. <code>Tab</code> completes the name. A name typed whole wins; otherwise what you typed must
+begin only one of them. An installation with the name of a place or an alias is
+reached as <code>:installation &lt;name&gt;</code>.</p>
 <table>
 <thead>
 <tr>

@@ -2637,7 +2637,7 @@ contact GitHub unprompted:</p>
 </code></pre></div>
 <p>From then on <code>doctor</code> runs <code>manager.version</code>. It warns while a newer manager is
 published, and the scheduled run notifies any target that takes warnings. The
-<a href="../the-console/#updating-morzer-itself">console</a> checks once as it starts where
+<a href="../the-console/#morzer-itself">console</a> checks once as it starts where
 any installation on the machine has the setting. Without it, the check reports
 "not checked" and asks nobody.</p>
 <h2 id="upgrading">Upgrading<a class="headerlink" href="#upgrading" title="Permanent link">&para;</a></h2>
@@ -2681,8 +2681,8 @@ A scheduled task whose trigger fires between those two renames finds no
 each installation's catch-up, as the start at boot does: a backup, update,
 fleet publish or <code>doctor</code> that came due meanwhile starts once, and the command
 waits for it to end.</p>
-<p>The <a href="../the-console/#updating-morzer-itself">console</a> runs the same command:
-once a check found a newer morzer, <code>↑ Update morzer</code> in its Releases reviews
+<p>The <a href="../the-console/#morzer-itself">console</a> runs the same command:
+once a check found a newer morzer, <code>Update morzer</code> on its <code>morzer</code> place reviews
 <code>self-update --to &lt;version&gt;</code>, runs it, and offers to restart the console into
 the new binary.</p>
 <h3 id="with-the-install-script">With the install script<a class="headerlink" href="#with-the-install-script" title="Permanent link">&para;</a></h3>
