@@ -7,7 +7,7 @@ decisions:
 - id: 1
   grade: ASSUMED
   text: |-
-    the screen is three columns: places, a list, and the detail of the list's row with its buttons. From 150 columns wide, places take 28, the detail 40% of the rest and at least 56, the list what is left. From 110 to 149 the detail is under the list, as tall as it needs and at most 45% of the height. Below 110 it is there too, as its title with one line of its facts beside it, then its buttons, and the places are not drawn; ← opens them over the left 28 columns. Under 20 rows the detail opens in the list's place with Enter. The least size is 60x16. Supersedes spec 0085 rows 3, 44 and 48.
+    the screen is three columns: places, a list, and the detail of the list's row with its buttons. From 150 columns wide, places take 28, the detail 45% of the rest and at least 56, the list what is left. From 110 to 149 the detail is under the list, at a fixed 45% of the height. Below 110 it is there too, in 7 rows: its title with its first fact beside it, then its buttons; Enter on a row opens the whole detail in the list's place, its first button lit, until Esc, and under 20 rows it is drawn only so. The places are not drawn there; ← opens them over the left 28 columns. The least size is 60x16. Supersedes spec 0085 rows 3, 44 and 48.
   paths:
   - "internal/ui/tty/**"
   history:
@@ -16,6 +16,20 @@ decisions:
     was: |-
       the screen is three columns: places, a list, and the detail of the list's row with its buttons. From 150 columns wide, places take 28, the detail 40% of the rest and at least 56, the list what is left. From 110 to 149 the detail is under the list, taking 18 rows or 45% of the height, whichever is less. Below 110 the places are not drawn; ← opens them over the left 28 columns. The least size is 60x16. Supersedes spec 0085 rows 3, 44 and 48.
     why: the 80x24 board keeps its detail to six rows
+  - at: "2026-12-23T00:22:32Z"
+    field: text
+    was: |-
+      the screen is three columns: places, a list, and the detail of the list's row with its buttons. From 150 columns wide, places take 28, the detail 40% of the rest and at least 56, the list what is left. From 110 to 149 the detail is under the list, as tall as it needs and at most 45% of the height. Below 110 it is there too, as its title with one line of its facts beside it, then its buttons, and the places are not drawn; ← opens them over the left 28 columns. Under 20 rows the detail opens in the list's place with Enter. The least size is 60x16. Supersedes spec 0085 rows 3, 44 and 48.
+    why: |-
+      the owner, 2026-12-23: at 40% a 170-column terminal fits one button a row; 45% fits two
+    from: p1#4
+  - at: "2026-12-23T00:22:32Z"
+    field: text
+    was: |-
+      the screen is three columns: places, a list, and the detail of the list's row with its buttons. From 150 columns wide, places take 28, the detail 45% of the rest and at least 56, the list what is left. From 110 to 149 the detail is under the list, as tall as it needs and at most 45% of the height. Below 110 it is there too, as its title with one line of its facts beside it, then its buttons, and the places are not drawn; ← opens them over the left 28 columns. Under 20 rows the detail opens in the list's place with Enter. The least size is 60x16. Supersedes spec 0085 rows 3, 44 and 48.
+    why: |-
+      the owner, 2026-12-23: a height that follows the text makes the list jump as the cursor moves
+    from: p1#3
 - id: 2
   grade: ASSUMED
   text: |-
@@ -44,9 +58,17 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    ← → move between places, list and buttons, ↑ ↓ between rows; in the buttons ← → move between them, and ← from the first or Esc goes back to the list. Tab and Shift+Tab move as → and ←. Enter on a row goes to its first button; on a place, to its list. A letter key presses its button from any column.
+    ← → move between places, list and buttons, ↑ ↓ between rows, and in the detail they scroll its text; in the buttons ← → move between them in reading order, and ← from the first or Esc goes back to the list. Tab and Shift+Tab move as → and ←. Enter on a row goes to its first button; on a place, to its list. A letter key presses its button from any column.
   paths:
   - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-23T00:22:32Z"
+    field: text
+    was: |-
+      ← → move between places, list and buttons, ↑ ↓ between rows; in the buttons ← → move between them, and ← from the first or Esc goes back to the list. Tab and Shift+Tab move as → and ←. Enter on a row goes to its first button; on a place, to its list. A letter key presses its button from any column.
+    why: |-
+      the owner, 2026-12-23: up and down scroll a long detail, as in the review
+    from: p1#2
 - id: 6
   grade: ASSUMED
   text: |-
@@ -56,9 +78,17 @@ decisions:
 - id: 7
   grade: ASSUMED
   text: |-
-    places are, for one installation: its name, Overview, Services, Releases, Backups, Activity, Fleet; with several, All installations first with Overview, Services, Releases, Backups, Activity, then each installation in the inventory's order, only the open one with its places under it; then 'Set up another' and 'morzer <version>'. A place shows a count, and an installation the mark ✗, ! or ↑. Digits 1 to 6 choose the open scope's places. Supersedes spec 0085 rows 4, 22 and 23.
+    places are, for one installation: its name, Overview, Services, Releases, Backups, Activity, Fleet; with several, All installations first with Overview, Services, Releases, Backups, Activity, then each installation in the inventory's order, only the open one with its places under it; then 'Set up another' and 'morzer <version>'. A place shows a count, and an installation that is not open a mark before its name: ✗, !, ↑, ✓, '·' while it is stopped, a spinner while an operation runs, or ? while it is not read. Digits 1 to 6 choose the open scope's places. Supersedes spec 0085 rows 4, 22 and 23.
   paths:
   - "internal/ui/tty/**"
+  history:
+  - at: "2026-12-23T00:24:25Z"
+    field: text
+    was: |-
+      places are, for one installation: its name, Overview, Services, Releases, Backups, Activity, Fleet; with several, All installations first with Overview, Services, Releases, Backups, Activity, then each installation in the inventory's order, only the open one with its places under it; then 'Set up another' and 'morzer <version>'. A place shows a count, and an installation the mark ✗, ! or ↑. Digits 1 to 6 choose the open scope's places. Supersedes spec 0085 rows 4, 22 and 23.
+    why: |-
+      the owner, 2026-12-23: with no mark on a healthy one, it cannot be told from one not read; the dot and the spinner are drawn too
+    from: p1#19
 - id: 8
   grade: ASSUMED
   text: |-
@@ -178,3 +208,138 @@ decisions:
     light rows and buttons everywhere: the terminal reports every movement while the console is open, which over ssh is traffic for each
   - "only a question's buttons, as today: a click still works everywhere"
   lean: "only a question's buttons, as today: a click still works everywhere"
+- id: 26
+  grade: ASSUMED
+  text: |-
+    a detail longer than its column scrolls, with 'N more lines' as its last row; nothing is put behind a button. Replaces design 5.3's two groups and 'Show all'.
+  from: p1#17
+- id: 27
+  grade: ASSUMED
+  text: |-
+    where the list has no row, its first button is lit and Enter presses it, where the detail is drawn.
+  from: p1#13
+- id: 28
+  grade: ASSUMED
+  text: |-
+    a row with no button is chosen but not lit, on the selected ground, and the last row does not name Enter.
+  from: p0#5
+- id: 29
+  grade: ASSUMED
+  text: |-
+    a read never moves the light to another button: it stays on its own wherever that goes, and where the row or the button is gone it goes back to the list.
+  from: p0#8
+- id: 30
+  grade: ASSUMED
+  text: |-
+    buttons give up the blank rows between them where the detail has no room for them. With colour off a button is the widest label's width and 11 cells, for its brackets.
+  from: p1#14
+- id: 31
+  grade: ASSUMED
+  text: |-
+    a button wider than the detail gives up the end of its label and keeps its key; where the buttons do not fit without their blank rows, the ones drawn are those around the lit one.
+  from: p0#1
+- id: 32
+  grade: ASSUMED
+  text: |-
+    a row whose commands are only copied, Stopped and Secrets, has a button 'Commands ctrl+p', as Release and Channel have where they have no other.
+  from: p1#15
+- id: 33
+  grade: ASSUMED
+  text: |-
+    a row with nothing to run has a button that copies its name, version or id, and a held operation 'Show what it did' and 'Copy what clears it'; none runs a command.
+  from: p1#22
+- id: 34
+  grade: ASSUMED
+  text: |-
+    the Config and Doctor rows of a report whose last read failed say 'not current' and are marked '!' at least, or 'not read' with why where there is none.
+  from: p0#6
+- id: 35
+  grade: ASSUMED
+  text: |-
+    P1 builds row 23: the one list, Lately under it where there is room, what needs you in the detail with its buttons, and 'Open it o'. P3 keeps setup and what row 22 has left.
+  from: p1#12
+- id: 36
+  grade: ASSUMED
+  text: |-
+    an installation whose newest backup is older than its policy allows is marked '!' and counted as needing you, and its detail says so before a release that is ready. Supersedes spec 0085 rows 78 and 91.
+  from: p1#10
+- id: 37
+  grade: ASSUMED
+  text: |-
+    an installation's detail names a release that is ready once, in what needs you; a failed service it names there and in a fact with its state, as 'relay exited (1)'.
+  from: p1#24
+- id: 38
+  grade: ASSUMED
+  text: |-
+    one installation's Overview has above its release a row for each held operation, a stop, each problem status reports and the secrets not set; after Channel a row Installation, with its profile, path, layout, address, lock and id; and while its status is not read, Release from its state files, Status, Config, Doctor, Channel and Installation.
+  from: p1#6
+- id: 39
+  grade: ASSUMED
+  text: |-
+    P1 gives morzer its place with Version and Theme; the palette keeps its theme rows until P2 moves it, and P3 adds Checks for updates and Runs from.
+  from: p1#9
+- id: 40
+  grade: ASSUMED
+  text: |-
+    morzer's place opens with no installation too, the setup's answers kept for when its place is chosen again; no other place does.
+  from: p0#4
+- id: 41
+  grade: ASSUMED
+  text: |-
+    while a command runs, 'Restart into <v>' is drawn faint and says 'one at a time: <the command>'.
+  from: p0#7
+- id: 42
+  grade: ASSUMED
+  text: |-
+    while an operation runs on the machine, or the lock is held with none running, a row above the last names it, its step and its time.
+  from: p1#18
+- id: 43
+  grade: ASSUMED
+  text: |-
+    in P1 a run is a line after morzer, which a click or o opens; the arrows skip it until P2 makes it a place.
+  from: p1#20
+- id: 44
+  grade: ASSUMED
+  text: |-
+    Activity has its filters for one installation too, All, Running, Updates, Backups and Failed, moved by [ and ]; ← → no longer move them. Supersedes spec 0085 row 83's keys.
+  from: p1#11
+- id: 45
+  grade: ASSUMED
+  text: |-
+    an installation opened by its name, from the palette, the : bar, a click or Esc, keeps the view where it has one; reached with the arrows it opens on its Overview.
+  from: p1#7
+- id: 46
+  grade: ASSUMED
+  text: |-
+    on an installation's Overview the release's keys, and R where it has one service, work from any row. No key presses a button while the places are over the list, or below the least size.
+  from: p1#8
+- id: 47
+  grade: ASSUMED
+  text: |-
+    on 256 colours the roles whose nearest slot is another's or another hue have one chosen by hand: places 233/254, detail 235/255, button 238/189, over 60/146, shade 237/252, fail 204/124, accent 147/56, ok 84/22, dark then light.
+  from: p1#5
+- id: 48
+  grade: ASSUMED
+  text: |-
+    where no ground is drawn a '─' ('-' in ASCII) stands above a detail under the list; the first row, the row of what runs and the last take the places' ground.
+  from: p1#23
+- id: 49
+  grade: ASSUMED
+  text: |-
+    what is said above a list, an error or an outcome, takes at most a third of its column, its end cut with '…'.
+  from: p0#2
+- id: 50
+  grade: ASSUMED
+  text: |-
+    a detail's title has at its right when what it shows was read, or that it is not current.
+  from: p1#16
+- id: 51
+  grade: ASSUMED
+  text: |-
+    the test of row 12 leaves out the palette and the keys until P2 and setup until P3, each taken back in when it is in the columns.
+  from: p1#21
+declined:
+- from: p0#3
+  at: "2026-12-23T00:23:18Z"
+  why: |-
+    the owner, 2026-12-23: kept, and said in the row that answers p1#6, which lists Channel among the rows that stay
