@@ -25,7 +25,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - With all installations chosen, the detail of each says what needs you there;
     the "Needs you" pane is gone.
   - morzer's own version, its update and the theme are on a place of their own,
-    not in Releases.
+    not in Releases or among the commands.
+- Nothing floats over the console any more: what used to be drawn over it is drawn
+  in its columns, and what a question keeps out of reach is drawn as bars.
+  Operators may notice:
+  - `Ctrl+P` puts the commands in the list, and what the one under the cursor does,
+    costs and runs in the detail.
+  - A review shows the plan as a list, in what runs while the services are up, down
+    and being checked, each step with the time it took last time. `s` shows the dry
+    run as it was printed.
+  - A command that runs is a place, after `morzer`, with its steps on the rows the
+    review gave them. The rest of the console stays usable, so `h`, which hid the
+    panel, is gone, and `o` only opens an installation. `Close` takes the place away.
+  - A log has the list and the detail together, and opens at its end. `Esc` goes back
+    to where it was opened, and reading another installation's no longer leaves the
+    one you are in.
+  - `?` lists the keys in two columns, and typing finds one, without `/`.
 - In the console, what is behind a box is drawn as bars, not as dark words.
   Terminals with a least contrast, VS Code's among them, lift dark words back to
   a readable grey, so the screen behind a box was hardly dimmed there.
