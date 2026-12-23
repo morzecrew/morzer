@@ -588,10 +588,13 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		}
 		m.handing.Store(false)
 		m.outcome, m.outcomeOK = HandOverOutcome(msg.label, msg.err)
-		if m.madeBy != nil {
+		if m.madeBy != nil && !m.madeBy.finished {
 			// Done, the list read next opens on what it made; failed, the
-			// answers are there to change.
-			m.madeBy.finished = m.outcomeOK
+			// answers are there to change. Finished already, this is a later
+			// command's end, which says nothing of the setup's.
+			if m.madeBy.finished = m.outcomeOK; !m.outcomeOK {
+				m.madeBy = nil
+			}
 		}
 		// What the command changed is not what the views show.
 		return m.readAgain(m.selected)

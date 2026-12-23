@@ -289,6 +289,9 @@ func TestSetupKeepsItsAnswersUntilItIsDone(t *testing.T) {
 	assert.Contains(t, shown(m), "set up demo did not run")
 	land(m, again)
 	assert.Equal(t, viewSetup, m.nav.view)
+	m.Update(handedBackMsg{label: "restart demo"})
+	send(m, inventoryMsg{slot: m.inventory.slot, entries: entries("other"), at: consoleClock})
+	assert.Equal(t, "demo", m.settingUp.fields.product, "nor is another command's end the setup's")
 
 	press(m, "esc")
 	press(m, "enter")
@@ -354,6 +357,11 @@ func TestNextGoesToWhatIsNotAnsweredYet(t *testing.T) {
 	require.Equal(t, "release", m.question().key)
 	send(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	require.Equal(t, "profile", m.question().key, "tab goes on, past what is answered")
+	send(m, back)
+	send(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	require.Equal(t, "Next enter", litOff(m)[0].text, "down scrolls: no key lights Back while a question is typed")
+	send(m, tea.KeyPressMsg{Code: tea.KeyTab})
+	require.Equal(t, "profile", m.question().key)
 	send(m, back)
 	send(m, back)
 	typed(m, "2")
@@ -1018,6 +1026,7 @@ func TestWhatASetupMadeTakesNothingFromTheOperator(t *testing.T) {
 			m.Update(handedBackMsg{label: "set up demo"})
 			// Its list is read late: what came first failed.
 			m.Update(inventoryMsg{slot: m.inventory.slot, err: errors.New("busy"), at: consoleClock})
+			m.Update(handedBackMsg{label: "restart wiki", err: assert.AnError})
 			tc.meanwhile(t, m)
 			acting, input := m.acting, m.nav.input
 			m.readInventory()
