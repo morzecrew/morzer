@@ -27,6 +27,9 @@ type ManagerFound struct {
 	// where this user cannot look. All are told beside an error too.
 	AskedBy, Unread []string
 	Partial         bool
+	// TurnOn is the command that consents, as typed for an installation here: "" with
+	// none to turn it on for, and where one has it on.
+	TurnOn string
 }
 
 // manager is morzer as this console knows it.
@@ -210,10 +213,13 @@ func (m *consoleModel) managerDetail(r row) (title, right string, lines []string
 		return r.label, "", append(lines, "", p.Secondary("The one chosen is kept for the next run."))
 	case checksKey:
 		says, by := m.checksFor()
-		return r.label, "", []string{p.Text(strings.TrimSpace(says + " " + by)), "",
+		lines = []string{p.Text(strings.TrimSpace(says + " " + by)), "",
 			m.fact("Asks", p.Text("GitHub for a newer morzer, once, as this console opens")),
-			m.fact("Set by", p.Text("manager.check, on any installation here")),
-			m.fact("Turn on", p.Text("morzer config set manager.check=true"))}
+			m.fact("Set by", p.Text("manager.check, on any installation here"))}
+		if on := m.manager.asked.TurnOn; on != "" {
+			lines = append(lines, m.fact("Turn on", p.Text(clean(on))))
+		}
+		return r.label, "", lines
 	case pathKey:
 		return r.label, "", []string{p.Text(clean(m.path)), "",
 			m.fact("Runs", p.Text("the commands of this console too")),

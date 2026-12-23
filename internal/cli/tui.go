@@ -252,7 +252,8 @@ func (c *consoleScopes) checkManager(ctx context.Context, asked bool) (tty.Manag
 }
 
 // managerConsent is the installations on this machine with manager.check on, those
-// whose setting cannot be read, and whether there may be others.
+// whose setting cannot be read, and whether there may be others; and with it on
+// nowhere, the command that turns it on, for one whose settings are read if any are.
 func (c *consoleScopes) managerConsent(ctx context.Context) tty.ManagerFound {
 	var found tty.ManagerFound
 	if c.machine.StateFor == nil {
@@ -260,13 +261,19 @@ func (c *consoleScopes) managerConsent(ctx context.Context) tty.ManagerFound {
 	}
 	machine, whole := c.machinePaths(ctx)
 	found.Partial = !whole
+	var off []string
 	for _, paths := range machine {
 		switch inst, err := c.machine.StateFor(paths).LoadInstallation(ctx); {
 		case err != nil:
 			found.Unread = append(found.Unread, paths.Product)
 		case inst.Update.ManagerCheck:
 			found.AskedBy = append(found.AskedBy, paths.Product)
+		default:
+			off = append(off, paths.Product)
 		}
+	}
+	if off = append(off, found.Unread...); len(off) > 0 && len(found.AskedBy) == 0 {
+		found.TurnOn = commandLine(c.scopeArgs()(off[0]), []string{"config", "set", "manager.check=true"})
 	}
 	return found
 }

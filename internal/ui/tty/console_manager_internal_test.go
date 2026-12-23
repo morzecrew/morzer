@@ -54,9 +54,9 @@ type fakeManager struct {
 
 func (f *fakeManager) read(_ context.Context, asked bool) (ManagerFound, error) {
 	f.asked = append(f.asked, asked)
-	found := ManagerFound{Unread: f.unread, Partial: f.partial}
+	found := ManagerFound{Unread: f.unread, Partial: f.partial, TurnOn: "morzer --product=alpha config set manager.check=true"}
 	if f.consent {
-		found.AskedBy = []string{"beta"}
+		found.AskedBy, found.TurnOn = []string{"beta"}, ""
 	}
 	switch {
 	case !asked && !f.consent:
@@ -112,7 +112,11 @@ func TestMorzersPlaceSaysWhatItChecksAndWhereItRuns(t *testing.T) {
 			m := managerConsole(t, nil, tc.check)
 			assert.Equal(t, tc.row, row(m, checksKey))
 			assert.Contains(t, previewText(m), tc.detail)
-			assert.Contains(t, previewText(m), "morzer config set manager.check=true")
+			if tc.check.consent {
+				assert.NotContains(t, previewText(m), "Turn on", "it is on")
+			} else {
+				assert.Contains(t, previewText(m), "morzer --product=alpha config set manager.check=true")
+			}
 			assert.Equal(t, []string{"Check for a newer one  c"}, buttonsOf(m))
 			if name == "not read" {
 				m.goRow(int(viewMorzer), managerKey)

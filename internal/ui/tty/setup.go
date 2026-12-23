@@ -540,10 +540,11 @@ func (m *consoleModel) reviewSetup() tea.Cmd {
 }
 
 // setupMade is the list read after a setup command finished: the console
-// opens on the installation that was not listed before it (p4#7), with its
-// commands, among them what is left to do. Of several new ones, made
-// meanwhile by something else or listed late, the one the answers named.
-// With none new, the selection stays. Where the operator has gone on to something
+// opens on the installation the answers named, or for an import, whose answers
+// name none, the one that was not listed before it (p4#7), with its commands,
+// among them what is left to do. One named and not listed was not made: the
+// setup stays. Of several new after an import none is guessed at, and the
+// selection stays. Where the operator has gone on to something
 // else meanwhile, or changed the answers, that is left as it is, and what was made is
 // among the places.
 func (m *consoleModel) setupMade() tea.Cmd {
@@ -551,6 +552,16 @@ func (m *consoleModel) setupMade() tea.Cmd {
 	m.madeBy = nil
 	if len(m.entries) == 0 {
 		return nil
+	}
+	rows := m.allRows(int(viewOverview))
+	if kind := made.fields.answers().Kind; kind == SetupNew || kind == SetupJoin {
+		named := strings.TrimSpace(made.fields.product)
+		rows = slices.DeleteFunc(rows, func(r row) bool { return r.product != named })
+		if len(rows) == 0 {
+			return nil
+		}
+	} else if rows = slices.DeleteFunc(rows, func(r row) bool { return made.before[r.product] }); len(rows) > 1 {
+		rows = nil
 	}
 	draft := m.settingUp.fields == made.fields
 	if draft {
@@ -562,16 +573,6 @@ func (m *consoleModel) setupMade() tea.Cmd {
 	}
 	outcome, ok := m.outcome, m.outcomeOK
 	var cmds []tea.Cmd
-	rows := slices.DeleteFunc(m.allRows(int(viewOverview)), func(r row) bool { return made.before[r.product] })
-	if kind := made.fields.answers().Kind; kind == SetupNew || kind == SetupJoin {
-		if i := slices.IndexFunc(rows, func(r row) bool { return r.product == strings.TrimSpace(made.fields.product) }); i > 0 {
-			rows[0] = rows[i]
-		}
-	} else if len(rows) > 1 {
-		// An import's answers do not name what it makes: of several
-		// new, none is guessed at.
-		rows = nil
-	}
 	m.setView(viewOverview)
 	if len(rows) > 0 {
 		r := rows[0]
@@ -580,12 +581,10 @@ func (m *consoleModel) setupMade() tea.Cmd {
 		delete(m.nav.filter, int(viewOverview))
 		l := m.nav.list(int(viewOverview))
 		l.key, l.follow = r.key, true
-	}
-	m.outcome, m.outcomeOK = outcome, ok
-	if m.selected != "" {
 		cmds = append(cmds, m.openAct())
 		m.acting.onActions = true
 	}
+	m.outcome, m.outcomeOK = outcome, ok
 	return tea.Batch(cmds...)
 }
 

@@ -242,6 +242,8 @@ func TestAnImportThatMadeOneOfTwoNewInstallationsGuessesNeither(t *testing.T) {
 	m.Update(handedBackMsg{label: "rebuild"})
 	send(m, inventoryMsg{slot: m.inventory.slot, entries: entries("alpha", "wiki", "zeta"), at: consoleClock})
 	assert.Equal(t, "wiki", m.selected)
+	assert.Equal(t, viewOverview, m.nav.view)
+	assert.Nil(t, m.acting, "nor are wiki's commands what is left to do")
 }
 
 // A review closed, or a command that failed, goes back to the question it was opened
@@ -918,6 +920,7 @@ func TestWhatStandsUnderTheQuestions(t *testing.T) {
 		})
 	}
 
+	m = goldenSetup(t)
 	m.settingUp.runtimes[1].Problem = strings.Repeat("podman is not installed ", 6)
 	m.toQuestion("runtime")
 	_, _, lines := m.setupDetail(60)
@@ -989,13 +992,14 @@ func TestAFilterDoesNotMoveTheQuestionEdited(t *testing.T) {
 
 // What a setup made is opened where the operator still is where it left them. Gone on
 // to something else, or with the answers changed since, that stays as it is.
+// The only installation on the machine is still the scope, as one nobody chose is.
 func TestWhatASetupMadeTakesNothingFromTheOperator(t *testing.T) {
 	for name, tc := range map[string]struct {
 		meanwhile func(t *testing.T, m *consoleModel)
 		view      viewKind
 		release   string
 	}{
-		"another place": {func(_ *testing.T, m *consoleModel) { press(m, "1") }, viewOverview, ""},
+		"another place": {func(_ *testing.T, m *consoleModel) { m.jumpTo(viewMorzer) }, viewMorzer, ""},
 		"the commands": {func(t *testing.T, m *consoleModel) {
 			send(m, tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
 			require.Equal(t, sceneCommands, m.scene())
@@ -1006,41 +1010,81 @@ func TestWhatASetupMadeTakesNothingFromTheOperator(t *testing.T) {
 			typed(m, "2")
 		}, viewSetup, "./bundle2"},
 	} {
-		t.Run(name, func(t *testing.T) {
-			m := setupConsole(t, &fakeAct{review: ConsoleReview{Passed: true}}, &fakeSetup{}, nil, "wiki", "blog")
-			land(m, m.openSetup())
-			send(m, enter)
-			typed(m, "./bundle")
-			send(m, enter)
-			typed(m, "demo")
-			for range 4 {
+		for selected, beside := range map[string][]string{"": {"wiki", "blog"}, "demo": nil} {
+			t.Run(name+" beside "+strings.Join(beside, " and "), func(t *testing.T) {
+				m := setupConsole(t, &fakeAct{review: ConsoleReview{Passed: true}}, &fakeSetup{}, nil, beside...)
+				land(m, m.openSetup())
 				send(m, enter)
-			}
-			send(m, right)
-			send(m, enter)
-			press(m, "y")
-			// Read before the command, and landed before how it ended.
-			m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries("wiki", "blog", "other"), at: consoleClock})
-			require.Equal(t, viewSetup, m.nav.view, "the command has not ended")
-			require.Equal(t, "./bundle", m.settingUp.fields.release)
-			m.Update(handedBackMsg{label: "set up demo"})
-			// Its list is read late: what came first failed.
-			m.Update(inventoryMsg{slot: m.inventory.slot, err: errors.New("busy"), at: consoleClock})
-			m.Update(handedBackMsg{label: "restart wiki", err: assert.AnError})
-			tc.meanwhile(t, m)
-			acting, input := m.acting, m.nav.input
-			m.readInventory()
-			m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries("wiki", "blog", "demo"), at: consoleClock})
+				typed(m, "./bundle")
+				send(m, enter)
+				typed(m, "demo")
+				for range 4 {
+					send(m, enter)
+				}
+				send(m, right)
+				send(m, enter)
+				press(m, "y")
+				// Read before the command, and landed before how it ended.
+				m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries(append([]string{"other", "another"}, beside...)...), at: consoleClock})
+				require.Equal(t, viewSetup, m.nav.view, "the command has not ended")
+				require.Equal(t, "./bundle", m.settingUp.fields.release)
+				m.Update(handedBackMsg{label: "set up demo"})
+				// Its list is read late: what came first failed.
+				m.Update(inventoryMsg{slot: m.inventory.slot, err: errors.New("busy"), at: consoleClock})
+				m.Update(handedBackMsg{label: "restart wiki", err: assert.AnError})
+				tc.meanwhile(t, m)
+				acting, input, typing := m.acting, m.nav.input, m.typing()
+				m.readInventory()
+				m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries(append([]string{"demo"}, beside...)...), at: consoleClock})
 
-			assert.Equal(t, tc.view, m.nav.view)
-			assert.Empty(t, m.selected, "nothing chosen for them")
-			assert.Same(t, acting, m.acting)
-			assert.Equal(t, input, m.nav.input)
-			assert.Equal(t, tc.release, m.settingUp.fields.release, "answers changed since are kept, those it was made of are not")
-			assert.Contains(t, columnText(m, paneRail), "demo", "it is among the places")
-			m.readInventory()
-			m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries("wiki", "blog", "demo"), at: consoleClock})
-			assert.Equal(t, tc.view, m.nav.view, "nor at the next read")
+				assert.Equal(t, tc.view, m.nav.view)
+				assert.Equal(t, selected, m.selected, "none of several is chosen for them")
+				assert.Equal(t, typing, m.typing())
+				assert.Same(t, acting, m.acting)
+				assert.Equal(t, input, m.nav.input)
+				assert.Equal(t, tc.release, m.settingUp.fields.release, "answers changed since are kept, those it was made of are not")
+				assert.Contains(t, columnText(m, paneRail), "demo", "it is among the places")
+				m.readInventory()
+				m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries(append([]string{"demo"}, beside...)...), at: consoleClock})
+				assert.Equal(t, tc.view, m.nav.view, "nor at the next read")
+			})
+		}
+	}
+}
+
+// What a new installation's answers name is what the setup made, listed before it, as
+// one a first try left half made is, or among others that are new. Not listed, nothing
+// else is opened for it, and the answers stay.
+func TestASetupOpensTheInstallationItsAnswersName(t *testing.T) {
+	made := func(before, after []string) *consoleModel {
+		m := setupConsole(t, &fakeAct{review: ConsoleReview{Passed: true}}, &fakeSetup{}, nil, before...)
+		land(m, m.openSetup())
+		send(m, enter)
+		typed(m, "./bundle")
+		send(m, enter)
+		typed(m, "demo")
+		for range 4 {
+			send(m, enter)
+		}
+		send(m, right)
+		send(m, enter)
+		press(m, "y")
+		m.Update(handedBackMsg{label: "set up demo"})
+		send(m, inventoryMsg{slot: m.inventory.slot, entries: entries(after...), at: consoleClock})
+		return m
+	}
+	for name, before := range map[string][]string{"among new ones": {"wiki", "blog"}, "listed already": {"demo", "wiki", "blog"}} {
+		t.Run(name, func(t *testing.T) {
+			m := made(before, []string{"another", "blog", "demo", "wiki"})
+			assert.Equal(t, "demo", m.selected)
+			assert.Equal(t, viewOverview, m.nav.view)
+			require.NotNil(t, m.acting, "with its commands")
+			assert.Empty(t, m.settingUp.fields.product, "the setup starts over")
 		})
 	}
+	m := made([]string{"wiki", "blog"}, []string{"another", "blog", "wiki"})
+	assert.Empty(t, m.selected)
+	assert.Equal(t, viewSetup, m.nav.view)
+	assert.Nil(t, m.acting)
+	assert.Equal(t, "demo", m.settingUp.fields.product)
 }

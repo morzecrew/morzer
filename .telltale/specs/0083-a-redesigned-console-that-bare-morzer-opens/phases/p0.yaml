@@ -213,3 +213,19 @@ entries:
   action: decided
   proposal: |-
     ASSUMED: the review names a restore point by what it keeps (its description), and says 'a backup is taken first' only for the pre-update backup.
+- n: 15
+  decision: 59
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-23T17:28:57Z"
+  attempt: 1
+  claim: |-
+    a first try that failed can leave the installation listed, so the second's is not new; and with only another's new, or none, the console opened that one, or the commands of the one chosen before
+  evidence: internal/ui/tty/setup.go:555
+  action: departed
+  proposal: |-
+    ASSUMED: after a setup command's hand-back the console lists the installations again and opens on the one the answers name, listed before it or not; one named and not listed was not made, and the setup stays with its answers. An import's answers name none: it opens on the only one that was not listed before it, and with none or several the selection stays and no commands are opened.
+  options:
+  - |-
+    only one not listed before, as the row has it: opens on another's, or on nothing after a second try
+  lean: the one named

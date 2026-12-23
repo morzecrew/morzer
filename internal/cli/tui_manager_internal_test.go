@@ -90,14 +90,19 @@ func TestTheConsoleAsksForANewerMorzerOnlyWithConsent(t *testing.T) {
 
 	f := &feed{newest: "0.27.0"}
 	c := managerScopes(t, false, f)
+	// Pasted into a shell, it turns it on where the console looked: this root, and one
+	// installation where there are several.
+	turnOn := func(product string) string {
+		return "morzer " + domain.ShellQuote("--root="+c.app.Flags.root) + " --product=" + product + " config set manager.check=true"
+	}
 	found, err := c.checkManager(ctx, false)
 	require.NoError(t, err)
-	assert.Equal(t, tty.ManagerFound{NotAsked: true}, found)
+	assert.Equal(t, tty.ManagerFound{NotAsked: true, TurnOn: turnOn("demo")}, found)
 	assert.Zero(t, f.asked, "GitHub was asked unprompted")
 
 	found, err = c.checkManager(ctx, true)
 	require.NoError(t, err)
-	assert.Equal(t, tty.ManagerFound{Newer: "0.27.0"}, found, "asked, it is still nobody's setting")
+	assert.Equal(t, tty.ManagerFound{Newer: "0.27.0", TurnOn: turnOn("demo")}, found, "asked, it is still nobody's setting")
 	assert.Equal(t, 1, f.asked)
 
 	f = &feed{newest: "0.27.0"}
@@ -117,8 +122,15 @@ func TestTheConsoleAsksForANewerMorzerOnlyWithConsent(t *testing.T) {
 	require.NoError(t, os.WriteFile(domain.PathsUnder(c.app.Flags.root, "demo").InstallationState(), []byte("{"), 0o600))
 	found, err = c.checkManager(ctx, false)
 	require.NoError(t, err)
-	assert.Equal(t, tty.ManagerFound{NotAsked: true, Unread: []string{"demo"}}, found, "a setting not read is not one that is off")
+	assert.Equal(t, tty.ManagerFound{NotAsked: true, Unread: []string{"demo"}, TurnOn: turnOn("demo")}, found, "a setting not read is not one that is off")
 	assert.Zero(t, f.asked)
+	wiki := domain.PathsUnder(c.app.Flags.root, "wiki")
+	require.NoError(t, os.MkdirAll(wiki.EtcDir, 0o750))
+	require.NoError(t, os.WriteFile(filepath.Join(wiki.EtcDir, domain.InstallationFileName), []byte("product: wiki\n"), 0o600))
+	require.NoError(t, state.New(wiki).SaveInstallation(ctx, domain.Installation{Product: "wiki", ID: "inst_wiki"}))
+	found, err = c.checkManager(ctx, false)
+	require.NoError(t, err)
+	assert.Equal(t, turnOn("wiki"), found.TurnOn, "one this user can read, where there is one")
 
 	// What cannot be looked into may be an installation, or none: said, never named.
 	require.NoError(t, os.RemoveAll(filepath.Join(c.app.Flags.root, "etc")))
@@ -368,5 +380,7 @@ func TestADirectoryNotLookedIntoLeavesTheConsentOpen(t *testing.T) {
 	}
 	found, err := c.checkManager(context.Background(), false)
 	require.NoError(t, err)
-	assert.Equal(t, tty.ManagerFound{NotAsked: true, Partial: true}, found)
+	assert.True(t, found.NotAsked)
+	assert.True(t, found.Partial)
+	assert.Empty(t, found.Unread)
 }
