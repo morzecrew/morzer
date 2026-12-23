@@ -27,7 +27,7 @@ func withFileVault(h *harness, on *bool) {
 }
 
 // Every render refuses while FileVault is off, until the setting allows it,
-// which is a journalled downgrade; doctor fails either way.
+// which is a journalled downgrade; doctor fails until then, and warns after.
 func TestFileVaultOffRefusesEveryRenderUntilAllowed(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t)
@@ -56,7 +56,7 @@ func TestFileVaultOffRefusesEveryRenderUntilAllowed(t *testing.T) {
 	require.NoError(t, err)
 	assert.FileExists(t, filepath.Join(h.Paths.SecretsRenderDir(), "db_password"))
 	check = doctorCheck(t, h, "secrets.disk-encryption")
-	assert.Equal(t, events.CheckFail, check.Status, "doctor stopped failing because the setting allows it")
+	assert.Equal(t, events.CheckWarn, check.Status, "what the operator accepted is said, and does not fail doctor")
 	assert.Contains(t, check.Message, "secrets.allow_unencrypted_disk lets secrets render on it")
 	assert.Contains(t, check.Remedy, "treat the age identity and every secret as exposed")
 
@@ -70,6 +70,26 @@ func TestFileVaultOffRefusesEveryRenderUntilAllowed(t *testing.T) {
 		assert.NotContains(t, ephemeral.Remedy, "mount a tmpfs", "a Mac was told to mount a tmpfs")
 		assert.Contains(t, ephemeral.Remedy, "no memory-backed filesystem")
 	}
+}
+
+// A disk whose encryption cannot be read fails doctor, or warns where the setting
+// allows one that is not encrypted.
+func TestDoctorOnADiskItCannotReadTheEncryptionOf(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	h.Deps.DiskEncrypted = func(context.Context) (bool, error) { return false, assert.AnError }
+
+	check := doctorCheck(t, h, "secrets.disk-encryption")
+	assert.Equal(t, events.CheckFail, check.Status)
+	assert.Contains(t, check.Message, "cannot tell whether FileVault is on")
+
+	_, err := setSetting(t, h, false, map[string]string{"secrets.allow_unencrypted_disk": "true"})
+	require.NoError(t, err)
+	check = doctorCheck(t, h, "secrets.disk-encryption")
+	assert.Equal(t, events.CheckWarn, check.Status)
+	assert.Contains(t, check.Message, "cannot tell whether FileVault is on")
+	assert.Contains(t, check.Remedy, "fdesetup status")
 }
 
 // init refuses before it writes anything, so no identity is created on an

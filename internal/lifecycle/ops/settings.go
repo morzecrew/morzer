@@ -379,8 +379,8 @@ var settings = map[string]setting{
 		Description: "render secrets where the disk is checked and found unencrypted: a Mac with FileVault off, or Windows with BitLocker off",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Policy.AllowUnencryptedDisk) },
 		// On, which is the less safe state, so it runs as a journalled
-		// operation (RFC 0055 decision 5), and `doctor` keeps failing
-		// while the disk is unencrypted either way.
+		// operation (RFC 0055 decision 5), and `doctor` warns while the
+		// disk is unencrypted, where it failed.
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
 			v, err := strconv.ParseBool(strings.TrimSpace(raw))
 			if err != nil {

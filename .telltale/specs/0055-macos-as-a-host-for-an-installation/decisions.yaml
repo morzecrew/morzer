@@ -23,7 +23,15 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    Secrets on disk. The lean: they render under `/var/run/<p>/secrets`; `doctor` warns that the platform has no memory-backed filesystem and **fails** when FileVault is off, since the age identity is on that disk too; `init` refuses with FileVault off before it writes the identity, unless `--allow-unencrypted-disk`, which records the setting below; and every render refuses with FileVault off, the check first in the store's `Render` so `apply`, `update`, `secret render` and the restart after a `secret` change all reach it, and a `secret` change runs the same check before it stores the value. The override is the setting `secrets.allow_unencrypted_disk`, not a flag, because the boot job and a scheduled update render with nobody to pass one; setting it is a journaled downgrade. The alternative is a warning alone. A RAM disk is out (§8). Was `OPEN`; ruled by the author 2026-11-11: as recommended.
+    Secrets on disk. The lean: they render under `/var/run/<p>/secrets`; `doctor` warns that the platform has no memory-backed filesystem and **fails** when FileVault is off or cannot be read, since the age identity is on that disk too, and warns instead once the setting below is set; `init` refuses with FileVault off before it writes the identity, unless `--allow-unencrypted-disk`, which records the setting below; and every render refuses with FileVault off, the check first in the store's `Render` so `apply`, `update`, `secret render` and the restart after a `secret` change all reach it, and a `secret` change runs the same check before it stores the value. The override is the setting `secrets.allow_unencrypted_disk`, not a flag, because the boot job and a scheduled update render with nobody to pass one; setting it is a journaled downgrade. The alternative is a warning alone. A RAM disk is out (§8). Was `OPEN`; ruled by the author 2026-11-11: as recommended.
+  history:
+  - at: "2026-12-23T17:57:26Z"
+    field: text
+    was: |-
+      Secrets on disk. The lean: they render under `/var/run/<p>/secrets`; `doctor` warns that the platform has no memory-backed filesystem and **fails** when FileVault is off, since the age identity is on that disk too; `init` refuses with FileVault off before it writes the identity, unless `--allow-unencrypted-disk`, which records the setting below; and every render refuses with FileVault off, the check first in the store's `Render` so `apply`, `update`, `secret render` and the restart after a `secret` change all reach it, and a `secret` change runs the same check before it stores the value. The override is the setting `secrets.allow_unencrypted_disk`, not a flag, because the boot job and a scheduled update render with nobody to pass one; setting it is a journaled downgrade. The alternative is a warning alone. A RAM disk is out (§8). Was `OPEN`; ruled by the author 2026-11-11: as recommended.
+    why: |-
+      the owner, 2026-12-23: once an operator has opted out, a check that always fails hides real problems; Linux already only warns
+    from: p0#8
 - id: 6
   grade: ASSUMED
   text: |-

@@ -23,7 +23,7 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    **BitLocker** (#534). **Lean:** `init` refuses and `doctor` fails unless the volume holding `RunDir` and the age identity is protected, with `--allow-unencrypted-disk` recorded as on a Mac (`init.go:727-737`). Read from `Win32_EncryptableVolume`'s numeric `ProtectionStatus` through PowerShell, since `manage-bde` prints localised text. Rendered secrets rest on disk between boots on Windows (decision 17), which makes the gate matter more than on a Mac. Applies to Windows Home as to Pro: S4 measured BitLocker answering on Home, and setup on both encrypting C: by itself with no key protector, so a stock machine reads `ProtectionStatus` 0 and is refused. `init`'s refusal and `doctor`'s failure name the remedy that works on that volume: `Enable-BitLocker -MountPoint C: -TpmProtector`, `Add-BitLockerKeyProtector -MountPoint C: -RecoveryPasswordProtector` with the password kept elsewhere, then `Resume-BitLocker -MountPoint C:`, with any install media out of the drives, since `Enable-BitLocker` refuses while it is in (0x80310030). A fully encrypted volume with no protector (`ConversionStatus` 1, `ProtectionStatus` 0) is not protected: its key is in the clear on the disk. Was `OPEN`; ruled by the author 2026-12-05: as leaned.
+    **BitLocker** (#534). **Lean:** `init` refuses and `doctor` fails unless the volume holding `RunDir` and the age identity is protected, with `--allow-unencrypted-disk` recorded as on a Mac (`init.go:727-737`); once `secrets.allow_unencrypted_disk` is set, `doctor` warns instead. Read from `Win32_EncryptableVolume`'s numeric `ProtectionStatus` through PowerShell, since `manage-bde` prints localised text. Rendered secrets rest on disk between boots on Windows (decision 17), which makes the gate matter more than on a Mac. Applies to Windows Home as to Pro: S4 measured BitLocker answering on Home, and setup on both encrypting C: by itself with no key protector, so a stock machine reads `ProtectionStatus` 0 and is refused. `init`'s refusal and `doctor`'s failure name the remedy that works on that volume: `Enable-BitLocker -MountPoint C: -TpmProtector`, `Add-BitLockerKeyProtector -MountPoint C: -RecoveryPasswordProtector` with the password kept elsewhere, then `Resume-BitLocker -MountPoint C:`, with any install media out of the drives, since `Enable-BitLocker` refuses while it is in (0x80310030). A fully encrypted volume with no protector (`ConversionStatus` 1, `ProtectionStatus` 0) is not protected: its key is in the clear on the disk. Was `OPEN`; ruled by the author 2026-12-05: as leaned.
   history:
   - at: "2026-12-16T16:53:21Z"
     field: text
@@ -32,6 +32,13 @@ decisions:
     why: |-
       the owner, 2026-12-16: S4 measured BitLocker on Windows 11 Home, and a stock Home or Pro left with no key protector; the gate stays as decided, and the refusal names the commands that make the volume protected
     from: p0#15
+  - at: "2026-12-23T17:57:26Z"
+    field: text
+    was: |-
+      **BitLocker** (#534). **Lean:** `init` refuses and `doctor` fails unless the volume holding `RunDir` and the age identity is protected, with `--allow-unencrypted-disk` recorded as on a Mac (`init.go:727-737`). Read from `Win32_EncryptableVolume`'s numeric `ProtectionStatus` through PowerShell, since `manage-bde` prints localised text. Rendered secrets rest on disk between boots on Windows (decision 17), which makes the gate matter more than on a Mac. Applies to Windows Home as to Pro: S4 measured BitLocker answering on Home, and setup on both encrypting C: by itself with no key protector, so a stock machine reads `ProtectionStatus` 0 and is refused. `init`'s refusal and `doctor`'s failure name the remedy that works on that volume: `Enable-BitLocker -MountPoint C: -TpmProtector`, `Add-BitLockerKeyProtector -MountPoint C: -RecoveryPasswordProtector` with the password kept elsewhere, then `Resume-BitLocker -MountPoint C:`, with any install media out of the drives, since `Enable-BitLocker` refuses while it is in (0x80310030). A fully encrypted volume with no protector (`ConversionStatus` 1, `ProtectionStatus` 0) is not protected: its key is in the clear on the disk. Was `OPEN`; ruled by the author 2026-12-05: as leaned.
+    why: |-
+      the owner, 2026-12-23: once an operator has opted out, a check that always fails hides real problems; Linux already only warns
+    from: p0#48
 - id: 6
   grade: ASSUMED
   text: |-
