@@ -33,7 +33,9 @@ const (
 type logView struct {
 	kind             logKind
 	product, service string
-	scroll           int
+	// run is the command a run's log is of: another may take its place.
+	run    *running
+	scroll int
 	// end keeps the last line in sight as lines are added, until it is
 	// scrolled away from.
 	end bool
@@ -106,8 +108,11 @@ func (m *consoleModel) logText(width int) (title, right string, lines []string) 
 	}
 	switch v.kind {
 	case logRun:
-		title = "What " + clean(m.run.action.Label) + " printed"
-		text(m.run.log.all())
+		title = "What " + clean(v.run.action.Label) + " printed"
+		if v.run.product != m.selected && v.run.product != "" {
+			title += " in " + clean(v.run.product)
+		}
+		text(v.run.log.all())
 	case logDryRun:
 		title = "The dry run, as printed"
 		text(strings.Split(strings.TrimRight(m.acting.review.Plan, "\n"), "\n"))
@@ -168,7 +173,7 @@ func wrapped(lines []string, width int) []string {
 func (m *consoleModel) logCopy() string {
 	switch v := m.nav.log; v.kind {
 	case logRun:
-		return strings.Join(m.run.log.all(), "\n")
+		return strings.Join(v.run.log.all(), "\n")
 	case logDryRun:
 		return m.acting.review.Plan
 	case logService:

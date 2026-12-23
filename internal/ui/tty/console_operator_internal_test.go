@@ -164,11 +164,17 @@ func TestARoundOfChecksTakesNothingFromTheOperator(t *testing.T) {
 		f := &fakeAct{}
 		m := roundConsole(t, f)
 		m.jumpTo(viewRun)
+		emit(t, m, opStarted, event(events.Event{Kind: events.KindStepOutput, StepID: "take", Message: "alpha has none newer"}))
 		hit(m, "l")
-		require.Equal(t, sceneLog, m.scene())
+		require.Contains(t, shown(m), "alpha has none newer")
 		nextOfRound(t, m)
 		offered(t, m, f)
-		assert.Equal(t, sceneLog, m.scene())
+		require.Equal(t, "beta", m.run.product)
+		assert.Contains(t, shown(m), "alpha has none newer", "it is of the check it was opened from")
+		assert.Contains(t, shown(m), "printed in alpha")
+		assert.Contains(t, fmt.Sprint(hit(m, "y")()), "alpha has none newer")
+		hit(m, "esc", "l")
+		assert.NotContains(t, shown(m), "alpha has none newer", "opened again it is beta's")
 	})
 }
 
