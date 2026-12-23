@@ -113,3 +113,18 @@ entries:
   - |-
     ask Wait or Leave it running, as q does: the new console cannot show the command it left
   lean: wait for it
+- n: 8
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T00:10:12Z"
+  attempt: 1
+  claim: |-
+    the light was a place among the row's buttons, so a read that took a row or a button away left it on another's, which Enter then pressed
+  evidence: internal/ui/tty/focus.go:557-577
+  action: departed
+  proposal: |-
+    ASSUMED: a read never moves the light to another button: it stays on its own wherever that goes, and where the row or the button is gone it goes back to the list.
+  options:
+  - "keep its place: Enter opens the review of a command nobody chose"
+  lean: back to the list
