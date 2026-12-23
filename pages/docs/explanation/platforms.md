@@ -18,8 +18,8 @@ which [native services](#native-services) covers.
 
     A manager release ships a macOS archive only when its acceptance run has
     passed on a Mac with Docker Desktop. 0.18.0 was the first, and each
-    release that ships one has passed on macOS 27.2.1: 0.28.0 with Docker
-    Desktop 4.103.0, and those before it with 4.44.1. `doctor` warns on a
+    release that ships one has passed on macOS 27.2.1: 0.28.0 and 0.29.0 with
+    Docker Desktop 4.103.0, and those before them with 4.44.1. `doctor` warns on a
     Docker Desktop release the latest run did not pass on. For a release without a macOS archive, `install.sh` on a Mac
     says the release publishes no `darwin/arm64` archive.
 
