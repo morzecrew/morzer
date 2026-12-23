@@ -164,6 +164,7 @@ func TestAnotherInstallationUnderTheSameNameDropsWhatWasRead(t *testing.T) {
 	require.Contains(t, shown(m), "old-target")
 
 	// The status is read on every tick whichever tab is shown.
+	require.NotNil(t, m.readPanel(panelStatus))
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_new"}, nil)
 	assert.NotContains(t, shown(m), "old-target", "the sync read belonged to the installation that was removed")
 	_, kept := m.panels[panelKey{"demo", panelSync}]

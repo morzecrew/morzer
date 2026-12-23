@@ -222,8 +222,10 @@ type observation struct {
 	// service is whose log it is of, "" for every service's.
 	service string
 	// from is the installation its product was when it was asked for, or was
-	// first said to be since.
-	from string
+	// first said to be since, and names how many times one had been named by
+	// then.
+	from  string
+	names int
 }
 
 type panelKey struct {
@@ -231,11 +233,11 @@ type panelKey struct {
 	panel   panelKind
 }
 
-// perInstallation is a machine read: one answer, or one error, for each
-// installation the inventory listed when it was asked.
 // logTail is the end of the log of a service, or of every service.
 type logTail struct{ text string }
 
+// perInstallation is a machine read: one answer, or one error, for each
+// installation the inventory listed when it was asked.
 type perInstallation[T any] struct {
 	values map[string]T
 	errs   map[string]error
@@ -319,10 +321,10 @@ type consoleModel struct {
 
 	panels map[panelKey]*observation
 	// ids is the installation each product is, by the newest read to say so,
-	// and said what each kind of read last said of it: one that is behind
-	// the others says nothing new when it catches up.
-	ids  map[string]string
-	said map[panelKey]string
+	// named the count of names it was given at, and names that count.
+	ids   map[string]string
+	named map[string]int
+	names int
 	// slots are the reads counted against the four, by number. A read
 	// leaves when it returns, or when it outlives its deadline by
 	// consoleGrace (RFC 0073 decision 23).
@@ -401,7 +403,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		panels:    map[panelKey]*observation{},
 		slots:     map[int]bool{},
 		ids:       map[string]string{},
-		said:      map[panelKey]string{},
+		named:     map[string]int{},
 		nav:       newNavigation(),
 	}
 	m.startTheme(opts.LoadTheme)
@@ -435,7 +437,7 @@ func (m *consoleModel) start(o *observation, bound time.Duration, read func(slot
 	m.nextSlot++
 	slot := m.nextSlot
 	m.slots[slot] = true
-	o.pending, o.tried, o.slot, o.bound, o.asked = true, m.now(), slot, bound, m.handovers
+	o.pending, o.tried, o.slot, o.bound, o.asked, o.names = true, m.now(), slot, bound, m.handovers, m.names
 	return tea.Batch(
 		func() tea.Msg { return read(slot) },
 		tea.Tick(bound+consoleGrace, func(time.Time) tea.Msg { return slotExpiredMsg(slot) }),
@@ -477,7 +479,7 @@ func (m *consoleModel) readPanelOf(product string, kind panelKind, ctx context.C
 	}
 	k := panelKey{product, kind}
 	gen, reads, service := m.gen, m.reads, ""
-	if v := m.nav.log; v != nil && v.kind == logService && v.product == product {
+	if v := m.nav.log; v != nil && v.kind == logService && kind == panelLogs && v.product == product {
 		service = v.service
 	}
 	if o := m.observation(k); !o.pending {
@@ -877,15 +879,15 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		switch read := msg.value.(type) {
 		case ops.Status:
-			m.named(msg.key.panel, msg.key.product, read.InstallationID)
+			m.name(o, msg.key.product, read.InstallationID)
 			o = m.observation(msg.key)
 		case perInstallation[ops.Status]:
 			for product, s := range read.values {
-				m.named(msg.key.panel, product, s.InstallationID)
+				m.name(o, product, s.InstallationID)
 			}
 		case perInstallation[ops.Summary]:
 			for product, s := range read.values {
-				m.named(msg.key.panel, product, s.InstallationID)
+				m.name(o, product, s.InstallationID)
 			}
 		}
 		if read, ok := msg.value.(interface{ over(any) any }); ok {
@@ -903,20 +905,17 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// named takes the installation a kind of read says product is. Where it says another
-// than it did, and no other read has said so yet, the one before was removed and
-// another initialised under its name: what was read of it goes.
-func (m *consoleModel) named(by panelKind, product, id string) {
-	read := panelKey{product, by}
-	if id == "" || m.said[read] == id {
-		return
-	}
-	m.said[read] = id
+// name takes the installation a read says product is. Another than it was, the one
+// before was removed and this one initialised under its name: what was read of it goes.
+// A read asked for before the last was named may be of the one before that, and names
+// nothing.
+func (m *consoleModel) name(read *observation, product, id string) {
 	before := m.ids[product]
-	if before == id {
+	if id == "" || id == before || read.names < m.named[product] {
 		return
 	}
-	m.ids[product] = id
+	m.names++
+	m.ids[product], m.named[product] = id, m.names
 	for k, o := range m.panels {
 		switch {
 		case k.product != product:

@@ -16,6 +16,7 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // The scenes of spec 0086 rows 13 to 21, beside what each test file has of them.
@@ -750,10 +751,8 @@ func TestAReportOfAReplacedInstallationIsDropped(t *testing.T) {
 			assert.Nil(t, o().value, "the old one's")
 			require.True(t, o().pending, "asked for again")
 			answer(m, tc.kind, tc.value, nil)
-			tc.later(m, "inst_1")
-			assert.NotNil(t, o().value, "one behind says nothing new")
 			tc.later(m, "inst_2")
-			assert.NotNil(t, o().value, "nor does it as it catches up")
+			assert.NotNil(t, o().value, "the others say so later, which is nothing new")
 			tc.first(m, "")
 			assert.NotNil(t, o().value, "nor one that could not tell")
 
@@ -809,4 +808,61 @@ func TestALogOpenedOnASmallTerminalIsReadOnceItGrows(t *testing.T) {
 	assert.NotContains(t, shown(m), "db has no container")
 	m.Update(consoleTickMsg(consoleClock))
 	assert.True(t, m.peek(panelKey{"demo", panelLogs}).pending)
+}
+
+// A read asked for before an installation was known to be replaced lands after, and
+// does not bring the one before back, whether or not its kind had said anything yet.
+func TestALateReadDoesNotUndoAReplacement(t *testing.T) {
+	for _, said := range []bool{false, true} {
+		t.Run(fmt.Sprintf("said before: %v", said), func(t *testing.T) {
+			m := newTestConsole(t, 170, 30, nil)
+			listed(m, entries("alpha", "beta"), nil)
+			summary := func(id string) {
+				m.readMachine(panelSummaries)
+				machine(m, panelSummaries, map[string]ops.Summary{"beta": {InstallationID: id}}, nil)
+			}
+			statuses := func(id string) {
+				machine(m, panelAllStatus, map[string]ops.Status{"beta": {Product: "beta", InstallationID: id}}, nil)
+			}
+			summary("inst_1")
+			if said {
+				m.readMachine(panelAllStatus)
+				statuses("inst_1")
+			}
+			m.readMachine(panelAllStatus)
+			summary("inst_2")
+			m.readServiceLog("beta", "web")
+			k := panelKey{"beta", panelLogs}
+			m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{text: "the new one's"}, at: consoleClock})
+			m.checks = map[string]checked{"beta": {id: "inst_2"}}
+
+			statuses("inst_1")
+			assert.Contains(t, shown(m), "the new one's")
+			_, ok := m.checkOf("beta")
+			assert.True(t, ok, "nor is what its check found forgotten")
+			assert.Equal(t, "inst_2", m.ids["beta"])
+		})
+	}
+}
+
+// A service's log open, or closed again, takes nothing from what else was read.
+func TestALogLeavesTheOtherReadsTheirs(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{svcUp}}, nil)
+	m.key("2")
+	status := func() any { return m.peek(panelKey{"demo", panelStatus}).value }
+	later := func() {
+		m.now = func() time.Time { return consoleClock.Add(time.Minute) }
+		m.peek(panelKey{"demo", panelStatus}).pending = false
+		clear(m.slots)
+		m.Update(consoleTickMsg(consoleClock))
+		require.True(t, m.peek(panelKey{"demo", panelStatus}).pending, "read again")
+	}
+	m.readServiceLog("demo", "web")
+	later()
+	assert.NotNil(t, status(), "with it open")
+	m.closeLog()
+	later()
+	assert.NotNil(t, status(), "and closed")
 }

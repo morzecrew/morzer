@@ -367,10 +367,10 @@ func TestAReplacedInstallationIsNotChecked(t *testing.T) {
 	ended(t, m, `{"ok":true,"data":{"installed":"1.2.0","latest":"1.3.0","available":true}}`, nil)
 	_, found := m.newestFound("demo")
 	require.True(t, found)
-	m.named(panelStatus, "demo", "inst_demo")
+	m.name(&observation{names: m.names}, "demo", "inst_demo")
 	_, found = m.newestFound("demo")
 	assert.True(t, found, "the same installation keeps it")
-	m.named(panelStatus, "demo", "inst_other")
+	m.name(&observation{names: m.names}, "demo", "inst_other")
 	_, checked := m.checks["demo"]
 	assert.False(t, checked)
 }
@@ -483,7 +483,7 @@ func TestACheckBelongsToTheInstallationItChecked(t *testing.T) {
 		m := demoReleases(t, &fakeAct{actions: []ConsoleAction{checkAct}})
 		landRun(m, m.key("c"))
 		require.NotNil(t, m.run)
-		m.named(panelStatus, "demo", "inst_other")
+		m.name(&observation{names: m.names}, "demo", "inst_other")
 		ended(t, m, `{"ok":true,"data":{"installed":"1.2.0","latest":"1.3.0","available":true}}`, nil)
 		_, found := m.newestFound("demo")
 		assert.False(t, found, "inst_demo's find is not inst_other's")
