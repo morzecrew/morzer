@@ -171,7 +171,8 @@ func (m *consoleModel) hintsNow(say func(keys, what string)) {
 func (m *consoleModel) detailLonger() bool {
 	lay := m.layout()
 	// Without the places, Enter opens the whole detail, but on a command.
-	return (m.placesFit() || m.scene() == sceneCommands) && lay.list.w > 0 && lay.detail.w > 0 && m.drawDetail(lay.detail).more
+	return (m.placesFit() || m.scene() == sceneCommands) && lay.list.w > 0 && lay.detail.w > 0 &&
+		*m.textAt() < m.drawDetail(lay.detail).last
 }
 
 // hints is the last row: the keys that work now and their verbs, from the same

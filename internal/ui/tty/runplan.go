@@ -101,6 +101,10 @@ func (m *consoleModel) runPlan() planList {
 	place, ok := phases(r.plan)
 	pl := planList{groups: planGroups(ok)}
 	now := m.now()
+	if r.ended {
+		// One its stream never ended took no longer than the run.
+		now = r.endedAt
+	}
 	add := func(g int, st planStep, v *stepView) {
 		st.progress = -1
 		st.last, st.timed = m.stepTook(r.product, opTypeOf(r.action.Args), r.action.Service, st.id)

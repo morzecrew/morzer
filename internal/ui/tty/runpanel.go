@@ -558,9 +558,11 @@ func (m *consoleModel) openRun() tea.Cmd {
 // closeRun takes an ended run's place away, and goes back to where it was started.
 func (m *consoleModel) closeRun() tea.Cmd {
 	to := m.run.from
-	if !slices.Contains(m.products(), to.product) {
-		// Every installation's, or its installation went meanwhile.
-		to.product = m.selected
+	if to.product != "" && !slices.Contains(m.products(), to.product) {
+		// Its installation went meanwhile.
+		if to.product = m.selected; !scopeless(to.view) && !slices.Contains(tabsOf(to.product), to.view) {
+			to.view = viewOverview
+		}
 	}
 	m.run = nil
 	m.setView(viewOverview)

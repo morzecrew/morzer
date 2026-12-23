@@ -637,7 +637,11 @@ func keepOnScreen(offset, i, rows int) int {
 }
 
 func (m *consoleModel) scrollPreview(step int) {
-	last := max(0, len(m.detailText(m.textWidth()))-m.paneRows(panePreview))
+	r := m.layout().detail
+	if r.w == 0 {
+		return // not drawn
+	}
+	last := m.drawDetail(r).last
 	// From where it is drawn: a search hit near the end is past the last
 	// offset, which the drawing clamps to.
 	at := m.textAt()

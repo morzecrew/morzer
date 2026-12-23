@@ -458,9 +458,9 @@ func TestACommandIsReadWholeAtEverySize(t *testing.T) {
 			}
 			assert.Contains(t, shown(m), "--the-end", "%v by %s", size, by)
 			assert.NotContains(t, stripped(m.hints()), "ctrl+d", "%v: at its end", size)
-			end := *m.textAt()
+			end := shown(m)
 			m.key("ctrl+u")
-			assert.Equal(t, end-1, *m.textAt())
+			assert.NotEqual(t, end, shown(m), "%v: the first key back moves it", size)
 			m.key("backspace")
 			assert.Zero(t, *m.textAt(), "what is typed starts at its start")
 		}
@@ -492,10 +492,43 @@ func TestAnotherCommandsDetailStartsAtItsStart(t *testing.T) {
 func TestMorzersOwnRunGoesBackToItsPlace(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
 	m.setup = (&fakeSetup{}).setup()
-	m.run.from = place{view: viewMorzer}
+	m.run.from = place{product: "demo", view: viewMorzer}
 	listed(m, nil, nil)
 	ended(t, m, `{"ok":true}`, nil)
 	press(m, "esc")
 	assert.Equal(t, viewMorzer, m.nav.view)
 	assert.Nil(t, m.settingUp)
+}
+
+// Closing goes back to every installation's scope where the run was started from
+// it, whatever was opened meanwhile, and never to a view the scope has not.
+func TestClosingARunGoesBackToItsScope(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	listed(m, entries("alpha", "demo"), nil)
+	require.Equal(t, "demo", m.selected)
+	m.run.from = place{view: viewActivity}
+	ended(t, m, `{"ok":true}`, nil)
+	press(m, "esc")
+	assert.Empty(t, m.selected)
+	assert.Equal(t, viewActivity, m.nav.view)
+
+	m, _ = runningConsole(t, backupPlan)
+	m.run.from = place{product: "demo", view: viewFleet}
+	listed(m, entries("alpha", "beta"), nil)
+	ended(t, m, `{"ok":true}`, nil)
+	press(m, "esc")
+	assert.Empty(t, m.selected)
+	assert.Equal(t, viewOverview, m.nav.view, "every installation's has no Fleet")
+}
+
+// A step its stream never ended took until the run did, and no longer.
+func TestAnEndedRunsClockStops(t *testing.T) {
+	m := updateReviewed(t)
+	press(m, "y")
+	updateTo(t, m, "start-services")
+	m.now = func() time.Time { return consoleClock.Add(3 * time.Second) }
+	ended(t, m, "", errors.New("signal: killed"))
+	m.now = func() time.Time { return consoleClock.Add(time.Hour) }
+	assert.Regexp(t, `✗  Start services +3 s`, columnText(m, paneTable))
+	assert.NotContains(t, shown(m), "1 h")
 }
