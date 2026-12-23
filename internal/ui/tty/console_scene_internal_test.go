@@ -3,6 +3,7 @@ package tty
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -75,32 +76,34 @@ func updateTo(t *testing.T, m *consoleModel, at string) {
 // on the row the review drew it on.
 func TestEachStepKeepsItsRowFromReviewToEnd(t *testing.T) {
 	for _, size := range [][2]int{{170, 40}, {120, 60}} {
-		m := updateReviewed(t)
-		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		rows := func() []int {
-			var out []int
-			for _, s := range updateSteps {
-				if s.WillRun {
-					out = append(out, lineIndex(t, columnText(m, paneTable), s.Description))
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m := updateReviewed(t)
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			rows := func() []int {
+				var out []int
+				for _, s := range updateSteps {
+					if s.WillRun {
+						out = append(out, lineIndex(t, columnText(m, paneTable), s.Description))
+					}
 				}
+				return out
 			}
-			return out
-		}
-		reviewed := rows()
-		press(m, "y")
-		assert.Equal(t, reviewed, rows(), "as it starts")
-		updateTo(t, m, "stage-release")
-		assert.Equal(t, reviewed, rows(), "as it goes")
-		emit(t, m, event(events.Event{Kind: events.KindStepOutput, StepID: "stage-release", Message: "copying"}),
-			event(events.Event{Kind: events.KindStepProgress, OpID: "op_1", StepID: "stage-release", Detail: "40 of 90 MB"}))
-		assert.Equal(t, reviewed, rows(), "with what a step says")
-		assert.Contains(t, columnText(m, panePreview), "40 of 90 MB")
-		emit(t, m, finished("stage-release", time.Second, &domain.Error{Message: "the disk is full"}),
-			undone("preflight"))
-		ended(t, m, `{"ok":false,"error":{"message":"the update failed"}}`, errors.New("exit status 1"))
-		assert.Equal(t, reviewed, rows(), "and at its end")
-		assert.Contains(t, shown(m), "the disk is full", "the step's own error, in the detail")
-		assert.Regexp(t, `Put back +what 1 step had changed`, shown(m))
+			reviewed := rows()
+			press(m, "y")
+			assert.Equal(t, reviewed, rows(), "as it starts")
+			updateTo(t, m, "stage-release")
+			assert.Equal(t, reviewed, rows(), "as it goes")
+			emit(t, m, event(events.Event{Kind: events.KindStepOutput, StepID: "stage-release", Message: "copying"}),
+				event(events.Event{Kind: events.KindStepProgress, OpID: "op_1", StepID: "stage-release", Detail: "40 of 90 MB"}))
+			assert.Equal(t, reviewed, rows(), "with what a step says")
+			assert.Contains(t, columnText(m, panePreview), "40 of 90 MB")
+			emit(t, m, finished("stage-release", time.Second, &domain.Error{Message: "the disk is full"}),
+				undone("preflight"))
+			ended(t, m, `{"ok":false,"error":{"message":"the update failed"}}`, errors.New("exit status 1"))
+			assert.Equal(t, reviewed, rows(), "and at its end")
+			assert.Contains(t, shown(m), "the disk is full", "the step's own error, in the detail")
+			assert.Regexp(t, `Put back +what 1 step had changed`, shown(m))
+		})
 	}
 }
 
@@ -116,20 +119,22 @@ func TestAPlannedStepThatIsSkippedSaysSo(t *testing.T) {
 // The field a restore asks for is drawn at every size, with what to type in it.
 func TestARestoresFieldIsAlwaysDrawn(t *testing.T) {
 	for _, size := range [][2]int{{170, 24}, {150, 20}, {149, 24}, {120, 24}, {110, 20}, {110, 16}, {100, 24}, {80, 24}, {60, 16}} {
-		m := demoBackups(t, &fakeAct{actions: []ConsoleAction{restoreAct}})
-		drain(m, m.key("e"))
-		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		presses(m, "i", "n", "s", "t")
-		screen := shown(m)
-		assert.Contains(t, screen, "[inst"+m.g().input, "%v", size)
-		assert.Contains(t, screen, "inst_demo", "%v", size)
-		assert.NotContains(t, screen, "more line", "%v: no key scrolls a question", size)
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m := demoBackups(t, &fakeAct{actions: []ConsoleAction{restoreAct}})
+			drain(m, m.key("e"))
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			presses(m, "i", "n", "s", "t")
+			screen := shown(m)
+			assert.Contains(t, screen, "[inst"+m.g().input, "%v", size)
+			assert.Contains(t, screen, "inst_demo", "%v", size)
+			assert.NotContains(t, screen, "more line", "%v: no key scrolls a question", size)
 
-		m, _ = runningConsole(t, backupPlan)
-		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		press(m, "q")
-		assert.Contains(t, shown(m), "ended.", "%v: whether to quit, whole", size)
-		assert.NotContains(t, shown(m), "more line", "%v", size)
+			m, _ = runningConsole(t, backupPlan)
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			press(m, "q")
+			assert.Contains(t, shown(m), "ended.", "%v: whether to quit, whole", size)
+			assert.NotContains(t, shown(m), "more line", "%v", size)
+		})
 	}
 }
 
@@ -425,12 +430,14 @@ func TestALogOfAReplacedInstallationIsReadAgain(t *testing.T) {
 // With nothing typed the arrows still reach Cancel, and Enter there cancels.
 func TestAnEmptyFieldsCancelIsReached(t *testing.T) {
 	for _, k := range []string{"tab", "right", "left"} {
-		m := demoBackups(t, &fakeAct{actions: []ConsoleAction{restoreAct}})
-		drain(m, m.key("e"))
-		press(m, "enter")
-		require.Equal(t, sceneField, m.scene(), "Enter reviews nothing")
-		presses(m, k, "enter")
-		assert.Equal(t, sceneNone, m.scene(), k)
+		t.Run(k, func(t *testing.T) {
+			m := demoBackups(t, &fakeAct{actions: []ConsoleAction{restoreAct}})
+			drain(m, m.key("e"))
+			press(m, "enter")
+			require.Equal(t, sceneField, m.scene(), "Enter reviews nothing")
+			presses(m, k, "enter")
+			assert.Equal(t, sceneNone, m.scene(), k)
+		})
 	}
 }
 
@@ -441,28 +448,30 @@ func TestACommandIsReadWholeAtEverySize(t *testing.T) {
 		Does: "restarts " + strings.Repeat("a-service, ", 200) + "in turn", Line: "morzer --product=demo restart --the-end"}
 	for _, size := range [][2]int{{170, 24}, {120, 24}, {110, 20}, {100, 24}, {80, 24}, {60, 20}, {60, 16}} {
 		for _, by := range []string{"ctrl+d", "wheel"} {
-			m := overviewWith(t, &fakeAct{actions: []ConsoleAction{long, backup}}, demoStatus())
-			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-			drain(m, m.key("ctrl+p"))
-			typed(m, "every service")
-			require.Contains(t, shown(m), "more line", "%v", size)
-			assert.Contains(t, stripped(m.hints()), "ctrl+d scroll", "%v", size)
-			at := m.layout().detail
-			for range 80 {
-				if by == "wheel" {
-					wheel(m, at.x+2, at.y+2, tea.MouseWheelDown)
-				} else {
-					m.key("ctrl+d")
+			t.Run(fmt.Sprintf("%dx%d by %s", size[0], size[1], by), func(t *testing.T) {
+				m := overviewWith(t, &fakeAct{actions: []ConsoleAction{long, backup}}, demoStatus())
+				m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+				drain(m, m.key("ctrl+p"))
+				typed(m, "every service")
+				require.Contains(t, shown(m), "more line", "%v", size)
+				assert.Contains(t, stripped(m.hints()), "ctrl+d scroll", "%v", size)
+				at := m.layout().detail
+				for range 80 {
+					if by == "wheel" {
+						wheel(m, at.x+2, at.y+2, tea.MouseWheelDown)
+					} else {
+						m.key("ctrl+d")
+					}
+					shown(m)
 				}
-				shown(m)
-			}
-			assert.Contains(t, shown(m), "--the-end", "%v by %s", size, by)
-			assert.NotContains(t, stripped(m.hints()), "ctrl+d", "%v: at its end", size)
-			end := shown(m)
-			m.key("ctrl+u")
-			assert.NotEqual(t, end, shown(m), "%v: the first key back moves it", size)
-			m.key("backspace")
-			assert.Zero(t, *m.textAt(), "what is typed starts at its start")
+				assert.Contains(t, shown(m), "--the-end", "%v by %s", size, by)
+				assert.NotContains(t, stripped(m.hints()), "ctrl+d", "%v: at its end", size)
+				end := shown(m)
+				m.key("ctrl+u")
+				assert.NotEqual(t, end, shown(m), "%v: the first key back moves it", size)
+				m.key("backspace")
+				assert.Zero(t, *m.textAt(), "what is typed starts at its start")
+			})
 		}
 	}
 }
@@ -479,10 +488,12 @@ func TestAnotherCommandsDetailStartsAtItsStart(t *testing.T) {
 		"a key":     func() { m.key("down") },
 		"the wheel": func() { wheel(m, list.x+2, list.y+4, tea.MouseWheelDown) },
 	} {
-		m.acting.cursor, m.acting.text = 0, 3
-		move()
-		require.Equal(t, 1, m.acting.cursor, name)
-		assert.Zero(t, m.acting.text, name)
+		t.Run(name, func(t *testing.T) {
+			m.acting.cursor, m.acting.text = 0, 3
+			move()
+			require.Equal(t, 1, m.acting.cursor)
+			assert.Zero(t, m.acting.text)
+		})
 	}
 	assert.Contains(t, stripped(m.hints()), "tab copy the command")
 }
@@ -531,4 +542,107 @@ func TestAnEndedRunsClockStops(t *testing.T) {
 	m.now = func() time.Time { return consoleClock.Add(time.Hour) }
 	assert.Regexp(t, `✗  Start services +3 s`, columnText(m, paneTable))
 	assert.NotContains(t, shown(m), "1 h")
+}
+
+// With every installation the scope, one replaced by another of its name is seen
+// in the reads of them all: a log still out is the one before's, and is read again.
+func TestALogOfAnotherInstallationReplacedIsReadAgain(t *testing.T) {
+	for name, land := range map[string]func(m *consoleModel, id string){
+		"a summary": func(m *consoleModel, id string) {
+			m.readMachine(panelSummaries)
+			machine(m, panelSummaries, map[string]ops.Summary{"beta": {InstallationID: id}}, nil)
+		},
+		"a status": func(m *consoleModel, id string) {
+			m.readMachine(panelAllStatus)
+			machine(m, panelAllStatus, map[string]ops.Status{"beta": {Product: "beta", InstallationID: id}}, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newTestConsole(t, 170, 30, nil)
+			listed(m, entries("alpha", "beta"), nil)
+			land(m, "inst_1")
+			k := panelKey{"beta", panelLogs}
+			arrive := func(text string) tea.Cmd {
+				_, cmd := m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{service: "web", text: text}, at: consoleClock})
+				return cmd
+			}
+			m.readServiceLog("beta", "web")
+			land(m, "inst_1")
+			arrive("the first's")
+			assert.Contains(t, shown(m), "the first's", "the same installation still")
+
+			m.requestOf("beta", panelLogs)
+			land(m, "inst_2")
+			m.requestOf("beta", panelLogs) // refused: the first is still out
+			require.NotNil(t, arrive("the old one's"), "asked again")
+			assert.NotContains(t, shown(m), "the old one's")
+			arrive("the new one's")
+			assert.Contains(t, shown(m), "the new one's", "and once")
+		})
+	}
+}
+
+// A log whose read was refused, on a terminal too small to draw it, is read once
+// it is not.
+func TestALogRefusedOnASmallTerminalIsReadOnceItGrows(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("demo"), nil)
+	m.readServiceLog("demo", "web")
+	k := panelKey{"demo", panelLogs}
+	m.handovers++ // a command handed the terminal meanwhile: what was read is dropped
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
+	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{service: "web", text: "stale"}, at: consoleClock})
+	m.Update(consoleTickMsg(consoleClock))
+	require.False(t, m.peek(k).pending, "too small to read for")
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 30})
+	m.Update(consoleTickMsg(consoleClock))
+	require.True(t, m.peek(k).pending)
+	answer(m, panelLogs, logTail{service: "web", text: "ready"}, nil)
+	assert.Contains(t, shown(m), "ready")
+	m.Update(consoleTickMsg(consoleClock))
+	assert.False(t, m.peek(k).pending, "read once: r reads it again")
+
+	m.readServiceLog("demo", "db")
+	answer(m, panelLogs, nil, errors.New("db has no container"))
+	m.Update(consoleTickMsg(consoleClock))
+	assert.False(t, m.peek(k).pending, "one that failed says so, and is left to r")
+
+	m.openLog(logView{kind: logDoctor, product: "demo"})
+	delete(m.panels, k)
+	m.Update(consoleTickMsg(consoleClock))
+	assert.NotContains(t, m.panels, k, "doctor's report is not a service's log")
+}
+
+// The log shown names its service for its own installation's reads alone.
+func TestALogsServiceIsItsInstallationsOwn(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	m.selected = "alpha"
+	var asked []string
+	m.reads.Logs = func(_ context.Context, product, service string) (string, error) {
+		asked = append(asked, product+"/"+service)
+		return "", nil
+	}
+	m.readServiceLog("beta", "web")
+	batch, ok := m.requestOf("alpha", panelLogs)().(tea.BatchMsg)
+	require.True(t, ok)
+	batch[0]()
+	assert.Equal(t, []string{"alpha/"}, asked)
+}
+
+// The question a restore asks starts at its start, however far what the command
+// does was scrolled.
+func TestARestoresQuestionStartsAtItsStart(t *testing.T) {
+	long := restoreAct
+	long.Does = strings.Repeat("puts it back, ", 80)
+	m := overviewWith(t, &fakeAct{actions: []ConsoleAction{long}}, demoStatus())
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 16})
+	drain(m, m.key("ctrl+p"))
+	m.key("ctrl+d")
+	m.key("ctrl+d")
+	require.NotZero(t, m.acting.text)
+	drain(m, m.key("enter"))
+	require.Equal(t, sceneField, m.scene())
+	assert.Contains(t, shown(m), "Type the installation's id")
+	assert.Contains(t, shown(m), m.g().input)
 }

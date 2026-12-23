@@ -255,7 +255,7 @@ func (m *consoleModel) startReview(i int) tea.Cmd {
 	if a.actions[i].Confirm != "" {
 		// Row 37: the installation id typed first; the review is of the
 		// command that carries it.
-		a.stage, a.field, a.fieldAt, a.err, a.button = actTyping, "", i, nil, 0
+		a.stage, a.field, a.fieldAt, a.err, a.button, a.text = actTyping, "", i, nil, 0, 0
 		a.review = ConsoleReview{Action: a.actions[i]}
 		return nil
 	}

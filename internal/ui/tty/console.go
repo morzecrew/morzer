@@ -219,9 +219,9 @@ type observation struct {
 	// commands had been handed the terminal when it was asked for.
 	bound time.Duration
 	asked int
-	// dropped says the installation it is read from has been replaced by
-	// another of its name since.
-	dropped bool
+	// from is the installation each read of its product named when it was
+	// asked for.
+	from [3]string
 }
 
 type panelKey struct {
@@ -472,8 +472,11 @@ func (m *consoleModel) readPanelOf(product string, kind panelKind, ctx context.C
 	}
 	k := panelKey{product, kind}
 	gen, reads, service := m.gen, m.reads, ""
-	if v := m.nav.log; v != nil && v.kind == logService {
+	if v := m.nav.log; v != nil && v.kind == logService && v.product == product {
 		service = v.service
+	}
+	if o := m.observation(k); !o.pending {
+		o.from = m.namedBy(product)
 	}
 	bound := consoleTimeout
 	switch kind {
@@ -768,7 +771,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.now().Sub(m.inventory.tried) >= consoleSlow {
 			cmds = append(cmds, m.readInventory())
 		}
-		return m, tea.Batch(append(cmds, m.readVisible(false), m.readHeld())...)
+		return m, tea.Batch(append(cmds, m.readVisible(false), m.readHeld(), m.readShownLog())...)
 
 	case slotExpiredMsg:
 		delete(m.slots, int(msg))
@@ -833,10 +836,10 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case panelMsg:
 		delete(m.slots, msg.slot)
 		o := m.observation(msg.key)
-		dropped := o.dropped
-		o.pending, o.dropped = false, false
+		o.pending = false
 		machine := msg.key.product == ""
-		current := machine || msg.gen == m.gen || !dropped && (m.heldRead(msg.key) || m.logOf(msg.key))
+		current := machine || !replaced(o.from, m.namedBy(msg.key.product)) &&
+			(msg.gen == m.gen || m.heldRead(msg.key) || m.logOf(msg.key))
 		if !current || o.asked != m.handovers {
 			// Read for an installation no longer selected, under a
 			// cancelled context, or before a command the console
@@ -892,7 +895,7 @@ func (m *consoleModel) sameInstallation(product, id string) {
 			case o.pending:
 				// A read still out keeps its place, so it is not asked
 				// twice; the new gen discards it on landing.
-				m.panels[k] = &observation{pending: true, slot: o.slot, bound: o.bound, dropped: true}
+				m.panels[k] = &observation{pending: true, slot: o.slot, bound: o.bound, from: o.from}
 			default:
 				delete(m.panels, k)
 			}
@@ -903,6 +906,24 @@ func (m *consoleModel) sameInstallation(product, id string) {
 		m.nav.preview = 0
 	}
 	m.ids[product] = id
+}
+
+// namedBy is the installation product is by its own status, by its summary and by
+// every installation's status, "" where one has not said.
+func (m *consoleModel) namedBy(product string) [3]string {
+	all, _ := m.peek(panelKey{"", panelAllStatus}).value.(perInstallation[ops.Status])
+	return [3]string{m.ids[product], m.summaries().values[product].InstallationID, all.values[product].InstallationID}
+}
+
+// replaced says a read of product named one installation, and names another now:
+// removed and initialised again under the name.
+func replaced(was, is [3]string) bool {
+	for i := range was {
+		if was[i] != "" && is[i] != "" && was[i] != is[i] {
+			return true
+		}
+	}
+	return false
 }
 
 // peek is a read's observation for drawing: never stored, so View changes

@@ -75,6 +75,20 @@ func (m *consoleModel) logRead(v *logView) (logTail, bool) {
 	return tail, ok && tail.service == v.service
 }
 
+// readShownLog reads the service's log shown where no read of it stands: it was
+// refused, as on a terminal too small to draw it. One that failed is left to r.
+func (m *consoleModel) readShownLog() tea.Cmd {
+	v := m.nav.log
+	if v == nil || v.kind != logService {
+		return nil
+	}
+	o := m.peek(panelKey{v.product, panelLogs})
+	if _, ok := m.logRead(v); ok || o.pending || o.err != nil {
+		return nil
+	}
+	return m.requestOf(v.product, panelLogs)
+}
+
 // logText is what the log view shows: its title, what its read says of itself,
 // and its lines, as they were printed.
 func (m *consoleModel) logText(width int) (title, right string, lines []string) {

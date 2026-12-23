@@ -698,14 +698,15 @@ func TestDoctorTheLogsAndTheFleetRunOnlyWhenAskedFor(t *testing.T) {
 		show  func(m *consoleModel)
 		kind  panelKind
 		says  string
+		by    string // the key that asks
 		value any
 	}{
-		{"doctor", func(m *consoleModel) { m.nav.list(overviewList).key = rowDoctor }, panelDoctor, "not run yet", ops.DoctorReport{}},
+		{"doctor", func(m *consoleModel) { m.nav.list(overviewList).key = rowDoctor }, panelDoctor, "not run yet", "r", ops.DoctorReport{}},
 		{"logs", func(m *consoleModel) {
 			answer(m, panelStatus, ops.Status{Product: "demo", Services: []ports.ServiceState{svcUp}}, nil)
-			m.nav.log = &logView{product: "demo"}
-		}, panelLogs, "not read yet", logTail{text: "app | ready"}},
-		{"fleet", func(m *consoleModel) { m.key("6") }, panelFleet, "the rows on this installation's targets are not read yet", ops.FleetReport{}},
+			m.key("2")
+		}, panelLogs, clean(svcUp.Name), "l", logTail{service: svcUp.Name, text: "app | ready"}},
+		{"fleet", func(m *consoleModel) { m.key("6") }, panelFleet, "the rows on this installation's targets are not read yet", "r", ops.FleetReport{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newTestConsole(t, 160, 40, nil)
@@ -719,8 +720,8 @@ func TestDoctorTheLogsAndTheFleetRunOnlyWhenAskedFor(t *testing.T) {
 			assert.True(t, o().tried.IsZero(), "it ran before it was asked for")
 			assert.Contains(t, shown(m), tc.says)
 
-			m.key("r")
-			require.True(t, o().pending, "r with it shown runs it")
+			m.key(tc.by)
+			require.True(t, o().pending, "asked for, it runs")
 			answer(m, tc.kind, tc.value, nil)
 			asked := o().tried
 			for range 3 {

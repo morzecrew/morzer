@@ -334,9 +334,11 @@ func TestTheKeysAreInTheirGroups(t *testing.T) {
 	assert.Equal(t, []string{"Move", "Do", "Read", "Anywhere"}, names)
 	press(m, "?")
 	for _, size := range [][3]int{{180, 44, 2}, {120, 40, 2}, {80, 24, 2}, {64, 24, 1}} {
-		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		assert.Equal(t, size[2] == 2, regexp.MustCompile(`Move +[A-Z]`).MatchString(shown(m)), "%v:\n%s", size, shown(m))
-		assertFits(t, m)
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			assert.Equal(t, size[2] == 2, regexp.MustCompile(`Move +[A-Z]`).MatchString(shown(m)), "%s", shown(m))
+			assertFits(t, m)
+		})
 	}
 }
 

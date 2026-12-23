@@ -158,8 +158,8 @@ func TestARefusedOrVoidedReviewRunsNothing(t *testing.T) {
 	assert.Nil(t, press(m, "y"), "a voided review is not confirmed twice")
 	assert.Len(t, f.handed, 1)
 
-	press(m, "ctrl+p")
-	assert.Equal(t, sceneCommands, m.scene(), "ctrl+p reviews again from the palette")
+	drain(m, m.key("ctrl+p"))
+	assertCommandsOnBackUp(t, m)
 }
 
 // A review that could not be made is not one that passed.
@@ -176,8 +176,8 @@ func TestAReviewThatFailedOffersNothingToRun(t *testing.T) {
 	assert.Nil(t, press(m, "y"))
 	assert.Empty(t, f.handed)
 
-	press(m, "ctrl+p")
-	assert.Equal(t, sceneCommands, m.scene(), "ctrl+p reviews again from the palette")
+	drain(m, m.key("ctrl+p"))
+	assertCommandsOnBackUp(t, m)
 }
 
 // While an action is open only the keys that act there are named: the columns'
@@ -358,4 +358,13 @@ func TestAConsoleWithNoControllerOffersNoAction(t *testing.T) {
 	for _, r := range m.paletteShown() {
 		assert.NotEqual(t, paletteRun, r.kind, r.label)
 	}
+}
+
+// assertCommandsOnBackUp says the commands are drawn, the light on Back up, with
+// what it runs beside them: where ctrl+p goes from a review that cannot be run.
+func assertCommandsOnBackUp(t *testing.T, m *consoleModel) {
+	t.Helper()
+	require.Len(t, litOff(m), 1)
+	assert.Contains(t, litOff(m)[0].text, "Back up")
+	assert.Contains(t, columnText(m, panePreview), "$ "+backup.Line)
 }
