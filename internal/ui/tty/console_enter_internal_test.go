@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/assert"
@@ -284,6 +285,44 @@ func TestAReadDoesNotMoveTheLightToAnotherButton(t *testing.T) {
 		require.Contains(t, litOff(m)[0].text, "Light")
 		answer(m, panelStatus, running, nil)
 		assert.Contains(t, litOff(m)[0].text, "Light")
+	})
+	t.Run("its command is of another release", func(t *testing.T) {
+		m := overviewWith(t, acts, staged)
+		m.key("enter")
+		require.Contains(t, litOff(m)[0].text, "Update to 1.3.0")
+		newer := running
+		newer.StagedRelease = &domain.UpdateCandidate{Version: domain.MustParseVersion("1.4.0")}
+		answer(m, panelStatus, newer, nil)
+		require.Contains(t, buttonsOf(m), "Update to 1.4.0  u")
+		assert.Equal(t, paneTable, m.focused(), "1.4.0 was not chosen")
+	})
+	t.Run("its command is of another backup", func(t *testing.T) {
+		m := everyConsole(t, acts)
+		machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
+		newest := func(id string) {
+			machine(m, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", LastBackup: &ops.BackupSummary{ID: id, At: at(time.Hour)}}}, nil)
+		}
+		newest("bkp_1")
+		presses(m, "4", "enter", "right", "right")
+		require.Contains(t, litOff(m)[0].text, "Restore it")
+		newest("bkp_1")
+		require.Contains(t, litOff(m)[0].text, "Restore it", "the same backup")
+		newest("bkp_2")
+		require.Contains(t, buttonsOf(m), "Restore it  e")
+		assert.Equal(t, paneTable, m.focused(), "bkp_2 was not chosen")
+	})
+	t.Run("its command is of another morzer", func(t *testing.T) {
+		m := everyConsole(t, acts)
+		m.version = "0.26.0"
+		m.jumpTo(viewMorzer)
+		found := func(v string) { m.manager.checked, m.manager.newer = true, v }
+		found("0.27.0")
+		m.key("enter")
+		require.Contains(t, litOff(m)[0].text, "Update morzer")
+		row, b := m.underLight()
+		found("0.28.0")
+		m.holdLight(row, b)
+		assert.Equal(t, paneTable, m.focused(), "0.28.0 was not chosen")
 	})
 	t.Run("its words change", func(t *testing.T) {
 		m := overviewWith(t, acts, running)

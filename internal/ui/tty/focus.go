@@ -555,16 +555,16 @@ func (m *consoleModel) underLight() (key string, lit button) {
 }
 
 // holdLight keeps the light on button lit of the row key, wherever a read moved
-// it among the row's. Where the row or the button is gone the light goes back to
-// the list, not to another button in its place. A log is its service's, whose row
-// may go.
+// it among the row's. Where the row or the button is gone, or its command is of
+// another release or backup now, the light goes back to the list. A log is its
+// service's, whose row may go.
 func (m *consoleModel) holdLight(key string, lit button) {
 	if m.focused() != panePreview {
 		return
 	}
 	if r, _ := m.currentRow(m.listID()); r.key == key || m.nav.logs {
 		at := slices.IndexFunc(m.buttons(), func(b button) bool {
-			return b.key == lit.key && (b.key != "" || b.label == lit.label)
+			return b.key == lit.key && b.command == lit.command && (b.key != "" || b.label == lit.label)
 		})
 		if at >= 0 {
 			m.nav.button = at

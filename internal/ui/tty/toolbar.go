@@ -25,6 +25,8 @@ type button struct {
 	main, faint, over bool
 	press             func() tea.Cmd
 	want              func(ConsoleAction) bool
+	// command is the one it reviews, with what it acts on: 'restore bkp_1'.
+	command string
 }
 
 // argsAre is the allowlisted command whose arguments are args.
@@ -82,7 +84,7 @@ func (m *consoleModel) commandButton(product, label, key, filter string, want fu
 	if m.act.Offer == nil || !m.hasRelease(product) {
 		return nil
 	}
-	b := button{label: label, key: key, want: want, press: func() tea.Cmd { return m.reviewOf(product, filter, want) }}
+	b := button{label: label, key: key, want: want, command: filter, press: func() tea.Cmd { return m.reviewOf(product, filter, want) }}
 	_, b.faint = m.going()
 	return []button{b}
 }

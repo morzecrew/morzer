@@ -221,7 +221,7 @@ func (m *consoleModel) managerButtons(r row) []button {
 		}})
 	}
 	if m.managerNewer() != "" && m.act.Offer != nil {
-		b := button{label: "Update morzer", key: "u", want: isSelfUpdate, press: m.updateMorzer}
+		b := button{label: "Update morzer", key: "u", want: isSelfUpdate, command: "update morzer to " + m.managerNewer(), press: m.updateMorzer}
 		_, b.faint = m.going()
 		out = append(out, b)
 	}

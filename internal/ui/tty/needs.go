@@ -35,7 +35,7 @@ func (m *consoleModel) needsOf(in installation) []need {
 			return nil
 		}
 		_, going := m.going()
-		return []button{{label: label, key: key, faint: going, want: want,
+		return []button{{label: label, key: key, faint: going, want: want, command: filter,
 			press: func() tea.Cmd { return m.reviewOf(product, filter, want) }}}
 	}
 	if s != nil {
