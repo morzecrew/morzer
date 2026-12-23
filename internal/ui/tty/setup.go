@@ -117,7 +117,6 @@ func (f *setupFields) answers() SetupAnswers {
 // setupState is the setup, kept while the console runs: what was answered is there
 // when its place is chosen again, until its command has made an installation.
 type setupState struct {
-	gen    int
 	fields setupFields
 	// done are the questions answered, by key: one changed since is not.
 	done map[string]bool
@@ -128,6 +127,7 @@ type setupState struct {
 	why, whyFor string
 	release     SetupRelease
 	releaseFor  string
+	reading     bool // the release named releaseFor
 	runtimes    []ops.RuntimeFound
 	checks      []events.CheckResult
 	checksErr   error
@@ -143,36 +143,38 @@ type setupState struct {
 	waiting bool
 }
 
-func newSetup(gen int) *setupState {
-	return &setupState{gen: gen, done: map[string]bool{}, fields: setupFields{kind: setupNames[SetupNew], recovery: "key"}}
+func newSetup() *setupState {
+	return &setupState{done: map[string]bool{}, fields: setupFields{kind: setupNames[SetupNew], recovery: "key"}}
 }
 
 type setupRuntimesMsg struct {
-	gen      int
 	runtimes []ops.RuntimeFound
 }
 
 type setupReleaseMsg struct {
-	gen     int
 	release string
 	read    SetupRelease
 }
 
 type setupChecksMsg struct {
-	gen     int
 	key     string
 	results []events.CheckResult
 	err     error
 }
 
 // question is one of the setup's, a row of its list. One with options is answered by
-// choosing one, on its button; any other is typed. needs names what must be typed.
+// choosing one, on its button; any other is typed. needs names what must be typed. One
+// that waits is neither yet: which it is stands in the release still read.
 type question struct {
 	key, name, about string
 	value            *string
 	needs            string
 	options          []option
+	waits            bool
 }
+
+// typed says a question is answered in a field.
+func (q question) typed() bool { return len(q.options) == 0 && !q.waits }
 
 type option struct{ value, label, says string }
 
@@ -193,7 +195,10 @@ func (m *consoleModel) questions() []question {
 	case SetupNew, SetupJoin:
 		profile := question{key: "profile", name: "Profile", value: &f.profile,
 			about: "Empty for none. The release is not a bundle on this machine, so its profiles are not listed."}
-		if len(s.release.Profiles) > 0 {
+		switch {
+		case s.reading:
+			profile.about, profile.waits = "Reading the release"+m.g().more, true
+		case len(s.release.Profiles) > 0:
 			profile.about, profile.options = "The deployment profile, of those the release has.", []option{{"", "None", ""}}
 			for _, p := range s.release.Profiles {
 				profile.options = append(profile.options, option{value: p, label: p})
@@ -287,7 +292,7 @@ func (q question) answer() string {
 	if v := strings.TrimSpace(*q.value); v != "" {
 		return v
 	}
-	return "none"
+	return "None"
 }
 
 // canSetUp is whether the console offers setup: not under --config, and only
@@ -313,18 +318,16 @@ func (m *consoleModel) openSetup() tea.Cmd {
 	m.closeAct()
 	m.nav.help, m.nav.crumbs = false, nil
 	m.setView(viewSetup)
-	m.setupGen++
-	m.settingUp.gen = m.setupGen
 	m.toQuestion(m.question().key)
 	if m.setup.Runtimes == nil {
 		return nil
 	}
-	read, gen := m.setup.Runtimes, m.setupGen
+	read := m.setup.Runtimes
 	ctx, stop := context.WithTimeout(m.ctx, consoleTimeout)
 	return func() tea.Msg {
 		defer stop()
 		found, _ := read(ctx)
-		return setupRuntimesMsg{gen: gen, runtimes: found}
+		return setupRuntimesMsg{runtimes: found}
 	}
 }
 
@@ -350,7 +353,7 @@ func (m *consoleModel) answerAt() int {
 // typing says the keys are typed into the question at hand.
 func (m *consoleModel) typing() bool {
 	return m.nav.view == viewSetup && m.nav.focus == panePreview && m.scene() == sceneNone && m.held() == nil &&
-		m.nav.input == inputNone && m.fits() && len(m.question().options) == 0
+		m.nav.input == inputNone && m.fits() && m.question().typed()
 }
 
 // inputOf is the field of a typed question, its cursor where it was left.
@@ -450,15 +453,15 @@ func (m *consoleModel) setupReads(answers SetupAnswers) tea.Cmd {
 		return nil
 	}
 	var cmds []tea.Cmd
-	base, gen := m.ctx, s.gen
+	base := m.ctx
 	if r := answers.Init.ReleasePath; r != s.releaseFor && m.setup.Release != nil {
-		s.releaseFor = r
+		s.releaseFor, s.reading = r, true
 		read := m.setup.Release
 		cmds = append(cmds, func() tea.Msg {
 			ctx, stop := context.WithTimeout(base, consoleTimeout)
 			defer stop()
 			got, _ := read(ctx, r)
-			return setupReleaseMsg{gen: gen, release: r, read: got}
+			return setupReleaseMsg{release: r, read: got}
 		})
 	}
 	if key := answers.Init.ReleasePath + "\x00" + answers.Init.Runtime; key != s.checkedFor && m.setup.Checks != nil {
@@ -468,52 +471,41 @@ func (m *consoleModel) setupReads(answers SetupAnswers) tea.Cmd {
 			ctx, stop := context.WithTimeout(base, consoleTimeout)
 			defer stop()
 			results, err := check(ctx, answers)
-			return setupChecksMsg{gen: gen, key: key, results: results, err: err}
+			return setupChecksMsg{key: key, results: results, err: err}
 		})
 	}
 	return tea.Batch(cmds...)
 }
 
-// setupUpdate lands a setup read. The light on an answer the read changes goes with
-// it, and any other stays on its button.
+// setupUpdate lands a setup read. A question that waited for it is asked now.
 func (m *consoleModel) setupUpdate(msg tea.Msg) tea.Cmd {
 	s := m.settingUp
-	shown := m.nav.view == viewSetup && m.nav.focus == panePreview
-	var row string
-	var lit button
-	with := false
-	if shown {
-		row, lit = m.underLight()
-		with = m.nav.button == m.answerAt()
+	waited := ""
+	if q := m.question(); q.waits && m.nav.view == viewSetup && m.nav.focus == panePreview {
+		waited = q.key
 	}
 	switch msg := msg.(type) {
 	case setupRuntimesMsg:
-		if msg.gen != s.gen {
-			return nil
-		}
 		s.runtimes = msg.runtimes
 	case setupReleaseMsg:
-		if msg.gen != s.gen || msg.release != s.releaseFor {
+		if msg.release != s.releaseFor {
 			return nil
 		}
-		s.release = msg.read
+		s.release, s.reading = msg.read, false
 		if p := s.fields.profile; p != "" && len(s.release.Profiles) > 0 && !slices.Contains(s.release.Profiles, p) {
 			// Not this release's: asked again.
 			s.fields.profile = ""
 			delete(s.done, "profile")
 		}
 	case setupChecksMsg:
-		if msg.gen == s.gen && msg.key == s.checkedFor {
+		if msg.key == s.checkedFor {
 			s.checks, s.checksErr, s.checking = msg.results, msg.err, false
 		}
 		return nil
 	}
 	m.chooseRuntime()
-	switch {
-	case shown && with:
-		m.nav.button = m.answerAt()
-	case shown:
-		m.holdLight(row, lit)
+	if waited != "" {
+		m.toQuestion(waited)
 	}
 	if s.action.Line == "" && s.actionErr == nil {
 		// Nothing answered yet: there is no command to build again.
@@ -550,7 +542,7 @@ func (m *consoleModel) setupMade() tea.Cmd {
 	if len(m.entries) == 0 {
 		return nil
 	}
-	m.settingUp = newSetup(m.setupGen)
+	m.settingUp = newSetup()
 	outcome, ok := m.outcome, m.outcomeOK
 	var cmds []tea.Cmd
 	rows := slices.DeleteFunc(m.allRows(int(viewOverview)), func(r row) bool { return s.before[r.product] })
@@ -596,7 +588,7 @@ func (m *consoleModel) setupRows() []row {
 		switch {
 		case m.settingUp.done[q.key]:
 			r.level, r.cells[1] = levelOK, p.Text(clean(q.answer()))
-		case len(q.options) == 0:
+		case q.typed():
 			// Typed, and not gone on from.
 			r.cells[1] = p.Secondary(clean(*q.value))
 		}
@@ -622,7 +614,7 @@ func (m *consoleModel) setupLeft() string {
 func (m *consoleModel) setupDetail(width int) (title, right string, lines []string) {
 	p, s, q := m.palette, m.settingUp, m.question()
 	list := m.layout().list.w > 0
-	if len(q.options) == 0 && (m.placesFit() || !list) {
+	if q.typed() && (m.placesFit() || !list) {
 		if m.roomy() {
 			lines = append(lines, "")
 		}
@@ -670,6 +662,9 @@ func (m *consoleModel) setupDetail(width int) (title, right string, lines []stri
 // setupButtons are the question at hand's: its options, or Next, and Back.
 func (m *consoleModel) setupButtons() []button {
 	q := m.question()
+	if q.waits {
+		return nil
+	}
 	var out []button
 	for _, o := range q.options {
 		out = append(out, button{label: o.label, press: func() tea.Cmd {
@@ -677,7 +672,7 @@ func (m *consoleModel) setupButtons() []button {
 			return m.answered(q)
 		}})
 	}
-	if len(q.options) == 0 {
+	if q.typed() {
 		next := "Next"
 		if m.unanswered(q.key) == "" {
 			next = "Review it"
@@ -711,10 +706,17 @@ func (m *consoleModel) setupUnder(width, height int) []string {
 	default:
 		say(p.Secondary, "built as you answer")
 	}
-	if len(out) > height {
-		return nil
+	k := s.fields.answers().Kind
+	checks := s.checkedFor != "" && (k == SetupNew || k == SetupJoin)
+	if checks && len(out)+3 > height || len(out) > height {
+		// Short of room, a row for each of what there is.
+		short := []string{ui.Truncate(strings.Join(out[2:], " "), width, m.g().more)}
+		if checks {
+			short = append(short, m.checksShort())
+		}
+		return short[:max(0, min(len(short), height))]
 	}
-	if k := s.fields.answers().Kind; s.checkedFor == "" || k != SetupNew && k != SetupJoin || len(out)+3 > height {
+	if !checks {
 		return out
 	}
 	head := "What init checks first"
@@ -744,4 +746,20 @@ func (m *consoleModel) setupUnder(width, height int) []string {
 		lines = append(lines[:room-1], p.Secondary(pluralise(len(lines)-room+1, "more check", "more checks")))
 	}
 	return append(out, lines...)
+}
+
+// checksShort is how init's checks ended, on one row.
+func (m *consoleModel) checksShort() string {
+	s, p := m.settingUp, m.palette
+	switch {
+	case s.checksErr != nil:
+		return p.Warn("init's checks: " + clean(oneLine(s.checksErr.Error())))
+	case s.checks == nil || s.checking:
+		return p.Secondary("init's checks: reading" + m.g().more)
+	}
+	n := map[events.CheckStatus]int{}
+	for _, c := range s.checks {
+		n[c.Status]++
+	}
+	return p.Secondary("init's checks: ") + m.checkCounts(n[events.CheckFail], n[events.CheckWarn], n[events.CheckOK])
 }

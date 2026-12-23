@@ -330,7 +330,7 @@ The `morzer` place has four rows:
 | --- | --- | --- |
 | Version | the version that runs, and what the console found published | `Update morzer u` where a newer one is, `Check for a newer one c`, `Copy the version y` |
 | Theme | [the theme](#its-theme) in use | one for each theme |
-| Checks for updates | `on`, and for which installations, or `off` | `Check for a newer one c` |
+| Checks for updates | `on`, and for which installations, `off`, or `not read` where this user cannot read an installation's settings | `Check for a newer one c` |
 | Runs from | the path of the `morzer` that runs, which also runs the console's commands | `Copy the path y` |
 
 The console asks GitHub for a newer morzer once, as it opens, and only where an
@@ -370,9 +370,9 @@ detail is the question the list is on. The first, `How`, chooses what the rest a
 | Rebuild from a backup | `installation import --from-backup --identity=<file>` | the recovery identity's file, and a backup's id, a target and a credentials file if you have them |
 | Join a fleet | `init`, with the fleet's flags | what a new installation does, the fleet's repository, and the authority's recipient. The authority's signing keys are not set here: type `morzer config set sync.authority=<its public keys>` once the installation exists, as [Managing from elsewhere](managing-from-elsewhere.md) shows |
 
-Type an answer and press `Enter`, or press the button of the one you want. Either goes
-on to the next question not answered yet. `Shift+Tab` goes back to the one before from a
-question you type, `Back` from any. `Esc` goes to the list, where you can go to any
+Type an answer and press `Enter` or `Tab`, or press the button of the one you want.
+Either goes on to the next question not answered yet. `Shift+Tab` goes back to the one
+before from a question you type, `Back` from any. `Esc` goes to the list, where you can go to any
 question and change it; one you change is asked for again.
 
 Under the questions the command grows as you answer: the same line `morzer init` prints

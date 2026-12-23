@@ -233,7 +233,8 @@ type consoleScopes struct {
 // because the console would otherwise contact GitHub unprompted (spec 0046
 // decision 2, spec 0085 row 34).
 func (c *consoleScopes) checkManager(ctx context.Context, asked bool) (tty.ManagerFound, error) {
-	found := tty.ManagerFound{AskedBy: c.managerConsent(ctx)}
+	var found tty.ManagerFound
+	found.AskedBy, found.Unread = c.managerConsent(ctx)
 	if !asked && len(found.AskedBy) == 0 {
 		found.NotAsked = true
 		return found, nil
@@ -251,18 +252,21 @@ func (c *consoleScopes) checkManager(ctx context.Context, asked bool) (tty.Manag
 	return found, nil
 }
 
-// managerConsent is the installations on this machine with manager.check on.
-func (c *consoleScopes) managerConsent(ctx context.Context) []string {
+// managerConsent is the installations on this machine with manager.check on, and
+// those whose setting cannot be read.
+func (c *consoleScopes) managerConsent(ctx context.Context) (on, unread []string) {
 	if c.machine.StateFor == nil {
-		return nil
+		return nil, nil
 	}
-	var on []string
 	for _, paths := range c.machinePaths(ctx) {
-		if inst, err := c.machine.StateFor(paths).LoadInstallation(ctx); err == nil && inst.Update.ManagerCheck {
+		switch inst, err := c.machine.StateFor(paths).LoadInstallation(ctx); {
+		case err != nil:
+			unread = append(unread, paths.Product)
+		case inst.Update.ManagerCheck:
 			on = append(on, paths.Product)
 		}
 	}
-	return on
+	return on, unread
 }
 
 // close waits for a build in progress and refuses every later one, so nothing

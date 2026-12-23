@@ -47,12 +47,13 @@ type fakeManager struct {
 	consent bool
 	newer   string
 	err     error
+	unread  []string
 	asked   []bool
 }
 
 func (f *fakeManager) read(_ context.Context, asked bool) (ManagerFound, error) {
 	f.asked = append(f.asked, asked)
-	var found ManagerFound
+	found := ManagerFound{Unread: f.unread}
 	if f.consent {
 		found.AskedBy = []string{"beta"}
 	}
@@ -100,8 +101,9 @@ func TestMorzersPlaceSaysWhatItChecksAndWhereItRuns(t *testing.T) {
 		detail string
 	}{
 		"on":             {&fakeManager{consent: true}, "Checks for updates on for beta", "on for beta"},
+		"not read":       {&fakeManager{unread: []string{"alpha"}}, "Checks for updates not read for alpha", "not read for alpha"},
 		"on, and failed": {&fakeManager{consent: true, err: errors.New("no network")}, "Checks for updates on for beta", "on for beta"},
-		"off":            {&fakeManager{}, "Checks for updates off", "off: no installation here has manager.check on"},
+		"off":            {&fakeManager{}, "Checks for updates off", "off Asks GitHub"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := managerConsole(t, nil, tc.check)
@@ -109,6 +111,11 @@ func TestMorzersPlaceSaysWhatItChecksAndWhereItRuns(t *testing.T) {
 			assert.Contains(t, previewText(m), tc.detail)
 			assert.Contains(t, previewText(m), "morzer config set manager.check=true")
 			assert.Equal(t, []string{"Check for a newer one  c"}, buttonsOf(m))
+			if name == "not read" {
+				m.goRow(int(viewMorzer), managerKey)
+				assert.Contains(t, previewText(m), "not checked: manager.check was not read for alpha", "which is not that it is off")
+				m.goRow(int(viewMorzer), checksKey)
+			}
 			asked := len(tc.check.asked)
 			check(t, m, m.key("c"))
 			assert.Len(t, tc.check.asked, asked+1)

@@ -22,9 +22,9 @@ type ManagerFound struct {
 	// NotAsked is a check at start that nobody consented to (row 34):
 	// nothing was asked.
 	NotAsked bool
-	// AskedBy are the installations with manager.check on: that consent. They are
-	// told beside an error too.
-	AskedBy []string
+	// AskedBy are the installations with manager.check on: that consent. Unread are
+	// those whose setting could not be read. Both are told beside an error too.
+	AskedBy, Unread []string
 }
 
 // manager is morzer as this console knows it.
@@ -41,10 +41,10 @@ type manager struct {
 	err string
 	// notAsked is a start without manager.check's consent: nothing asked.
 	notAsked bool
-	// askedBy are the installations that consent, as of the last check; known,
-	// there was one.
-	askedBy []string
-	known   bool
+	// askedBy are the installations that consent, and unread those whose setting
+	// could not be read, as of the last check; known, there was one.
+	askedBy, unread []string
+	known           bool
 	// installed is the release a self-update put in place while this
 	// console runs the one before (row 36).
 	installed string
@@ -89,7 +89,7 @@ func (m *consoleModel) checkManager(asked bool) tea.Cmd {
 
 func (m *consoleModel) managerUpdate(msg managerMsg) tea.Cmd {
 	m.manager.checking = false
-	m.manager.askedBy, m.manager.known = msg.found.AskedBy, true
+	m.manager.askedBy, m.manager.unread, m.manager.known = msg.found.AskedBy, msg.found.Unread, true
 	if m.manager.askAfter && !msg.asked {
 		// The answer to a check nobody asked for is not the one c
 		// asked for: ask that one now.
@@ -172,19 +172,27 @@ func (m *consoleModel) managerRows() []row {
 		{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(m.themeHeld())}},
 	}
 	if m.reads.Manager != nil {
-		on, by := p.Secondary("reading"+m.g().more), ""
-		switch {
-		case len(m.manager.askedBy) > 0:
-			on, by = p.Text("on"), p.Secondary("for "+clean(strings.Join(m.manager.askedBy, ", ")))
-		case m.manager.known:
-			on = p.Text("off")
-		}
-		out = append(out, row{key: checksKey, label: "Checks for updates", level: levelIdle, cells: []string{p.Text("Checks for updates"), on, by}})
+		says, by := m.checksFor()
+		out = append(out, row{key: checksKey, label: "Checks for updates", level: levelIdle, cells: []string{p.Text("Checks for updates"), p.Text(says), p.Secondary(by)}})
 	}
 	if m.path != "" {
 		out = append(out, row{key: pathKey, label: "Runs from", level: levelIdle, cells: []string{p.Text("Runs from"), p.Text(clean(m.path)), ""}})
 	}
 	return out
+}
+
+// checksFor says whether this console checks for a newer morzer as it opens, and for
+// which installations: one whose setting could not be read is not one with it off.
+func (m *consoleModel) checksFor() (says, by string) {
+	switch g := m.manager; {
+	case len(g.askedBy) > 0:
+		return "on", "for " + clean(strings.Join(g.askedBy, ", "))
+	case len(g.unread) > 0:
+		return "not read", "for " + clean(strings.Join(g.unread, ", "))
+	case g.known:
+		return "off", ""
+	}
+	return "reading" + m.g().more, ""
 }
 
 // managerDetail is the detail of a row of the morzer place.
@@ -198,19 +206,15 @@ func (m *consoleModel) managerDetail(r row) (title, right string, lines []string
 		}
 		return r.label, "", append(lines, "", p.Secondary("The one chosen is kept for the next run."))
 	case checksKey:
-		lines = []string{p.Secondary("reading" + m.g().more)}
-		switch by := m.manager.askedBy; {
-		case len(by) > 0:
-			lines = []string{p.Text("on for " + clean(strings.Join(by, ", ")))}
-		case m.manager.known:
-			lines = []string{p.Text("off: no installation here has manager.check on")}
-		}
-		return r.label, "", append(lines, "",
-			p.Text("With it on for any of them, this console asks GitHub for a newer morzer once, as it opens. Each one's own doctor asks too."),
-			"", p.Secondary("morzer config set manager.check=true turns it on for an installation, and =false off."))
+		says, by := m.checksFor()
+		return r.label, "", []string{p.Text(strings.TrimSpace(says + " " + by)), "",
+			m.fact("Asks", p.Text("GitHub for a newer morzer, once, as this console opens")),
+			m.fact("Set by", p.Text("manager.check, on any installation here")),
+			m.fact("Turn on", p.Text("morzer config set manager.check=true"))}
 	case pathKey:
 		return r.label, "", []string{p.Text(clean(m.path)), "",
-			p.Text("The commands this console runs are run with it, and Update morzer puts the newer one in its place.")}
+			m.fact("Runs", p.Text("the commands of this console too")),
+			m.fact("Updates", p.Text("Update morzer puts the newer one there"))}
 	}
 	says := ""
 	switch {
@@ -222,6 +226,9 @@ func (m *consoleModel) managerDetail(r row) (title, right string, lines []string
 		says = p.Secondary("checking" + m.g().more)
 	case !m.manager.checked && m.manager.notAsked:
 		says = p.Secondary("not checked: no installation here has manager.check on")
+		if by := m.manager.unread; len(by) > 0 {
+			says = p.Secondary("not checked: manager.check was not read for " + clean(strings.Join(by, ", ")))
+		}
 	case !m.manager.checked:
 		says = p.Secondary("not checked")
 	case m.managerNewer() != "":

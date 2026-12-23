@@ -171,3 +171,103 @@ entries:
   at: "2026-12-23T13:46:18Z"
   note: |-
     All installations' lists, named in section 10 for P3, are P1's (rows 23 and 35); nothing of them was left to build. Row 22 keeps what P1 and P2 moved: P3 adds its last two rows.
+- n: 12
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T13:56:59Z"
+  attempt: 1
+  claim: |-
+    row 5 has the arrows and Tab move along the buttons and Enter on a row go to its first one; in a typed question the arrows move in its text, and a form's Tab goes on and Shift+Tab back, as the setup's board has it
+  evidence: internal/ui/tty/setup.go:373
+  action: departed
+  proposal: |-
+    ASSUMED: row 5 but for the setup's questions: Enter on one goes to the button of its answer so far; in a typed one Left and Right move in the text, Tab goes on as Enter does and Shift+Tab goes to the question before, so its 'Back' is for the mouse.
+  options:
+  - |-
+    Tab along the buttons, as in a restore's field: Back lit with Tab, and Shift+Tab no longer the question before
+  lean: "a form's keys"
+- n: 13
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T13:56:59Z"
+  attempt: 1
+  claim: |-
+    a question is not facts: its detail is a field or what its options are, then what it asks, in words
+  evidence: internal/ui/tty/setup.go:614
+  action: departed
+  proposal: |-
+    ASSUMED: a question of the setup's detail is its field, first so a short detail draws it, or its options with what each is, and what it asks in a sentence or two; every other row's is row 9's facts.
+  options:
+  - "the question as facts: 'Asks', 'Takes', a label for each sentence"
+  lean: words
+- n: 14
+  decision: 22
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T13:56:59Z"
+  attempt: 1
+  claim: |-
+    under 110 columns no place is drawn, so the header's first row is the only one that says a newer morzer is out; and the check's button is 'Check for a newer one' since P1, not 'Check again', as it is there before any check
+  evidence: internal/ui/tty/columns.go:198
+  action: departed
+  proposal: |-
+    ASSUMED: where the places are not drawn the first row has morzer's version at its right, with its mark, unless the list's title or a run has that room; the button that checks is 'Check for a newer one'.
+  options:
+  - "no mark there: a newer morzer is seen only by opening the places"
+  lean: keep it
+- n: 15
+  decision: 22
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-23T13:56:59Z"
+  attempt: 1
+  claim: |-
+    an installation whose state this user cannot read was taken for one with manager.check off, and the place said none had it on
+  evidence: internal/cli/tui.go:257
+  action: departed
+  proposal: |-
+    ASSUMED: Checks for updates says 'not read', for which installations, where none is known to have manager.check on and one could not be read, and Version says why it was not checked in the same words.
+  options:
+  - "'off': wrong for a console opened without sudo on a system installation"
+  lean: "'not read'"
+- n: 16
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-23T13:56:59Z"
+  attempt: 1
+  claim: |-
+    a release is read after its answer, so the profile's field could turn into buttons while it was typed in, the text lost and the next letters taken as the console's keys, q among them
+  evidence: internal/ui/tty/setup.go:199
+  action: decided
+  proposal: |-
+    ASSUMED: while the release answered is read, Profile says so and has neither a field nor buttons; read, it is asked, with the light on its answer. Any other read leaves the light where it is (row 29), a runtime found here among them.
+  options:
+  - |-
+    keep the question before until the read lands: Enter would seem to do nothing on a slow disk
+  lean: say it is read
+- n: 17
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-23T13:56:59Z"
+  attempt: 1
+  claim: |-
+    p3#8 left the command and the checks out with nothing said where the rows leave no room, as at 120x24
+  evidence: internal/ui/tty/setup.go:752
+  action: decided
+  proposal: |-
+    ASSUMED: under the questions stand the command, then init's checks, what failed first, those that do not fit counted; short of room for both each is one row, the command cut and the checks as '1 failed, 5 passed'; and where the rows leave none, neither is drawn. Under 110 columns the question at hand has them under it. Replaces p3#8.
+  options:
+  - "scroll them with the list: the rows would leave the screen"
+  lean: a row each
+- n: 18
+  at: "2026-12-23T13:56:59Z"
+  note: |-
+    The questions' names and answers are the setup board's (How, Name, Runs with, 'Go without one'); what each asks for, and the command the answers make, are as before P3.
+- n: 19
+  at: "2026-12-23T13:56:59Z"
+  review: |-
+    16 findings: 5 fixed (the light no longer moves with a read, the profile waits for the release, short rows for the command and checks, facts in the two new details, a setting not read is said so), 6 logged (p3#12-17), 5 already logged (p3#2-10)

@@ -278,8 +278,7 @@ func (m *consoleModel) hints() string {
 		bind(km.quit, "quit")
 		bind(km.help, "keys")
 	case m.focused() == panePreview:
-		say(km.focus.hint(), "button")
-		say("enter", "press")
+		question("")
 		bind(km.move, "scroll")
 		if m.nav.view == viewRun && m.run.ended {
 			say("esc", "close")

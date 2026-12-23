@@ -138,19 +138,25 @@ func (m *consoleModel) configLines(c ConsoleConfig) []string {
 	return lines
 }
 
-func (m *consoleModel) doctorLines(d ops.DoctorReport, width int) []string {
-	p, sym := m.palette, m.palette.Symbols
+// checkCounts is how checks ended: '1 failed, 2 to look at, 9 passed'.
+func (m *consoleModel) checkCounts(fail, warn, ok int) string {
+	p := m.palette
 	var parts []string
 	for _, c := range []struct {
 		n    int
 		what string
 		tone func(string) string
-	}{{d.Summary.Fail, "failed", p.Fail}, {d.Summary.Warn, "to look at", p.Warn}, {d.Summary.OK, "passed", p.OK}} {
+	}{{fail, "failed", p.Fail}, {warn, "to look at", p.Warn}, {ok, "passed", p.OK}} {
 		if c.n > 0 {
 			parts = append(parts, c.tone(fmt.Sprintf("%d %s", c.n, c.what)))
 		}
 	}
-	lines := []string{strings.Join(parts, p.Secondary(", "))}
+	return strings.Join(parts, p.Secondary(", "))
+}
+
+func (m *consoleModel) doctorLines(d ops.DoctorReport, width int) []string {
+	p, sym := m.palette, m.palette.Symbols
+	lines := []string{m.checkCounts(d.Summary.Fail, d.Summary.Warn, d.Summary.OK)}
 	// What doctor could not check here, before what it found: a pass is
 	// worth less when a check that would have failed never ran.
 	if len(d.NotRun) > 0 {

@@ -352,11 +352,9 @@ type consoleModel struct {
 	checks  map[string]checked
 	toCheck []string
 
-	// settingUp is the setup as answered so far, shown or not; setupGen counts the
-	// times it was opened.
+	// settingUp is the setup as answered so far, shown or not.
 	setup     ConsoleSetup
 	settingUp *setupState
-	setupGen  int
 }
 
 type consoleTickMsg time.Time
@@ -408,7 +406,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		ids:       map[string]string{},
 		named:     map[string]int{},
 		nav:       newNavigation(),
-		settingUp: newSetup(0),
+		settingUp: newSetup(),
 	}
 	m.startTheme(opts.LoadTheme)
 	if opts.Select != "" {
@@ -701,11 +699,10 @@ func (m *consoleModel) selectProduct(product string) tea.Cmd {
 }
 
 // Update takes a message. A key or a click moves the light; what anything else
-// changes under it does not, but for a read of the setup's, which moves the light
-// with the answer it changes.
+// changes under it does not.
 func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg.(type) {
-	case tea.KeyPressMsg, tea.MouseClickMsg, setupRuntimesMsg, setupReleaseMsg:
+	case tea.KeyPressMsg, tea.MouseClickMsg:
 		return m.take(msg)
 	}
 	if m.nav.focus != panePreview {

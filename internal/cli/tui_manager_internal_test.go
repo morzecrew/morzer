@@ -112,6 +112,14 @@ func TestTheConsoleAsksForANewerMorzerOnlyWithConsent(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, tty.ManagerFound{AskedBy: []string{"demo"}}, found, "who has it on is known all the same")
 
+	f = &feed{newest: "0.27.0"}
+	c = managerScopes(t, true, f)
+	require.NoError(t, os.WriteFile(domain.PathsUnder(c.app.Flags.root, "demo").InstallationState(), []byte("{"), 0o600))
+	found, err = c.checkManager(ctx, false)
+	require.NoError(t, err)
+	assert.Equal(t, tty.ManagerFound{NotAsked: true, Unread: []string{"demo"}}, found, "a setting not read is not one that is off")
+	assert.Zero(t, f.asked)
+
 	f = &feed{newest: "0.26.0"}
 	c = managerScopes(t, true, f)
 	found, err = c.checkManager(ctx, false)

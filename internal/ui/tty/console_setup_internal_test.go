@@ -554,21 +554,18 @@ func TestSetupChoosesItsRuntimeAgainAsTheReadsLand(t *testing.T) {
 	require.Equal(t, "quadlet", st.fields.runtime, "nothing is known found: the release's first")
 	m.toQuestion("runtime")
 
-	send(m, setupRuntimesMsg{gen: st.gen, runtimes: []ops.RuntimeFound{
+	send(m, setupRuntimesMsg{runtimes: []ops.RuntimeFound{
 		{Name: "quadlet", Problem: "podman is not installed"}, {Name: "docker", Found: true},
 	}})
 	assert.Equal(t, "docker", st.fields.runtime, "the one found here, once it is known")
-	assert.Equal(t, "docker enter", litOff(m)[0].text, "the light with it")
+	assert.Equal(t, "quadlet enter", litOff(m)[0].text, "the light where it was: Enter presses what it was on")
 	assert.Equal(t, "./bundle\x00docker", st.checkedFor, "the checks run for the runtime chosen")
 	require.NotEmpty(t, s.checked)
 	assert.Equal(t, "docker", s.checked[len(s.checked)-1].Init.Runtime)
 
-	send(m, tea.KeyPressMsg{Code: tea.KeyLeft})
-	require.Equal(t, "quadlet enter", litOff(m)[0].text)
-	send(m, setupRuntimesMsg{gen: st.gen, runtimes: []ops.RuntimeFound{{Name: "docker", Found: true}}})
-	assert.Equal(t, "quadlet enter", litOff(m)[0].text, "moved off it, the light stays")
 	send(m, enter)
-	send(m, setupRuntimesMsg{gen: st.gen, runtimes: []ops.RuntimeFound{
+	assert.True(t, st.done["runtime"])
+	send(m, setupRuntimesMsg{runtimes: []ops.RuntimeFound{
 		{Name: "quadlet", Problem: "podman is not installed"}, {Name: "docker", Found: true},
 	}})
 	assert.Equal(t, "quadlet", st.fields.runtime, "a choice of the operator's is kept")
@@ -590,13 +587,54 @@ func TestSetupDropsAProfileTheReleaseNoLongerHas(t *testing.T) {
 	require.Equal(t, "c", st.fields.profile)
 	require.True(t, st.done["profile"])
 	m.toQuestion("profile")
-	send(m, setupReleaseMsg{gen: st.gen, release: st.releaseFor, read: SetupRelease{Profiles: []string{"c", "x"}, Runtimes: []string{"docker"}}})
+	send(m, setupReleaseMsg{release: st.releaseFor, read: SetupRelease{Profiles: []string{"c", "x"}, Runtimes: []string{"docker"}}})
 	assert.True(t, st.done["profile"], "one it has is kept")
 	assert.Equal(t, "c enter", litOff(m)[0].text, "the light on it, wherever it is now")
-	send(m, setupReleaseMsg{gen: st.gen, release: st.releaseFor, read: SetupRelease{Profiles: []string{"x"}, Runtimes: []string{"docker"}}})
+	send(m, setupReleaseMsg{release: st.releaseFor, read: SetupRelease{Profiles: []string{"x"}, Runtimes: []string{"docker"}}})
 	assert.Empty(t, st.fields.profile)
 	assert.False(t, st.done["profile"])
+	assert.Equal(t, paneTable, m.focused(), "its button gone, the light is on the question")
+}
+
+// While the release is read its profile is neither typed nor chosen: nothing typed on
+// ahead is lost, or taken for the console's own keys. Read, it is asked.
+func TestTheProfileWaitsForTheRelease(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{release: SetupRelease{Profiles: []string{"embedded"}}}, nil)
+	m.toQuestion("product")
+	typed(m, "demo")
+	send(m, enter)
+	m.toQuestion("release")
+	typed(m, "./bundle")
+	_, read := m.Update(enter)
+	assert.Equal(t, "profile", m.question().key)
+	assert.Contains(t, previewText(m), "Reading the release")
+	assert.Empty(t, buttonsOf(m))
+	assert.Empty(t, litOff(m), "nothing for Enter to act on:\n%s", shown(m))
+	assert.NotContains(t, stripped(m.hints()), "enter")
+	assert.False(t, m.typing())
+	m.Update(inventoryMsg{slot: m.inventory.slot, at: consoleClock})
+	assert.Equal(t, panePreview, m.focused(), "another read leaves it")
+	land(m, read)
+	assert.Equal(t, []string{"None", "embedded", "Back"}, buttonsOf(m))
 	assert.Equal(t, "None enter", litOff(m)[0].text)
+
+	// Left for the list meanwhile, the light stays there.
+	m.toQuestion("release")
+	typed(m, "2")
+	_, read = m.Update(enter)
+	send(m, esc)
+	land(m, read)
+	assert.Equal(t, paneTable, m.focused())
+	assert.Equal(t, "./bundle2", m.settingUp.releaseFor)
+
+	// The setup opened again takes a read asked for before.
+	m.toQuestion("release")
+	typed(m, "3")
+	_, read = m.Update(enter)
+	land(m, m.openSetup())
+	land(m, read)
+	assert.False(t, m.settingUp.reading)
+	assert.False(t, m.settingUp.checking)
 }
 
 // The secrets to set, read again and failing: kept, and said to be not
@@ -692,6 +730,15 @@ func TestTheSetupOnASmallTerminal(t *testing.T) {
 		assert.Contains(t, shown(m), "›", "the row shows at %v:\n%s", size, shown(m))
 		assertFits(t, m)
 	}
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	short := columnText(m, paneTable)
+	assert.Contains(t, short, "$ morzer init --product=", "a row for the command")
+	assert.Contains(t, short, "init's checks: 1 failed, 21 passed", "and one for its checks")
+	m.settingUp.checking = true
+	assert.Contains(t, columnText(m, paneTable), "init's checks: reading")
+	m.settingUp.checking, m.settingUp.checksErr = false, errors.New("no docker")
+	assert.Contains(t, columnText(m, paneTable), "init's checks: no docker")
+	m.settingUp.checksErr = nil
 	m.Update(tea.WindowSizeMsg{Width: 170, Height: 27})
 	list := columnText(m, paneTable)
 	assert.Contains(t, list, "tool.sops", "what failed first")

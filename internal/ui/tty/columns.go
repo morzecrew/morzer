@@ -619,7 +619,9 @@ func (m *consoleModel) litButton() int {
 	}
 	switch m.focused() {
 	case panePreview:
-		return m.buttonAt()
+		if len(m.buttons()) > 0 {
+			return m.buttonAt()
+		}
 	case paneTable:
 		if m.nav.view != viewRun && m.layout().detail.w > 0 && len(m.listRows(m.listID())) == 0 && len(m.buttons()) > 0 {
 			return 0

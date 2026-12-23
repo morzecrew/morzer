@@ -512,7 +512,8 @@ func (m *consoleModel) underLight() (key string, lit button) {
 // it among the row's. Where the row or the button is gone, or its command is of
 // another release or backup now, the light goes back to the list.
 func (m *consoleModel) holdLight(key string, lit button) {
-	if m.nav.focus != panePreview {
+	if m.nav.focus != panePreview || lit.label == "" {
+		// Nothing was lit: a question of the setup that waits for a read.
 		return
 	}
 	if r, _ := m.currentRow(m.listID()); r.key == key {
