@@ -311,6 +311,18 @@ func TestAReadDoesNotMoveTheLightToAnotherButton(t *testing.T) {
 		require.Contains(t, buttonsOf(m), "Restore it  e")
 		assert.Equal(t, paneTable, m.focused(), "bkp_2 was not chosen")
 	})
+	t.Run("what an installation needs is of another release", func(t *testing.T) {
+		m := everyConsole(t, acts)
+		ready := func(v string) {
+			machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", v)}, nil)
+		}
+		ready("1.1.0")
+		presses(m, "g", "enter")
+		require.Contains(t, litOff(m)[0].text, "Update to 1.1.0")
+		ready("1.2.0")
+		require.Contains(t, buttonsOf(m), "Update to 1.2.0  u")
+		assert.Equal(t, paneTable, m.focused(), "1.2.0 was not chosen")
+	})
 	t.Run("its command is of another morzer", func(t *testing.T) {
 		m := everyConsole(t, acts)
 		m.version = "0.26.0"
