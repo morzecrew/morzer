@@ -677,7 +677,23 @@ func (m *consoleModel) selectProduct(product string) tea.Cmd {
 	return m.readVisible(false)
 }
 
+// Update takes a message. A key or a click moves the light; what anything else
+// changes under it does not.
 func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.MouseClickMsg:
+		return m.take(msg)
+	}
+	if m.focused() != panePreview || m.settingUp != nil {
+		return m.take(msg)
+	}
+	row, b := m.underLight()
+	model, cmd := m.take(msg)
+	m.holdLight(row, b)
+	return model, cmd
+}
+
+func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height

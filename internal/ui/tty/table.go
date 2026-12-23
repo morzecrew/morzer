@@ -102,7 +102,11 @@ func rowIndex(rows []row, key string, fallback int) int {
 	if i := slices.IndexFunc(rows, func(r row) bool { return r.key == key }); i >= 0 && key != "" {
 		return i
 	}
-	return max(0, min(fallback, len(rows)-1))
+	at := max(0, min(fallback, len(rows)-1))
+	for at > 0 && rows[at].blank {
+		at--
+	}
+	return at
 }
 
 // listRows are a list's rows, filtered by what was typed into its filter and,

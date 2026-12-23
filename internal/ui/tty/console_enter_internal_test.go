@@ -2,6 +2,7 @@ package tty
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -210,4 +211,55 @@ func TestMorzerIsNotRestartedUnderARun(t *testing.T) {
 	assert.False(t, bs[0].faint)
 	require.NotNil(t, bs[0].press())
 	assert.NotEmpty(t, m.restartInto)
+}
+
+// What a read changes under the light never leaves it on something else: a row
+// that is gone gives the light back to the list, and a button keeps it where it
+// goes.
+func TestAReadDoesNotMoveTheLightToAnotherButton(t *testing.T) {
+	running := ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0"), PreviousRelease: release("1.1.0")}
+	staged := running
+	staged.StagedRelease = &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")}
+	acts := &fakeAct{actions: []ConsoleAction{backup}}
+
+	for _, size := range [][2]int{{170, 27}, {80, 24}} {
+		t.Run(fmt.Sprintf("the row is gone, %d wide", size[0]), func(t *testing.T) {
+			m := newTestConsole(t, size[0], size[1], nil)
+			m.act = acts.act(t)
+			listed(m, entries("demo"), nil)
+			machine(m, panelSummaries, map[string]ops.Summary{"demo": summary("demo", "1.2.0", "")}, nil)
+			answer(m, panelStatus, nil, errors.New("cannot connect to the Docker daemon"))
+			require.Equal(t, rowStatus, m.overviewRow())
+			presses(m, "enter", "right")
+			require.Contains(t, litOff(m)[0].text, "Read it again")
+			answer(m, panelStatus, staged, nil)
+			assert.Equal(t, paneTable, m.focused())
+			assert.Equal(t, rowRelease, m.overviewRow(), "a row, not the blank line in its place")
+			assert.Contains(t, litOff(m)[0].text, "Release", shown(m))
+		})
+	}
+	t.Run("a button before it is gone", func(t *testing.T) {
+		m := overviewWith(t, acts, staged)
+		presses(m, "enter", "right")
+		require.Contains(t, litOff(m)[0].text, "Roll back to 1.1.0")
+		answer(m, panelStatus, running, nil)
+		assert.Contains(t, litOff(m)[0].text, "Roll back to 1.1.0")
+	})
+	t.Run("it is gone", func(t *testing.T) {
+		m := overviewWith(t, acts, running)
+		m.key("enter")
+		require.Contains(t, litOff(m)[0].text, "Roll back to 1.1.0")
+		one := running
+		one.PreviousRelease = nil
+		answer(m, panelStatus, one, nil)
+		assert.Equal(t, paneTable, m.focused(), "Check for updates was not chosen")
+	})
+	t.Run("its words change", func(t *testing.T) {
+		m := overviewWith(t, acts, running)
+		m.nav.list(overviewList).key = rowDoctor
+		m.key("enter")
+		require.Contains(t, litOff(m)[0].text, "Run doctor")
+		answer(m, panelDoctor, ops.DoctorReport{}, nil)
+		assert.Contains(t, litOff(m)[0].text, "Run it again")
+	})
 }

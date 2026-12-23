@@ -545,6 +545,35 @@ func (m *consoleModel) toButton(at int) {
 	m.nav.focus, m.nav.button = panePreview, at
 }
 
+// underLight is the row whose buttons the arrows are on, and the one lit.
+func (m *consoleModel) underLight() (key string, lit button) {
+	r, _ := m.currentRow(m.listID())
+	if bs := m.buttons(); len(bs) > 0 {
+		lit = bs[m.buttonAt()]
+	}
+	return r.key, lit
+}
+
+// holdLight keeps the light on button lit of the row key, wherever a read moved
+// it among the row's. Where the row or the button is gone the light goes back to
+// the list, not to another button in its place. A log is its service's, whose row
+// may go.
+func (m *consoleModel) holdLight(key string, lit button) {
+	if m.focused() != panePreview {
+		return
+	}
+	if r, _ := m.currentRow(m.listID()); r.key == key || m.nav.logs {
+		at := slices.IndexFunc(m.buttons(), func(b button) bool {
+			return b.key == lit.key && (b.key != "" || b.label == lit.label)
+		})
+		if at >= 0 || lit.press == nil {
+			m.nav.button = max(0, at)
+			return
+		}
+	}
+	m.nav.focus, m.nav.button = paneTable, 0
+}
+
 // opens says Enter does something on the list's row: a row has buttons to go to,
 // and a run's row one that opens it.
 func (m *consoleModel) opens() bool { return len(m.buttons()) > 0 }
