@@ -240,11 +240,19 @@ decisions:
 - id: 20
   grade: ASSUMED
   text: |-
-    Behind an overlay every cell is drawn stripped of its colour in a new Shade role: dark #34354F, light #D0D1E0. Under NO_COLOR and on a 16-colour terminal the screen behind an overlay is blank. Replaces the Faint role overlayBox uses (internal/ui/tty/help.go:218).
+    Behind an overlay each word is drawn as a bar of U+2584, and lines and blocks, U+2500 to U+259F, as they are, in a Shade role: dark #2B2D48, light #DCDDE9. Under NO_COLOR, in ASCII and on a 16-colour terminal the screen behind an overlay is blank. Replaces the Faint role overlayBox uses (internal/ui/tty/help.go:218).
   paths:
   - internal/ui/tty/help.go
   - internal/ui/tty/shell.go
   - internal/ui/tty/console_theme.go
+  history:
+  - at: "2026-12-23T00:24:25Z"
+    field: text
+    was: |-
+      Behind an overlay every cell is drawn stripped of its colour in a new Shade role: dark #34354F, light #D0D1E0. Under NO_COLOR and on a 16-colour terminal the screen behind an overlay is blank. Replaces the Faint role overlayBox uses (internal/ui/tty/help.go:218).
+    why: |-
+      the owner, 2026-12-23: a terminal with a least contrast, as VS Code's, lifts dark words back to 4.5:1; bars stay dark
+    from: p0#23
 - id: 21
   grade: ASSUMED
   text: |-
@@ -598,8 +606,16 @@ decisions:
 - id: 61
   grade: ASSUMED
   text: |-
-    the review's primary is its command alone, drawn only once the review passed; the button tab has moved to, if not the primary, is marked '› ' ('> ' in ASCII), and Enter presses it once the review is read.
+    the review's primary is its command alone, drawn only once the review passed. In the review, the run panel, its log and its question, the accent ground is on the one button Enter presses, which alone says enter; the review's command says y meanwhile. Each key takes five cells, so nothing shifts. With colour off the lit button is marked '› ' ('> ' in ASCII). Tab and the left and right arrows move the light in each; while a run goes none is lit until they do. The button under the pointer is on the Over ground, dark #45467A, light #CFCEF0, and the console asks for the pointer's motion only while a box is open.
   from: p2#20
+  history:
+  - at: "2026-12-23T00:24:25Z"
+    field: text
+    was: |-
+      the review's primary is its command alone, drawn only once the review passed; the button tab has moved to, if not the primary, is marked '› ' ('> ' in ASCII), and Enter presses it once the review is read.
+    why: |-
+      the owner, 2026-12-23: a primary that stayed lit while the arrows were elsewhere read as the keys doing nothing
+    from: p0#24
 - id: 62
   grade: ASSUMED
   text: |-
