@@ -42,14 +42,6 @@ type layout struct {
 // placesFit says the places have room beside the list.
 func (m *consoleModel) placesFit() bool { return m.width >= placesWide }
 
-// mainWidth is the width right of the places, where they fit.
-func (m *consoleModel) mainWidth() int {
-	if m.placesFit() {
-		return m.width - placesW
-	}
-	return m.width
-}
-
 func (m *consoleModel) layout() layout {
 	var l layout
 	x, y, bottom := 0, 0, 1
@@ -66,7 +58,7 @@ func (m *consoleModel) layout() layout {
 	area := rect{x, y, w, max(0, m.height-y-bottom)}
 	scene := m.scene()
 	switch focus := m.focused(); {
-	case scene == sceneLog, scene == sceneNone && (m.settingUp != nil || m.empty()), scene == sceneKeys && !m.placesFit():
+	case scene == sceneLog, scene == sceneNone && m.empty(), scene == sceneKeys && !m.placesFit():
 		l.list = area
 	case m.width >= threeWide:
 		dw := max(detailMinW, w*45/100)
@@ -195,7 +187,7 @@ func (m *consoleModel) barLine(width int) string {
 	p, g := m.palette, m.g()
 	left := "  " + p.Brand() + "  "
 	scene := m.scene()
-	if m.nav.input == inputNone && m.selected != "" && (scene != sceneNone || !scopeless(m.nav.view) && m.settingUp == nil) {
+	if m.nav.input == inputNone && m.selected != "" && (scene != sceneNone || !scopeless(m.nav.view)) {
 		left += " " + p.Secondary(clean(m.selected)) + " " + p.Secondary(g.crumb)
 	}
 	right := m.titleRight()
@@ -209,8 +201,6 @@ func (m *consoleModel) barLine(width int) string {
 	switch {
 	case scene.asks() && m.layout().list.w == 0:
 		name = p.Bold(map[sceneKind]string{sceneReview: "Review", sceneField: "Restore", sceneQuit: "Quit"}[scene])
-	case scene == sceneNone && m.settingUp != nil:
-		name = p.Bold("Set up another")
 	}
 	return m.sides(left+" "+name, right, width)
 }
@@ -255,10 +245,17 @@ func (m *consoleModel) titleLeft() string {
 		if n.jumpMiss != "" {
 			return out + p.Warn("  "+clean(n.jumpMiss))
 		}
-		return out + p.Secondary("  "+strings.Join(jumpAliases[:viewRun], " ")+" all doc cfg")
+		names := "  "
+		for _, v := range m.jumpViews() {
+			names += jumpAliases[v] + " "
+		}
+		return out + p.Secondary(names+"all doc cfg")
 	}
 	name := viewNames[n.view]
-	if n.view == viewOverview && m.selected == "" {
+	switch {
+	case n.view == viewSetup:
+		name = m.setupTitle()
+	case n.view == viewOverview && m.selected == "":
 		name = "All installations"
 	}
 	out := p.Bold(name)
@@ -297,9 +294,6 @@ func (m *consoleModel) titleRight() string {
 	if m.nav.view == viewRun {
 		when := m.run.started
 		return p.Secondary("started " + when.Format("15:04"))
-	}
-	if m.settingUp != nil {
-		return ""
 	}
 	var parts []string
 	id := m.listID()
@@ -382,21 +376,11 @@ func (m *consoleModel) listColumn(r rect) []string {
 	switch {
 	case m.nav.view == viewRun:
 		return m.fit(m.runColumn(r), r.w, r.h)
-	case m.settingUp != nil:
-		return m.fit(append(make([]string, m.setupTop()), m.setupLines(r.w)...), r.w, r.h)
 	case m.empty():
 		return m.fit(m.emptyLines(), r.w, r.h)
 	}
 	out := m.listTop(r)
 	return m.fit(append(out, m.listBody(r.w, r.h-len(out))...), r.w, r.h)
-}
-
-// setupTop is the rows left free above the setup, in line with a list's title.
-func (m *consoleModel) setupTop() int {
-	if m.roomy() && m.placesFit() {
-		return 1
-	}
-	return 0
 }
 
 // listBody is the list's table, or why it has no row.
@@ -409,10 +393,17 @@ func (m *consoleModel) listBody(width, height int) []string {
 	switch {
 	case len(rows) > 0:
 		body := m.drawTable(cols, rows, id, width, height)
-		if m.nav.view == viewOverview && m.selected == "" {
+		switch {
+		case m.nav.view == viewOverview && m.selected == "":
 			body = append(body, m.lately(width, height-len(body))...)
+		case m.nav.view == viewSetup:
+			for _, l := range m.setupUnder(width-4, height-len(body)) {
+				body = append(body, "  "+l)
+			}
 		}
 		return body
+	case len(m.allRows(id)) > 0:
+		return say("no row matches the filter")
 	case o == nil:
 		return say(empty)
 	case o.value == nil:
@@ -425,8 +416,6 @@ func (m *consoleModel) listBody(width, height int) []string {
 	case len(m.unread()) > 0:
 		// Not empty: what could not be read is named above.
 		return nil
-	case len(m.allRows(id)) > 0:
-		return say("no row matches the filter")
 	}
 	return say(empty)
 }
@@ -632,7 +621,7 @@ func (m *consoleModel) litButton() int {
 	case panePreview:
 		return m.buttonAt()
 	case paneTable:
-		if m.settingUp == nil && m.nav.view != viewRun && m.layout().detail.w > 0 && len(m.listRows(m.listID())) == 0 && len(m.buttons()) > 0 {
+		if m.nav.view != viewRun && m.layout().detail.w > 0 && len(m.listRows(m.listID())) == 0 && len(m.buttons()) > 0 {
 			return 0
 		}
 	}

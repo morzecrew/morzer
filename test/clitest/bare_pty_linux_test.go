@@ -101,8 +101,8 @@ func TestBareMorzerOnAMachineWithNoInstallationOpensSetup(t *testing.T) {
 	before := treeOf(t, r.Root)
 
 	c := onTerminal(t, terminalRun{}, "--root", r.Root)
-	c.waitFor(t, "no installation on this machine yet", "1 New", "2 Rebuild from an export",
-		"3 Rebuild from a backup", "4 Join a fleet", "enter start")
+	c.waitFor(t, "no installation on this machine yet", "A new installation", "Rebuild from an export",
+		"Rebuild from a backup", "Join a fleet", "enter press")
 	out := c.quit(t)
 	assert.NotContains(t, out, "Error")
 	require.Equal(t, before, treeOf(t, r.Root), "opening the console wrote to the machine")

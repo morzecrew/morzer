@@ -874,10 +874,11 @@ func TestTheRunIsReachedFromTheSetup(t *testing.T) {
 	m, _ := runningConsole(t, backupPlan)
 	m.setup = (&fakeSetup{}).setup()
 	m.openSetup()
-	require.NotNil(t, m.settingUp)
+	require.Equal(t, viewSetup, m.nav.view)
+	m.settingUp.fields.product = "wiki"
 	drain(m, m.goTo(place{product: m.selected, view: viewRun}))
-	assert.Nil(t, m.settingUp)
-	assert.NotNil(t, m.setupKept)
+	assert.Equal(t, viewRun, m.nav.view)
+	assert.Equal(t, "wiki", m.settingUp.fields.product)
 	assert.Contains(t, shown(m), "Backing up")
 }
 

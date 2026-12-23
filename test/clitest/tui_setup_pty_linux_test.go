@@ -43,7 +43,7 @@ func withoutSystemd(t *testing.T) {
 	t.Setenv("PATH", strings.Join(dirs, string(os.PathListSeparator)))
 }
 
-const down = "\x1b[B"
+const right = "\x1b[C"
 
 // Init asks there whether to trust the key the release ships, as typed
 // (decision 17); nothing is written before the review is answered.
@@ -57,21 +57,22 @@ func TestSetupHandsInitTheTerminalAndOpensOnWhatItMade(t *testing.T) {
 	before := treeOf(t, r.Root)
 
 	c := onTerminal(t, terminalRun{}, "--root", r.Root)
-	c.waitFor(t, "no installation on this machine yet", "1 New", "2 Rebuild from an export")
+	c.waitFor(t, "no installation on this machine yet", "A new installation", "Rebuild from an export")
 	c.press(t, "\r")
 	c.waitForNew(t, "A bundle's path, or a registry reference.")
 	c.press(t, r.Bundle+"\r")
 	c.waitForNew(t, "The installation's name on this machine.")
 	c.press(t, "demo\r")
 	c.waitForNew(t, "embedded")
-	c.press(t, down+"\r")
+	c.press(t, right+"\r")
 	c.waitForNew(t, "Where the services run.")
 	c.press(t, "\r")
 	c.waitForNew(t, "Comma-separated")
 	c.press(t, "demo.example\r")
-	c.waitForNew(t, "an age public key I have")
-	c.press(t, down+"\r")
-	c.waitForNew(t, "Review: set up demo", reviewPassed)
+	c.waitForNew(t, "I have its public key")
+	c.press(t, right+"\r")
+	// Only what changed is drawn: the last question's title begins as the review's does.
+	c.waitForNew(t, "view: set up demo", reviewPassed)
 	require.Equal(t, before, treeOf(t, r.Root), "setup wrote before its review was answered")
 
 	c.press(t, "y")
@@ -102,15 +103,13 @@ func TestSetupHandsImportTheTerminalAndOpensOnWhatItMade(t *testing.T) {
 	withoutSystemd(t)
 	t.Setenv(asMorzer, "1")
 	c := onTerminal(t, terminalRun{}, "--root", rebuilt.Root)
-	c.waitFor(t, "1 New")
-	c.press(t, "2")
-	c.waitForNew(t, "Export › Identity › Review")
-	c.press(t, "\r")
+	c.waitFor(t, "Rebuild from an export")
+	c.press(t, right+"\r")
 	c.waitForNew(t, "The file `installation export` wrote.")
 	c.press(t, export+"\r")
 	c.waitForNew(t, "Recovery identity")
 	c.press(t, identity+"\r")
-	c.waitForNew(t, "Review: rebuild from demo.export", reviewPassed)
+	c.waitForNew(t, "view: rebuild from demo.export", reviewPassed)
 
 	c.press(t, "y")
 	c.waitForNew(t, "Press Enter to return to the console.")

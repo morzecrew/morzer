@@ -24,12 +24,13 @@ const (
 	viewActivity
 	viewFleet
 	viewMorzer
+	viewSetup
 	// viewRun is the command in place, while there is one (spec 0086 row 18).
 	viewRun
 	viewCount
 )
 
-var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet", "morzer", "run"}
+var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet", "morzer", "setup", "run"}
 
 // scopeTabs are the scope's tabs, on keys 1 up (row 4).
 func (m *consoleModel) scopeTabs() []viewKind { return tabsOf(m.selected) }
@@ -292,17 +293,6 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		return m.actKey(k)
 	}
 	km := m.keys()
-	if m.settingUp != nil {
-		// The setup's own keys, but for the rail and what works anywhere
-		// (row 22). From the rail, enter and tab reach the setup, which a
-		// narrow screen draws only once the rail has let go.
-		switch {
-		case m.focused() == paneRail && (matches(k, km.up) || matches(k, km.down) || matches(k, km.open) || matches(k, km.focus)):
-		case matches(k, km.help), matches(k, km.palette):
-		default:
-			return m.setupKey(k)
-		}
-	}
 	switch {
 	case matches(k, km.quit):
 		return m.quit()
@@ -447,8 +437,9 @@ func (m *consoleModel) setView(v viewKind) {
 	m.nav.input, m.nav.typed, m.outcome = inputNone, "", ""
 }
 
-// scopeless says a view is of no installation: morzer's own, or the run's.
-func scopeless(v viewKind) bool { return v == viewMorzer || v == viewRun }
+// scopeless says a view is of no installation: morzer's own, the setup's, or the
+// run's.
+func scopeless(v viewKind) bool { return v == viewMorzer || v == viewSetup || v == viewRun }
 
 // focused is the column the arrows are in: a question's buttons, or the list that
 // stands in for the place's.
@@ -467,12 +458,6 @@ func (m *consoleModel) focused() paneKind {
 func (m *consoleModel) moveColumn(step int) {
 	n := &m.nav
 	switch {
-	case m.settingUp != nil:
-		if step > 0 {
-			n.focus = paneTable
-		} else if m.focused() == paneTable {
-			n.focus = paneRail
-		}
 	case n.focus == paneRail && step > 0:
 		n.focus = paneTable
 	case n.focus == paneTable && step < 0:
@@ -488,13 +473,17 @@ func (m *consoleModel) moveColumn(step int) {
 	}
 }
 
-// enterDetail puts the light on the first of the row's buttons, its detail in
-// the list's place where the places are not drawn.
+// enterDetail puts the light on the first of the row's buttons, or on a question of
+// the setup's answer, its detail in the list's place where the places are not drawn.
 func (m *consoleModel) enterDetail() {
 	if len(m.buttons()) == 0 {
 		return
 	}
-	m.toButton(0)
+	at := 0
+	if m.nav.view == viewSetup {
+		at = m.answerAt()
+	}
+	m.toButton(at)
 }
 
 // toButton puts the arrows on a button of the row, which stays the row chosen:
@@ -559,7 +548,7 @@ func (m *consoleModel) paneRows(p paneKind) int {
 	switch {
 	case p == panePreview && lay.detail.w > 0:
 		return max(1, m.drawDetail(lay.detail).rows)
-	case p == paneTable && lay.list.w > 0 && m.settingUp == nil && !m.empty():
+	case p == paneTable && lay.list.w > 0 && !m.empty():
 		cols, _, _ := m.viewColumns()
 		height := lay.list.h - len(m.listTop(lay.list))
 		if titled(cols) {
@@ -939,8 +928,6 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 		// Beside the places, on the screen they are over: they close.
 		m.nav.focus = paneTable
 		return nil
-	case m.settingUp != nil && lay.list.contains(at.X, at.Y):
-		return m.setupClick(at.X-lay.list.x, at.Y-lay.list.y-m.setupTop())
 	case lay.bar.contains(at.X, at.Y) && m.run != nil && m.nav.view != viewRun && at.X >= m.width-2-ui.Width(m.runChip()):
 		return m.openRun()
 	case lay.detail.contains(at.X, at.Y):
@@ -964,6 +951,10 @@ func (m *consoleModel) detailClick(r rect, x, y int) tea.Cmd {
 			*m.lightAt() = d.first + i
 		}
 		return d.buttons[i].press()
+	}
+	if m.nav.view == viewSetup && m.scene() == sceneNone {
+		// On its field, or what it asks: the question is answered there.
+		m.enterDetail()
 	}
 	return nil
 }
@@ -1043,8 +1034,7 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 		// Nothing under the question moves.
 		return
 	}
-	if m.held() != nil || m.settingUp != nil {
-		// Nothing under the setup scrolls.
+	if m.held() != nil {
 		return
 	}
 	switch {

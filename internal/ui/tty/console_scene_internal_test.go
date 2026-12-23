@@ -368,8 +368,11 @@ func TestTheRunStaysShownWhenItsInstallationGoes(t *testing.T) {
 // A console opened on a place only the one before had opens on the Overview.
 func TestNoConsoleOpensOnARunItDoesNotHave(t *testing.T) {
 	m := newTestConsole(t, 120, 30, nil)
-	m.resume("demo/" + jumpAliases[viewRun])
-	assert.Equal(t, viewOverview, m.nav.view)
+	for _, v := range []viewKind{viewRun, viewSetup} {
+		// Neither is there in a console that starts.
+		m.resume("demo/" + jumpAliases[v])
+		assert.Equal(t, viewOverview, m.nav.view)
+	}
 }
 
 // Closing a run whose installation has gone goes where there is something to show:
@@ -392,7 +395,7 @@ func TestClosingARunWhoseInstallationWentGoesSomewhere(t *testing.T) {
 			assert.NotEqual(t, viewRun, m.nav.view)
 			assert.Empty(t, m.selected, "not the one that went")
 			assert.NotPanics(t, func() { shown(m) })
-			assert.Equal(t, tc.setup, m.settingUp != nil)
+			assert.Equal(t, tc.setup, m.nav.view == viewSetup)
 		})
 	}
 }
@@ -509,7 +512,6 @@ func TestMorzersOwnRunGoesBackToItsPlace(t *testing.T) {
 	ended(t, m, `{"ok":true}`, nil)
 	press(m, "esc")
 	assert.Equal(t, viewMorzer, m.nav.view)
-	assert.Nil(t, m.settingUp)
 }
 
 // Closing goes back to every installation's scope where the run was started from

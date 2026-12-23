@@ -573,7 +573,7 @@ func (m *consoleModel) closeRun() tea.Cmd {
 	m.setView(viewOverview)
 	if m.noInstallation() && m.canSetUp() && !scopeless(to.view) {
 		// Nothing left to go back to: what the console opens on then.
-		to = place{setup: true}
+		to = place{view: viewSetup}
 	}
 	return m.goTo(to)
 }

@@ -54,9 +54,6 @@ func (m *consoleModel) placeButtons() []button {
 	if m.nav.view == viewRun {
 		return m.runButtons()
 	}
-	if m.settingUp != nil {
-		return nil
-	}
 	r, ok := m.currentRow(m.listID())
 	if !ok {
 		return m.viewButtons()
@@ -64,6 +61,8 @@ func (m *consoleModel) placeButtons() []button {
 	switch m.nav.view {
 	case viewMorzer:
 		return m.managerButtons(r)
+	case viewSetup:
+		return m.setupButtons()
 	case viewOverview:
 		if m.selected == "" {
 			return m.installationButtons(r.product)
@@ -83,7 +82,7 @@ func (m *consoleModel) pressable() []button {
 		return nil
 	}
 	out := m.placeButtons()
-	if m.settingUp != nil || m.nav.view != viewOverview || m.selected == "" {
+	if m.nav.view != viewOverview || m.selected == "" {
 		return out
 	}
 	more := m.releaseButtons()

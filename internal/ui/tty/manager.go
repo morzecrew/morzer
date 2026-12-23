@@ -22,6 +22,9 @@ type ManagerFound struct {
 	// NotAsked is a check at start that nobody consented to (row 34):
 	// nothing was asked.
 	NotAsked bool
+	// AskedBy are the installations with manager.check on: that consent. They are
+	// told beside an error too.
+	AskedBy []string
 }
 
 // manager is morzer as this console knows it.
@@ -38,6 +41,10 @@ type manager struct {
 	err string
 	// notAsked is a start without manager.check's consent: nothing asked.
 	notAsked bool
+	// askedBy are the installations that consent, as of the last check; known,
+	// there was one.
+	askedBy []string
+	known   bool
 	// installed is the release a self-update put in place while this
 	// console runs the one before (row 36).
 	installed string
@@ -53,6 +60,8 @@ type managerMsg struct {
 const (
 	managerKey = "version"
 	themeKey   = "theme"
+	checksKey  = "checks"
+	pathKey    = "path"
 )
 
 func isSelfUpdate(a ConsoleAction) bool { return len(a.Args) > 0 && a.Args[0] == "self-update" }
@@ -80,6 +89,7 @@ func (m *consoleModel) checkManager(asked bool) tea.Cmd {
 
 func (m *consoleModel) managerUpdate(msg managerMsg) tea.Cmd {
 	m.manager.checking = false
+	m.manager.askedBy, m.manager.known = msg.found.AskedBy, true
 	if m.manager.askAfter && !msg.asked {
 		// The answer to a check nobody asked for is not the one c
 		// asked for: ask that one now.
@@ -157,21 +167,50 @@ func (m *consoleModel) managerRows() []row {
 	default:
 		lvl, note = levelOK, p.Secondary("up to date")
 	}
-	return []row{
+	out := []row{
 		{key: managerKey, label: "morzer", level: lvl, cells: []string{p.Text("Version"), p.Text(clean(m.version)), note}},
 		{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(m.themeHeld())}},
 	}
+	if m.reads.Manager != nil {
+		on, by := p.Secondary("reading"+m.g().more), ""
+		switch {
+		case len(m.manager.askedBy) > 0:
+			on, by = p.Text("on"), p.Secondary("for "+clean(strings.Join(m.manager.askedBy, ", ")))
+		case m.manager.known:
+			on = p.Text("off")
+		}
+		out = append(out, row{key: checksKey, label: "Checks for updates", level: levelIdle, cells: []string{p.Text("Checks for updates"), on, by}})
+	}
+	if m.path != "" {
+		out = append(out, row{key: pathKey, label: "Runs from", level: levelIdle, cells: []string{p.Text("Runs from"), p.Text(clean(m.path)), ""}})
+	}
+	return out
 }
 
 // managerDetail is the detail of a row of the morzer place.
 func (m *consoleModel) managerDetail(r row) (title, right string, lines []string) {
 	p := m.palette
-	if r.key == themeKey {
+	switch r.key {
+	case themeKey:
 		lines = append(lines, "")
 		for _, t := range theme.ConsoleThemes {
 			lines = append(lines, m.fact(capital(string(t)), p.Text(themeDoes[t])))
 		}
-		return "Theme", "", append(lines, "", p.Secondary("The one chosen is kept for the next run."))
+		return r.label, "", append(lines, "", p.Secondary("The one chosen is kept for the next run."))
+	case checksKey:
+		lines = []string{p.Secondary("reading" + m.g().more)}
+		switch by := m.manager.askedBy; {
+		case len(by) > 0:
+			lines = []string{p.Text("on for " + clean(strings.Join(by, ", ")))}
+		case m.manager.known:
+			lines = []string{p.Text("off: no installation here has manager.check on")}
+		}
+		return r.label, "", append(lines, "",
+			p.Text("With it on for any of them, this console asks GitHub for a newer morzer once, as it opens. Each one's own doctor asks too."),
+			"", p.Secondary("morzer config set manager.check=true turns it on for an installation, and =false off."))
+	case pathKey:
+		return r.label, "", []string{p.Text(clean(m.path)), "",
+			p.Text("The commands this console runs are run with it, and Update morzer puts the newer one in its place.")}
 	}
 	says := ""
 	switch {
@@ -210,6 +249,13 @@ func (m *consoleModel) managerButtons(r row) []button {
 		}
 		return out
 	}
+	check := button{label: "Check for a newer one", key: "c", press: func() tea.Cmd { return m.checkManager(true) }}
+	switch r.key {
+	case checksKey:
+		return []button{check}
+	case pathKey:
+		return m.copyButton("Copy the path", m.path)
+	}
 	if m.manager.installed != "" {
 		_, going := m.going()
 		out = append(out, button{label: "Restart into " + m.manager.installed, faint: going, press: func() tea.Cmd {
@@ -226,7 +272,7 @@ func (m *consoleModel) managerButtons(r row) []button {
 		out = append(out, b)
 	}
 	if m.reads.Manager != nil {
-		out = append(out, button{label: "Check for a newer one", key: "c", press: func() tea.Cmd { return m.checkManager(true) }})
+		out = append(out, check)
 	}
 	return append(out, button{label: "Copy the version", key: "y", press: func() tea.Cmd { return m.copyLine(m.version) }})
 }
@@ -304,7 +350,7 @@ func (m *consoleModel) resume(at string) {
 	// --product's and over an inventory of one.
 	m.selected, m.chosen = product, true
 	for v, alias := range jumpAliases {
-		if alias == tab && viewKind(v) != viewRun {
+		if alias == tab && viewKind(v) != viewRun && viewKind(v) != viewSetup {
 			m.setView(viewKind(v))
 		}
 	}

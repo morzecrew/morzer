@@ -457,11 +457,7 @@ func (m *consoleModel) scrollReview(step int) {
 // cancelAct closes a review, or a restore's field, a setup's going back to its
 // form.
 func (m *consoleModel) cancelAct() tea.Cmd {
-	setup := m.acting.setup
 	m.closeAct()
-	if setup {
-		return m.reopenForm()
-	}
 	return nil
 }
 
@@ -574,7 +570,7 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		label := a.review.Action.Label
-		if s := m.settingUp; a.setup && s != nil {
+		if s := m.settingUp; a.setup {
 			// What is listed now, to open on what the command makes.
 			s.handed, s.before = true, map[string]bool{}
 			for _, e := range m.entries {
@@ -592,18 +588,13 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		}
 		m.handing.Store(false)
 		m.outcome, m.outcomeOK = HandOverOutcome(msg.label, msg.err)
-		var again tea.Cmd
-		if s := m.settingUp; s != nil && s.handed {
+		if s := m.settingUp; s.handed {
 			// Done, the list read next opens on what it made; failed,
 			// the answers are there to change.
-			s.handed, s.waiting, s.failed = false, m.outcomeOK, ""
-			if !m.outcomeOK {
-				s.failed = m.outcome
-				again = m.reopenForm()
-			}
+			s.handed, s.waiting = false, m.outcomeOK
 		}
 		// What the command changed is not what the views show.
-		return tea.Batch(m.readAgain(m.selected), again)
+		return m.readAgain(m.selected)
 	}
 	return nil
 }

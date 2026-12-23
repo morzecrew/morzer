@@ -3,6 +3,7 @@ package tty
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -51,13 +52,19 @@ type fakeManager struct {
 
 func (f *fakeManager) read(_ context.Context, asked bool) (ManagerFound, error) {
 	f.asked = append(f.asked, asked)
+	var found ManagerFound
+	if f.consent {
+		found.AskedBy = []string{"beta"}
+	}
 	switch {
 	case !asked && !f.consent:
-		return ManagerFound{NotAsked: true}, nil
+		found.NotAsked = true
+		return found, nil
 	case f.err != nil:
-		return ManagerFound{}, f.err
+		return found, f.err
 	}
-	return ManagerFound{Newer: f.newer}, nil
+	found.Newer = f.newer
+	return found, nil
 }
 
 // managerConsole is the morzer place over every installation, morzer 0.26.0
@@ -72,6 +79,54 @@ func managerConsole(t *testing.T, f *fakeAct, check *fakeManager) *consoleModel 
 	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
 	m.jumpTo(viewMorzer)
 	return m
+}
+
+// Spec 0086 row 22: the place says whether this console checks for updates, and for
+// which installations, a check that failed too; and the file it runs from.
+func TestMorzersPlaceSaysWhatItChecksAndWhereItRuns(t *testing.T) {
+	row := func(m *consoleModel, key string) string {
+		m.jumpTo(viewMorzer)
+		m.goRow(int(viewMorzer), key)
+		for _, r := range m.managerRows() {
+			if r.key == key {
+				return strings.Join(strings.Fields(stripped(strings.Join(r.cells, " "))), " ")
+			}
+		}
+		return ""
+	}
+	for name, tc := range map[string]struct {
+		check  *fakeManager
+		row    string
+		detail string
+	}{
+		"on":             {&fakeManager{consent: true}, "Checks for updates on for beta", "on for beta"},
+		"on, and failed": {&fakeManager{consent: true, err: errors.New("no network")}, "Checks for updates on for beta", "on for beta"},
+		"off":            {&fakeManager{}, "Checks for updates off", "off: no installation here has manager.check on"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := managerConsole(t, nil, tc.check)
+			assert.Equal(t, tc.row, row(m, checksKey))
+			assert.Contains(t, previewText(m), tc.detail)
+			assert.Contains(t, previewText(m), "morzer config set manager.check=true")
+			assert.Equal(t, []string{"Check for a newer one  c"}, buttonsOf(m))
+			asked := len(tc.check.asked)
+			check(t, m, m.key("c"))
+			assert.Len(t, tc.check.asked, asked+1)
+		})
+	}
+
+	m := managerConsole(t, nil, &fakeManager{})
+	assert.Empty(t, row(m, pathKey), "not told, not shown")
+	m.path = "/usr/local/bin/morzer"
+	assert.Equal(t, "Runs from /usr/local/bin/morzer", row(m, pathKey))
+	assert.Equal(t, []string{"Copy the path  y"}, buttonsOf(m))
+	assert.Contains(t, fmt.Sprint(m.key("y")()), "/usr/local/bin/morzer")
+
+	m = newTestConsole(t, 170, 27, nil)
+	m.reads.Manager = (&fakeManager{}).read
+	assert.Equal(t, "Checks for updates reading…", row(m, checksKey), "before the check at start answers")
+	m.reads.Manager = nil
+	assert.Empty(t, row(m, checksKey), "a console that cannot check says nothing of it")
 }
 
 // managerNote is morzer's Version row as its place draws it.

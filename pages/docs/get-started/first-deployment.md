@@ -67,7 +67,7 @@ produces the script for next time.
 Or start from `morzer --root ./demo` on its own. On a machine with no
 installation it opens the console on
 [setting one up](../operating/the-console.md#setting-up-an-installation): the
-same questions, with this command line growing beside them, reviewed with its
+same questions, with this command line growing under them, reviewed with its
 `--dry-run` before it runs. The flag form above stays, for scripts.
 
 The example bundle is not signed, so `init` warns that this installation trusts

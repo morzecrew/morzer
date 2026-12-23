@@ -42,6 +42,8 @@ func (m *consoleModel) detail(width int) (title, right string, lines []string) {
 	}
 	title = clean(r.label)
 	switch m.nav.view {
+	case viewSetup:
+		return m.setupDetail(width)
 	case viewOverview:
 		if m.selected != "" {
 			return m.overviewDetail(width)

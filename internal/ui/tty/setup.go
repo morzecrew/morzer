@@ -2,24 +2,22 @@ package tty
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"slices"
 	"strings"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/huh/v2"
-	"charm.land/lipgloss/v2"
 
 	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ui"
 )
 
-// The setup screen (§5.6): a form for init or installation import, its answers
-// kept in memory and never written, beside the command line it builds and
-// init's read-only checks. The command is reviewed with its own --dry-run and
-// handed the terminal as any other (§5.5): the console itself writes nothing.
+// The setup (spec 0086 row 24): its questions and the answers so far are the list,
+// with the command they build and init's read-only checks under them, and the
+// question at hand is the detail. The answers are kept in memory and never written.
+// The command is reviewed with its own --dry-run and handed the terminal (spec 0085
+// row 42): the console itself writes nothing.
 
 // ConsoleSetup is the setup screen's half in the CLI. With Action nil the
 // console offers no setup, as under --config. Its command is reviewed and
@@ -35,12 +33,12 @@ type ConsoleSetup struct {
 	Action func(answers SetupAnswers) (ConsoleAction, error)
 }
 
-// SetupRelease is what a local bundle declares that the form offers.
+// SetupRelease is what a local bundle declares that the setup offers.
 type SetupRelease struct {
 	Profiles, Runtimes []string
 }
 
-// SetupKind is what a setup makes: its tab.
+// SetupKind is what a setup makes: the answer to its first question.
 type SetupKind int
 
 const (
@@ -51,16 +49,16 @@ const (
 	setupKinds
 )
 
-var setupNames = [setupKinds]string{"New", "Rebuild from an export", "Rebuild from a backup", "Join a fleet"}
+var setupNames = [setupKinds]string{"A new installation", "Rebuild from an export", "Rebuild from a backup", "Join a fleet"}
 
 var setupAbout = [setupKinds]string{
-	"`morzer init`: a new installation of a release.",
-	"`morzer installation import`: this machine takes over an installation, from the file `installation export` wrote.",
-	"`morzer installation import --from-backup`: this machine takes over an installation, from a backup that carries it.",
-	"`morzer init` with the fleet's sync flags: a new installation that publishes its row to the fleet's repository.",
+	"`morzer init`, of a release",
+	"`installation import`, from the file `installation export` wrote",
+	"`installation import --from-backup`, from a backup that carries it",
+	"`morzer init`, publishing its row to the fleet's repository",
 }
 
-// SetupAnswers are the form's answers.
+// SetupAnswers are the setup's answers.
 type SetupAnswers struct {
 	Kind SetupKind
 	// Init is init's options, for New and Join.
@@ -70,15 +68,17 @@ type SetupAnswers struct {
 	Export, Identity, Backup, Target, CredentialsFile string
 }
 
-// setupFields are what the form's fields write, as typed.
+// setupFields are the answers as typed or chosen; kind is one of setupNames.
 type setupFields struct {
+	kind                                                             string
 	release, product, profile, runtime, domains, recovery, recipient string
 	syncTarget, syncRecipient                                        string
 	export, identity, backup, target, credentials                    string
 }
 
-func (f *setupFields) answers(kind SetupKind) SetupAnswers {
+func (f *setupFields) answers() SetupAnswers {
 	trim := strings.TrimSpace
+	kind := SetupKind(max(0, slices.Index(setupNames[:], f.kind)))
 	a := SetupAnswers{Kind: kind}
 	switch kind {
 	case SetupExport, SetupBackup:
@@ -114,80 +114,37 @@ func (f *setupFields) answers(kind SetupKind) SetupAnswers {
 	return a
 }
 
-// setupStep is the rail's name for each field.
-var setupStep = map[string]string{
-	"release": "Release", "product": "Product", "profile": "Profile", "profile-typed": "Profile",
-	"runtime": "Runtime", "domains": "Domain", "recovery": "Recovery key", "recipient": "Recovery key",
-	"sync-target": "Fleet", "sync-recipient": "Fleet",
-	"export": "Export", "identity": "Identity", "backup": "Backup", "target": "Target", "credentials": "Target",
-}
-
-func setupRail(kind SetupKind) []string {
-	switch kind {
-	case SetupExport:
-		return []string{"Export", "Identity", "Review"}
-	case SetupBackup:
-		return []string{"Identity", "Backup", "Target", "Review"}
-	case SetupJoin:
-		return []string{"Release", "Product", "Profile", "Runtime", "Domain", "Recovery key", "Fleet", "Review"}
-	}
-	return []string{"Release", "Product", "Profile", "Runtime", "Domain", "Recovery key", "Review"}
-}
-
-// setupState is the setup screen while it is shown.
+// setupState is the setup, kept while the console runs: what was answered is there
+// when its place is chosen again, until its command has made an installation.
 type setupState struct {
 	gen    int
-	kind   SetupKind
-	inForm bool
 	fields setupFields
-	form   *huh.Form
-	// The selects whose options are read: they change as the reads land.
-	profiles, runtimeSel *huh.Select[string]
-	pages                []setupPage
-	focus                string // the field last focused
-
-	release    SetupRelease
-	releaseFor string
-	runtimes   []ops.RuntimeFound
-	// autoRuntime is the runtime the step chose, not the operator: chosen
-	// again as the reads land.
-	autoRuntime string
+	// done are the questions answered, by key: one changed since is not.
+	done map[string]bool
+	// input edits the answer of the question named inputFor, and why is what is
+	// wrong with the one named whyFor.
+	input       textinput.Model
+	inputFor    string
+	why, whyFor string
+	release     SetupRelease
+	releaseFor  string
+	runtimes    []ops.RuntimeFound
 	checks      []events.CheckResult
 	checksErr   error
 	checkedFor  string
 	checking    bool
 	action      ConsoleAction
 	actionErr   error
-
 	// handed is a command of setup's given the terminal; before, the
 	// installations listed then. waiting, it finished, and the console
 	// opens on the installation it made once the list is read again.
 	handed  bool
 	before  map[string]bool
 	waiting bool
-	// failed is how its last command ended, when it did not finish.
-	failed string
 }
 
-// setupPage is one step's group and its fields, to size the group to them.
-type setupPage struct {
-	group  *huh.Group
-	fields []huh.Field
-}
-
-// fit sizes each page to its fields as they are drawn now. huh sizes a group
-// once, as it is made, at its own width and with the options it had then.
-func (s *setupState) fit() {
-	for _, p := range s.pages {
-		h := 2 // room for a field's error under it
-		for i, f := range p.fields {
-			if i > 0 {
-				h++
-			}
-			h += lipgloss.Height(f.View())
-		}
-		p.group.WithHeight(h)
-	}
+func newSetup(gen int) *setupState {
+	return &setupState{gen: gen, done: map[string]bool{}, fields: setupFields{kind: setupNames[SetupNew], recovery: "key"}}
 }
 
 type setupRuntimesMsg struct {
@@ -208,30 +165,161 @@ type setupChecksMsg struct {
 	err     error
 }
 
+// question is one of the setup's, a row of its list. One with options is answered by
+// choosing one, on its button; any other is typed. needs names what must be typed.
+type question struct {
+	key, name, about string
+	value            *string
+	needs            string
+	options          []option
+}
+
+type option struct{ value, label, says string }
+
+// questions are those of the kind of setup chosen, for the answers so far. None is a
+// secret and none makes a key (decision 3): a recovery key is a public one the
+// operator has, a file is named by its path, and trust in a release's key is init's
+// own question (decision 17).
+func (m *consoleModel) questions() []question {
+	s := m.settingUp
+	f := &s.fields
+	how := question{key: "kind", name: "How", value: &f.kind, about: "Nothing is written until you have reviewed its dry run."}
+	for k, name := range setupNames {
+		how.options = append(how.options, option{name, name, setupAbout[k]})
+	}
+	out := []question{how}
+	kind := f.answers().Kind
+	switch kind {
+	case SetupNew, SetupJoin:
+		profile := question{key: "profile", name: "Profile", value: &f.profile,
+			about: "Empty for none. The release is not a bundle on this machine, so its profiles are not listed."}
+		if len(s.release.Profiles) > 0 {
+			profile.about, profile.options = "The deployment profile, of those the release has.", []option{{"", "None", ""}}
+			for _, p := range s.release.Profiles {
+				profile.options = append(profile.options, option{value: p, label: p})
+			}
+		}
+		out = append(out,
+			question{key: "release", name: "Release", value: &f.release, needs: "a release", about: "A bundle's path, or a registry reference."},
+			question{key: "product", name: "Name", value: &f.product, needs: "a name", about: "The installation's name on this machine."},
+			profile,
+			question{key: "runtime", name: "Runs with", value: &f.runtime, options: m.runtimeOptions(),
+				about: "Where the services run. Found: this machine has every tool it needs."},
+			question{key: "domains", name: "Domains", value: &f.domains, about: "Comma-separated; empty for none."},
+			question{key: "recovery", name: "Recovery key", value: &f.recovery,
+				options: []option{{value: "key", label: "I have its public key"}, {value: "none", label: "Go without one"}},
+				about: "A public age key whose private half you keep off this machine, to recover the secrets with. " +
+					"To make one, in another terminal, ideally on another machine: " +
+					"morzer secret recipients generate-recovery-key <path>. With none, losing this machine loses its secrets."},
+		)
+		if f.recovery == "key" {
+			out = append(out, question{key: "recipient", name: "Public key", value: &f.recipient, needs: "the public key",
+				about: "The recovery key's public half, which starts age1."})
+		}
+		if kind == SetupJoin {
+			out = append(out,
+				question{key: "sync-target", name: "Fleet repository", value: &f.syncTarget, needs: "the repository",
+					about: "The repository the fleet's rows are published to. The authority's signing keys are not set here: type " +
+						"morzer config set sync.authority=<its public keys> once the installation exists."},
+				question{key: "sync-recipient", name: "Sync recipient", value: &f.syncRecipient, about: "Empty for none."})
+		}
+	case SetupExport:
+		out = append(out,
+			question{key: "export", name: "Export", value: &f.export, needs: "the export", about: "The file `installation export` wrote."},
+			question{key: "identity", name: "Recovery identity", value: &f.identity, needs: "the identity's file",
+				about: "The private age identity's file, which decrypts it. Its path: the console does not read it."})
+	case SetupBackup:
+		out = append(out,
+			question{key: "identity", name: "Recovery identity", value: &f.identity, needs: "the identity's file",
+				about: "The private age identity's file, which decrypts the backup. Its path: the console does not read it."},
+			question{key: "backup", name: "Backup", value: &f.backup, about: "Its id; empty for the newest that carries the installation."},
+			question{key: "target", name: "Target", value: &f.target, about: "Where the backup is, if not on this machine."},
+			question{key: "credentials", name: "Credentials file", value: &f.credentials,
+				about: "For the target, where the store that held them is gone."})
+	}
+	return out
+}
+
+// runtimeOptions are the release's runtimes, or with none read every one this
+// manager drives, each marked found or not on this machine.
+func (m *consoleModel) runtimeOptions() []option {
+	s := m.settingUp
+	names := s.release.Runtimes
+	// A local bundle names its runtimes, and the command always carries
+	// the one chosen (§5.6). Unread, init picks the one the release names.
+	var out []option
+	if len(names) == 0 {
+		out = append(out, option{label: "As the release names it"})
+		for _, r := range s.runtimes {
+			names = append(names, r.Name)
+		}
+	}
+	for _, n := range names {
+		o := option{value: n, label: n}
+		if i := slices.IndexFunc(s.runtimes, func(r ops.RuntimeFound) bool { return r.Name == n }); i >= 0 {
+			if o.says = "found"; !s.runtimes[i].Found {
+				o.says = "not found: " + s.runtimes[i].Problem
+			}
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+// chooseRuntime keeps the runtime the operator chose, where it is still offered;
+// else it is the first found on this machine, or the first.
+func (m *consoleModel) chooseRuntime() {
+	s, opts := m.settingUp, m.runtimeOptions()
+	if s.done["runtime"] && slices.ContainsFunc(opts, func(o option) bool { return o.value == s.fields.runtime }) {
+		return
+	}
+	delete(s.done, "runtime")
+	s.fields.runtime = opts[max(0, slices.IndexFunc(opts, func(o option) bool { return o.says == "found" }))].value
+}
+
+// answer is a question's as its row says it.
+func (q question) answer() string {
+	for _, o := range q.options {
+		if o.value == *q.value {
+			return o.label
+		}
+	}
+	if v := strings.TrimSpace(*q.value); v != "" {
+		return v
+	}
+	return "none"
+}
+
 // canSetUp is whether the console offers setup: not under --config, and only
 // where it can hand a command over.
 func (m *consoleModel) canSetUp() bool {
 	return m.setup.Action != nil && m.act.Review != nil && m.act.HandOver != nil
 }
 
-// openSetup shows the setup screen on its tabs, and reads the runtimes.
+// setupTitle is what the setup is called, on a machine with an installation or none.
+func (m *consoleModel) setupTitle() string {
+	if m.noInstallation() {
+		return "Set up an installation"
+	}
+	return "Set up another"
+}
+
+// openSetup shows the setup, the light on the question it was left at, and reads the
+// runtimes.
 func (m *consoleModel) openSetup() tea.Cmd {
 	if !m.canSetUp() {
 		return nil
 	}
 	m.closeAct()
-	m.nav.help = false
+	m.nav.help, m.nav.crumbs = false, nil
+	m.setView(viewSetup)
 	m.setupGen++
-	s := &setupState{gen: m.setupGen, fields: setupFields{recovery: "key"}}
-	if k := m.setupKept; k != nil {
-		// Kept while the console runs, never written (§5.6).
-		s.fields, s.kind = k.fields, k.kind
-	}
-	m.settingUp = s
+	m.settingUp.gen = m.setupGen
+	m.toQuestion(m.question().key)
 	if m.setup.Runtimes == nil {
 		return nil
 	}
-	read, gen := m.setup.Runtimes, s.gen
+	read, gen := m.setup.Runtimes, m.setupGen
 	ctx, stop := context.WithTimeout(m.ctx, consoleTimeout)
 	return func() tea.Msg {
 		defer stop()
@@ -240,259 +328,125 @@ func (m *consoleModel) openSetup() tea.Cmd {
 	}
 }
 
-// startForm opens the chosen tab's form, its answers as they were left.
-func (m *consoleModel) startForm() tea.Cmd {
-	s := m.settingUp
-	s.inForm, s.focus = true, ""
-	s.form = m.buildForm(s)
-	return tea.Batch(s.form.Init(), m.setupChanged())
+// question is the one at hand: the list's row.
+func (m *consoleModel) question() question {
+	qs := m.questions()
+	r, _ := m.currentRow(int(viewSetup))
+	return qs[max(0, slices.IndexFunc(qs, func(q question) bool { return q.key == r.key }))]
 }
 
-// formWidth is the form's, in the main area beside the rail (row 22).
-func (m *consoleModel) formWidth() int {
-	if w := m.mainWidth(); w >= consoleWide {
-		return max(40, w*11/20-4)
+// toQuestion goes to a question, the light on its answer so far.
+func (m *consoleModel) toQuestion(key string) {
+	m.goRow(int(viewSetup), key)
+	m.nav.focus, m.nav.button = panePreview, m.answerAt()
+}
+
+// answerAt is the button of the question at hand's answer: a typed one's is Next.
+func (m *consoleModel) answerAt() int {
+	q := m.question()
+	return max(0, slices.IndexFunc(q.options, func(o option) bool { return o.value == *q.value }))
+}
+
+// typing says the keys are typed into the question at hand.
+func (m *consoleModel) typing() bool {
+	return m.nav.view == viewSetup && m.nav.focus == panePreview && m.scene() == sceneNone && m.held() == nil &&
+		m.nav.input == inputNone && m.fits() && len(m.question().options) == 0
+}
+
+// inputOf is the field of a typed question, its cursor where it was left.
+func (m *consoleModel) inputOf(q question) textinput.Model {
+	in := m.settingUp.input
+	if m.settingUp.inputFor != q.key || in.Value() != *q.value {
+		in = textinput.New()
+		in.SetValue(*q.value)
+		in.CursorEnd()
+		in.Focus()
 	}
-	return max(30, m.mainWidth()-4)
+	return in
 }
 
-func required(what string) func(string) error {
-	return func(s string) error {
-		if strings.TrimSpace(s) == "" {
-			return errors.New(what + " is needed")
+// setupType is a key or a paste in the question at hand's field: every letter is
+// typed, enter presses the lit button, tab goes on and shift+tab goes back.
+func (m *consoleModel) setupType(msg tea.Msg) tea.Cmd {
+	s, q := m.settingUp, m.question()
+	if k, ok := msg.(tea.KeyPressMsg); ok {
+		switch k := k.String(); k {
+		case "enter", "esc", "up", "down", "pgup", "pgdown", "ctrl+c", "ctrl+p":
+			return m.key(k)
+		case "tab":
+			return m.answered(q)
+		case "shift+tab":
+			return m.questionBefore()
 		}
+	}
+	in, cmd := m.inputOf(q).Update(msg)
+	s.input, s.inputFor = in, q.key
+	if in.Value() != *q.value {
+		*q.value, s.why = in.Value(), ""
+		delete(s.done, q.key)
+		m.setupLine()
+	}
+	return cmd
+}
+
+// setupLine builds the command again for the answers.
+func (m *consoleModel) setupLine() SetupAnswers {
+	s := m.settingUp
+	answers := s.fields.answers()
+	s.action, s.actionErr = m.setup.Action(answers)
+	return answers
+}
+
+// answered goes on from a question: to the next one not answered yet, or with none
+// left to the review. An answer the command cannot be built with says why.
+func (m *consoleModel) answered(q question) tea.Cmd {
+	s := m.settingUp
+	s.why, s.whyFor = "", q.key
+	if q.needs != "" && strings.TrimSpace(*q.value) == "" {
+		s.why = q.needs + " is needed"
 		return nil
 	}
+	answers := m.setupLine()
+	if s.actionErr != nil {
+		s.why = oneLine(s.actionErr.Error())
+		return nil
+	}
+	s.done[q.key] = true
+	read := m.setupReads(answers)
+	if next := m.unanswered(q.key); next != "" {
+		m.toQuestion(next)
+		return read
+	}
+	return tea.Batch(read, m.reviewSetup())
 }
 
-// buildForm is the tab's fields, one step a page. There is no secret input
-// and no key generation (decision 3): a recovery key is a public one the
-// operator has, a file is named by its path, and trust in a release's key is
-// init's own question (decision 17).
-func (m *consoleModel) buildForm(s *setupState) *huh.Form {
-	f := &s.fields
-	input := func(key, title, about string, v *string, check func(string) error) *huh.Input {
-		in := huh.NewInput().Key(key).Title(title).Description(about).Value(v)
-		if check != nil {
-			in = in.Validate(check)
+// unanswered is the first question after key not answered yet, from the top again
+// after the last; "" where the rest are.
+func (m *consoleModel) unanswered(key string) string {
+	qs := m.questions()
+	at := slices.IndexFunc(qs, func(q question) bool { return q.key == key })
+	for i := range qs {
+		if q := qs[(at+1+i)%len(qs)]; q.key != key && !m.settingUp.done[q.key] {
+			return q.key
 		}
-		return in
 	}
-	s.pages = nil
-	page := func(fields ...huh.Field) *huh.Group {
-		g := huh.NewGroup(fields...)
-		s.pages = append(s.pages, setupPage{g, fields})
-		return g
-	}
-	var pages []*huh.Group
-	switch s.kind {
-	case SetupNew, SetupJoin:
-		s.profiles = huh.NewSelect[string]().Key("profile").Title("Deployment profile").
-			Options(m.profileOptions(s)...).Value(&f.profile)
-		s.runtimeSel = huh.NewSelect[string]().Key("runtime").Title("Runtime").
-			Description("Where the services run. Found: this machine has every tool it needs.").
-			Options(m.runtimeOptions(s)...).Value(&f.runtime)
-		m.setRuntimeOptions(s)
-		pages = append(pages,
-			page(input("release", "Release", "A bundle's path, or a registry reference.", &f.release, required("a release"))),
-			page(input("product", "Product", "The installation's name on this machine.", &f.product, required("a name"))),
-			page(s.profiles).WithHideFunc(func() bool { return len(s.release.Profiles) == 0 }),
-			page(input("profile-typed", "Deployment profile",
-				"Empty for none. The release is not a bundle on this machine, so its profiles are not listed.",
-				&f.profile, nil)).WithHideFunc(func() bool { return len(s.release.Profiles) > 0 }),
-			page(s.runtimeSel),
-			page(input("domains", "Domains", "Comma-separated; empty for none.", &f.domains, nil)),
-			page(huh.NewSelect[string]().Key("recovery").Title("Recovery key").
-				Description("A public age key whose private half you keep off this machine, to recover the "+
-					"secrets with. To make one, in another terminal, ideally on another machine: "+
-					"morzer secret recipients generate-recovery-key <path>. With none, losing this machine "+
-					"loses its secrets.").
-				Options(huh.NewOption("an age public key I have", "key"), huh.NewOption("no recovery key", "none")).
-				Value(&f.recovery)),
-			page(input("recipient", "Recovery key", "The public key, which starts age1.", &f.recipient, required("the public key"))).
-				WithHideFunc(func() bool { return f.recovery != "key" }),
-		)
-		if s.kind == SetupJoin {
-			pages = append(pages, page(
-				input("sync-target", "Fleet repository", "The repository the fleet's rows are published to. "+
-					"The authority's signing keys are not set here: type "+
-					"morzer config set sync.authority=<its public keys> once it exists.", &f.syncTarget, required("the repository")),
-				input("sync-recipient", "Sync recipient", "Empty for none.", &f.syncRecipient, nil),
-			))
-		}
-	case SetupExport:
-		pages = append(pages,
-			page(input("export", "Export", "The file `installation export` wrote.", &f.export, required("the export"))),
-			page(input("identity", "Recovery identity", "The private age identity's file, which decrypts it. "+
-				"Its path: the console does not read it.", &f.identity, required("the identity's file"))))
-	case SetupBackup:
-		pages = append(pages,
-			page(input("identity", "Recovery identity", "The private age identity's file, which decrypts the backup. "+
-				"Its path: the console does not read it.", &f.identity, required("the identity's file"))),
-			page(input("backup", "Backup", "Its id; empty for the newest that carries the installation.", &f.backup, nil)),
-			page(input("target", "Target", "Where the backup is, if not on this machine.", &f.target, nil),
-				input("credentials", "Credentials file", "For the target, where the store that held them is gone.", &f.credentials, nil)))
-	}
-	form := huh.NewForm(pages...).WithTheme(m.formTheme()).WithShowHelp(false).WithWidth(m.formWidth())
-	s.fit()
-	return form
+	return ""
 }
 
-// formTheme is huh's plain theme, in ASCII where the console is (T11).
-func (m *consoleModel) formTheme() huh.Theme {
-	ascii := !m.palette.Unicode
-	return huh.ThemeFunc(func(dark bool) *huh.Styles {
-		t := huh.ThemeBase(dark)
-		if ascii {
-			t.Focused.Base = t.Focused.Base.BorderStyle(lipgloss.ASCIIBorder())
-			t.Focused.Card = t.Focused.Base
-			t.Focused.NextIndicator = t.Focused.NextIndicator.SetString("->")
-			t.Focused.PrevIndicator = t.Focused.PrevIndicator.SetString("<-")
-			t.Focused.SelectedPrefix = t.Focused.SelectedPrefix.SetString("[*] ")
-			t.Blurred.SelectedPrefix = t.Focused.SelectedPrefix
-		}
-		return t
-	})
-}
-
-func (m *consoleModel) profileOptions(s *setupState) []huh.Option[string] {
-	out := []huh.Option[string]{huh.NewOption("none", "")}
-	for _, p := range s.release.Profiles {
-		out = append(out, huh.NewOption(clean(p), p))
-	}
-	return out
-}
-
-// runtimeOptions are the release's runtimes, or with none read every one this
-// manager drives, each marked found or not on this machine.
-func (m *consoleModel) runtimeOptions(s *setupState) []huh.Option[string] {
-	names := s.release.Runtimes
-	if len(names) == 0 {
-		for _, r := range s.runtimes {
-			names = append(names, r.Name)
-		}
-	}
-	// A local bundle names its runtimes, and the command always carries
-	// the one chosen (§5.6). Unread, init picks the one the release names.
-	var out []huh.Option[string]
-	if len(s.release.Runtimes) == 0 {
-		out = append(out, huh.NewOption("as the release names it", ""))
-	}
-	for _, n := range names {
-		label := n
-		if i := slices.IndexFunc(s.runtimes, func(r ops.RuntimeFound) bool { return r.Name == n }); i >= 0 {
-			if s.runtimes[i].Found {
-				label += " (found)"
-			} else {
-				label += " (not found: " + s.runtimes[i].Problem + ")"
-			}
-		}
-		out = append(out, huh.NewOption(ui.Truncate(clean(label), 70, m.g().more), n))
-	}
-	return out
-}
-
-// setRuntimeOptions gives the runtime step the options as read, its answer
-// kept where it is still one of them, else the first runtime found here.
-func (m *consoleModel) setRuntimeOptions(s *setupState) {
-	opts := m.runtimeOptions(s)
-	if len(opts) == 0 {
-		return
-	}
-	kept := slices.ContainsFunc(opts, func(o huh.Option[string]) bool { return o.Value == s.fields.runtime })
-	if !kept || s.fields.runtime == s.autoRuntime {
-		s.fields.runtime = opts[0].Value
-		for _, o := range opts {
-			if slices.ContainsFunc(s.runtimes, func(r ops.RuntimeFound) bool { return r.Name == o.Value && r.Found }) {
-				s.fields.runtime = o.Value
-				break
-			}
-		}
-		s.autoRuntime = s.fields.runtime
-	}
-	s.runtimeSel.Options(opts...)
-}
-
-// setupKey is a key on the setup screen's tabs.
-func (m *consoleModel) setupKey(k string) tea.Cmd {
-	s := m.settingUp
-	switch k {
-	case "q", "ctrl+c":
-		return m.quit()
-	case "esc":
-		// Where there is nothing else to show, setup is the screen.
-		m.leaveSetup()
-	case "left", "h", "shift+tab":
-		s.kind = (s.kind + setupKinds - 1) % setupKinds
-	case "right", "l", "tab":
-		s.kind = (s.kind + 1) % setupKinds
-	case "1", "2", "3", "4":
-		s.kind = SetupKind(k[0] - '1')
-	case "enter":
-		return m.startForm()
-	case "r":
-		// As the status bar offers: the installations, read again.
-		return m.readInventory()
+// questionBefore goes to the question before the one at hand.
+func (m *consoleModel) questionBefore() tea.Cmd {
+	qs, key := m.questions(), m.question().key
+	if at := slices.IndexFunc(qs, func(q question) bool { return q.key == key }); at > 0 {
+		m.toQuestion(qs[at-1].key)
 	}
 	return nil
-}
-
-// setupFormKey is a key in the form: esc goes back to the tabs, answers kept.
-func (m *consoleModel) setupFormKey(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "ctrl+c":
-		return m.quit()
-	case "ctrl+p":
-		// The palette over the form, as on its tabs (#790); ? is typed.
-		return m.key("ctrl+p")
-	case "esc":
-		m.settingUp.inForm = false
-		return nil
-	}
-	return m.formUpdate(msg)
-}
-
-// formUpdate hands the form a message, and acts on what it changed.
-func (m *consoleModel) formUpdate(msg tea.Msg) tea.Cmd {
-	s := m.settingUp
-	if s.form.State != huh.StateNormal {
-		// Done: its review is open, or the form is built again.
-		return nil
-	}
-	model, cmd := s.form.Update(msg)
-	if f, ok := model.(*huh.Form); ok {
-		s.form = f
-	}
-	cmds := []tea.Cmd{cmd, m.setupChanged()}
-	if s.form.State == huh.StateCompleted {
-		cmds = append(cmds, m.reviewSetup())
-	}
-	return tea.Batch(cmds...)
-}
-
-// setupChanged builds the command line again, and when the operator moves on
-// from a field, reads the release and runs the checks again for what changed.
-func (m *consoleModel) setupChanged() tea.Cmd {
-	s := m.settingUp
-	answers := s.fields.answers(s.kind)
-	s.action, s.actionErr = m.setup.Action(answers)
-	focus := ""
-	if f := s.form.GetFocusedField(); f != nil {
-		focus = f.GetKey()
-	}
-	moved := focus != s.focus || s.form.State == huh.StateCompleted
-	s.focus = focus
-	if !moved {
-		return nil
-	}
-	return m.setupReads(answers)
 }
 
 // setupReads reads the release and runs the checks again for answers that
 // changed what they read.
 func (m *consoleModel) setupReads(answers SetupAnswers) tea.Cmd {
 	s := m.settingUp
-	if s.kind != SetupNew && s.kind != SetupJoin {
+	if answers.Kind != SetupNew && answers.Kind != SetupJoin {
 		return nil
 	}
 	var cmds []tea.Cmd
@@ -520,84 +474,69 @@ func (m *consoleModel) setupReads(answers SetupAnswers) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// setupUpdate lands a setup read.
+// setupUpdate lands a setup read. The light on an answer the read changes goes with
+// it, and any other stays on its button.
 func (m *consoleModel) setupUpdate(msg tea.Msg) tea.Cmd {
 	s := m.settingUp
+	shown := m.nav.view == viewSetup && m.nav.focus == panePreview
+	var row string
+	var lit button
+	with := false
+	if shown {
+		row, lit = m.underLight()
+		with = m.nav.button == m.answerAt()
+	}
 	switch msg := msg.(type) {
 	case setupRuntimesMsg:
-		if s == nil || msg.gen != s.gen {
+		if msg.gen != s.gen {
 			return nil
 		}
 		s.runtimes = msg.runtimes
-		if s.runtimeSel != nil {
-			m.setRuntimeOptions(s)
-			s.fit()
-			return m.setupAnswered()
-		}
 	case setupReleaseMsg:
-		if s == nil || msg.gen != s.gen || msg.release != s.releaseFor {
+		if msg.gen != s.gen || msg.release != s.releaseFor {
 			return nil
 		}
 		s.release = msg.read
-		if s.profiles != nil {
-			opts := m.profileOptions(s)
-			if !slices.ContainsFunc(opts, func(o huh.Option[string]) bool { return o.Value == s.fields.profile }) {
-				// Not this release's: none, before the options change, or
-				// the select keeps an index past their end.
-				s.fields.profile = ""
-			}
-			s.profiles.Options(opts...)
-			m.setRuntimeOptions(s)
-			s.fit()
-			return m.setupAnswered()
+		if p := s.fields.profile; p != "" && len(s.release.Profiles) > 0 && !slices.Contains(s.release.Profiles, p) {
+			// Not this release's: asked again.
+			s.fields.profile = ""
+			delete(s.done, "profile")
 		}
 	case setupChecksMsg:
-		if s == nil || msg.gen != s.gen || msg.key != s.checkedFor {
-			return nil
+		if msg.gen == s.gen && msg.key == s.checkedFor {
+			s.checks, s.checksErr, s.checking = msg.results, msg.err, false
 		}
-		s.checks, s.checksErr, s.checking = msg.results, msg.err, false
+		return nil
 	}
-	return nil
+	m.chooseRuntime()
+	switch {
+	case shown && with:
+		m.nav.button = m.answerAt()
+	case shown:
+		m.holdLight(row, lit)
+	}
+	if s.action.Line == "" && s.actionErr == nil {
+		// Nothing answered yet: there is no command to build again.
+		return nil
+	}
+	return m.setupReads(m.setupLine())
 }
 
-// setupAnswered is a read that changed an answer the step chose: the command
-// built again, and what it reads read again.
-func (m *consoleModel) setupAnswered() tea.Cmd {
-	s := m.settingUp
-	answers := s.fields.answers(s.kind)
-	s.action, s.actionErr = m.setup.Action(answers)
-	return m.setupReads(answers)
-}
-
-// reviewSetup is the form done: its command's review, as the palette's
-// commands are reviewed. A command the answers do not make goes back to the
-// form, which says why.
+// reviewSetup is every question answered: its command's review, as the palette's
+// commands are reviewed.
 func (m *consoleModel) reviewSetup() tea.Cmd {
-	s := m.settingUp
-	if s.actionErr != nil {
-		s.form = m.buildForm(s)
-		return s.form.Init()
-	}
 	m.closeAct()
 	m.actGen++
 	ctx, stop := context.WithTimeout(m.ctx, consoleReview)
+	action := m.settingUp.action
 	a := &acting{gen: m.actGen, stage: actReviewing, stop: stop, read: true, setup: true,
-		review: ConsoleReview{Action: s.action}}
+		review: ConsoleReview{Action: action}}
 	m.acting = a
-	review, action, gen := m.act.Review, s.action, a.gen
+	review, gen := m.act.Review, a.gen
 	return func() tea.Msg {
 		r, err := review(ctx, "", action)
 		return reviewMsg{gen: gen, review: r, err: err}
 	}
-}
-
-// reopenForm is the form again after a review closed or a command failed,
-// with the answers as they were.
-func (m *consoleModel) reopenForm() tea.Cmd {
-	if m.settingUp == nil {
-		return nil
-	}
-	return m.startForm()
 }
 
 // setupMade is the list read after a setup command finished: the console
@@ -607,11 +546,15 @@ func (m *consoleModel) reopenForm() tea.Cmd {
 // With none new, the selection stays.
 func (m *consoleModel) setupMade() tea.Cmd {
 	s := m.settingUp
-	m.settingUp, m.setupKept = nil, nil
+	s.waiting = false
+	if len(m.entries) == 0 {
+		return nil
+	}
+	m.settingUp = newSetup(m.setupGen)
 	outcome, ok := m.outcome, m.outcomeOK
 	var cmds []tea.Cmd
 	rows := slices.DeleteFunc(m.allRows(int(viewOverview)), func(r row) bool { return s.before[r.product] })
-	if s.kind == SetupNew || s.kind == SetupJoin {
+	if kind := s.fields.answers().Kind; kind == SetupNew || kind == SetupJoin {
 		if i := slices.IndexFunc(rows, func(r row) bool { return r.product == strings.TrimSpace(s.fields.product) }); i > 0 {
 			rows[0] = rows[i]
 		}
@@ -620,14 +563,15 @@ func (m *consoleModel) setupMade() tea.Cmd {
 		// new, none is guessed at.
 		rows = nil
 	}
-	for _, r := range rows {
+	m.setView(viewOverview)
+	delete(m.nav.lists, int(viewSetup))
+	if len(rows) > 0 {
+		r := rows[0]
 		cmds = append(cmds, m.selectProduct(r.product))
 		// Shown, whatever the list was filtered to.
 		delete(m.nav.filter, int(viewOverview))
-		m.setView(viewOverview)
 		l := m.nav.list(int(viewOverview))
 		l.key, l.follow = r.key, true
-		break
 	}
 	m.outcome, m.outcomeOK = outcome, ok
 	if m.selected != "" {
@@ -637,193 +581,167 @@ func (m *consoleModel) setupMade() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// leaveSetup closes the setup, its answers kept, where there is an
-// installation to show instead, and says whether it did.
-func (m *consoleModel) leaveSetup() bool { return m.leaveSetupFor(viewOverview) }
-
-// leaveSetupFor leaves it for a view: with no installation to show, only for
-// morzer's, whose place is this machine's.
-func (m *consoleModel) leaveSetupFor(v viewKind) bool {
-	if !scopeless(v) && len(m.entries) == 0 && (m.settingUp != nil || m.canSetUp() && m.noInstallation()) {
-		return false
-	}
-	if s := m.settingUp; s != nil {
-		m.setupKept, m.settingUp = s, nil
-	}
-	return true
+// mayShow says a view has something to show: with no installation, only the setup,
+// which is then the console, and morzer's own place.
+func (m *consoleModel) mayShow(v viewKind) bool {
+	return scopeless(v) || !m.noInstallation() || !m.canSetUp()
 }
 
-// setupTabs are the setup's tabs and the columns each takes from the main
-// area's left, for a click.
-func (m *consoleModel) setupTabs() (string, [][2]int) {
-	s := m.settingUp
+// setupRows are the questions, each with its answer once it is given.
+func (m *consoleModel) setupRows() []row {
 	p := m.palette
-	line, x := "  ", 2
-	var spans [][2]int
-	for k := range setupKinds {
-		name := fmt.Sprintf("%d %s", k+1, setupNames[k])
-		if k > 0 {
-			line, x = line+p.Border("   "), x+3
+	var out []row
+	for _, q := range m.questions() {
+		r := row{key: q.key, label: q.name, level: levelIdle, cells: []string{p.Text(q.name), ""}}
+		switch {
+		case m.settingUp.done[q.key]:
+			r.level, r.cells[1] = levelOK, p.Text(clean(q.answer()))
+		case len(q.options) == 0:
+			// Typed, and not gone on from.
+			r.cells[1] = p.Secondary(clean(*q.value))
 		}
-		if k == s.kind {
-			line += p.Accent(p.Bold(name))
-		} else {
-			line += p.Secondary(name)
-		}
-		spans = append(spans, [2]int{x, x + ui.Width(name)})
-		x += ui.Width(name)
-	}
-	return line, spans
-}
-
-// setupClick is a click at x, y from the main area's corner: a tab chosen,
-// its form left (row 22).
-func (m *consoleModel) setupClick(x, y int) tea.Cmd {
-	s := m.settingUp
-	if y != 1 || m.held() != nil {
-		return nil
-	}
-	_, spans := m.setupTabs()
-	for k, span := range spans {
-		if x >= span[0] && x < span[1] {
-			s.kind, s.inForm = SetupKind(k), false
-		}
-	}
-	return nil
-}
-
-// setupLines are the setup screen: the tabs, the step rail, and the form
-// beside the command it builds and the checks.
-func (m *consoleModel) setupLines(width int) []string {
-	s := m.settingUp
-	p, g := m.palette, m.g()
-	tabs, _ := m.setupTabs()
-	out := []string{"", tabs, "  " + m.rail(s), ""}
-	if len(m.entries) == 0 {
-		out[0] = "  " + p.Secondary("no installation on this machine yet")
-	}
-
-	var left []string
-	if s.inForm {
-		left = strings.Split(s.form.View(), "\n")
-	} else {
-		for _, l := range ui.Wrap(setupAbout[s.kind], m.formWidth()) {
-			left = append(left, p.Text(l))
-		}
-		left = append(left, "", p.Secondary("Enter starts it. Nothing is written until you have reviewed"),
-			p.Secondary("its --dry-run and answered y."))
-	}
-	right := m.setupSide(s)
-	if width < consoleWide {
-		for _, l := range left {
-			out = append(out, "  "+l)
-		}
-		out = append(out, "")
-		for _, l := range right {
-			out = append(out, "  "+l)
-		}
-		return out
-	}
-	lw := m.formWidth() + 2
-	for i := range max(len(left), len(right)) {
-		var l, r string
-		if i < len(left) {
-			l = left[i]
-		}
-		if i < len(right) {
-			r = right[i]
-		}
-		out = append(out, "  "+l+strings.Repeat(" ", max(1, lw-ui.Width(l)))+p.Border(g.v)+" "+r)
+		out = append(out, r)
 	}
 	return out
 }
 
-// rail is the steps, the one being answered marked.
-func (m *consoleModel) rail(s *setupState) string {
-	p, g := m.palette, m.g()
-	steps := setupRail(s.kind)
-	at := -1
-	switch {
-	case m.acting != nil && m.acting.setup:
-		at = len(steps) - 1
-	case s.inForm:
-		at = slices.Index(steps, setupStep[s.focus])
-	}
-	parts := make([]string, len(steps))
-	for i, step := range steps {
-		switch {
-		case i == at:
-			parts[i] = p.Accent(p.Bold(step))
-		case i < at:
-			parts[i] = p.Text(step)
-		default:
-			parts[i] = p.Secondary(step)
+// setupLeft is how many questions are left, as the list's title says it.
+func (m *consoleModel) setupLeft() string {
+	qs := m.questions()
+	left := 0
+	for _, q := range qs {
+		if !m.settingUp.done[q.key] {
+			left++
 		}
 	}
-	return strings.Join(parts, p.Border(" "+g.crumb+" "))
+	return countOf(left, len(qs)) + " left"
 }
 
-// setupSide is the command the answers make and init's checks, by id.
-func (m *consoleModel) setupSide(s *setupState) []string {
-	p := m.palette
-	w := max(20, m.mainWidth()-m.formWidth()-8)
-	if m.mainWidth() < consoleWide {
-		w = max(20, m.mainWidth()-4)
-	}
-	var out []string
-	if s.failed != "" {
-		for _, l := range ui.Wrap(clean(s.failed), w) {
-			out = append(out, p.Fail(l))
+// setupDetail is the question at hand: its field first, so a short detail draws it,
+// then what it asks, or what each of its options is.
+func (m *consoleModel) setupDetail(width int) (title, right string, lines []string) {
+	p, s, q := m.palette, m.settingUp, m.question()
+	list := m.layout().list.w > 0
+	if len(q.options) == 0 && (m.placesFit() || !list) {
+		if m.roomy() {
+			lines = append(lines, "")
 		}
-		out = append(out, "")
+		in, at := m.inputOf(q), -1
+		if m.nav.focus == panePreview {
+			at = in.Position()
+		}
+		lines = append(lines, m.fieldLine(in.Value(), at, width))
 	}
-	out = append(out, p.Bold("Command"))
+	if s.why != "" && s.whyFor == q.key {
+		lines = append(lines, p.Fail(p.Symbols.Fail+" "+clean(s.why)))
+	}
+	if len(lines) > 0 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, p.Text(q.about))
+	label, says := 0, 0
+	for _, o := range q.options {
+		label, says = max(label, ui.Width(clean(o.label))), max(says, ui.Width(clean(o.says)))
+	}
+	if says > 0 {
+		lines = append(lines, "")
+		for _, o := range q.options {
+			name := clean(o.label)
+			if label+2+says <= width {
+				lines = append(lines, p.Text(name)+strings.Repeat(" ", label+2-ui.Width(name))+p.Secondary(clean(o.says)))
+				continue
+			}
+			lines = append(lines, p.Text(name))
+			if o.says == "" {
+				continue
+			}
+			for _, l := range ui.Wrap(clean(o.says), width-2) {
+				lines = append(lines, "  "+p.Secondary(l))
+			}
+		}
+	}
+	if !list {
+		// A narrow terminal's question has no list above it to draw them.
+		lines = append(lines, m.setupUnder(width, 1<<10)...)
+	}
+	return q.name, "", lines
+}
+
+// setupButtons are the question at hand's: its options, or Next, and Back.
+func (m *consoleModel) setupButtons() []button {
+	q := m.question()
+	var out []button
+	for _, o := range q.options {
+		out = append(out, button{label: o.label, press: func() tea.Cmd {
+			*q.value = o.value
+			return m.answered(q)
+		}})
+	}
+	if len(q.options) == 0 {
+		next := "Next"
+		if m.unanswered(q.key) == "" {
+			next = "Review it"
+		}
+		out = append(out, button{label: next, press: func() tea.Cmd { return m.answered(q) }})
+	}
+	if q.key != m.questions()[0].key {
+		out = append(out, button{label: "Back", press: m.questionBefore})
+	}
+	return out
+}
+
+// setupUnder is what stands under the questions, in height rows: the command the
+// answers make, and init's checks, what failed first.
+func (m *consoleModel) setupUnder(width, height int) []string {
+	s, p := m.settingUp, m.palette
+	out := []string{"", p.Secondary("What it will run")}
+	say := func(tone func(string) string, text string) {
+		for _, l := range ui.Wrap(clean(text), width) {
+			out = append(out, tone(l))
+		}
+	}
 	switch {
 	case s.actionErr != nil:
-		for _, l := range ui.Wrap(clean(s.actionErr.Error()), w) {
-			out = append(out, p.Warn(l))
-		}
+		say(p.Warn, s.actionErr.Error())
 	case s.action.Line != "":
-		for _, l := range ui.Wrap(clean(s.action.Line), w) {
-			out = append(out, p.Text(l))
-		}
+		say(p.Text, "$ "+s.action.Line)
 		if s.action.Sudo {
-			out = append(out, p.Secondary("sudo asks for your password after the hand-over."))
+			say(p.Secondary, "sudo asks for your password after the hand-over.")
 		}
 	default:
-		out = append(out, p.Secondary("built as you answer"))
+		say(p.Secondary, "built as you answer")
 	}
-	if s.kind != SetupNew && s.kind != SetupJoin {
+	if len(out) > height {
+		return nil
+	}
+	if k := s.fields.answers().Kind; s.checkedFor == "" || k != SetupNew && k != SetupJoin || len(out)+3 > height {
 		return out
 	}
-	head := p.Bold("Checks") + p.Secondary(" init runs first, read only")
-	if s.checking && s.checks != nil {
-		// Those below were read for answers since changed.
-		head = p.Bold("Checks") + p.Secondary(" reading again"+m.g().more)
-	}
-	out = append(out, "", head)
+	head := "What init checks first"
 	switch {
-	case s.checksErr != nil:
-		out = append(out, p.Warn(clean(s.checksErr.Error())))
-	case s.checking && s.checks == nil:
-		out = append(out, p.Secondary("reading"+m.g().more))
-	case s.checks == nil:
-		out = append(out, p.Secondary("run once a field is answered"))
+	case s.checking && s.checks != nil:
+		// Those below were read for answers since changed.
+		head += ": reading again" + m.g().more
+	case s.checking:
+		head += ": reading" + m.g().more
 	}
-	sym := p.Symbols
-	for _, c := range s.checks {
-		mark := p.OK(sym.OK)
-		switch c.Status {
-		case events.CheckWarn:
-			mark = p.Warn(sym.Warn)
-		case events.CheckFail:
-			mark = p.Fail(sym.Fail)
-		}
-		line := mark + " " + p.Text(clean(c.ID))
-		if c.Message != "" {
-			line += p.Secondary("  " + clean(c.Message))
-		}
-		out = append(out, ui.Truncate(line, w, m.g().more))
+	out = append(out, "", p.Secondary(head))
+	if s.checksErr != nil {
+		say(p.Warn, s.checksErr.Error())
+		return out[:min(len(out), height)]
 	}
-	return out
+	var lines []string
+	for _, want := range []events.CheckStatus{events.CheckFail, events.CheckWarn, events.CheckOK} {
+		for _, c := range s.checks {
+			if c.Status != want {
+				continue
+			}
+			mark := map[events.CheckStatus]string{events.CheckFail: p.Fail(p.Symbols.Fail), events.CheckWarn: p.Warn(p.Symbols.Warn), events.CheckOK: p.OK(p.Symbols.OK)}[want]
+			lines = append(lines, ui.Truncate(mark+"  "+p.Text(clean(c.ID))+"  "+p.Secondary(clean(oneLine(c.Message))), width, m.g().more))
+		}
+	}
+	if room := height - len(out); len(lines) > room {
+		lines = append(lines[:room-1], p.Secondary(pluralise(len(lines)-room+1, "more check", "more checks")))
+	}
+	return append(out, lines...)
 }

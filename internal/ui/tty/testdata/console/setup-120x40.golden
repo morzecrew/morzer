@@ -1,40 +1,40 @@
                            │
-  ▬ ▬ morzer               │  no installation on this machine yet
-  web-1                    │  1 New   2 Rebuild from an export   3 Rebuild from a backup   4 Join a fleet
-                           │  Release › Product › Profile › Runtime › Domain › Recovery key › Review
-▌ Set up another           │
-  morzer            0.26.0 │  `morzer init`: a new installation of a release.
+  ▬ ▬ morzer               │  Set up an installation                                                       8 of 8 left
+  web-1                    │
+                           │  no installation on this machine yet
+▌ Set up an installation   │
+  morzer            0.26.0 │▌ ·  How
+                           │  ·  Release
+                           │  ·  Name
+                           │  ·  Profile
+                           │  ·  Runs with
+                           │  ·  Domains
+                           │  ·  Recovery key
+                           │  ·  Public key
                            │
-                           │  Enter starts it. Nothing is written until you have reviewed
-                           │  its --dry-run and answered y.
-                           │
-                           │  Command
+                           │  What it will run
                            │  built as you answer
                            │
-                           │  Checks init runs first, read only
-                           │  run once a field is answered
                            │
                            │
                            │
                            │
                            │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  How
+                           │  Nothing is written until you have reviewed its dry run.
                            │
+                           │  A new installation
+                           │    `morzer init`, of a release
+                           │  Rebuild from an export
+                           │    `installation import`, from the file `installation export` wrote
+                           │  Rebuild from a backup
+                           │    `installation import --from-backup`, from a backup that carries it
+                           │  Join a fleet
+                           │    `morzer init`, publishing its row to the fleet's repository
                            │
+                           │  [› A new installation      enter]  [  Rebuild from an export       ]
                            │
+                           │  [  Rebuild from a backup        ]  [  Join a fleet                 ]
                            │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │  ← → kind   enter start   ctrl+p commands   ? keys   q quit
+                           │  ← → button   enter press   ↑↓ scroll   esc back to the list   / find   ctrl+p commands

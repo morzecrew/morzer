@@ -141,6 +141,7 @@ func (a *App) runConsole(ctx context.Context, roster domain.FleetRoster, resume 
 		Select:  selected,
 		Host:    consoleHost(a.Build.Version),
 		Version: a.Build.Version,
+		Path:    a.Deps.ManagerPath,
 		Resume:  resume,
 		Restart: func(at string) { restartAt = at },
 		LoadTheme: func() (theme.ConsoleTheme, error) {
@@ -232,14 +233,15 @@ type consoleScopes struct {
 // because the console would otherwise contact GitHub unprompted (spec 0046
 // decision 2, spec 0085 row 34).
 func (c *consoleScopes) checkManager(ctx context.Context, asked bool) (tty.ManagerFound, error) {
-	if !asked && !c.managerConsent(ctx) {
-		return tty.ManagerFound{NotAsked: true}, nil
+	found := tty.ManagerFound{AskedBy: c.managerConsent(ctx)}
+	if !asked && len(found.AskedBy) == 0 {
+		found.NotAsked = true
+		return found, nil
 	}
 	res, err := ops.CheckManager(ctx, c.machine)
 	if err != nil {
-		return tty.ManagerFound{}, err
+		return found, err
 	}
-	var found tty.ManagerFound
 	if res.Outdated {
 		found.Newer = res.Newest
 	}
@@ -249,17 +251,18 @@ func (c *consoleScopes) checkManager(ctx context.Context, asked bool) (tty.Manag
 	return found, nil
 }
 
-// managerConsent says an installation on this machine has manager.check on.
-func (c *consoleScopes) managerConsent(ctx context.Context) bool {
+// managerConsent is the installations on this machine with manager.check on.
+func (c *consoleScopes) managerConsent(ctx context.Context) []string {
 	if c.machine.StateFor == nil {
-		return false
+		return nil
 	}
+	var on []string
 	for _, paths := range c.machinePaths(ctx) {
 		if inst, err := c.machine.StateFor(paths).LoadInstallation(ctx); err == nil && inst.Update.ManagerCheck {
-			return true
+			on = append(on, paths.Product)
 		}
 	}
-	return false
+	return on
 }
 
 // close waits for a build in progress and refuses every later one, so nothing

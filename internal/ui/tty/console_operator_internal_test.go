@@ -97,9 +97,10 @@ func TestARoundOfChecksTakesNothingFromTheOperator(t *testing.T) {
 		f := &fakeAct{}
 		m := roundConsole(t, f)
 		pressPlace(t, m, "Set up another")
-		send(m, enter)
-		send(m, enter)
-		require.True(t, m.settingUp.inForm)
+		for range 3 { // the list, the first question, and its answer
+			send(m, enter)
+		}
+		require.True(t, m.typing())
 		typed(m, "./bun")
 		nextOfRound(t, m)
 		typed(m, "dle")
@@ -184,7 +185,8 @@ func TestADryRunGoesWithItsReview(t *testing.T) {
 	m := roundConsole(t, f)
 	pressPlace(t, m, "Set up another")
 	send(m, enter)
-	send(m, tea.KeyPressMsg{Code: '2', Text: "2"})
+	send(m, enter)
+	send(m, right)
 	send(m, enter)
 	typed(m, "/tmp/x.export")
 	send(m, enter)
@@ -377,26 +379,32 @@ func TestNothingStartsUnseen(t *testing.T) {
 	assert.IsType(t, tea.QuitMsg{}, hit(m, "q")(), "and answered")
 }
 
-// A digit in a log read over the setup's form leaves the setup as it is.
-func TestALogOverTheSetupLeavesItsKind(t *testing.T) {
+// A log read over the setup goes back to the question it was read over, and a digit in
+// it goes to its place, as over any other, the answers kept.
+func TestALogOverTheSetupGoesBackToItsQuestion(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{backup}}
 	m := setupConsole(t, f, &fakeSetup{}, nil, "alpha", "beta")
 	m.goScope("alpha")
 	pressPlace(t, m, "Set up another")
-	send(m, enter)
-	send(m, tea.KeyPressMsg{Code: '2', Text: "2"})
-	send(m, enter)
-	require.True(t, m.settingUp.inForm)
-	kind := m.settingUp.kind
-	send(m, tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
-	typed(m, "read the logs")
-	send(m, enter)
-	require.Equal(t, sceneLog, m.scene())
-	hit(m, "1")
-	assert.Equal(t, kind, m.settingUp.kind)
-	assert.Equal(t, sceneLog, m.scene())
+	for range 3 {
+		send(m, enter)
+	}
+	typed(m, "./bundle")
+	require.True(t, m.typing())
+	read := func() {
+		send(m, tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
+		typed(m, "read the logs")
+		send(m, enter)
+		require.Equal(t, sceneLog, m.scene())
+	}
+	read()
 	hit(m, "esc")
-	assert.True(t, m.settingUp.inForm)
+	assert.True(t, m.typing())
+	assert.Equal(t, "release", m.question().key)
+	read()
+	hit(m, "1")
+	assert.Equal(t, viewOverview, m.nav.view)
+	assert.Equal(t, "./bundle", m.settingUp.fields.release)
 }
 
 // A run's place says what its own installation's journal and status do, whichever
@@ -429,26 +437,4 @@ func TestARunIsReadForItsOwnInstallation(t *testing.T) {
 	m.jumpTo(viewOverview)
 	m.Update(consoleTickMsg(m.now()))
 	assert.False(t, m.peek(k).pending, "and not once it is left")
-}
-
-// On the setup's place the last row says what Esc does there: it leaves the setup, and
-// not the installation chosen.
-func TestEscOnTheSetupsPlaceSaysWhatItDoes(t *testing.T) {
-	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha", "beta")
-	m.goScope("alpha")
-	m.nav.focus = paneRail
-	for range 40 {
-		if m.settingUp != nil {
-			break
-		}
-		hit(m, "down")
-	}
-	require.NotNil(t, m.settingUp)
-	scope := m.selected
-	require.NotEmpty(t, scope)
-	assert.Contains(t, stripped(m.hints()), "esc leave the setup")
-	hit(m, "esc")
-	assert.Nil(t, m.settingUp)
-	assert.Equal(t, scope, m.selected)
-	assert.Contains(t, stripped(m.hints()), "esc all installations")
 }

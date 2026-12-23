@@ -92,19 +92,25 @@ func TestTheConsoleAsksForANewerMorzerOnlyWithConsent(t *testing.T) {
 	c := managerScopes(t, false, f)
 	found, err := c.checkManager(ctx, false)
 	require.NoError(t, err)
-	assert.True(t, found.NotAsked)
+	assert.Equal(t, tty.ManagerFound{NotAsked: true}, found)
 	assert.Zero(t, f.asked, "GitHub was asked unprompted")
 
 	found, err = c.checkManager(ctx, true)
 	require.NoError(t, err)
-	assert.Equal(t, "0.27.0", found.Newer)
+	assert.Equal(t, tty.ManagerFound{Newer: "0.27.0"}, found, "asked, it is still nobody's setting")
 	assert.Equal(t, 1, f.asked)
 
 	f = &feed{newest: "0.27.0"}
 	c = managerScopes(t, true, f)
 	found, err = c.checkManager(ctx, false)
 	require.NoError(t, err)
-	assert.Equal(t, tty.ManagerFound{Newer: "0.27.0"}, found)
+	assert.Equal(t, tty.ManagerFound{Newer: "0.27.0", AskedBy: []string{"demo"}}, found)
+
+	f = &feed{err: errors.New("no network")}
+	c = managerScopes(t, true, f)
+	found, err = c.checkManager(ctx, false)
+	require.Error(t, err)
+	assert.Equal(t, tty.ManagerFound{AskedBy: []string{"demo"}}, found, "who has it on is known all the same")
 
 	f = &feed{newest: "0.26.0"}
 	c = managerScopes(t, true, f)
