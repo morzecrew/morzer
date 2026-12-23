@@ -222,7 +222,8 @@ func (m *consoleModel) overviewButtons(r row) []button {
 		return other("Compare again", "", m.refresh)
 	case rowDoctor:
 		if _, ok := m.peek(panelKey{m.selected, panelDoctor}).value.(ops.DoctorReport); ok {
-			return other("Run it again", "d", m.openDoctor)
+			return append(other("Run it again", "d", m.openDoctor),
+				button{label: "Read it in full", press: func() tea.Cmd { return m.openLog(logView{kind: logDoctor, product: m.selected}) }})
 		}
 		return doctor
 	case rowChannel:

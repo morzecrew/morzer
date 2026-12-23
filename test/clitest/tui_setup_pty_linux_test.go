@@ -71,7 +71,7 @@ func TestSetupHandsInitTheTerminalAndOpensOnWhatItMade(t *testing.T) {
 	c.press(t, "demo.example\r")
 	c.waitForNew(t, "an age public key I have")
 	c.press(t, down+"\r")
-	c.waitForNew(t, "Review: set up demo", "Set up demo  enter")
+	c.waitForNew(t, "Review: set up demo", "Cancel")
 	require.Equal(t, before, treeOf(t, r.Root), "setup wrote before its review was answered")
 
 	c.press(t, "y")
@@ -79,7 +79,7 @@ func TestSetupHandsInitTheTerminalAndOpensOnWhatItMade(t *testing.T) {
 	c.press(t, "y")
 	c.waitForNew(t, "Press Enter to return to the console.")
 	c.press(t, "\r")
-	c.waitForNew(t, "set up demo finished", "Commands for demo")
+	c.waitForNew(t, "set up demo finished", "type a command")
 	c.press(t, "\x1b")
 	assert.Contains(t, c.quit(t), "--root="+r.Root+" init --product=demo")
 
@@ -115,7 +115,7 @@ func TestSetupHandsImportTheTerminalAndOpensOnWhatItMade(t *testing.T) {
 	c.press(t, "y")
 	c.waitForNew(t, "Press Enter to return to the console.")
 	c.press(t, "\r")
-	c.waitForNew(t, "rebuild from demo.export finished", "Commands for demo", "install a release")
+	c.waitForNew(t, "rebuild from demo.export finished", "type a command", "Install a release")
 	c.press(t, "\x1b")
 	c.quit(t)
 

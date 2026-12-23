@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui/theme"
@@ -623,4 +624,28 @@ func TestAnOperationsStepsSayTheirMessages(t *testing.T) {
 	assert.Contains(t, lines, "the volumes were replaced")
 	assert.Contains(t, lines, "kept at /var/lib/demo/old.key")
 	assert.NotContains(t, lines, "already satisfied", "counted instead")
+}
+
+// Doctor's report is read in full over the list too, found in and copied as text;
+// r there runs doctor again, and reading it does not.
+func TestDoctorsReportIsReadInFull(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("demo"), nil)
+	m.key("d")
+	answer(m, panelDoctor, ops.DoctorReport{Results: []events.CheckResult{{ID: "backup.offsite", Status: events.CheckWarn, Message: "kept on this machine only"}}}, nil)
+	assert.Equal(t, []string{"Run it again  d", "Read it in full"}, buttonsOf(m))
+	m.key("enter")
+	m.key("right")
+	m.key("enter")
+	require.Equal(t, sceneLog, m.scene())
+	assert.Contains(t, shown(m), "Doctor's report")
+	assert.Contains(t, shown(m), "kept on this machine only")
+	assert.False(t, m.peek(panelKey{"demo", panelDoctor}).pending, "opening it does not run doctor")
+	assert.Equal(t, tea.SetClipboard(m.logCopy())(), m.key("y")())
+	assert.Contains(t, m.logCopy(), "kept on this machine only")
+	assert.NotContains(t, m.logCopy(), "\x1b")
+	m.key("r")
+	assert.True(t, m.peek(panelKey{"demo", panelDoctor}).pending)
+	m.key("esc")
+	assert.Equal(t, "Read it in full enter", litOff(m)[0].text, "back on the button it was opened from")
 }

@@ -34,15 +34,16 @@ func TestTheConsoleRunsAnActionInPlaceAsTyped(t *testing.T) {
 	c.waitFor(t, "ctrl+p commands")
 
 	c.press(t, "\x10") // ctrl+p
-	// The cursor's row spelled out below the list: the renderer redraws
-	// only the cells that change as the commands land above the reads, so
-	// the row itself is never written whole.
-	c.waitForNew(t, "takes a backup of the installation")
+	// What the cursor's row does, in the detail: the renderer redraws only
+	// the cells that change as the commands land above the reads, so the row
+	// itself is never written whole.
+	c.waitForNew(t, "Takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "Back up  enter")
+	c.waitForNew(t, "Cancel", "enter")
 
 	c.press(t, "y")
-	c.waitForNew(t, "Backed up · demo", "Close  enter")
+	// Its title is drawn over the review's, only the cells that differ.
+	c.waitForNew(t, "succeeded", "Close")
 	c.mu.Lock()
 	ran := c.out.String()[c.pressed:]
 	c.mu.Unlock()
@@ -58,7 +59,7 @@ func TestTheConsoleRunsAnActionInPlaceAsTyped(t *testing.T) {
 
 // The command, not the console, holds the gate. A lock taken after the review
 // voids it; one already held when it was reviewed passes the dry run, which
-// takes no lock, and the command itself refuses it, which the panel says.
+// takes no lock, and the command itself refuses it, which its place says.
 func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	r := clitest.NewInstalled(t)
 	t.Setenv(asMorzer, "1")
@@ -66,9 +67,9 @@ func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	c.waitFor(t, "ctrl+p commands")
 
 	c.press(t, "\x10") // ctrl+p
-	c.waitForNew(t, "takes a backup of the installation")
+	c.waitForNew(t, "Takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "Back up  enter")
+	c.waitForNew(t, "Cancel", "enter")
 	release, err := lock.New(domain.PathsUnder(r.Root, "demo").LockDir()).Acquire(context.Background(), "deployment",
 		ports.LockOptions{Owner: ports.LockOwner{PID: os.Getpid(), OperationID: "op-held", Type: "update"}})
 	require.NoError(t, err)
@@ -77,11 +78,11 @@ func TestTheConsolesCommandStillRefusesWhatItWouldTyped(t *testing.T) {
 	c.waitForNew(t, "not run: its lock changed since the review")
 
 	c.press(t, "\x10") // ctrl+p
-	c.waitForNew(t, "takes a backup of the installation")
+	c.waitForNew(t, "Takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "Back up  enter")
+	c.waitForNew(t, "Cancel", "enter")
 	c.press(t, "y")
-	c.waitForNew(t, "Backup failed · demo", "the deployment lock is held by update operation op-held")
+	c.waitForNew(t, "failed after", "the deployment lock is held")
 	c.press(t, "\x1b")
 	c.quit(t)
 	delegated, _ := backupRecords(t, r)
@@ -175,11 +176,11 @@ func running(t *testing.T, c *consoleRun) int {
 	t.Helper()
 	c.waitFor(t, "ctrl+p commands")
 	c.press(t, "\x10") // ctrl+p
-	c.waitForNew(t, "takes a backup of the installation")
+	c.waitForNew(t, "Takes a backup of the installation")
 	c.press(t, "\r")
-	c.waitForNew(t, "Back up  enter")
+	c.waitForNew(t, "Cancel", "enter")
 	c.press(t, "y")
-	c.waitForNew(t, "Backing up · demo")
+	c.waitForNew(t, "Go anywhere meanwhile.")
 	var children []int
 	require.Eventually(t, func() bool { children = childrenOf(t, c.pid); return len(children) == 1 },
 		10*time.Second, 50*time.Millisecond, "the command runs as the console's child")
