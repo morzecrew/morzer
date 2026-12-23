@@ -81,6 +81,11 @@ func (m *consoleModel) layout() layout {
 		h := stripH
 		if m.placesFit() {
 			h = area.h * 45 / 100
+			if scene == sceneField || scene == sceneQuit {
+				// A question is drawn whole, its title, a row of buttons and
+				// the blanks around them with it: the list over it is bars.
+				h = min(area.h-1, max(h, len(m.detailText(max(1, w-4)))+6))
+			}
 		}
 		l.list = rect{x, y, w, area.h - h}
 		l.detail = rect{x, y + area.h - h, w, h}

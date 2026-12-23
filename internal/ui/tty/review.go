@@ -350,19 +350,23 @@ func (m *consoleModel) fieldDetail(width int) (title, right string, lines []stri
 			lines = append(lines, tone(l))
 		}
 	}
+	// The field and what to type in it come first: a detail too short for all of
+	// it draws those.
+	if m.roomy() {
+		lines = append(lines, "")
+	}
+	say(p.Text, "Type the installation's id to go on:")
+	say(p.Secondary, action.Confirm)
+	room := max(1, min(width, 58)-4)
+	typed := ui.Truncate(clean(a.field), room-1, "") + m.g().input
+	lines = append(lines, p.Press(typed+strings.Repeat(" ", max(0, room-ui.Width(typed))), false), "")
 	if action.Does != "" {
 		say(p.Secondary, action.Does)
 	}
 	if cost := m.actionCost(a.product, action); cost != "" {
 		say(p.Warn, cost)
 	}
-	lines = append(lines, "")
-	say(p.Text, "Type the installation's id to go on:")
-	say(p.Secondary, action.Confirm)
-	room := max(1, min(width, 58)-4)
-	typed := ui.Truncate(clean(a.field), room-1, "") + m.g().input
-	lines = append(lines, "", p.Press(typed+strings.Repeat(" ", max(0, room-ui.Width(typed))), false), "")
-	say(p.Secondary, "restore compares it; its review shows what it would do")
+	say(p.Secondary, "restore compares the id; its review shows what it would do")
 	lines = append(lines, "")
 	say(p.Secondary, "$ "+action.Line)
 	return m.reviewTitle(), "", append(lines, m.actNote(width)...)

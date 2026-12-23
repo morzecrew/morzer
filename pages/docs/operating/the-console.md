@@ -423,7 +423,7 @@ setup.
 | `c`, `v` | Check for updates; verify the backup under the cursor: they change nothing, so they run with no review |
 | `y` | Copy the row's id, image or line |
 | `f` | Read the fleet's rows again |
-| `o` | Open the row's installation, or in Activity the command running |
+| `o` | Open the row's installation |
 | `?` | Every key, and what each symbol means; type to find one by what it does |
 | `q`, `Ctrl+C` | Quit; while a command runs, ask first whether to wait for it |
 

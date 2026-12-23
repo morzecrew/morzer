@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,6 +30,133 @@ var updateSteps = []ReviewStep{
 
 func updateStarted(id string, i int) string {
 	return event(events.Event{Kind: events.KindStepStarted, OpID: "op_1", StepID: id, StepIndex: i, StepCount: 6, Description: "Its " + id})
+}
+
+// undone is a step a failure put back.
+func undone(id string) string {
+	return event(events.Event{Kind: events.KindStepFinished, OpID: "op_1", StepID: id, Status: string(domain.StepCompensated)})
+}
+
+// updateReviewed is an update to 1.3.0's review, its steps timed by the last one.
+func updateReviewed(t *testing.T) *consoleModel {
+	t.Helper()
+	act := ConsoleAction{Label: "update to 1.3.0", Args: []string{"update", "--to=1.3.0"}, Line: "morzer update --to=1.3.0"}
+	f := &fakeAct{actions: []ConsoleAction{act}, review: ConsoleReview{Plan: "would update", Passed: true, Steps: updateSteps}, dir: t.TempDir()}
+	m := overviewWith(t, f, demoStatus())
+	m.readPanel(panelHistory)
+	last := domain.OperationRecord{ID: "op_0", Type: domain.OpTypeUpdate, Status: domain.StatusSucceeded}
+	for id, took := range map[string]int64{"preflight": 600, "stage-release": 5000, "start-services": 4000, "health-checks": 10000} {
+		last.Steps = append(last.Steps, domain.StepRecord{ID: id, Status: domain.StepSucceeded, DurationMS: took})
+	}
+	answer(m, panelHistory, ops.History{Total: 1, Operations: []domain.OperationRecord{last}}, nil)
+	drain(m, m.reviewOf("demo", "update to 1.3.0", argsAre(act.Args...)))
+	require.Equal(t, sceneReview, m.scene())
+	return m
+}
+
+// updateTo has every step that runs done before the one named, which it starts.
+func updateTo(t *testing.T, m *consoleModel, at string) {
+	t.Helper()
+	emit(t, m, event(events.Event{Kind: events.KindOperationStarted, OpID: "op_1", OpType: domain.OpTypeUpdate, StepCount: 5,
+		Steps: []string{"Check this host", "Pull images", "Stage the release", "Start services", "Wait for health checks"}}))
+	for i, s := range updateSteps {
+		if !s.WillRun {
+			continue
+		}
+		emit(t, m, event(events.Event{Kind: events.KindStepStarted, OpID: "op_1", StepID: s.ID, StepIndex: i, StepCount: 5, Description: s.Description}))
+		if s.ID == at {
+			return
+		}
+		emit(t, m, finished(s.ID, 3*time.Second, nil))
+	}
+}
+
+// Row 19: from the review to its end, whatever a step says of itself, each step is
+// on the row the review drew it on.
+func TestEachStepKeepsItsRowFromReviewToEnd(t *testing.T) {
+	for _, size := range [][2]int{{170, 40}, {120, 60}} {
+		m := updateReviewed(t)
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		rows := func() []int {
+			var out []int
+			for _, s := range updateSteps {
+				if s.WillRun {
+					out = append(out, lineIndex(t, columnText(m, paneTable), s.Description))
+				}
+			}
+			return out
+		}
+		reviewed := rows()
+		press(m, "y")
+		assert.Equal(t, reviewed, rows(), "as it starts")
+		updateTo(t, m, "stage-release")
+		assert.Equal(t, reviewed, rows(), "as it goes")
+		emit(t, m, event(events.Event{Kind: events.KindStepOutput, StepID: "stage-release", Message: "copying"}),
+			event(events.Event{Kind: events.KindStepProgress, OpID: "op_1", StepID: "stage-release", Detail: "40 of 90 MB"}))
+		assert.Equal(t, reviewed, rows(), "with what a step says")
+		assert.Contains(t, columnText(m, panePreview), "40 of 90 MB")
+		emit(t, m, finished("stage-release", time.Second, &domain.Error{Message: "the disk is full"}),
+			undone("preflight"))
+		ended(t, m, `{"ok":false,"error":{"message":"the update failed"}}`, errors.New("exit status 1"))
+		assert.Equal(t, reviewed, rows(), "and at its end")
+		assert.Contains(t, shown(m), "the disk is full", "the step's own error, in the detail")
+		assert.Regexp(t, `Put back +what 1 step had changed`, shown(m))
+	}
+}
+
+// A planned step that is skipped keeps its row and says so, its last time gone.
+func TestAPlannedStepThatIsSkippedSaysSo(t *testing.T) {
+	m := updateReviewed(t)
+	press(m, "y")
+	updateTo(t, m, "stage-release")
+	emit(t, m, event(events.Event{Kind: events.KindStepFinished, OpID: "op_1", StepID: "stage-release", Status: string(domain.StepSkipped)}))
+	assert.Regexp(t, `Stage the release +nothing to do`, columnText(m, paneTable))
+}
+
+// The field a restore asks for is drawn at every size, with what to type in it.
+func TestARestoresFieldIsAlwaysDrawn(t *testing.T) {
+	for _, size := range [][2]int{{170, 24}, {150, 20}, {149, 24}, {120, 24}, {110, 20}, {110, 16}, {100, 24}, {80, 24}, {60, 16}} {
+		m := demoBackups(t, &fakeAct{actions: []ConsoleAction{restoreAct}})
+		drain(m, m.key("e"))
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		presses(m, "i", "n", "s", "t")
+		screen := shown(m)
+		assert.Contains(t, screen, "[inst"+m.g().input, "%v", size)
+		assert.Contains(t, screen, "inst_demo", "%v", size)
+		assert.NotContains(t, screen, "more line", "%v: no key scrolls a question", size)
+
+		m, _ = runningConsole(t, backupPlan)
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		press(m, "q")
+		assert.Contains(t, shown(m), "ended.", "%v: whether to quit, whole", size)
+		assert.NotContains(t, shown(m), "more line", "%v", size)
+	}
+}
+
+// The step's own error is not said again where the command's has it.
+func TestAStepsErrorIsSaidOnce(t *testing.T) {
+	m := updateReviewed(t)
+	press(m, "y")
+	updateTo(t, m, "stage-release")
+	emit(t, m, finished("stage-release", time.Second, &domain.Error{Message: "the disk is full"}))
+	ended(t, m, `{"ok":false,"error":{"message":"stage the release: the disk is full"}}`, errors.New("exit status 1"))
+	assert.Equal(t, 1, strings.Count(shown(m), "the disk is full"))
+}
+
+// Where a review's facts do not fit, the last row names the key that scrolls them.
+func TestAReviewsLastRowNamesTheKeyForItsFacts(t *testing.T) {
+	m := updateReviewed(t)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	require.Contains(t, shown(m), "more line")
+	assert.Contains(t, m.hints(), "scroll the detail")
+	for range 20 {
+		m.key("J")
+		shown(m)
+	}
+	assert.NotContains(t, stripped(m.hints()), "scroll the detail", "at its end")
+	assert.Contains(t, shown(m), "morzer update --to=1.3.0")
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 40})
+	assert.NotContains(t, m.hints(), "scroll the detail", "all of it drawn")
 }
 
 // updateRun is a run of updateSteps, its stream open.
@@ -95,7 +223,7 @@ func TestANarrowReviewSumsItsGroups(t *testing.T) {
 	assert.Regexp(t, `Prepare  +\n`, shown(m), "one of its steps has no time: no guess")
 	assert.Regexp(t, `Switch +~4 s  ▄{15}  services down`, shown(m))
 	assert.Regexp(t, `Check +~8 s  ▄{30} `, shown(m))
-	assert.Contains(t, shown(m), "4 steps run. 1 more have nothing to do.")
+	assert.Contains(t, shown(m), "4 steps run. 1 more has nothing to do.")
 	assert.NotContains(t, shown(m), "Takes", "nor of the whole")
 }
 

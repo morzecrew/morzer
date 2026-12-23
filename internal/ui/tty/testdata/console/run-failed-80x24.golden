@@ -1,11 +1,13 @@
-  ▬ ▬ morzer   Back up                                           started 12:31
+  ▬ ▬ morzer   Update to 1.3.0                                   started 12:31
 
-  Backup failed                                                         failed
-  at Take the backup, after <1 s
+  Update failed                                                         failed
+  at Start services, after <1 s
+  web did not start
 
-  the disk is full
-  free some space
+  the update failed and was put back
+  see morzer logs web
 
+  Put back  what 1 step had changed
   Runs      1.2.0
   Services  0 of 1 up
   Undo      1.1.0 is kept
@@ -14,8 +16,6 @@
   [› Read the log    enter]  [  Copy the error      y]
 
   [  Close             esc]
-
-
 
 
 

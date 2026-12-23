@@ -1,18 +1,18 @@
                            │
-  ▬ ▬ morzer               │  Back up                                                                    started 12:31
+  ▬ ▬ morzer               │  Update to 1.3.0                                                            started 12:31
   web-1                    │
-                           │  ✓  Take the backup  3 s  ▄▄▄▄▄▄▄▄▄
-  demo                     │▌ ✓  Verify it        1 s  ▄▄▄
-    Overview               │
+                           │  Prepare                         services stay up
+  demo                     │  ✓  Check this host         3 s  ▄▄▄▄▄▄▄▄▄
+    Overview               │  ✓  Stage the release       3 s  ▄▄▄▄▄▄▄▄▄
     Services             1 │
-    Releases               │
-    Backups                │
+    Releases               │  Switch                          services down
+    Backups                │  ✓  Start services          3 s  ▄▄▄▄▄▄▄▄▄
     Activity               │
-    Fleet                  │
-                           │
+    Fleet                  │  Check
+                           │▌ ✓  Wait for health checks  3 s  ▄▄▄▄▄▄▄▄▄
   morzer            0.26.0 │
-                           │
-▌ ✓ Backup            done │
+                           │     1 more has nothing to do
+▌ ✓ Update            done │
                            │
                            │
                            │
@@ -21,8 +21,8 @@
                            │
                            │
                            │────────────────────────────────────────────────────────────────────────────────────────────
-                           │  Backed up                                                                      succeeded
-                           │  in <1 s
+                           │  Updated                                                                        succeeded
+                           │  in <1 s, web down for 3 s
                            │
                            │  Runs      1.2.0
                            │  Services  0 of 1 up

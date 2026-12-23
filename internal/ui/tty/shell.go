@@ -171,7 +171,7 @@ func (m *consoleModel) hintsNow(say func(keys, what string)) {
 func (m *consoleModel) detailLonger() bool {
 	lay := m.layout()
 	return m.placesFit() && lay.list.w > 0 && lay.detail.w > 0 &&
-		m.nav.preview+m.paneRows(panePreview) < len(m.detailText(m.textWidth()))
+		*m.textAt()+m.paneRows(panePreview) < len(m.detailText(m.textWidth()))
 }
 
 // hints is the last row: the keys that work now and their verbs, from the same
@@ -243,6 +243,9 @@ func (m *consoleModel) hints() string {
 		}
 		say(km.move.hint(), what)
 		say("esc", "cancel")
+		if m.layout().list.w > 0 && m.detailLonger() {
+			bind(km.scroll, "scroll the detail")
+		}
 	case s != nil && s.inForm:
 		say("enter", "next")
 		say("shift+tab", "the one before")

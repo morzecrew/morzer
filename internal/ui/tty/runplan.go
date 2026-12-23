@@ -27,9 +27,9 @@ type planStep struct {
 	// run of the same action, where timed says the journal has it.
 	took, last time.Duration
 	timed      bool
-	// says is what stands in its time's place, and why what went wrong said.
-	says, why string
-	progress  float64
+	// says is what stands in its time's place.
+	says     string
+	progress float64
 }
 
 // planGroup is the steps of one phase.
@@ -105,9 +105,13 @@ func (m *consoleModel) runPlan() planList {
 		st.progress = -1
 		st.last, st.timed = m.stepTook(r.product, opTypeOf(r.action.Args), r.action.Service, st.id)
 		if v != nil {
-			st.state, st.took, st.why, st.progress = v.state, v.duration, v.detail, v.progress
+			st.state, st.took, st.progress = v.state, v.duration, v.progress
 			if v.state == stateActive {
 				st.took = now.Sub(r.stepAt)
+			}
+			if v.state == stateSkipped {
+				// Planned, so it keeps the row the review gave it.
+				st.says = "nothing to do"
 			}
 		}
 		if r.ended && (st.state == statePending || st.state == stateActive) {
@@ -362,24 +366,13 @@ func (m *consoleModel) planLines(pl planList, width int, lit bool) (lines []stri
 			} else {
 				lines = append(lines, line+tail)
 			}
-			if s.why != "" && s.state != stateDone {
-				say := p.Secondary
-				if s.state == stateFailed {
-					say = p.Fail
-				}
-				lines = append(lines, "     "+say(ui.Truncate(clean(oneLine(s.why)), width-7, g.more)))
-			}
 		}
 	}
 	if pl.idle > 0 {
 		if m.roomy() && len(lines) > 0 {
 			lines = append(lines, "")
 		}
-		n := fmt.Sprintf("%d more have nothing to do", pl.idle)
-		if pl.idle == 1 {
-			n = "1 more has nothing to do"
-		}
-		lines = append(lines, "     "+p.Secondary(n))
+		lines = append(lines, "     "+p.Secondary(idleSteps(pl.idle)))
 	}
 	return lines, on
 }
@@ -481,7 +474,12 @@ func (m *consoleModel) planSummary(pl planList, width int) []string {
 	}
 	says := pluralise(run, "step runs.", "steps run.")
 	if pl.idle > 0 {
-		says += " " + fmt.Sprint(pl.idle) + " more have nothing to do."
+		says += " " + idleSteps(pl.idle) + "."
 	}
 	return append(out, p.Secondary(says))
+}
+
+// idleSteps says how many steps will not run.
+func idleSteps(n int) string {
+	return pluralise(n, "more has nothing to do", "more have nothing to do")
 }

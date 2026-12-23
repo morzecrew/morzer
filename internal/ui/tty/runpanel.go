@@ -855,7 +855,15 @@ func (m *consoleModel) runDetail(width int) (title, right string, lines []string
 		if s := m.runPlan().step(); r.at > 0 && s.state == stateFailed {
 			after = "at " + clean(s.name) + ", " + after
 		}
-		add(p.Fail(strings.Join(append(parts, after), dot)), "")
+		add(p.Fail(strings.Join(append(parts, after), dot)))
+		if i := slices.IndexFunc(r.steps.steps, func(s stepView) bool { return s.state == stateFailed }); i >= 0 {
+			// The step's own error, where the command's does not repeat it. Here,
+			// not under its row: the rows stay where the review drew them.
+			if own := clean(oneLine(r.steps.steps[i].detail)); own != "" && (r.failure == nil || !strings.Contains(oneLine(clean(r.failure.Message)), own)) {
+				add(p.Text(own))
+			}
+		}
+		add("")
 		if f := r.failure; f != nil {
 			for _, l := range strings.Split(clean(f.Message), "\n") {
 				add(p.Text(l))
@@ -866,6 +874,15 @@ func (m *consoleModel) runDetail(width int) (title, right string, lines []string
 			add("")
 		}
 		warned()
+		undone := 0
+		for _, s := range r.steps.steps {
+			if s.state == stateCompensated {
+				undone++
+			}
+		}
+		if undone > 0 {
+			add(m.fact("Put back", p.Text("what "+pluralise(undone, "step", "steps")+" had changed")))
+		}
 		if r.product != "" {
 			add(m.nowHolds()...)
 		}

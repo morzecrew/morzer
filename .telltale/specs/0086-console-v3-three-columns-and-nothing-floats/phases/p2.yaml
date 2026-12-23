@@ -213,3 +213,125 @@ entries:
   - |-
     '›' as on the board: two things on the screen start with the mark of the lit one
   lean: "'/'"
+- n: 15
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:30Z"
+  attempt: 1
+  claim: |-
+    in a review the arrows are on the buttons, where row 5 has up and down scroll the detail, and the plan beside it is what is long
+  evidence: internal/ui/tty/console_act.go:421-435
+  action: departed
+  proposal: |-
+    ASSUMED: in a review up and down scroll the plan, as on its approved board, and J and K the detail; where the detail does not fit the last row says so. Below 110 columns, with the detail alone, up and down scroll it.
+  options:
+  - "up and down scroll the detail: a long plan is read with the wheel alone"
+  lean: the plan
+- n: 16
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-23T02:40:30Z"
+  attempt: 1
+  claim: |-
+    at 45% of the height a restore's question hid the field it asks for on a 120x24 terminal, and no key scrolls a question
+  evidence: internal/ui/tty/columns.go:82-89
+  action: departed
+  proposal: |-
+    ASSUMED: with the detail under the list, a restore's question and whether to quit take the height their text needs, 45% at least; the id to type and its field come first in it.
+  options:
+  - |-
+    scroll the question: every letter is typed, so the arrows and the wheel alone could
+  lean: the height it needs
+- n: 17
+  decision: 20
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:30Z"
+  attempt: 1
+  claim: |-
+    after an update of morzer itself, what to do next is to restart into it (spec 0085 5.8), and row 20 puts Close first
+  evidence: internal/ui/tty/manager.go:271-285
+  action: departed
+  proposal: |-
+    ASSUMED: after a self-update the first button is 'Restart into <v>', and 'Later esc' closes in place of Close.
+  options:
+  - "Close first: the console goes on as the version before"
+  lean: restart
+- n: 18
+  decision: 20
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:31Z"
+  attempt: 1
+  claim: |-
+    row 20 names the first button of an ended run and not the others, nor what a run's detail says where the journal has no times
+  evidence: internal/ui/tty/runpanel.go:565-591
+  action: departed
+  proposal: |-
+    ASSUMED: a run that did what it was asked also has 'Roll back to <v> z' where a release was kept, 'Read the log l' and 'Copy the log y'; one that failed 'Copy the error y' and 'Close esc'. Its bar is of time where the journal has every step left, else of the plan's steps finished. What a failure put back is said by the number of steps undone.
+  options:
+  - "the first button alone: the log of a run that worked is not read"
+  lean: all of them
+- n: 19
+  decision: 19
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:31Z"
+  attempt: 1
+  claim: |-
+    a planned step may be skipped, or undone after a failure, and one that fails or goes on says something of itself; row 19 has no word for either and keeps each step on its row
+  evidence: internal/ui/tty/runplan.go:221-250
+  action: departed
+  proposal: |-
+    ASSUMED: a planned step that is skipped keeps its row and says 'nothing to do', one undone has '↺' and 'undone', and the one running says how long it has gone of what it took last time. What a step says of itself, its progress or its error, is in the detail, never a line under it.
+  options:
+  - "a line under the step: every step after it moves"
+  lean: the detail
+- n: 20
+  decision: 18
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:31Z"
+  attempt: 1
+  claim: |-
+    a command can be started while an ended one's place is still there, and there is one place for both
+  evidence: internal/ui/tty/runpanel.go:217-229
+  action: departed
+  proposal: |-
+    ASSUMED: a command that starts takes an ended one's place; closing it goes back to where the first was started from, if it was started on that place.
+  options:
+  - "a place for each: they gather until each is closed"
+  lean: one place
+- n: 21
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-23T02:40:31Z"
+  attempt: 1
+  claim: |-
+    row 5 has ← from the first button go back to the list, which a question holds out of reach
+  evidence: internal/ui/tty/scene.go:110-136
+  action: departed
+  proposal: |-
+    ASSUMED: in a question the arrows and tab go round its buttons, from the last to the first.
+  options:
+  - stop at the ends
+  lean: go round
+- n: 22
+  at: "2026-12-23T02:40:31Z"
+  note: |-
+    Beside p2#9: a review that passed also says 'Nothing has run yet. The command checks all of this again when it starts.' Beside p2#11: below 110 columns the keys take the screen. Beside p2#12: ← → do nothing in a log, whose list and detail are one column, and a dry run read over a review has the places as bars. On row 18: the run's row in Activity opens it by its button, 'Open the run', which has no letter; o is All installations' alone. The palette and Activity both reach the run, and :run does. The reviewer's 25th line names .claude/CLAUDE.md and .claude/settings.json, which are in nobody's commit.
+- n: 23
+  at: "2026-12-23T02:40:31Z"
+  note: |-
+    On §9: of spec 0085's rows this phase replaces the layout of 9, 14 to 16, 20 to 24, 41, 46, 48, 52 to 55, 57, 69 and 71: the palette, the review, the run and its log are no longer boxes. What they say of the commands, their review, sudo, the lock and the run's files stands.
+- n: 24
+  at: "2026-12-23T02:40:45Z"
+  note: |-
+    Corrects note 23, whose list of spec 0085's rows was not read from the rows. This phase replaces the drawing in: 9 (the review's buttons), 14 to 16 (the run panel, its buttons, hiding it), 20 (what is behind a box: a column out of reach now), 21 (the palette's, the review's and the panel's mouse), 54 (what the palette says of the last copy), 61 (the lit button of the review, the panel, its log and its question), 69 and 71 (where the panel's parts and a box's buttons fit), and 107's 'panel'. 41 stands: a command with no steps is one step, in the run's list. The others design §9 names were phase 1's or are phase 3's.
+- n: 25
+  at: "2026-12-23T02:43:46Z"
+  review: |-
+    25 findings: 8 fixed (1, 2, 3 with p2#15, 10, 12, 13, 14, 16; the first also p2#16), 6 logged (p2#17-21), 10 already logged (p2#2-5, 7-9, 11, 12), 1 names files no commit has (25)

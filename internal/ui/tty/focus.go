@@ -660,9 +660,6 @@ func (m *consoleModel) enter() tea.Cmd {
 		}
 		return nil
 	}
-	if row, ok := m.currentRow(m.listID()); ok && row.key == runRowKey {
-		return m.openRun()
-	}
 	if m.litButton() == 0 {
 		return m.buttons()[0].press()
 	}

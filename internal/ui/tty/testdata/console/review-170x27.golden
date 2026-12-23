@@ -1,19 +1,19 @@
                            │                                                                               │
-                           │  The plan                                                                     │ Back up demo
+                           │  The plan                                            times from the last run  │ Update demo to 1.3.0
                            │                                                                               │
-                           │  ·  Take the backup                                                           │
-                           │  ·  Verify it                                                                 │ Nothing has run yet. The command checks all of this again
-                           │                                                                               │ when it starts.
+                           │  Prepare                           services stay up                           │ Takes     about 20 s
+                           │  ·  Check this host          <1 s  ▄▄                                         │ Down      about 4 s  web
+                           │  ·  Stage the release        ~5 s  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄                            │ Undo      1.2.0 is kept  if the migrations can be undone
                            │                                                                               │
-                           │                                                                               │ $ morzer --product=demo backup
+                           │  Switch                            services down                              │ Nothing has run yet. The command checks all of this again
+                           │  ·  Start services           ~4 s  ▄▄▄▄▄▄▄▄▄▄▄▄                               │ when it starts.
                            │                                                                               │
+                           │  Check                                                                        │ $ morzer update --to=1.3.0
+                           │  ·  Wait for health checks  ~10 s  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄             │
                            │                                                                               │
-                           │                                                                               │ [› Back up           enter]  [  Cancel              esc]
+                           │     1 more has nothing to do                                                  │ [› Update to 1.3.0   enter]  [  Cancel              esc]
                            │                                                                               │
                            │                                                                               │ [  Show the dry run      s]  [  Copy the command      c]
-                           │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │

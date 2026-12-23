@@ -349,7 +349,7 @@ func (m *consoleModel) viewButtons() []button {
 		case !chosen:
 			return nil
 		case row.key == runRowKey:
-			return []button{{label: "Open the run", key: "o", press: m.openRun}}
+			return []button{{label: "Open the run", press: m.openRun}}
 		}
 		_, id, _ := strings.Cut(row.key, "/")
 		return m.copyButton("Copy its id", id)

@@ -265,9 +265,12 @@ func TestTheRunIsAPlace(t *testing.T) {
 	assert.Equal(t, "demo/op_0", rows[1].key)
 	assert.Regexp(t, `Take the backup`, previewText(m), "its steps beside it")
 	for name, open := range map[string]func(){
-		"its button": func() { presses(m, "enter", "enter") },
-		"o":          func() { press(m, "o") },
-		":run":       func() { presses(m, ":", "r", "u", "n", "enter") },
+		"its button": func() {
+			press(m, "enter")
+			assert.Equal(t, viewActivity, m.nav.view, "Enter on a row goes to its buttons")
+			press(m, "enter")
+		},
+		":run": func() { presses(m, ":", "r", "u", "n", "enter") },
 		"the palette": func() {
 			drain(m, m.key("ctrl+p"))
 			typed(m, "shows the command")

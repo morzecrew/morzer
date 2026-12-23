@@ -102,24 +102,30 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 			return m
 		},
 		"review": func(t *testing.T) *consoleModel {
-			m, _ := reviewed(t, ConsoleReview{Plan: "+ [1/2] take the backup\n+ [2/2] verify it\n", Passed: true, Steps: backupPlan})
-			return m
+			return updateReviewed(t)
 		},
 		"run-going": func(t *testing.T) *consoleModel {
-			m, _ := runningConsole(t, backupPlan)
-			emit(t, m, opStarted, started("take", 0))
+			m := updateReviewed(t)
+			press(m, "y")
+			updateTo(t, m, "start-services")
 			return m
 		},
 		"run-done": func(t *testing.T) *consoleModel {
-			m, _ := runningConsole(t, backupPlan)
-			emit(t, m, opStarted, started("take", 0), finished("take", 3*time.Second, nil), started("verify", 1), finished("verify", time.Second, nil))
+			m := updateReviewed(t)
+			press(m, "y")
+			updateTo(t, m, "")
 			ended(t, m, `{"ok":true}`, nil)
+			answer(m, panelStatus, demoStatus(), nil)
 			return m
 		},
 		"run-failed": func(t *testing.T) *consoleModel {
-			m, _ := runningConsole(t, backupPlan)
-			emit(t, m, opStarted, started("take", 0))
-			ended(t, m, `{"ok":false,"error":{"message":"the disk is full","hint":"free some space"}}`, errors.New("exit status 1"))
+			m := updateReviewed(t)
+			press(m, "y")
+			updateTo(t, m, "start-services")
+			emit(t, m, finished("start-services", 4*time.Second, &domain.Error{Message: "web did not start"}),
+				undone("stage-release"))
+			ended(t, m, `{"ok":false,"error":{"message":"the update failed and was put back","hint":"see morzer logs web"}}`, errors.New("exit status 1"))
+			answer(m, panelStatus, demoStatus(), nil)
 			return m
 		},
 		"quit": func(t *testing.T) *consoleModel {

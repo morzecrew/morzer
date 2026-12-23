@@ -1,18 +1,18 @@
                            │
-  ▬ ▬ morzer               │  Back up                                                                    started 12:31
+  ▬ ▬ morzer               │  Update to 1.3.0                                                            started 12:31
   web-1                    │
-                           │▌ ✗  Take the backup         <1 s
-  demo                     │  ·  Verify it        not reached
-    Overview               │
+                           │  Prepare                                 services stay up
+  demo                     │  ✓  Check this host                 3 s  ▄▄▄▄▄▄▄▄▄
+    Overview               │  ↺  Stage the release            undone
     Services             1 │
-    Releases               │
-    Backups                │
+    Releases               │  Switch                                  services down
+    Backups                │▌ ✗  Start services                  4 s  ▄▄▄▄▄▄▄▄▄▄▄▄
     Activity               │
-    Fleet                  │
-                           │
+    Fleet                  │  Check
+                           │  ·  Wait for health checks  not reached
   morzer            0.26.0 │
-                           │
-▌ ✗ Backup          failed │
+                           │     1 more has nothing to do
+▌ ✗ Update          failed │
                            │
                            │
                            │
@@ -21,20 +21,20 @@
                            │
                            │
                            │────────────────────────────────────────────────────────────────────────────────────────────
-                           │  Backup failed                                                                     failed
-                           │  at Take the backup, after <1 s
+                           │  Update failed                                                                     failed
+                           │  at Start services, after <1 s
+                           │  web did not start
                            │
-                           │  the disk is full
-                           │  free some space
+                           │  the update failed and was put back
+                           │  see morzer logs web
                            │
+                           │  Put back  what 1 step had changed
                            │  Runs      1.2.0
                            │  Services  0 of 1 up
                            │  Undo      1.1.0 is kept
                            │
                            │
                            │  [› Read the log    enter]  [  Copy the error      y]  [  Close             esc]
-                           │
-                           │
                            │
                            │
                            │  ← → button   enter press   ↑↓ scroll   esc close   ctrl+p commands   ? keys
