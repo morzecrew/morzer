@@ -95,12 +95,12 @@ func (m *consoleModel) quitDetail() (title, right string, lines []string) {
 func (m *consoleModel) quitButtons() []button {
 	r := m.run
 	return []button{
-		{label: "Wait for it", key: "esc", press: func() tea.Cmd {
+		{label: "Wait for it", press: func() tea.Cmd {
 			// The console stays, on the run, until it ends; q then quits at
 			// once (spec 0085 row 59). What it was asked over is closed.
 			r.asking = false
 			m.closeAct()
-			m.nav.help, m.nav.log = false, nil
+			m.nav.help = false
 			return m.openRun()
 		}},
 		{label: "Leave it running", key: "q", press: func() tea.Cmd { return tea.Quit }},

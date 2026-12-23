@@ -288,7 +288,7 @@ func (m *consoleModel) reviewAction(action ConsoleAction) tea.Cmd {
 		}
 	}
 	ctx, stop := context.WithTimeout(m.ctx, consoleReview)
-	a.stage, a.stop, a.err, a.scroll, a.button, a.text, a.plan = actReviewing, stop, nil, 0, 0, 0, false
+	a.stage, a.stop, a.err, a.scroll, a.button, a.text = actReviewing, stop, nil, 0, 0, 0
 	a.review = ConsoleReview{Action: action}
 	review, product, gen := m.act.Review, a.product, a.gen
 	return func() tea.Msg {
@@ -435,14 +435,9 @@ func (m *consoleModel) scrollReview(step int) {
 // cancelAct closes a review, or a restore's field, a setup's going back to its
 // form.
 func (m *consoleModel) cancelAct() tea.Cmd {
-	a := m.acting
-	if a == nil || m.launching() {
-		// Starting: a child that may be running already cannot be called
-		// back, so there is nothing left to cancel.
-		return nil
-	}
+	setup := m.acting.setup
 	m.closeAct()
-	if a.setup {
+	if setup {
 		return m.reopenForm()
 	}
 	return nil

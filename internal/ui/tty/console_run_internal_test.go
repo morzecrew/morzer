@@ -333,7 +333,7 @@ func TestQuittingWhileItRunsAsks(t *testing.T) {
 	assert.Nil(t, press(m, "q"))
 	require.Equal(t, sceneQuit, m.scene())
 	assert.Contains(t, shown(m), "Back up is running in demo.")
-	assert.Equal(t, []string{"Wait for it  esc", "Leave it running  q"}, buttonsOf(m))
+	assert.Equal(t, []string{"Wait for it", "Leave it running  q"}, buttonsOf(m))
 	press(m, "3")
 	assert.Equal(t, viewServices, m.nav.view, "a place is out of reach")
 	press(m, "esc")
@@ -775,6 +775,17 @@ func TestWaitShowsTheRunOverThePalette(t *testing.T) {
 	press(m, "enter")
 	assert.Nil(t, m.acting, "the palette is closed")
 	assert.Contains(t, shown(m), "Backing up")
+
+	press(m, "l")
+	require.Equal(t, sceneLog, m.scene())
+	press(m, "q")
+	require.Equal(t, sceneQuit, m.scene(), "asked over its log")
+	press(m, "enter")
+	assert.Equal(t, sceneNone, m.scene(), "the log is closed too: the run is shown")
+	assert.Equal(t, viewRun, m.nav.view)
+
+	presses(m, "?", "ctrl+c", "enter")
+	assert.Equal(t, sceneNone, m.scene(), "and the keys")
 }
 
 // The log opens at its end, counted in rows as drawn: one long line wraps

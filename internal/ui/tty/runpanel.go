@@ -557,16 +557,9 @@ func (m *consoleModel) openRun() tea.Cmd {
 
 // closeRun takes an ended run's place away, and goes back to where it was started.
 func (m *consoleModel) closeRun() tea.Cmd {
-	r := m.run
-	if r == nil || !r.ended {
-		return nil
-	}
+	from := m.run.from
 	m.run = nil
-	if m.nav.view != viewRun {
-		return nil
-	}
-	m.nav.focus = paneTable
-	return m.goTo(r.from)
+	return m.goTo(from)
 }
 
 // runButtons are those of the run's place (row 20): what is first is what Enter

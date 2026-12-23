@@ -288,13 +288,12 @@ func (m *consoleModel) actNote(width int) []string {
 func (m *consoleModel) reviewFacts(r ConsoleReview) []string {
 	p := m.palette
 	product := m.acting.product
-	// A setup acts on no installation yet: the selected one's lock and
+	// A setup's product is "", which has no status: the selected one's lock and
 	// services are not its own (spec 0085 row 53).
 	st, ok := m.statusOf(product)
-	ok = ok && !r.Action.Setup
 	var out []string
 	fact := func(label, value string) { out = append(out, m.fact(label, value)) }
-	if total, down, timed := m.reviewCost(product, r); timed && !r.Action.Setup {
+	if total, down, timed := m.reviewCost(product, r); timed {
 		fact("Takes", p.Text("about "+clock(total)))
 		if down > 0 {
 			who := r.Action.Service

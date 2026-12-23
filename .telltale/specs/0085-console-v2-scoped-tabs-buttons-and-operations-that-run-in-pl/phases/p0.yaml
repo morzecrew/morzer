@@ -276,3 +276,25 @@ entries:
   at: "2026-12-22T22:32:07Z"
   note: |-
     Beside p0's close-out of row 2: TestTheSetupFormAsksForNoSecret holds the setup form to it; the restore's field and the filters are held by reading them.
+- n: 29
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T02:10:57Z"
+  attempt: 1
+  claim: |-
+    spec 0086 P2 moved the review and the restore's field into the columns, their keys going through the same buttons; what runs, its allowlist and the passed review before it are as decided, and doctor's report, a log and a place run nothing that changes anything
+  evidence: |-
+    `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver|TestARefusedOrVoidedReviewRunsNothing|TestAReviewThatFailedOffersNothingToRun|TestTheConsolesArgvComesFromTheAllowlistAlone|TestAnActionTheAllowlistDoesNotNameIsRefused|TestTheReviewIsTheCommandsOwnDryRun|TestSetupRunsOnlyInitAndImport"` 7 passed
+  action: decided
+- n: 30
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-23T02:10:57Z"
+  attempt: 1
+  claim: |-
+    spec 0086 P2 adds no field for a secret: what is typed is a restore's installation id, as before, and the filters of the commands, the keys and a log; sudo still asks on the terminal handed to sudo -v. No test looks over every field, the diff was read for that
+  evidence: |-
+    `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestTheSetupFormAsksForNoSecret"` 4 passed
+  action: decided
