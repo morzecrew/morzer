@@ -268,25 +268,30 @@ func (m *consoleModel) selfUpdated(r *running, data json.RawMessage) {
 	r.installed, m.manager.installed = in, in
 }
 
-// restartButtons are the panel's after a self-update that put a release in
-// place (§5.8): restart into it, or keep this console on the one before.
+// restartButtons are the run's after a self-update that put a release in place
+// (spec 0085 §5.8): restart into it, or keep this console on the one before.
 func (m *consoleModel) restartButtons() []button {
 	r := m.run
 	v := r.installed
 	mark := m.restartMark() + " "
 	return []button{
-		{label: mark + "Restart into " + v, key: "enter", main: true, press: func() tea.Cmd {
+		{label: mark + "Restart into " + v, press: func() tea.Cmd {
 			m.restartInto = m.resumeAt()
 			return tea.Quit
 		}},
-		{label: "Later", key: "esc", press: func() tea.Cmd { m.run = nil; return nil }},
+		{label: "Later", key: "esc", press: m.closeRun},
 	}
 }
 
 // resumeAt is where a restarted console opens (row 35): the scope and the
 // tab, as <product>/<tab>, "" before the slash for every installation.
 func (m *consoleModel) resumeAt() string {
-	return m.selected + "/" + jumpAliases[m.nav.view]
+	at := place{product: m.selected, view: m.nav.view}
+	if at.view == viewRun {
+		// Which the next console has not.
+		at = m.run.from
+	}
+	return at.product + "/" + jumpAliases[at.view]
 }
 
 // resume opens on where a console that restarted itself was.
@@ -299,7 +304,7 @@ func (m *consoleModel) resume(at string) {
 	// --product's and over an inventory of one.
 	m.selected, m.chosen = product, true
 	for v, alias := range jumpAliases {
-		if alias == tab {
+		if alias == tab && viewKind(v) != viewRun {
 			m.setView(viewKind(v))
 		}
 	}

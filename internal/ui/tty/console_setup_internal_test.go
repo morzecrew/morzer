@@ -161,7 +161,7 @@ func TestAMachineWithNoInstallationOpensSetup(t *testing.T) {
 		"the checks ran again for the runtime chosen")
 	screen = shown(m)
 	assert.Contains(t, screen, "Review: set up demo")
-	assert.Contains(t, screen, "› Set up demo  enter")
+	assert.Equal(t, "Set up demo enter", litOff(m)[0].text)
 	assert.Empty(t, f.handed, "nothing runs before y")
 	assertFits(t, m)
 
@@ -187,7 +187,7 @@ func TestSetupOpensOnTheInstallationItMade(t *testing.T) {
 	cmd := press(m, "ctrl+p")
 	land(m, cmd)
 	typed(m, "set up")
-	assert.Contains(t, shown(m), "set up another installation")
+	assert.Contains(t, shown(m), "Set up another installation")
 	send(m, enter)
 	require.NotNil(t, m.settingUp)
 	assert.Contains(t, columnText(m, paneRail), "▌ Set up another", "the places are on the setup")

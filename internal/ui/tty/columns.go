@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/morzecrew/morzer/internal/ui"
@@ -65,14 +64,15 @@ func (m *consoleModel) layout() layout {
 		l.strip, bottom = rect{x, m.height - 2, w, 1}, 2
 	}
 	area := rect{x, y, w, max(0, m.height-y-bottom)}
+	scene := m.scene()
 	switch focus := m.focused(); {
-	case m.settingUp != nil, m.empty():
+	case scene == sceneLog, scene == sceneNone && (m.settingUp != nil || m.empty()), scene == sceneKeys && !m.placesFit():
 		l.list = area
 	case m.width >= threeWide:
 		dw := max(detailMinW, w*45/100)
 		l.list = rect{x, y, w - dw, area.h}
 		l.detail = rect{x + w - dw, y, dw, area.h}
-	case !m.placesFit() && focus == panePreview:
+	case !m.placesFit() && focus == panePreview && (scene != sceneReview || !m.acting.plan):
 		// The whole detail, in the list's place.
 		l.detail = area
 	case !m.placesFit() && m.height < shortH:
@@ -103,9 +103,16 @@ func (m *consoleModel) columns() []string {
 		out = append(out, m.on(p.Places(), m.barLine(lay.bar.w), lay.bar.w))
 	}
 	beside := lay.list.w > 0 && lay.detail.w > 0 && lay.list.y == lay.detail.y
+	barPlaces, barList, barDetail := m.barred()
 	list, detail := m.listColumn(lay.list), []string(nil)
+	if barList {
+		list = m.barLines(list)
+	}
 	if lay.detail.w > 0 {
 		detail = m.drawDetail(lay.detail).lines
+		if barDetail {
+			detail = m.barLines(detail)
+		}
 		for i, l := range detail {
 			detail[i] = m.edged(l, lay.detail.w, beside, !beside && i == 0 && lay.list.w > 0)
 		}
@@ -126,6 +133,9 @@ func (m *consoleModel) columns() []string {
 		return out
 	}
 	places, _ := m.placeLines(lay.places.h)
+	if barPlaces {
+		places = m.barLines(places)
+	}
 	for i, l := range places {
 		if p.Places() == nil {
 			l = ansi.Truncate(m.fit([]string{l}, lay.places.w, 1)[0], lay.places.w-1, "") + p.Border(m.g().v)
@@ -179,27 +189,57 @@ func (m *consoleModel) sides(left, right string, width int) string {
 func (m *consoleModel) barLine(width int) string {
 	p, g := m.palette, m.g()
 	left := "  " + p.Brand() + "  "
-	if m.nav.input == inputNone && m.selected != "" && m.nav.view != viewMorzer && m.settingUp == nil {
+	scene := m.scene()
+	if m.nav.input == inputNone && m.selected != "" && (scene != sceneNone || !scopeless(m.nav.view) && m.settingUp == nil) {
 		left += " " + p.Secondary(clean(m.selected)) + " " + p.Secondary(g.crumb)
 	}
 	right := m.titleRight()
-	switch r := m.run; {
-	case r != nil && r.hidden:
+	switch {
+	case m.run != nil && m.nav.view != viewRun && scene == sceneNone:
 		right = m.runChip()
 	case right == "" && m.version != "":
 		right = m.managerMark()
 	}
 	name := m.titleLeft()
-	if m.settingUp != nil {
+	switch {
+	case scene.asks() && m.layout().list.w == 0:
+		name = p.Bold(map[sceneKind]string{sceneReview: "Review", sceneField: "Restore", sceneQuit: "Quit"}[scene])
+	case scene == sceneNone && m.settingUp != nil:
 		name = p.Bold("Set up another")
 	}
 	return m.sides(left+" "+name, right, width)
 }
 
 // titleLeft is what the list is: the filter, the : bar or a search being typed,
-// else its name, or the way back to where a row was opened from.
+// what a scene puts there, else its name, or the way back to where a row was
+// opened from.
 func (m *consoleModel) titleLeft() string {
 	p, g, n := m.palette, m.g(), &m.nav
+	typed := func(text, empty string) string {
+		if text == "" {
+			return p.Accent("/ "+g.input) + p.Secondary(empty)
+		}
+		return p.Accent("/ ") + p.Text(clean(text)) + p.Accent(g.input)
+	}
+	switch m.scene() {
+	case sceneCommands:
+		return typed(m.acting.typed, " type a command")
+	case sceneKeys:
+		return p.Bold("Keys") + "   " + typed(n.typed, " type to find one")
+	case sceneReview:
+		if a := m.acting; a.stage == actReview && !m.planned() {
+			return p.Bold("The dry run")
+		}
+		return p.Bold("The plan")
+	case sceneLog:
+		if n.input == inputNone {
+			left, _ := m.logTitle()
+			return left
+		}
+	}
+	if n.view == viewRun && n.input == inputNone {
+		return p.Bold(actionTitle(clean(m.run.action.Label)))
+	}
 	switch n.input {
 	case inputFilter:
 		return p.Accent("/ ") + p.Text(clean(n.typed)) + p.Accent(g.input)
@@ -210,7 +250,7 @@ func (m *consoleModel) titleLeft() string {
 		if n.jumpMiss != "" {
 			return out + p.Warn("  "+clean(n.jumpMiss))
 		}
-		return out + p.Secondary("  "+strings.Join(jumpAliases[:], " ")+" all doc cfg")
+		return out + p.Secondary("  "+strings.Join(jumpAliases[:viewRun], " ")+" all doc cfg")
 	}
 	name := viewNames[n.view]
 	if n.view == viewOverview && m.selected == "" {
@@ -237,6 +277,22 @@ func (m *consoleModel) titleLeft() string {
 // order s chose, and a read that is late, failed or still out.
 func (m *consoleModel) titleRight() string {
 	p, dot := m.palette, " "+m.g().dot+" "
+	switch m.scene() {
+	case sceneLog:
+		_, right := m.logTitle()
+		return right
+	case sceneReview:
+		if _, _, ok := m.reviewCost(m.acting.product, m.acting.review); ok && m.planned() {
+			return p.Secondary("times from the last run")
+		}
+		return ""
+	case sceneCommands, sceneKeys:
+		return ""
+	}
+	if m.nav.view == viewRun {
+		when := m.run.started
+		return p.Secondary("started " + when.Format("15:04"))
+	}
 	if m.settingUp != nil {
 		return ""
 	}
@@ -265,18 +321,22 @@ func (m *consoleModel) titleRight() string {
 func (m *consoleModel) listTop(r rect) []string {
 	var out []string
 	roomy := m.roomy()
+	own := m.scene() == sceneNone || m.scene().asks() && m.scene() != sceneReview
 	if m.placesFit() {
 		if roomy {
 			out = append(out, "")
 		}
 		left := "  " + m.titleLeft()
-		if m.nav.view == viewActivity && m.nav.input == inputNone {
+		if own && m.nav.view == viewActivity && m.nav.input == inputNone {
 			left += "   " + m.chipLine()
 		}
 		out = append(out, m.sides(left, m.titleRight(), r.w))
 	}
 	if roomy {
 		out = append(out, "")
+	}
+	if !own {
+		return out
 	}
 	if !m.placesFit() && m.nav.view == viewActivity {
 		out = append(out, "  "+m.chipLine())
@@ -296,9 +356,27 @@ func (m *consoleModel) listTop(r rect) []string {
 
 // listColumn is the list, its title above it.
 func (m *consoleModel) listColumn(r rect) []string {
-	switch {
-	case r.w == 0:
+	if r.w == 0 {
 		return nil
+	}
+	switch m.scene() {
+	case sceneCommands:
+		lines, _ := m.paletteDrawn(r)
+		return m.fit(lines, r.w, r.h)
+	case sceneReview:
+		return m.fit(m.reviewColumn(r), r.w, r.h)
+	case sceneLog:
+		return m.fit(m.logColumn(r), r.w, r.h)
+	case sceneKeys:
+		out := m.listTop(r)
+		for _, l := range scrolled(m.keyLines(r.w-4), &m.nav.helpAt, max(0, r.h-len(out))) {
+			out = append(out, "  "+l)
+		}
+		return m.fit(out, r.w, r.h)
+	}
+	switch {
+	case m.nav.view == viewRun:
+		return m.fit(m.runColumn(r), r.w, r.h)
 	case m.settingUp != nil:
 		return m.fit(append(make([]string, m.setupTop()), m.setupLines(r.w)...), r.w, r.h)
 	case m.empty():
@@ -362,15 +440,7 @@ type drawnDetail struct {
 // a line cut off would hide the end of an error or a hint.
 func (m *consoleModel) detailText(width int) []string {
 	_, _, lines := m.detail(width)
-	var out []string
-	for _, l := range lines {
-		if ui.Width(l) <= width {
-			out = append(out, l)
-			continue
-		}
-		out = append(out, strings.Split(lipgloss.Wrap(l, width, ""), "\n")...)
-	}
-	return out
+	return wrapped(lines, width)
 }
 
 // drawDetail is the detail in r: its title, as much of its text as fits, from
@@ -401,17 +471,24 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 			first = strings.Join(strings.Fields(stripped(text[i])), " ")
 		}
 		lines = append(lines, "  "+p.Bold(title)+"   "+p.Secondary(ui.Truncate(first, max(0, inner-ui.Width(title)-3), g.more)), "")
-		text, room = nil, room-1
+		room--
+		if len(grid) > 0 {
+			text = nil
+		} else {
+			// Nothing to press: the rest of it, as what a command runs.
+			text = slices.DeleteFunc(text[min(1, len(text)):], func(l string) bool { return strings.TrimSpace(stripped(l)) == "" })
+		}
 	} else {
 		lines = append(lines, m.sides("  "+p.Bold(title), right, r.w))
 	}
 	// The buttons, then as much text as is left.
+	apart, from := true, 0
 	if len(grid) > room {
-		grid, spans = m.buttonGrid(bs, inner, false)
+		apart = false
+		grid, spans = m.buttonGrid(bs, inner, apart)
 	}
 	if len(grid) > room {
 		// The rows that hold the light, where not even those fit.
-		from := 0
 		if at := m.litButton(); at >= 0 {
 			from = max(0, spans[at][0]-max(0, room-1))
 		}
@@ -434,7 +511,7 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	} else if len(text) > rows {
 		// One row says how much more there is.
 		rows = max(0, rows-1)
-		from := max(0, min(m.nav.preview, len(text)-rows))
+		from := max(0, min(*m.textAt(), len(text)-rows))
 		shown = append(slices.Clone(text[from:from+rows]), "")
 		if left := len(text) - from - rows; left > 0 {
 			shown[rows] = p.Secondary(pluralise(left, "more line", "more lines"))
@@ -449,6 +526,18 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	top := len(lines)
 	for _, l := range grid {
 		lines = append(lines, "  "+l)
+	}
+	if m.scene().asks() {
+		// A question's buttons answer the pointer over them.
+		for i, s := range spans {
+			if x := m.pointer[0] - r.x - 2; m.pointer[1] == r.y+top+s[0] && x >= s[1] && x < s[2] {
+				bs[i].over = true
+				over, _ := m.buttonGrid(bs, inner, apart)
+				for n := range grid {
+					lines[top+n] = "  " + over[from+n]
+				}
+			}
+		}
 	}
 	out := drawnDetail{rows: rows, drawnBox: drawnBox{at: r, lines: m.fit(lines, r.w, r.h)}}
 	for i, s := range spans {
@@ -514,11 +603,30 @@ func (m *consoleModel) buttonGrid(bs []button, width int, apart bool) ([]string,
 // litButton is the button Enter presses, -1 while it acts on a place or a row. A
 // list with no row has nothing else to light, so its first button is.
 func (m *consoleModel) litButton() int {
+	switch a := m.acting; m.scene() {
+	case sceneNone:
+	case sceneReview:
+		if a.stage != actReview || m.layout().detail.w == 0 {
+			// An Enter typed while its dry run is read presses nothing.
+			return -1
+		}
+		return m.buttonAt()
+	case sceneField:
+		if a.field == "" && a.button == 0 {
+			// Nothing typed: there is nothing to review.
+			return -1
+		}
+		return m.buttonAt()
+	case sceneQuit:
+		return m.buttonAt()
+	default:
+		return -1
+	}
 	switch m.focused() {
 	case panePreview:
 		return m.buttonAt()
 	case paneTable:
-		if m.settingUp == nil && m.layout().detail.w > 0 && len(m.listRows(m.listID())) == 0 && len(m.buttons()) > 0 {
+		if m.settingUp == nil && m.nav.view != viewRun && m.layout().detail.w > 0 && len(m.listRows(m.listID())) == 0 && len(m.buttons()) > 0 {
 			return 0
 		}
 	}
@@ -527,5 +635,5 @@ func (m *consoleModel) litButton() int {
 
 // buttonAt is the button of the detail the arrows are on.
 func (m *consoleModel) buttonAt() int {
-	return max(0, min(m.nav.button, len(m.buttons())-1))
+	return max(0, min(*m.lightAt(), len(m.buttons())-1))
 }

@@ -16,7 +16,7 @@ import (
 // selected, "" every installation.
 
 // place is one the arrows stop on: a view of a scope, or the setup. morzer's is
-// viewMorzer, of whatever scope is open.
+// viewMorzer, and the run's viewRun, of whatever scope is open.
 type place struct {
 	product string
 	view    viewKind
@@ -61,7 +61,11 @@ func (m *consoleModel) places() []place {
 	if m.canSetUp() {
 		out = append(out, place{setup: true})
 	}
-	return append(out, place{product: m.selected, view: viewMorzer})
+	out = append(out, place{product: m.selected, view: viewMorzer})
+	if m.run != nil {
+		out = append(out, place{product: m.selected, view: viewRun})
+	}
+	return out
 }
 
 // noInstallation says the machine was read and has none: there is nothing to
@@ -120,7 +124,7 @@ func (m *consoleModel) goScope(product string) tea.Cmd {
 	if !m.leaveSetup() {
 		return nil
 	}
-	if m.nav.view == viewMorzer {
+	if scopeless(m.nav.view) {
 		m.setView(viewOverview)
 	}
 	return tea.Batch(m.choose(product), m.readVisible(false))
@@ -137,12 +141,12 @@ func (m *consoleModel) choose(product string) tea.Cmd {
 		return nil
 	}
 	n := &m.nav
-	n.crumbs, n.logs, n.service = nil, false, ""
+	n.crumbs, n.log = nil, nil
 	if product == "" {
 		maps.Copy(n.filter, n.aside)
 		n.aside = nil
 	}
-	if n.view != viewMorzer && !slices.Contains(tabsOf(product), n.view) {
+	if !scopeless(n.view) && !slices.Contains(tabsOf(product), n.view) {
 		focus := n.focus
 		m.setView(viewOverview)
 		if focus == paneRail {
@@ -157,17 +161,13 @@ func (m *consoleModel) choose(product string) tea.Cmd {
 	return m.selectProduct(product)
 }
 
-// placeClick shows the place drawn on line y, or opens the run drawn there.
+// placeClick shows the place drawn on line y.
 func (m *consoleModel) placeClick(y int) tea.Cmd {
 	_, of := m.placeLines(m.layout().places.h)
 	if y < 0 || y >= len(of) || of[y] == noPlace {
 		return nil
 	}
 	m.nav.focus = paneRail
-	if of[y] == runPlace {
-		m.nav.focus = paneTable
-		return m.openRun()
-	}
 	to := m.places()[of[y]]
 	if !to.setup && to.product != m.selected {
 		return m.goScope(to.product)
@@ -175,10 +175,7 @@ func (m *consoleModel) placeClick(y int) tea.Cmd {
 	return m.goTo(to)
 }
 
-const (
-	noPlace  = -1
-	runPlace = -2
-)
+const noPlace = -1
 
 // placeLines are the places' lines, height of them, from where the one shown
 // is on screen, and the index in places each draws.
@@ -259,15 +256,8 @@ func (m *consoleModel) placeLines(height int) ([]string, []int) {
 	}
 	add(i, "  "+p.Secondary("morzer"), m.managerMark())
 	if m.run != nil {
-		// The run in place (P2 makes it a place of its own).
-		r := m.run
-		what := runKind(r.action.Args)
-		right := r.counted()
-		if r.ended {
-			right = ""
-		}
 		add(noPlace, "", "")
-		add(runPlace, "  "+m.runSymbol()+" "+p.Text(capital(what)), p.Secondary(right))
+		add(i+1, "  "+m.runSymbol()+" "+p.Text(m.runName()), p.Secondary(m.runState()))
 	}
 	// From the line that keeps the place shown on screen.
 	room := max(0, height-len(top))

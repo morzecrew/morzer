@@ -281,6 +281,8 @@ type consoleModel struct {
 	dark      bool
 	profile   colorprofile.Profile
 	choice    theme.ConsoleTheme
+	themeNote string // what came of the last choice, and whether it was kept
+	themeKept bool
 	saveTheme func(theme.ConsoleTheme) error
 	saving    sync.Mutex
 	choices   atomic.Int64
@@ -331,9 +333,6 @@ type consoleModel struct {
 	// run is the one command running in place, until its panel is closed
 	// after it ended (spec 0085 §5.4).
 	run *running
-	// runFocus is the last line of the run's body a short panel must show,
-	// as runBody last drew it.
-	runFocus int
 	// quitting is q pressed while a run was starting: asked once it runs.
 	quitting bool
 	// checks are what this console's update checks found, by installation
@@ -469,7 +468,10 @@ func (m *consoleModel) readPanelOf(product string, kind panelKind, ctx context.C
 		return nil
 	}
 	k := panelKey{product, kind}
-	gen, reads, service := m.gen, m.reads, m.nav.service
+	gen, reads, service := m.gen, m.reads, ""
+	if v := m.nav.log; v != nil && v.kind == logService {
+		service = v.service
+	}
 	bound := consoleTimeout
 	switch kind {
 	case panelDoctor:
@@ -684,7 +686,7 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg, tea.MouseClickMsg:
 		return m.take(msg)
 	}
-	if m.focused() != panePreview || m.settingUp != nil {
+	if m.scene() != sceneNone || m.focused() != panePreview || m.settingUp != nil {
 		return m.take(msg)
 	}
 	row, b := m.underLight()
@@ -721,14 +723,14 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.field += typeable(msg.Content)
 			return m, nil
 		}
-		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && !m.runShown() {
+		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && m.scene() == sceneNone {
 			return m, m.formUpdate(msg)
 		}
 		return m, nil
 
 	case tea.KeyPressMsg:
 		defer m.heard()
-		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && !m.runShown() {
+		if s := m.settingUp; s != nil && s.inForm && m.acting == nil && m.scene() == sceneNone {
 			return m, m.setupFormKey(msg)
 		}
 		return m, m.key(msg.String())
@@ -797,7 +799,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch s := m.settingUp; {
 		case s != nil && s.waiting:
 			cmds = append(cmds, m.setupMade())
-		case s == nil && len(m.entries) == 0 && m.nav.view != viewMorzer:
+		case s == nil && len(m.entries) == 0 && !scopeless(m.nav.view):
 			// No installation: the setup screen is the console, but for
 			// morzer's own place.
 			cmds = append(cmds, m.openSetup())
@@ -830,7 +832,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 		o := m.observation(msg.key)
 		o.pending = false
 		machine := msg.key.product == ""
-		current := machine || msg.gen == m.gen || m.heldRead(msg.key)
+		current := machine || msg.gen == m.gen || m.heldRead(msg.key) || m.logOf(msg.key)
 		if !current || o.asked != m.handovers {
 			// Read for an installation no longer selected, under a
 			// cancelled context, or before a command the console
@@ -840,18 +842,18 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if o.value == nil && o.err == nil {
 				o.tried = time.Time{}
 			}
-			if current && onRequest(msg.key.panel) && msg.key.product == m.selected {
+			if current && onRequest(msg.key.panel) && (msg.key.product == m.selected || m.logOf(msg.key)) {
 				// Asked for, and only stale: asked again now its slot
 				// is free, as no tick reads it.
-				return m, m.request(msg.key.panel)
+				return m, m.requestOf(msg.key.product, msg.key.panel)
 			}
 			return m, nil
 		}
-		if tail, ok := msg.value.(logTail); ok && m.nav.logs && tail.service != m.nav.service && msg.key.product == m.selected {
-			// Another service's log, asked for before the cursor moved
-			// on: read or failed, it is not the one shown, which is read
-			// now that its slot is free.
-			return m, m.request(panelLogs)
+		if tail, ok := msg.value.(logTail); ok && m.logOf(msg.key) && tail.service != m.nav.log.service {
+			// Another service's log, asked for before this one was
+			// opened: read or failed, it is not the one shown, which is
+			// read now that its slot is free.
+			return m, m.requestOf(msg.key.product, panelLogs)
 		}
 		if msg.err != nil {
 			o.err = msg.err

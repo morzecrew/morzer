@@ -13,6 +13,16 @@ import (
 // says of itself, and its text, whose first line stands right under the title
 // (spec 0086 row 9).
 func (m *consoleModel) detail(width int) (title, right string, lines []string) {
+	switch m.scene() {
+	case sceneCommands:
+		return m.paletteDetail(width)
+	case sceneReview:
+		return m.reviewDetail(width)
+	case sceneField:
+		return m.fieldDetail(width)
+	case sceneQuit:
+		return m.quitDetail()
+	}
 	p := m.palette
 	defer func() {
 		if lay := m.layout(); lay.list.w == 0 {
@@ -23,13 +33,8 @@ func (m *consoleModel) detail(width int) (title, right string, lines []string) {
 			}
 		}
 	}()
-	if m.nav.view == viewServices && m.nav.logs {
-		// Every service's has no row, and none may run.
-		title = "Logs"
-		if m.nav.service != "" {
-			title = clean(m.nav.service)
-		}
-		return title, m.freshness(m.peek(panelKey{m.selected, panelLogs}), ""), m.serviceLines()
+	if m.nav.view == viewRun {
+		return m.runDetail(width)
 	}
 	r, ok := m.currentRow(m.listID())
 	if !ok {
@@ -54,7 +59,12 @@ func (m *consoleModel) detail(width int) (title, right string, lines []string) {
 		return title, "", m.backupLines(m.backups(), r.key)
 	case viewActivity:
 		if r.key == runRowKey {
-			return title, "", append([]string{p.Accent("running now"), ""}, m.runSteps()...)
+			steps, _ := m.planLines(m.runPlan(), width+2, false)
+			lines := []string{p.Accent("running now"), ""}
+			for _, l := range steps {
+				lines = append(lines, strings.TrimPrefix(l, "  "))
+			}
+			return title, "", lines
 		}
 		for _, e := range m.journal() {
 			if e.product+"/"+e.rec.ID == r.key {

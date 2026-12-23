@@ -139,22 +139,19 @@ type acting struct {
 	err     error
 	cursor  int
 	scroll  int
-	// button is the review's button tab has moved to (row 9).
-	button int
-	review ConsoleReview
-	stop   context.CancelFunc
+	// button is the one the light is on, and text how far the facts are
+	// scrolled; plan is a narrow terminal's, shown in their place.
+	button, text int
+	plan         bool
+	review       ConsoleReview
+	stop         context.CancelFunc
 	// reviewNext is a dry run that needs root (row 39), waiting on sudo's
 	// credentials; sudoed, it has them.
 	reviewNext, sudoed bool
-	// typed is the palette's filter, note what it last did: a copy, or a
-	// theme; noteWarn when it did less than was asked. themeNote when the
-	// note is a theme's, which the palette follows with why the theme is not
-	// painted, as the terminal is now; themeN is the choice it is about, the
-	// only one whose save may replace it.
+	// typed is the palette's filter, note what it last did; noteWarn when it
+	// did less than was asked.
 	typed, note string
 	noteWarn    bool
-	themeNote   bool
-	themeN      int64
 	// want is the command a key asked for (R): its review opens as
 	// soon as the commands are read, if exactly one is offered; otherwise
 	// the palette opens filtered by wantFilter.
@@ -252,7 +249,7 @@ func (m *consoleModel) startReview(i int) tea.Cmd {
 		return nil
 	}
 	if label, ok := m.going(); ok {
-		a.note, a.noteWarn, a.themeNote = "one at a time: "+label, true, false
+		a.note, a.noteWarn = "one at a time: "+label, true
 		return nil
 	}
 	if a.actions[i].Confirm != "" {
@@ -291,7 +288,7 @@ func (m *consoleModel) reviewAction(action ConsoleAction) tea.Cmd {
 		}
 	}
 	ctx, stop := context.WithTimeout(m.ctx, consoleReview)
-	a.stage, a.stop, a.err, a.scroll, a.button = actReviewing, stop, nil, 0, 0
+	a.stage, a.stop, a.err, a.scroll, a.button, a.text, a.plan = actReviewing, stop, nil, 0, 0, 0, false
 	a.review = ConsoleReview{Action: action}
 	review, product, gen := m.act.Review, a.product, a.gen
 	return func() tea.Msg {
@@ -309,7 +306,7 @@ func (m *consoleModel) confirm() tea.Cmd {
 		return nil
 	}
 	if label, ok := m.going(); ok {
-		a.note, a.noteWarn, a.themeNote = "one at a time: "+label, true, false
+		a.note, a.noteWarn = "one at a time: "+label, true
 		return nil
 	}
 	a.stop()
@@ -386,44 +383,24 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 	switch k {
 	case "q", "ctrl+c":
 		return m.quit()
-	case "esc":
-		if m.launching() {
-			// Starting: a child that may be running already cannot be
-			// called back, so there is nothing left to cancel.
-			return nil
-		}
-		m.closeAct()
-		if a.setup {
-			return m.reopenForm()
-		}
+	case "up", "k":
+		m.scrollReview(-1)
 		return nil
-	case "up", "k", "down", "j":
-		step := 1
-		if k == "up" || k == "k" {
-			step = -1
-		}
-		a.scroll = max(0, a.scroll+step)
+	case "down", "j":
+		m.scrollReview(1)
 		return nil
-	case "y":
-		return m.confirm()
-	case "c":
-		return m.copyLine(a.review.Action.Line)
-	case "tab", "right", "shift+tab", "left":
-		if m.reviewLit() < 0 {
-			return nil
-		}
-		step := 1
-		if k == "shift+tab" || k == "left" {
-			step = -1
-		}
-		n := len(m.reviewButtons())
-		a.button = (m.reviewButton() + step + n) % n
-	case "enter":
-		// The button tab is on, once the review is read: an Enter typed
-		// while it reads presses nothing.
-		if a.stage == actReview {
-			return m.reviewButtons()[m.reviewButton()].press()
-		}
+	case "pgup":
+		m.scrollReview(-m.height / 2)
+		return nil
+	case "pgdown":
+		m.scrollReview(m.height / 2)
+		return nil
+	case "J":
+		m.scrollPreview(1)
+		return nil
+	case "K":
+		m.scrollPreview(-1)
+		return nil
 	case "ctrl+p":
 		// The palette again, after a review that failed: anywhere else a
 		// stray key would throw away the review.
@@ -432,13 +409,45 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 			m.acting.onActions = true
 			return cmd
 		}
+		return nil
+	}
+	if m.scene() != sceneReview {
+		return nil // a command with no review, starting
+	}
+	cmd, _ := m.askKey(k)
+	return cmd
+}
+
+// scrollReview scrolls the plan, or where a narrow terminal shows the facts in
+// its place, those.
+func (m *consoleModel) scrollReview(step int) {
+	if m.scene() != sceneReview {
+		return
+	}
+	if m.layout().list.w == 0 {
+		m.scrollPreview(step)
+		return
+	}
+	// Held to its end where it is drawn.
+	m.acting.scroll = max(0, m.acting.scroll+step)
+}
+
+// cancelAct closes a review, or a restore's field, a setup's going back to its
+// form.
+func (m *consoleModel) cancelAct() tea.Cmd {
+	a := m.acting
+	if a == nil || m.launching() {
+		// Starting: a child that may be running already cannot be called
+		// back, so there is nothing left to cancel.
+		return nil
+	}
+	m.closeAct()
+	if a.setup {
+		return m.reopenForm()
 	}
 	return nil
 }
 
-// fieldKey is a restore's field (row 37): every letter is typed, enter
-// reviews the command with it, esc closes it. The console compares nothing:
-// restore does.
 // typeable is pasted text as the field takes it: on one line, with no
 // escape sequence or other control character.
 func typeable(s string) string {
@@ -450,32 +459,22 @@ func typeable(s string) string {
 	}, ansi.Strip(s))
 }
 
+// fieldKey is a restore's field (spec 0085 row 37): every letter is typed, tab
+// and the arrows move along its buttons, enter presses the lit one. The console
+// compares nothing: restore does.
 func (m *consoleModel) fieldKey(k string) tea.Cmd {
 	a := m.acting
 	switch k {
 	case "ctrl+c":
 		return m.quit()
 	case "esc":
-		m.closeAct()
-	case "backspace":
-		if r := []rune(a.field); len(r) > 0 {
-			a.field = string(r[:len(r)-1])
-		}
-	case "tab", "shift+tab":
-		a.button = (m.reviewButton() + 1) % len(m.reviewButtons())
-	case "enter":
-		if a.field == "" {
-			// Nothing typed: an Enter is not a Cancel.
-			return nil
-		}
-		return m.reviewButtons()[m.reviewButton()].press()
-	default:
-		if r := []rune(k); len(r) == 1 && r[0] >= 0x20 || k == "space" {
-			if k == "space" {
-				k = " "
-			}
-			a.field += k
-		}
+		return m.cancelAct()
+	case "tab", "shift+tab", "left", "right", "enter":
+		cmd, _ := m.askKey(k)
+		return cmd
+	}
+	if typed, ok := typeInto(a.field, k); ok {
+		a.field = typed
 	}
 	return nil
 }
@@ -532,7 +531,7 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		if a == nil || msg.gen != a.gen {
 			return nil
 		}
-		a.stage, a.button = actReview, 0
+		a.stage, a.button, a.scroll = actReview, 0, 0
 		if msg.err != nil {
 			a.err, a.review.Passed = msg.err, false
 			return nil

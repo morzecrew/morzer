@@ -15,7 +15,7 @@ import (
 // installation, or one, by name or alias, with tab completion.
 
 // jumpAliases are each tab's alias, in view order.
-var jumpAliases = [viewCount]string{"over", "svc", "rel", "bak", "act", "fleet", "morzer"}
+var jumpAliases = [viewCount]string{"over", "svc", "rel", "bak", "act", "fleet", "morzer", "run"}
 
 // jumpName is a name the bar takes and where it goes.
 type jumpName struct{ name, to string }
@@ -24,11 +24,15 @@ type jumpName struct{ name, to string }
 // the short one, then the installations.
 func (m *consoleModel) jumpNames() []jumpName {
 	var out []jumpName
-	for v := range viewCount {
+	views := viewRun
+	if m.run != nil {
+		views = viewCount
+	}
+	for v := range views {
 		out = append(out, jumpName{jumpAliases[v], viewNames[v]})
 	}
 	out = append(out, jumpName{"all", "all installations"}, jumpName{"doc", "doctor"}, jumpName{"cfg", "config"})
-	for v := range viewCount {
+	for v := range views {
 		out = append(out, jumpName{strings.ToLower(viewNames[v]), viewNames[v]})
 	}
 	out = append(out, jumpName{"doctor", "doctor"}, jumpName{"config", "config"})
@@ -49,7 +53,7 @@ func (m *consoleModel) jumpTo(v viewKind) {
 	if !m.leaveSetupFor(v) {
 		return
 	}
-	m.nav.crumbs, m.nav.logs, m.nav.service = nil, false, ""
+	m.nav.crumbs = nil
 	m.setView(v)
 }
 
@@ -108,7 +112,7 @@ func (m *consoleModel) jump(typed string) (tea.Cmd, string) {
 		if to[0] != viewNames[v] {
 			continue
 		}
-		if v != viewMorzer && !slices.Contains(m.scopeTabs(), v) {
+		if !scopeless(v) && !slices.Contains(m.scopeTabs(), v) {
 			return nil, viewNames[v] + " is one installation's: choose one first"
 		}
 		m.jumpTo(v)
@@ -154,6 +158,10 @@ func (m *consoleModel) stripLine() string {
 			// have ended since. Said first, since the strip is cut to
 			// the terminal and what follows grows with the name.
 			stale = p.Warn("not current " + g.dot + " ")
+		}
+		if r := m.run; r != nil && !r.ended && r.product == product {
+			// The places say it already.
+			continue
 		}
 		parts = append(parts, m.symbol(levelRunning)+" "+stale+p.Text(string(rec.Type)+" "+clean(product))+
 			p.Secondary(step+" "+g.dot+" "+clock(rec.DurationAt(m.now()))))

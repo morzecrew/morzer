@@ -1,24 +1,24 @@
+  ▬ ▬ morzer   Back up                                           started 12:31
+
+  Backed up                                                          succeeded
+  in <1 s
+
+  Runs      1.2.0
+  Services  0 of 1 up
+  Undo      1.1.0 is kept
+
+
+  [› Close               enter]  [  Roll back to 1.1.0      z]
+
+  [  Read the log            l]  [  Copy the log            y]
 
 
 
 
 
-  ╭─ ✓ Backed up · demo ─────────────────────────────────────────────────────╮
-  │<1 s                                                                      │
-  │▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱│
-  │                                                                          │
-  │What now holds                                                            │
-  │release 1.2.0                                                             │
-  │z roll back to 1.1.0                                                      │
-  │? web running                                                             │
-  │                                                                          │
-  │✓ Back up  <1 s                                                           │
-  │                                                                          │
-  │[› Close  enter] [  Read the log      l] [  Copy log      y]              │
-  ╰──────────────────────────────────────────────────────────────────────────╯
 
 
 
 
 
-
+  ← → button   enter press   ↑↓ scroll   esc close   ctrl+p commands   ? keys

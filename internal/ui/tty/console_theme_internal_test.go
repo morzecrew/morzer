@@ -31,23 +31,29 @@ func saved(th theme.ConsoleTheme) func() (theme.ConsoleTheme, error) {
 	return func() (theme.ConsoleTheme, error) { return th, nil }
 }
 
-// pickTheme opens the palette, if it is not, and takes the theme named.
+// pressTheme presses the button of the theme named on morzer's place, and is the
+// save it asks for.
+func pressTheme(m *consoleModel, th theme.ConsoleTheme) tea.Cmd {
+	m.jumpTo(viewMorzer)
+	m.nav.list(int(viewMorzer)).key = themeKey
+	for _, b := range m.buttons() {
+		if strings.HasPrefix(strings.ToLower(b.label), string(th)) {
+			return b.press()
+		}
+	}
+	return nil
+}
+
+// pickTheme takes the theme named and lands its save.
 func pickTheme(m *consoleModel, th theme.ConsoleTheme) {
-	if m.acting == nil {
-		m.key("ctrl+p")
-	}
-	m.acting.typed, m.acting.cursor = "", 0
-	for _, r := range "theme: " + string(th) {
-		m.key(string(r))
-	}
-	if cmd := m.key("enter"); cmd != nil {
+	if cmd := pressTheme(m, th); cmd != nil {
 		if msg := cmd(); msg != nil {
 			m.Update(msg)
 		}
 	}
 }
 
-// flat is the screen as one line, so a note the palette wraps still reads
+// flat is the screen as one line, so a note wrapped above the list still reads
 // whole.
 func flat(m *consoleModel) string {
 	var words []string
@@ -97,25 +103,25 @@ func TestASavedThemeThatCannotBeReadStartsOnSystemAndSaysWhy(t *testing.T) {
 	assert.Contains(t, shown(m), `can't read the saved theme: /etc/morzer-console.yaml says theme "drak"`)
 }
 
-func TestThePaletteSwitchesTheThemeAtOnceAndKeepsIt(t *testing.T) {
+// The themes are buttons of morzer's place, and the palette's no more (spec 0086
+// row 22): one is drawn at once and kept.
+func TestMorzersPlaceSwitchesTheThemeAtOnceAndKeepsIt(t *testing.T) {
 	var kept []theme.ConsoleTheme
 	m := themedConsole(t, colorprofile.TrueColor, nil, func(th theme.ConsoleTheme) error {
 		kept = append(kept, th)
 		return nil
 	})
 	m.key("ctrl+p")
-	for _, r := range "theme" {
-		m.key(string(r))
+	for _, r := range m.paletteRows() {
+		assert.NotContains(t, r.label, "theme")
 	}
-	assert.Regexp(t, `theme: system +in use`, shown(m))
-	assert.Contains(t, shown(m), "theme: dark")
-	assert.Contains(t, shown(m), "theme: light")
+	m.key("esc")
 
 	pickTheme(m, theme.ThemeDark)
+	assert.Equal(t, []string{"System", "Dark, in use", "Light"}, buttonsOf(m))
 	assert.Equal(t, theme.ThemeDark, m.choice)
 	assert.True(t, m.palette.Painted)
 	assert.Equal(t, m.palette.Ground(), m.View().BackgroundColor, "applied at once")
-	require.NotNil(t, m.acting, "the palette stays open on what changed")
 	assert.Equal(t, []theme.ConsoleTheme{theme.ThemeDark}, kept)
 	assert.Contains(t, flat(m), "theme: dark, kept for the next run")
 
@@ -124,8 +130,6 @@ func TestThePaletteSwitchesTheThemeAtOnceAndKeepsIt(t *testing.T) {
 	pickTheme(m, theme.ThemeSystem)
 	assert.Nil(t, m.View().BackgroundColor, "the terminal's own again")
 	assert.Equal(t, []theme.ConsoleTheme{theme.ThemeDark, theme.ThemeLight, theme.ThemeSystem}, kept)
-	m.acting.typed = "theme"
-	assert.Regexp(t, `theme: system +in use`, shown(m))
 }
 
 func TestAThemeThatCannotBeKeptHoldsForTheSession(t *testing.T) {
@@ -155,7 +159,8 @@ func TestAThemeTheTerminalCannotPaintIsKeptAndSaidSo(t *testing.T) {
 	assert.False(t, m.palette.Painted)
 	assert.Nil(t, m.View().BackgroundColor)
 	assert.Equal(t, []theme.ConsoleTheme{theme.ThemeDark}, kept, "kept for a terminal that can")
-	assert.Contains(t, flat(m), "theme: dark, kept for the next run; the dark theme needs 256 colours; this terminal has 16")
+	assert.Contains(t, m.outcome, "theme: dark, kept for the next run; the dark theme needs 256 colours; this terminal has 16")
+	assert.Contains(t, flat(m), "theme: dark, kept for the next run")
 }
 
 // A theme is drawn at once and saved off the update loop; of saves run out
@@ -166,14 +171,7 @@ func TestAThemeIsSavedOffTheUpdateLoopAndTheLastChoiceKept(t *testing.T) {
 		kept = append(kept, th)
 		return nil
 	})
-	m.key("ctrl+p")
-	choose := func(th theme.ConsoleTheme) tea.Cmd {
-		m.acting.typed, m.acting.cursor = "", 0
-		for _, r := range "theme: " + string(th) {
-			m.key(string(r))
-		}
-		return m.key("enter")
-	}
+	choose := func(th theme.ConsoleTheme) tea.Cmd { return pressTheme(m, th) }
 	dark := choose(theme.ThemeDark)
 	require.NotNil(t, dark, "the save is a command")
 	assert.Empty(t, kept, "nothing written in Update")
@@ -185,29 +183,16 @@ func TestAThemeIsSavedOffTheUpdateLoopAndTheLastChoiceKept(t *testing.T) {
 	assert.Contains(t, flat(m), "theme: light, kept for the next run")
 }
 
-// A save that lands late says what came of it only where its choice is
-// still the note: a copy since, or another palette, keeps its own.
+// A save that lands late says what came of it only while its choice is still what
+// is said: a copy since keeps its own.
 func TestALateSaveLeavesNewerFeedbackAlone(t *testing.T) {
 	m := themedConsole(t, colorprofile.TrueColor, nil, func(theme.ConsoleTheme) error { return nil })
-	m.key("ctrl+p")
-	choose := func(th theme.ConsoleTheme) tea.Cmd {
-		m.acting.typed, m.acting.cursor = "", 0
-		for _, r := range "theme: " + string(th) {
-			m.key(string(r))
-		}
-		return m.key("enter")
-	}
+	choose := func(th theme.ConsoleTheme) tea.Cmd { return pressTheme(m, th) }
 	save := choose(theme.ThemeDark)
 	m.copyLine("morzer status")
 	m.Update(save())
 	assert.Contains(t, flat(m), "copied: morzer status")
 	assert.NotContains(t, flat(m), "theme: dark, kept")
-
-	save = choose(theme.ThemeLight)
-	m.key("esc")
-	m.key("ctrl+p")
-	m.Update(save())
-	assert.Empty(t, m.acting.note, "a palette opened since was not asked")
 }
 
 // Bubble Tea does not wait for a command when it ends: the last choice is
@@ -221,12 +206,7 @@ func TestTheLastChoiceIsKeptWhenTheConsoleEndsBeforeItsSave(t *testing.T) {
 	m.flushTheme()
 	assert.Empty(t, kept, "nothing chosen, nothing written")
 
-	m.key("ctrl+p")
-	m.acting.typed, m.acting.cursor = "", 0
-	for _, r := range "theme: dark" {
-		m.key(string(r))
-	}
-	save := m.key("enter")
+	save := pressTheme(m, theme.ThemeDark)
 	m.flushTheme()
 	assert.Equal(t, []theme.ConsoleTheme{theme.ThemeDark}, kept, "kept on the way out")
 	assert.Nil(t, save(), "and not again by the command, if it runs")
@@ -234,16 +214,16 @@ func TestTheLastChoiceIsKeptWhenTheConsoleEndsBeforeItsSave(t *testing.T) {
 	assert.Len(t, kept, 1)
 }
 
-// The palette's note says what the theme draws now: a truecolor reply that
-// lifts the sixteen-colour fallback lifts it from the note too.
-func TestATruecolorReplyLiftsTheFallbackFromThePalettesNote(t *testing.T) {
+// What is said of a choice is of the terminal as it is now: a truecolor reply that
+// lifts the sixteen-colour fallback lifts it from there too.
+func TestATruecolorReplyLiftsTheFallbackFromWhatIsSaid(t *testing.T) {
 	m := themedConsole(t, colorprofile.ANSI, nil, func(theme.ConsoleTheme) error { return nil })
 	pickTheme(m, theme.ThemeDark)
 	require.Contains(t, flat(m), "needs 256 colours")
 	m.Update(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
 	assert.NotContains(t, flat(m), "needs 256 colours")
 	assert.Contains(t, flat(m), "theme: dark, kept for the next run")
-	assert.False(t, m.acting.noteWarn)
+	assert.True(t, m.outcomeOK)
 }
 
 func TestATruecolorReplyRepaintsTheConsole(t *testing.T) {
@@ -294,15 +274,9 @@ func TestTheConsoleAsksTheTerminalForTruecolorBelowIt(t *testing.T) {
 	assert.Nil(t, asked(colorprofile.NoTTY), "colour off asks nothing")
 }
 
-// ctrl+p opens the palette on the first command; with none offered, that is
-// not a theme, which would be one Enter from changing the console's colours.
-func TestOpeningOnTheCommandsNeverLandsOnATheme(t *testing.T) {
-	m := actingConsole(t, &fakeAct{})
-	press(m, "ctrl+p")
-	require.NotNil(t, m.acting)
-	assert.Zero(t, m.acting.cursor)
-
-	m = actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
+// ctrl+p opens on the first command.
+func TestThePaletteOpensOnTheFirstCommand(t *testing.T) {
+	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
 	press(m, "ctrl+p")
 	rows := m.paletteShown()
 	require.Less(t, m.acting.cursor, len(rows))

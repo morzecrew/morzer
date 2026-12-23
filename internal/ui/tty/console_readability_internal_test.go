@@ -128,6 +128,6 @@ func TestOneServicesLogDropsItsOwnPrefix(t *testing.T) {
 	m.key("2")
 	m.key("l")
 	answer(m, panelLogs, logTail{service: "killswitch", text: "killswitch-1  | killswitch: on\nkillswitch-1  | done\n"}, nil)
-	assert.Contains(t, previewText(m), "killswitch: on done")
-	assert.NotContains(t, previewText(m), "killswitch-1 |")
+	assert.Regexp(t, `│  killswitch: on +\n`, shown(m))
+	assert.NotContains(t, shown(m), "killswitch-1  |")
 }

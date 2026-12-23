@@ -24,10 +24,12 @@ const (
 	viewActivity
 	viewFleet
 	viewMorzer
+	// viewRun is the command in place, while there is one (spec 0086 row 18).
+	viewRun
 	viewCount
 )
 
-var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet", "morzer"}
+var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet", "morzer", "run"}
 
 // scopeTabs are the scope's tabs, on keys 1 up (row 4).
 func (m *consoleModel) scopeTabs() []viewKind { return tabsOf(m.selected) }
@@ -79,11 +81,9 @@ type listState struct {
 
 // crumb is one level drilled into, and what Esc goes back to.
 type crumb struct {
-	view    viewKind
-	focus   paneKind
-	service string
-	logs    bool
-	item    string
+	view  viewKind
+	focus paneKind
+	item  string
 	// opsFilter is the Operations filter a drill-in from the journal set
 	// aside, given back on Esc; chip, the Activity chip set aside with it.
 	opsFilter *string
@@ -96,7 +96,6 @@ const (
 	inputNone inputKind = iota
 	inputFilter
 	inputSearch
-	inputHelp
 	inputJump
 )
 
@@ -123,16 +122,12 @@ type navigation struct {
 	// buttons the light is on while the arrows are there.
 	preview int
 	button  int
-	// service is the service drilled into, and logs its log shown; a log
-	// with no service is every service's. logRow is the row of the Services
-	// list the log was opened on or followed to.
-	service string
-	logs    bool
-	logRow  string
 	crumbs  []crumb
+	// log is the log shown over the list and the detail, if one is.
+	log *logView
 
 	help bool
-	// helpAt is how far the help overlay is scrolled.
+	// helpAt is how far the keys are scrolled.
 	helpAt int
 	input  inputKind
 	typed  string
@@ -170,7 +165,7 @@ type keyMap struct {
 	filter, next, sort, views, help, quit                   binding
 	refresh, logs, doctor, palette, jump, restart           binding
 	update, backup, rollback, copy, fleet                   binding
-	check, restore, verify, hideRun, openRun                binding
+	check, restore, verify, openIt                          binding
 
 	// One direction each: what a key is matched against. Each pair above,
 	// which the help and the hints name, is the union of two of these.
@@ -227,37 +222,36 @@ func (m *consoleModel) keys() keyMap {
 		tabLeft: newBinding("["), tabRight: newBinding("]"),
 		nextMatch: newBinding("n"), prevMatch: newBinding("N"),
 	}
-	km.move = pair(km.up, km.down, arrows, "a row, or a line of the detail", short)
+	km.move = pair(km.up, km.down, arrows, "a row, or scroll", short)
 	km.page = pair(km.pageDown, km.pageUp, "PgDn PgUp", "a page", "")
 	km.half = pair(km.halfDown, km.halfUp, "ctrl+d ctrl+u", "half a page", "")
 	km.ends = pair(km.top, km.bottom, "g G", "top and bottom", "")
 	km.focus = pair(km.nextPane, km.prevPane, lr, "places, list, buttons", sides)
-	km.scroll = pair(km.scrollDown, km.scrollUp, "J K", "scroll the detail from the list", "J/K")
+	km.scroll = pair(km.scrollDown, km.scrollUp, "J K", "scroll the detail", "J/K")
 	km.tabs = pair(km.tabLeft, km.tabRight, "[ ]", "Activity's filters", "[ ]")
-	km.next = pair(km.nextMatch, km.prevMatch, "n N", "next and previous match", "")
-	km.open = help(newBinding("enter"), "enter", "a row's buttons, then the lit one", "")
-	km.back = help(newBinding("esc"), "esc", "back: the list, the places, all installations", "")
-	km.filter = help(newBinding("/"), "/", "find in the list, or in the detail", "")
-	km.sort = help(newBinding("s"), "s", "sort by attention, name or age", "")
+	km.next = pair(km.nextMatch, km.prevMatch, "n N", "next, previous match", "")
+	km.open = help(newBinding("enter"), "enter", "the buttons, or press", "")
+	km.back = help(newBinding("esc"), "esc", "back", "")
+	km.filter = help(newBinding("/"), "/", "find", "")
+	km.sort = help(newBinding("s"), "s", "change the order", "")
 	km.views = help(newBinding("1", "2", "3", "4", "5", "6"), fmt.Sprintf("1 to %d", len(m.scopeTabs())), "a place", "")
-	km.help = help(newBinding("?"), "?", "this list", "")
+	km.help = help(newBinding("?"), "?", "these keys", "")
 	km.quit = help(newBinding("q", "ctrl+c"), "q", "quit", "")
-	km.refresh = help(newBinding("r"), "r", "read everything again now", "")
-	km.logs = help(newBinding("l"), "l", "logs", "")
+	km.refresh = help(newBinding("r"), "r", "read it all again", "")
+	km.logs = help(newBinding("l"), "l", "the log", "")
 	km.doctor = help(newBinding("d"), "d", "run doctor", "")
-	km.palette = help(newBinding("ctrl+p"), "ctrl+p", "every command", "ctrl+p")
-	km.jump = help(newBinding(":"), ":", "go to a place or an installation by name", "")
-	km.update = help(newBinding("u"), "u", "the row's next release: update or roll back", "")
+	km.palette = help(newBinding("ctrl+p"), "ctrl+p", "commands", "ctrl+p")
+	km.jump = help(newBinding(":"), ":", "go somewhere by name", "")
+	km.update = help(newBinding("u"), "u", "update, or roll back", "")
 	km.backup = help(newBinding("b"), "b", "back up now", "")
-	km.check = help(newBinding("c"), "c", "check for updates; every installation's under all of them", "")
-	km.restore = help(newBinding("e"), "e", "restore the chosen backup, once its installation id is typed", "")
-	km.verify = help(newBinding("v"), "v", "verify the chosen backup", "")
-	km.rollback = help(newBinding("z"), "z", "roll back to the previous release", "")
-	km.copy = help(newBinding("y"), "y", "copy the row's image, id or line", "")
+	km.check = help(newBinding("c"), "c", "check for updates", "")
+	km.restore = help(newBinding("e"), "e", "restore the backup", "")
+	km.verify = help(newBinding("v"), "v", "verify the backup", "")
+	km.rollback = help(newBinding("z"), "z", "roll back", "")
+	km.copy = help(newBinding("y"), "y", "copy", "")
 	km.fleet = help(newBinding("f"), "f", "read the fleet's rows", "")
-	km.hideRun = help(newBinding("h"), "h", "hide the run; the console is yours again", "")
-	km.openRun = help(newBinding("o"), "o", "open the run again; with none, the row's installation", "")
-	what := "restart the service under the cursor in Services"
+	km.openIt = help(newBinding("o"), "o", "open the installation", "")
+	what := "restart the service"
 	if svc := m.cursorServiceName(); svc != "" {
 		what = "restart " + svc
 		product := m.selected
@@ -280,43 +274,19 @@ func (m *consoleModel) keys() keyMap {
 func matches(k string, b binding) bool { return b.Enabled() && slices.Contains(b.Keys(), k) }
 
 func (m *consoleModel) key(k string) tea.Cmd {
-	if r := m.run; r != nil && r.asking {
-		return m.runKey(k)
-	}
-	if m.acting != nil {
+	switch scene := m.scene(); {
+	case scene == sceneQuit:
+		return m.quitKey(k)
+	case m.nav.input != inputNone && (scene == sceneLog || scene == sceneNone && m.acting == nil):
+		return m.inputKey(k)
+	case scene == sceneLog:
+		return m.logKey(k)
+	case scene == sceneKeys:
+		return m.helpKey(k)
+	case m.acting != nil:
 		return m.actKey(k)
 	}
-	if m.runShown() {
-		return m.runKey(k)
-	}
-	if m.nav.input != inputNone {
-		return m.inputKey(k)
-	}
 	km := m.keys()
-	if m.nav.help {
-		switch {
-		case matches(k, km.back), matches(k, km.help):
-			m.nav.help = false
-		case matches(k, km.filter):
-			m.nav.input, m.nav.typed, m.nav.helpAt = inputHelp, "", 0
-		case matches(k, km.down):
-			m.nav.helpAt++
-		case matches(k, km.up):
-			m.nav.helpAt--
-		case matches(k, km.page), matches(k, km.half):
-			step := m.helpBox().h - 2
-			if matches(k, km.half) {
-				step = max(1, step/2)
-			}
-			if matches(k, km.pageUp) || matches(k, km.halfUp) {
-				step = -step
-			}
-			m.nav.helpAt += step
-		case matches(k, km.quit):
-			return m.quit()
-		}
-		return nil
-	}
 	if m.settingUp != nil {
 		// The setup's own keys, but for the rail and what works anywhere
 		// (row 22). From the rail, enter and tab reach the setup, which a
@@ -324,9 +294,6 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		switch {
 		case m.focused() == paneRail && (matches(k, km.up) || matches(k, km.down) || matches(k, km.open) || matches(k, km.focus)):
 		case matches(k, km.help), matches(k, km.palette):
-		case matches(k, km.openRun) && m.run != nil:
-			// A run hidden under the setup (row 16); in a field, o is
-			// typed, and esc leaves the field.
 		default:
 			return m.setupKey(k)
 		}
@@ -334,8 +301,6 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	switch {
 	case matches(k, km.quit):
 		return m.quit()
-	case matches(k, km.openRun) && m.run != nil && m.run.hidden:
-		return m.openRun()
 	case matches(k, km.help):
 		m.nav.help, m.nav.typed, m.nav.helpAt = true, "", 0
 	case matches(k, km.palette):
@@ -380,7 +345,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		if m.nav.view == viewActivity {
 			m.moveChip(map[bool]int{true: 1, false: -1}[matches(k, km.tabRight)])
 		}
-	case matches(k, km.filter):
+	case matches(k, km.filter) && m.nav.view != viewRun:
 		m.nav.typed = ""
 		m.nav.input = inputFilter
 		if m.focused() == panePreview {
@@ -391,7 +356,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	case matches(k, km.prevMatch):
 		m.jumpMatch(-1)
 	case matches(k, km.sort):
-		if id := m.listID(); id != overviewList && id != int(viewMorzer) {
+		if id := m.listID(); id != overviewList && !scopeless(m.nav.view) {
 			m.nav.sorts[id] = (m.sortOf(id) + 1) % sortCount // as read, then attention
 		}
 	case matches(k, km.refresh):
@@ -416,7 +381,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	return nil
 }
 
-// inputKey types into the filter, the preview's search or the help's find.
+// inputKey types into the filter, a search or the : bar.
 func (m *consoleModel) inputKey(k string) tea.Cmd {
 	n := &m.nav
 	switch k {
@@ -433,7 +398,7 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 			}
 		}
 		n.input, n.typed = inputNone, ""
-		return m.followLog()
+		return nil
 	case "enter":
 		if n.input == inputJump {
 			// Read before jump clears the bar's text.
@@ -457,17 +422,8 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 			n.typed, n.jumpMiss = c, ""
 		}
 		return nil
-	case "backspace":
-		if r := []rune(n.typed); len(r) > 0 {
-			n.typed = string(r[:len(r)-1])
-		}
 	default:
-		if r := []rune(k); len(r) == 1 && r[0] >= 0x20 || k == "space" {
-			if k == "space" {
-				k = " "
-			}
-			n.typed += k
-		}
+		n.typed, _ = typeInto(n.typed, k)
 	}
 	n.jumpMiss = ""
 	if n.input == inputFilter {
@@ -475,28 +431,29 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 		l := n.list(m.focusedList())
 		l.cursor, l.offset, l.follow = 0, 0, true
 		l.key = ""
-		return m.followCursor()
 	}
 	return nil
 }
 
-// followCursor moves a service's log open to the service a filter left
-// under the Services list's cursor.
-func (m *consoleModel) followCursor() tea.Cmd {
-	if m.focusedList() == int(viewServices) {
-		return m.followLog()
-	}
-	return nil
-}
-
-// setView shows v, its list focused. A log open on Services is left: it is
-// that view's alone, and showLogs opens it after.
+// setView shows v, its list focused.
 func (m *consoleModel) setView(v viewKind) {
-	m.nav.view, m.nav.focus, m.nav.preview, m.nav.button, m.nav.logs = v, paneTable, 0, 0, false
+	m.nav.view, m.nav.focus, m.nav.preview, m.nav.button, m.nav.log = v, paneTable, 0, 0, nil
 }
 
-// focused is the column the arrows are in.
-func (m *consoleModel) focused() paneKind { return m.nav.focus }
+// scopeless says a view is of no installation: morzer's own, or the run's.
+func scopeless(v viewKind) bool { return v == viewMorzer || v == viewRun }
+
+// focused is the column the arrows are in: a question's buttons, or the list that
+// stands in for the place's.
+func (m *consoleModel) focused() paneKind {
+	switch s := m.scene(); {
+	case s.asks():
+		return panePreview
+	case s != sceneNone:
+		return paneTable
+	}
+	return m.nav.focus
+}
 
 // moveColumn goes a column over: from the places to the list, from the list to
 // the detail's buttons, along them, and back (spec 0086 row 5).
@@ -556,13 +513,12 @@ func (m *consoleModel) underLight() (key string, lit button) {
 
 // holdLight keeps the light on button lit of the row key, wherever a read moved
 // it among the row's. Where the row or the button is gone, or its command is of
-// another release or backup now, the light goes back to the list. A log is its
-// service's, whose row may go.
+// another release or backup now, the light goes back to the list.
 func (m *consoleModel) holdLight(key string, lit button) {
-	if m.focused() != panePreview {
+	if m.scene() != sceneNone || m.focused() != panePreview {
 		return
 	}
-	if r, _ := m.currentRow(m.listID()); r.key == key || m.nav.logs {
+	if r, _ := m.currentRow(m.listID()); r.key == key {
 		at := slices.IndexFunc(m.buttons(), func(b button) bool {
 			return b.key == lit.key && b.command == lit.command && (b.key != "" || b.label == lit.label)
 		})
@@ -624,6 +580,10 @@ func (m *consoleModel) move(step int) tea.Cmd {
 	case paneRail:
 		return m.placeMove(step)
 	}
+	if m.nav.view == viewRun {
+		m.scrollRun(step)
+		return nil
+	}
 	id := m.listID()
 	rows := m.listRows(id)
 	if len(rows) == 0 {
@@ -661,7 +621,7 @@ func (m *consoleModel) putCursor(id int, rows []row, i, offset int) tea.Cmd {
 	if id == overviewList {
 		return m.readVisible(false)
 	}
-	return m.followLog()
+	return nil
 }
 
 // keepOnScreen is the first row to draw so that row i shows in rows rows.
@@ -680,7 +640,8 @@ func (m *consoleModel) scrollPreview(step int) {
 	last := max(0, len(m.detailText(m.textWidth()))-m.paneRows(panePreview))
 	// From where it is drawn: a search hit near the end is past the last
 	// offset, which the drawing clamps to.
-	m.nav.preview = max(0, min(last, min(last, m.nav.preview)+step))
+	at := m.textAt()
+	*at = max(0, min(last, min(last, *at)+step))
 }
 
 // enter acts on what is lit: a place hands the arrows to its list, a row to its
@@ -709,55 +670,6 @@ func (m *consoleModel) enter() tea.Cmd {
 	return nil
 }
 
-// openServiceLog reads the log of the service under the cursor: every
-// replica's lines, each under its own prefix. A one-off run has none there.
-func (m *consoleModel) openServiceLog() tea.Cmd {
-	row, ok := m.currentRow(int(viewServices))
-	if !ok {
-		return nil
-	}
-	svc, ok := m.cursorService()
-	switch {
-	case ok && svc.OneOff:
-		return nil
-	case ok && m.selected == "":
-		return m.openLogIn(svc)
-	}
-	cmd := m.showLogs(row.label, row.label)
-	m.nav.logRow = row.key
-	return cmd
-}
-
-// followLog shows the log of the service under the Services list's cursor
-// when another service's log is shown: the preview follows the table, and
-// the breadcrumb names the service shown. Every service's log stays as it is.
-func (m *consoleModel) followLog() tea.Cmd {
-	n := &m.nav
-	if n.view != viewServices || !n.logs || n.service == "" {
-		return nil
-	}
-	row, ok := m.currentRow(int(viewServices))
-	if !ok || row.key == n.logRow {
-		return nil
-	}
-	if k := len(n.crumbs) - 1; k >= 0 && n.crumbs[k].item == n.service {
-		n.crumbs[k].item = row.label
-	}
-	n.service, n.logRow, n.preview = row.label, row.key, 0
-	return m.request(panelLogs)
-}
-
-// oneOffShown is a one-off run's row in a service's log: its output is not in
-// that log, so no log is read for it.
-func (m *consoleModel) oneOffShown() bool {
-	n := &m.nav
-	if n.view != viewServices || !n.logs || n.service == "" {
-		return false
-	}
-	svc, ok := m.cursorService()
-	return ok && svc.OneOff && svc.Name == n.service
-}
-
 // drillToOperation opens the Operations view on the operation key. A filter
 // or a chip there that would hide it is set aside until Esc, so the operation
 // shown is the one chosen.
@@ -776,29 +688,26 @@ func (m *consoleModel) drillToOperation(key string) {
 // push remembers where the operator is before drilling into item.
 func (m *consoleModel) push(item string) {
 	n := &m.nav
-	n.crumbs = append(n.crumbs, crumb{view: n.view, focus: m.focused(), service: n.service, logs: n.logs, item: item, chip: n.chip})
+	n.crumbs = append(n.crumbs, crumb{view: n.view, focus: m.focused(), item: item, chip: n.chip})
 }
 
 // back is Esc (spec 0086 row 6): what was opened from a row, then the buttons,
-// then the list, then the installation. Where the places are not drawn, the last
-// closes them.
+// then the list, then the installation. An ended run it closes. Where the places
+// are not drawn, the last closes them.
 func (m *consoleModel) back() tea.Cmd {
 	n := &m.nav
 	switch {
 	case len(n.crumbs) > 0:
 		c := n.crumbs[len(n.crumbs)-1]
 		n.crumbs = n.crumbs[:len(n.crumbs)-1]
-		n.view, n.focus, n.service, n.logs = c.view, c.focus, c.service, c.logs
+		n.view, n.focus = c.view, c.focus
 		n.preview, n.button = 0, 0
 		if c.opsFilter != nil {
 			n.filter[int(viewActivity)] = *c.opsFilter
 		}
 		n.chip = c.chip
-		if tail, _ := m.peek(panelKey{m.selected, panelLogs}).value.(logTail); n.logs && tail.service != n.service {
-			// Another log was read since: the one returned to is read
-			// again, not left reading.
-			return m.request(panelLogs)
-		}
+	case n.view == viewRun && m.run != nil && m.run.ended && n.focus != paneRail:
+		return m.closeRun()
 	case n.focus == panePreview:
 		n.focus = paneTable
 	case n.focus == paneTable:
@@ -811,31 +720,19 @@ func (m *consoleModel) back() tea.Cmd {
 	return nil
 }
 
-// showLogs drills into a service's log, or every service's with service "",
-// and reads it: asking for a log is the request it is read on.
-func (m *consoleModel) showLogs(service, item string) tea.Cmd {
-	if m.selected == "" {
-		return nil
-	}
-	n := &m.nav
-	m.push(item)
-	if n.view != viewServices {
-		m.setView(viewServices)
-	}
-	n.service, n.logs, n.preview, n.button, n.focus = service, true, 0, 0, panePreview
-	return m.request(panelLogs)
-}
-
+// openLogs is l where no button has it: the log of the service under the cursor,
+// or of every service of the installation. A one-off run has none: its output is
+// not in its service's.
 func (m *consoleModel) openLogs() tea.Cmd {
-	if m.nav.view == viewServices && !m.nav.logs {
-		if _, ok := m.currentRow(int(viewServices)); ok {
-			return m.openServiceLog()
+	if m.nav.view == viewServices {
+		if row, ok := m.currentRow(int(viewServices)); ok {
+			if svc, ok := m.cursorService(); ok && svc.OneOff {
+				return nil
+			}
+			return m.readServiceLog(row.product, m.cursorServiceName())
 		}
 	}
-	if m.nav.logs {
-		return m.request(panelLogs)
-	}
-	return m.showLogs("", "logs")
+	return m.readServiceLog(m.selected, "")
 }
 
 // openDoctor shows the Overview's Doctor row and runs doctor.
@@ -866,12 +763,19 @@ func (m *consoleModel) goRow(id int, key string) {
 // errReadsOut is a request refused for want of a free slot.
 var errReadsOut = fmt.Errorf("%d reads are out; r again once one returns", consoleMaxRead)
 
-func (m *consoleModel) request(kind panelKind) tea.Cmd {
-	if m.selected == "" || !m.fits() || kind == panelLogs && m.oneOffShown() {
+func (m *consoleModel) request(kind panelKind) tea.Cmd { return m.requestOf(m.selected, kind) }
+
+// requestOf is request of product, the scope or not.
+func (m *consoleModel) requestOf(product string, kind panelKind) tea.Cmd {
+	if product == "" || !m.fits() {
 		return nil
 	}
-	cmd := m.readPanel(kind)
-	switch o := m.observation(panelKey{m.selected, kind}); {
+	ctx := m.selCtx
+	if product != m.selected {
+		ctx = m.ctx
+	}
+	cmd := m.readPanelOf(product, kind, ctx)
+	switch o := m.observation(panelKey{product, kind}); {
 	case cmd != nil:
 		// A refusal was not a read, and is not this one's. A read that
 		// failed is kept until one succeeds, so a report kept from before
@@ -904,8 +808,6 @@ func (m *consoleModel) requestShown() (panelKind, bool) {
 	switch {
 	case m.overviewRow() == rowDoctor && (wide || focus != paneRail):
 		return panelDoctor, true
-	case m.nav.view == viewServices && m.nav.logs && (wide || focus == panePreview):
-		return panelLogs, true
 	case m.nav.view == viewFleet:
 		return panelFleet, true
 	}
@@ -922,9 +824,6 @@ func (m *consoleModel) shownReads() []panelKind {
 		kinds = []panelKind{tabRead[m.tab()]}
 	case viewServices:
 		kinds = []panelKind{panelStatus}
-		if m.nav.logs {
-			kinds = append(kinds, panelLogs)
-		}
 	case viewBackups:
 		kinds = []panelKind{panelBackups}
 	case viewFleet:
@@ -942,7 +841,7 @@ func (m *consoleModel) jumpMatch(step int) {
 	if len(hits) == 0 {
 		return
 	}
-	at, i := m.nav.preview, 0
+	at, i := *m.textAt(), 0
 	switch {
 	case step > 0:
 		if i, _ = slices.BinarySearch(hits, at+1); i == len(hits) {
@@ -954,7 +853,10 @@ func (m *consoleModel) jumpMatch(step int) {
 			i = len(hits) - 1
 		}
 	}
-	m.nav.preview = hits[i]
+	*m.textAt() = hits[i]
+	if m.nav.log != nil {
+		m.nav.log.end = false
+	}
 }
 
 // searchHits are the preview's lines holding the search, case aside.
@@ -964,7 +866,13 @@ func (m *consoleModel) searchHits() []int {
 		return nil
 	}
 	var hits []int
-	for i, l := range m.detailText(m.textWidth()) {
+	lines := []string(nil)
+	if m.nav.log != nil {
+		lines = m.logLines(max(1, m.layout().list.w-4))
+	} else {
+		lines = m.detailText(m.textWidth())
+	}
+	for i, l := range lines {
 		if strings.Contains(strings.ToLower(stripped(l)), q) {
 			hits = append(hits, i)
 		}
@@ -975,7 +883,7 @@ func (m *consoleModel) searchHits() []int {
 // searchWhere is which of the search's matches the detail is on.
 func (m *consoleModel) searchWhere() string {
 	hits := m.searchHits()
-	switch i := slices.Index(hits, m.nav.preview); {
+	switch i := slices.Index(hits, *m.textAt()); {
 	case i >= 0:
 		return fmt.Sprintf("match %d of %d", i+1, len(hits))
 	case len(hits) == 1:
@@ -987,34 +895,38 @@ func (m *consoleModel) searchWhere() string {
 }
 
 // click chooses the place or the row under the pointer, or presses the button
-// (decision 13). In the palette it runs the row under it, and outside it closes
-// it (spec 0085 row 21).
+// (decision 13). In the commands it does the row under it, and outside them it
+// closes them (spec 0085 row 21); of a question it presses a button alone.
 func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 	if at.Button != tea.MouseLeft || !m.fits() {
 		// Below its least size the console draws only that it needs more.
 		return nil
 	}
-	if r := m.run; r != nil && r.asking || m.acting == nil && m.runShown() {
-		return m.runBox().pressAt(at.X, at.Y)
-	}
-	if a := m.acting; a != nil {
-		if a.stage != actMenu {
-			return m.reviewBox().pressAt(at.X, at.Y)
-		}
-		r, rowAt := m.paletteBox()
-		switch {
-		case !r.contains(at.X, at.Y):
+	lay := m.layout()
+	switch m.scene() {
+	case sceneCommands:
+		if !lay.list.contains(at.X, at.Y) {
 			m.closeAct()
-		case rowAt[at.Y-r.y] >= 0:
-			a.cursor = rowAt[at.Y-r.y]
+			return nil
+		}
+		if _, rowAt := m.paletteDrawn(lay.list); at.Y-lay.list.y < len(rowAt) && rowAt[at.Y-lay.list.y] >= 0 {
+			m.acting.cursor = rowAt[at.Y-lay.list.y]
 			return m.paletteKey("enter")
 		}
 		return nil
-	}
-	if m.nav.help {
+	case sceneReview, sceneField, sceneQuit:
+		return m.detailClick(lay.detail, at.X, at.Y)
+	case sceneKeys:
 		return nil
+	case sceneLog:
+		if m.acting != nil || !lay.places.contains(at.X, at.Y) {
+			return nil
+		}
+		m.closeLog()
 	}
-	lay := m.layout()
+	if m.acting != nil {
+		return nil // a command with no review, starting
+	}
 	switch {
 	case lay.places.contains(at.X, at.Y):
 		return m.placeClick(at.Y)
@@ -1024,19 +936,29 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 		return nil
 	case m.settingUp != nil && lay.list.contains(at.X, at.Y):
 		return m.setupClick(at.X-lay.list.x, at.Y-lay.list.y-m.setupTop())
-	case lay.bar.contains(at.X, at.Y) && m.run != nil && m.run.hidden && at.X >= m.width-2-ui.Width(m.runChip()):
+	case lay.bar.contains(at.X, at.Y) && m.run != nil && m.nav.view != viewRun && at.X >= m.width-2-ui.Width(m.runChip()):
 		return m.openRun()
 	case lay.detail.contains(at.X, at.Y):
-		d := m.drawDetail(lay.detail)
-		for i, s := range d.spans {
-			if at.Y == s[0] && at.X >= s[1] && at.X < s[2] {
-				m.toButton(d.first + i)
-				return d.buttons[i].press()
-			}
-		}
-		return nil
+		return m.detailClick(lay.detail, at.X, at.Y)
 	case lay.list.contains(at.X, at.Y) && !m.empty():
 		return m.listClick(lay.list, at.X, at.Y)
+	}
+	return nil
+}
+
+// detailClick presses the button of the detail drawn at x, y, the light on it.
+func (m *consoleModel) detailClick(r rect, x, y int) tea.Cmd {
+	d := m.drawDetail(r)
+	for i, s := range d.spans {
+		if y != s[0] || x < s[1] || x >= s[2] {
+			continue
+		}
+		if m.scene() == sceneNone {
+			m.toButton(d.first + i)
+		} else {
+			*m.lightAt() = d.first + i
+		}
+		return d.buttons[i].press()
 	}
 	return nil
 }
@@ -1044,6 +966,9 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 // listClick chooses the row, or the chip, drawn at x, y.
 func (m *consoleModel) listClick(r rect, x, y int) tea.Cmd {
 	m.nav.focus = paneTable
+	if m.nav.view == viewRun {
+		return nil
+	}
 	top := m.listTop(r)
 	if m.nav.view == viewActivity {
 		chips := m.chipLine()
@@ -1074,7 +999,7 @@ func (m *consoleModel) listClick(r rect, x, y int) tea.Cmd {
 }
 
 // wheel scrolls the column under the pointer, the arrows left where they are; in
-// the palette it moves along the rows, which scroll around it (spec 0085 row 21).
+// the commands it moves along the rows, which scroll around it (spec 0085 row 21).
 func (m *consoleModel) wheel(at tea.Mouse) {
 	if !m.fits() {
 		return
@@ -1087,30 +1012,38 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 	default:
 		return
 	}
-	if r := m.run; r != nil && r.asking {
+	lay := m.layout()
+	switch m.scene() {
+	case sceneCommands:
+		m.acting.cursor = max(0, min(len(m.paletteShown())-1, m.acting.cursor+step/3))
+		return
+	case sceneKeys:
+		m.nav.helpAt += step
+		return
+	case sceneLog:
+		m.scrollLog(step)
+		return
+	case sceneReview:
+		if lay.list.contains(at.X, at.Y) {
+			m.scrollReview(step)
+		} else if lay.detail.contains(at.X, at.Y) {
+			m.scrollPreview(step)
+		}
+		return
+	case sceneField, sceneQuit:
 		// Nothing under the question moves.
 		return
 	}
-	if r := m.run; r != nil && m.acting == nil && m.runShown() {
-		if r.reading {
-			r.scroll += step
-		}
-		return
-	}
-	if a := m.acting; a != nil {
-		if a.stage == actMenu {
-			a.cursor = max(0, min(len(m.paletteShown())-1, a.cursor+step/3))
-		}
-		return
-	}
-	if m.nav.help || m.settingUp != nil {
+	if m.acting != nil || m.settingUp != nil {
 		// Nothing under the setup scrolls.
 		return
 	}
-	switch lay := m.layout(); {
+	switch {
 	case lay.places.contains(at.X, at.Y):
 	case lay.detail.contains(at.X, at.Y):
 		m.scrollPreview(step)
+	case lay.list.contains(at.X, at.Y) && m.nav.view == viewRun:
+		m.scrollRun(step)
 	case lay.list.contains(at.X, at.Y):
 		id := m.listID()
 		rows := m.listRows(id)

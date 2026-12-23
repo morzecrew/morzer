@@ -1,40 +1,40 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-          ╭─ ⠼ Backing up · demo ────────────────────────────────────────────────────────────────────────────╮
-          │step 1 of 2 · <1 s                                                                                │
-          │▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱│
-          │                                                                                                  │
-          │· Take the backup                                                                                 │
-          │· Verify it                                                                                       │
-          │                                                                                                  │
-          │[  Hide      h] [  Copy log      y]                                                               │
-          ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+                           │
+  ▬ ▬ morzer               │  Back up                                                                    started 12:31
+  web-1                    │
+                           │› ⠼  Take the backup  <1 s
+  demo                     │  ·  Verify it
+    Overview               │
+    Services             1 │
+    Releases               │
+    Backups                │
+    Activity               │
+    Fleet                  │
+                           │
+  morzer            0.26.0 │
+                           │
+▌ ⠼ Backup          1 of 2 │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Backing up                                                                          <1 s
+                           │  step 1 of 2
+                           │
+                           │
+                           │  Take the backup
+                           │
+                           │  Printed last
+                           │  (2 steps)  op_1
+                           │  [1/2] Take the backup
+                           │
+                           │  Go anywhere meanwhile. Quitting does not stop it.
+                           │
+                           │
+                           │  [  Read the log      l]  [  Copy the log      y]
+                           │
+                           │
+                           │  ← → column   ↑↓ scroll   enter buttons   ctrl+p commands   ? keys

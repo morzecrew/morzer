@@ -644,7 +644,7 @@ func (m *consoleModel) leaveSetup() bool { return m.leaveSetupFor(viewOverview) 
 // leaveSetupFor leaves it for a view: with no installation to show, only for
 // morzer's, whose place is this machine's.
 func (m *consoleModel) leaveSetupFor(v viewKind) bool {
-	if v != viewMorzer && len(m.entries) == 0 && (m.settingUp != nil || m.canSetUp() && m.noInstallation()) {
+	if !scopeless(v) && len(m.entries) == 0 && (m.settingUp != nil || m.canSetUp() && m.noInstallation()) {
 		return false
 	}
 	if s := m.settingUp; s != nil {

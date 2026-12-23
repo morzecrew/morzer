@@ -1,3 +1,19 @@
+  ▬ ▬ morzer   demo › Restore                                           0.26.0
+
+  Restore demo bkp_1
+
+  Type the installation's id to go on:
+  inst_demo
+
+  [i▏                                                    ]
+
+  restore compares it; its review shows what it would do
+
+  $ morzer --product=demo restore --backup=bkp_1 --force --
+  confirm=<installation id>
+
+
+  [› Review it  enter]  [  Cancel       esc]
 
 
 
@@ -5,20 +21,4 @@
 
 
 
-  ╭─ ▸ Restore demo bkp_1 ───────────────────────────────────────────────────╮
-  │$ morzer --product=demo restore --backup=bkp_1 --force --                 │
-  │confirm=<installation id>                                                 │
-  │                                                                          │
-  │type inst_demo to restore over it                                         │
-  │> i▏                                                                      │
-  │restore compares it; its review shows what it would do                    │
-  │                                                                          │
-  │[› Review  enter] [  Cancel    esc]                                       │
-  ╰────────────────────────────────────────────────────────────── tab moves ─╯
-
-
-
-
-
-
-
+  ← → button   enter press   esc cancel

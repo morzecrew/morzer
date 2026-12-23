@@ -189,9 +189,11 @@ func TestAnInstallationsDetailSaysWhatNeedsYouAndActsOnIt(t *testing.T) {
 	press(m, "esc")
 	press(m, "k")
 	press(m, "l")
-	assert.Equal(t, "gamma", m.selected, "the log is read in its installation")
-	assert.Equal(t, viewServices, m.nav.view, "on its services")
-	assert.True(t, m.nav.logs)
+	require.NotNil(t, m.nav.log)
+	assert.Equal(t, "gamma", m.nav.log.product, "the log is its installation's")
+	assert.Empty(t, m.selected, "and is read from where it was asked for")
+	press(m, "esc")
+	assert.Contains(t, previewText(m), "worker down", "which esc goes back to")
 
 	quiet := everyConsole(t, nil)
 	machine(quiet, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "1.1.0")}, nil)
@@ -359,7 +361,9 @@ func TestARunEndedUnderEveryInstallationRollsBackItsOwn(t *testing.T) {
 	ended(t, m, `{"ok":true}`, nil)
 	k := panelKey{"demo", panelStatus}
 	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: demoStatus(), at: m.now()})
-	assert.Contains(t, shown(m), "z roll back to 1.1.0")
+	assert.Contains(t, columnText(m, paneRail), "✓ Backup", "marked where it is")
+	drain(m, m.openRun())
+	assert.Contains(t, buttonsOf(m), "Roll back to 1.1.0  z")
 	f.actions = append(f.actions, ConsoleAction{Label: "rollback to 1.1.0", Args: []string{"rollback", "--to=1.1.0"}})
 	drain(m, m.key("z"))
 	require.NotNil(t, m.acting, "z reviews the rollback")
@@ -379,7 +383,7 @@ func TestEveryInstallationsReviewIsCostedFromItsOwnJournal(t *testing.T) {
 			{ID: "take", Status: domain.StepSucceeded, DurationMS: 3000}, {ID: "verify", Status: domain.StepSucceeded, DurationMS: 5000}}}}}}, nil)
 	drain(m, m.key("b"))
 	require.NotNil(t, m.acting)
-	assert.Contains(t, stripped(strings.Join(m.reviewLines(80), "\n")), "~8 s", "the steps' times from alpha's journal")
+	assert.Contains(t, shown(m), "about 8 s", "the steps' times from alpha's journal")
 	press(m, "y")
 	require.NotNil(t, m.run)
 	left, ok := m.runLeft()
@@ -551,7 +555,7 @@ func TestAReviewFromEveryInstallationIsOfItsInstallation(t *testing.T) {
 	machine(m, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", CurrentRelease: release("1.0.0")}}, nil)
 	drain(m, m.key("u"))
 	require.NotNil(t, m.acting)
-	assert.Contains(t, stripped(strings.Join(m.reviewLines(100), "\n")), "it keeps 1.0.0", "alpha's status")
+	assert.Contains(t, shown(m), "1.0.0 is kept", "alpha's status")
 
 	m.acting.err = errors.New("dry run failed")
 	drain(m, m.key("ctrl+p"))
@@ -564,15 +568,23 @@ func TestAReviewFromEveryInstallationIsOfItsInstallation(t *testing.T) {
 	assert.Contains(t, groups, "alpha", "alpha's commands")
 }
 
-// l on every installation's Services opens the service's log in its
-// installation, with or without the button drawn.
+// l on every installation's Services reads the service's log, which is its
+// installation's, without making that the scope; the answer lands though no
+// selection owns it.
 func TestLOnEveryInstallationsServicesOpensItsLog(t *testing.T) {
 	m := everyConsole(t, nil)
 	press(m, "2")
 	machine(m, panelAllStatus, map[string]ops.Status{"beta": {Product: "beta", Services: []ports.ServiceState{svcUp}}}, nil)
-	require.NotNil(t, m.openServiceLog())
-	assert.Equal(t, "beta", m.selected)
-	assert.True(t, m.nav.logs)
+	require.NotNil(t, m.key("l"))
+	assert.Empty(t, m.selected)
+	k := panelKey{"beta", panelLogs}
+	require.True(t, m.peek(k).pending)
+	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{service: "web", text: "app-web-1 | ready"}, at: consoleClock})
+	assert.Contains(t, shown(m), "web's log in beta")
+	assert.Regexp(t, `│  ready`, shown(m), "its lines, without the prefix each has")
+	press(m, "esc")
+	assert.Nil(t, m.nav.log)
+	assert.Equal(t, viewServices, m.nav.view, "back where it was opened")
 }
 
 // The kept release is offered, not a staged one a failed read last said.

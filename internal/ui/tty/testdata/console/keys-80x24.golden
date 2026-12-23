@@ -1,24 +1,24 @@
+  ▬ ▬ morzer   demo › Keys   / ▏ type to find one                       0.26.0
 
-  ╭─ ▸ Keys ─────────────────────────────────────────────────────────────────╮
-  │/ find a key by name or by what it does                                   │
-  │                                                                          │
-  │Move                                                                      │
-  │  ↑ ↓ j k         a row, or a line of the detail                          │
-  │  PgDn PgUp       a page                                                  │
-  │  ctrl+d ctrl+u   half a page                                             │
-  │  g G             top and bottom                                          │
-  │  ← → tab         places, list, buttons                                   │
-  │  1 to 6          a place                                                 │
-  │  [ ]             Activity's filters                                      │
-  │  enter           a row's buttons, then the lit one                       │
-  │  esc             back: the list, the places, all installations           │
-  │  J K             scroll the detail from the list                         │
-  │                                                                          │
-  │Act on the row                                                            │
-  │  u               the row's next release: update or roll back             │
-  │  b               back up now                                             │
-  │  z               roll back to the previous release                       │
-  │  R               restart the service under the cursor in Services        │
-  │  c               check for updates; every installation's under all of th…│
-  ╰──────────────────────────────────────────────── j/k scroll · esc closes ─╯
-
+  Move                                  Anywhere
+  ← → tab       places, list, buttons   ctrl+p        commands
+  ↑ ↓ j k       a row, or scroll        /             find
+  enter         the buttons, or press   n N           next, previous match
+  esc           back                    :             go somewhere by name
+  1 to 6        a place                 s             change the order
+  [ ]           Activity's filters      y             copy
+  J K           scroll the detail       ?             these keys
+  PgDn PgUp     a page                  q             quit
+  ctrl+d ctrl+u half a page
+  g G           top and bottom          Symbols
+                                        ✓  +  healthy, done
+  Do                                    ✗  x  failed
+  u             update, or roll back    !  !  needs a look
+  b             back up now             ↑  ^  update ready
+  z             roll back               ⠹  |  running
+  R             restart the service     ·  .  pending, stopped
+  c             check for updates       »  -  skipped
+  e             restore the backup      ↺  <  rolled back
+  v             verify the backup       ●  o  a service that is up
+                                        ○  .  one that is not
+  ↑↓ scroll   esc back

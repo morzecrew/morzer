@@ -34,8 +34,26 @@ func argsAre(args ...string) func(ConsoleAction) bool {
 	return func(a ConsoleAction) bool { return !a.CopyOnly && slices.Equal(a.Args, args) }
 }
 
-// buttons are those of the row under the cursor.
+// buttons are those the detail draws: a question's, or the row's.
 func (m *consoleModel) buttons() []button {
+	switch m.scene() {
+	case sceneReview:
+		return m.reviewButtons()
+	case sceneField:
+		return m.fieldButtons()
+	case sceneQuit:
+		return m.quitButtons()
+	case sceneCommands:
+		return nil
+	}
+	return m.placeButtons()
+}
+
+// placeButtons are those of the row under the cursor.
+func (m *consoleModel) placeButtons() []button {
+	if m.nav.view == viewRun {
+		return m.runButtons()
+	}
 	if m.settingUp != nil {
 		return nil
 	}
@@ -64,7 +82,7 @@ func (m *consoleModel) pressable() []button {
 		// the row they act on.
 		return nil
 	}
-	out := m.buttons()
+	out := m.placeButtons()
 	if m.settingUp != nil || m.nav.view != viewOverview || m.selected == "" {
 		return out
 	}
@@ -158,7 +176,7 @@ func (m *consoleModel) overviewButtons(r row) []button {
 	other := func(label, key string, press func() tea.Cmd) []button {
 		return []button{{label: label, key: key, press: press}}
 	}
-	logs := other("Read the logs", "l", func() tea.Cmd { return m.showLogs("", "logs") })
+	logs := other("Read the logs", "l", func() tea.Cmd { return m.readServiceLog(m.selected, "") })
 	doctor := other("Run doctor", "d", m.openDoctor)
 	st, _ := m.status()
 	_, of, _ := strings.Cut(r.key, "/")
@@ -232,16 +250,7 @@ func (m *consoleModel) serviceButtons(product string, svc ports.ServiceState) []
 	if !svc.OneOff {
 		name := svc.Name
 		out = m.commandButton(product, "Restart "+name, "R", "restart "+name, func(a ConsoleAction) bool { return a.Service == name })
-		out = append(out, button{label: "Read its log", key: "l", press: func() tea.Cmd {
-			if m.selected == "" {
-				return m.openLogIn(svc)
-			}
-			// Its row first: from a one-off run's, no log is read.
-			m.goRow(int(viewServices), serviceKey(svc))
-			cmd := m.showLogs(name, name)
-			m.nav.logRow = serviceKey(svc)
-			return cmd
-		}})
+		out = append(out, button{label: "Read its log", key: "l", press: func() tea.Cmd { return m.readServiceLog(product, name) }})
 	}
 	if svc.Image != "" {
 		out = append(out, m.copyButton("Copy its image", svc.Image)...)
@@ -262,7 +271,7 @@ func (m *consoleModel) backupButtons(id string) []button {
 
 // openButton opens a row of every installation's in its installation.
 func (m *consoleModel) openButton() []button {
-	return []button{{label: "Open it", key: m.openKey(), press: m.openRow}}
+	return []button{{label: "Open it", key: "o", press: m.openRow}}
 }
 
 // viewButtons are the buttons of a row of Services, Releases, Backups, Activity
@@ -272,9 +281,6 @@ func (m *consoleModel) viewButtons() []button {
 	every := m.selected == ""
 	switch m.nav.view {
 	case viewServices:
-		if m.nav.logs {
-			return m.logButtons()
-		}
 		svc, ok := m.cursorService()
 		if !ok {
 			return nil
@@ -356,28 +362,6 @@ func (m *consoleModel) viewButtons() []button {
 	return nil
 }
 
-// logButtons are a log's.
-func (m *consoleModel) logButtons() []button {
-	if m.oneOffShown() {
-		// The service's log is not this run's, nor a restart its.
-		svc, _ := m.cursorService()
-		return m.serviceButtons(m.selected, svc)
-	}
-	out := []button{{label: "Read it again", key: "l", press: func() tea.Cmd { return m.request(panelLogs) }}}
-	if tail, ok := m.peek(panelKey{m.selected, panelLogs}).value.(logTail); ok && tail.service == m.nav.service {
-		out = append(out, m.copyButton("Copy it", tail.text)...)
-	}
-	return append(out, m.restartIn()...)
-}
-
-// restartIn restarts the service whose log is open.
-func (m *consoleModel) restartIn() []button {
-	if m.nav.service == "" {
-		return nil
-	}
-	return m.restartButton(m.nav.service)
-}
-
 // press is b drawn: faint, the tab's own on the accent, or on the button
 // ground.
 func (m *consoleModel) press(b button) string {
@@ -394,7 +378,7 @@ func (m *consoleModel) press(b button) string {
 	return m.palette.Press(label, b.main)
 }
 
-// lit is a box's buttons with the light on the one at is, or on none at -1:
+// lit is the detail's buttons with the light on the one at is, or on none at -1:
 // it is on the accent and alone says enter, since Enter presses it (row 61).
 // Every key takes the same cells, so nothing shifts as the light moves. With
 // colour off a mark stands for the light.

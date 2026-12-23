@@ -1,27 +1,27 @@
-
-
-
-
-
-
-
-
-
-                                   ╭─ ✗ Backup failed · demo ─────────────────────────────────────────────────────────────────────────╮
-                                   │failed at step 1 · the disk is full                                                               │
-                                   │▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱│
-                                   │                                                                                                  │
-                                   │✗ Back up  <1 s                                             the disk is full                      │
-                                   │                                                            free some space                       │
-                                   │                                                                                                  │
-                                   │[› Read the log  enter] [  Copy error      y] [  Close    esc]                                    │
-                                   ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
+                           │                                                                               │
+  ▬ ▬ morzer               │  Back up                                                       started 12:31  │ Backup failed                                        failed
+  web-1                    │                                                                               │ at Take the backup, after <1 s
+                           │▌ ✗  Take the backup         <1 s                                              │
+  demo                     │  ·  Verify it        not reached                                              │ the disk is full
+    Overview               │                                                                               │ free some space
+    Services             1 │                                                                               │
+    Releases               │                                                                               │ Runs      1.2.0
+    Backups                │                                                                               │ Services  0 of 1 up
+    Activity               │                                                                               │ Undo      1.1.0 is kept
+    Fleet                  │                                                                               │
+                           │                                                                               │
+  morzer            0.26.0 │                                                                               │ [› Read the log    enter]  [  Copy the error      y]
+                           │                                                                               │
+▌ ✗ Backup          failed │                                                                               │ [  Close             esc]
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ← → button   enter press   ↑↓ scroll   esc close   ctrl+p commands   ? keys

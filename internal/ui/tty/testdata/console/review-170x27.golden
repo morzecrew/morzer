@@ -1,27 +1,27 @@
-
-
-
-
-
-
-                                   ╭─ ▸ Back up demo ─────────────────────────────────────────────────────────────────────────────────╮
-                                   │$ morzer --product=demo backup                                                                    │
-                                   │                                                                                                  │
-                                   │The plan                                                                                          │
-                                   │+ [1/2] take the backup                                                                           │
-                                   │+ [2/2] verify it                                                                                 │
-                                   │                                                                                                  │
-                                   │What keeps you safe                                                                               │
-                                   │✓ the lock is free; the command takes it                                                          │
-                                   │                                                                                                  │
-                                   │The command checks everything again in its own run; a review is not authorization.                │
-                                   │                                                                                                  │
-                                   │[› Back up  enter] [  Copy command      c] [  Cancel    esc]                                      │
-                                   ╰────────────────────────────────────────────────────────────────────────────────────── tab moves ─╯
-
-
-
-
-
-
-
+                           │                                                                               │
+                           │  The plan                                                                     │ Back up demo
+                           │                                                                               │
+                           │  ·  Take the backup                                                           │
+                           │  ·  Verify it                                                                 │ Nothing has run yet. The command checks all of this again
+                           │                                                                               │ when it starts.
+                           │                                                                               │
+                           │                                                                               │ $ morzer --product=demo backup
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │ [› Back up           enter]  [  Cancel              esc]
+                           │                                                                               │
+                           │                                                                               │ [  Show the dry run      s]  [  Copy the command      c]
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ← → button   enter press   ↑↓ scroll the plan   esc cancel

@@ -1,40 +1,40 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-          ╭─ ✓ Backed up · demo ─────────────────────────────────────────────────────────────────────────────╮
-          │<1 s                                                                                              │
-          │▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱▱│
-          │                                                                                                  │
-          │✓ Back up  <1 s                                             What now holds                        │
-          │                                                            release 1.2.0                         │
-          │                                                            z roll back to 1.1.0                  │
-          │                                                            ? web running                         │
-          │                                                                                                  │
-          │[› Close  enter] [  Read the log      l] [  Copy log      y]                                      │
-          ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+                           │
+  ▬ ▬ morzer               │  Back up                                                                    started 12:31
+  web-1                    │
+                           │  ✓  Take the backup  3 s  ▄▄▄▄▄▄▄▄▄
+  demo                     │▌ ✓  Verify it        1 s  ▄▄▄
+    Overview               │
+    Services             1 │
+    Releases               │
+    Backups                │
+    Activity               │
+    Fleet                  │
+                           │
+  morzer            0.26.0 │
+                           │
+▌ ✓ Backup            done │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Backed up                                                                      succeeded
+                           │  in <1 s
+                           │
+                           │  Runs      1.2.0
+                           │  Services  0 of 1 up
+                           │  Undo      1.1.0 is kept
+                           │
+                           │
+                           │  [› Close               enter]  [  Roll back to 1.1.0      z]
+                           │
+                           │  [  Read the log            l]  [  Copy the log            y]
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ← → button   enter press   ↑↓ scroll   esc close   ctrl+p commands   ? keys

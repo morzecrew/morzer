@@ -1,24 +1,24 @@
+  ▬ ▬ morzer   demo › Review                                            0.26.0
+
+  Back up demo
+
+
+  2 steps run.
+
+  Nothing has run yet. The command checks all of this again when it starts.
+
+  $ morzer --product=demo backup
+
+
+  [› Back up           enter]  [  Cancel              esc]
+
+  [  Show the dry run      s]  [  Copy the command      c]
+
+  [  Show the plan         p]
 
 
 
 
 
-  ╭─ ▸ Back up demo ─────────────────────────────────────────────────────────╮
-  │$ morzer --product=demo backup                                            │
-  │                                                                          │
-  │The plan                                                                  │
-  │+ [1/2] take the backup                                                   │
-  │+ [2/2] verify it                                                         │
-  │                                                                          │
-  │What keeps you safe                                                       │
-  │✓ the lock is free; the command takes it                                  │
-  │                                                                          │
-  │The command checks everything again in its own run; a review is not autho…│
-  │                                                                          │
-  │[› Back up  enter] [  Copy command      c] [  Cancel    esc]              │
-  ╰────────────────────────────────────────────────────────────── tab moves ─╯
 
-
-
-
-
+  ← → button   enter press   ↑↓ scroll   esc cancel

@@ -11,10 +11,10 @@ import (
 	"github.com/morzecrew/morzer/internal/ui"
 )
 
-// The review (§5.5, RFC 0073 §5.8): the command's own dry run, drawn over the
-// dimmed console beside what the console can read for itself. Only a dry run
-// that passed offers Run, and the command checks everything again in its own
-// run.
+// The review (RFC 0073 §5.8, spec 0086 rows 16 and 17): the command's own dry
+// run as a plan in the list, and in the detail what the console can read for
+// itself. Only a dry run that passed offers the command, and it checks everything
+// again in its own run.
 
 // lastRestart is how long service was down in its last restart, from the
 // journal: the step that re-created it, or the whole restart where the
@@ -54,15 +54,12 @@ func (m *consoleModel) stepTook(product string, opType domain.OperationType, ser
 	return 0, false
 }
 
-// The phases of a run, as the review's bar draws them.
+// The phases of a run, as its plan's groups.
 const (
 	phaseServing = iota
 	phaseDown
 	phaseChecks
-	phaseCount
 )
-
-var phaseNames = [phaseCount]string{"serving", "down", "checks"}
 
 // downSteps are the steps during which the services are down; checkSteps those
 // that run after them. A step before the first down step serves.
@@ -75,8 +72,8 @@ var (
 )
 
 // phases places each step that will run in its phase, or says it cannot: a
-// plan with no down step, or a step after one that it cannot name, has no bar
-// rather than a guess (p3#4).
+// plan with no down step, or a step after one that it cannot name, has no groups
+// rather than a guess (spec 0085 p3#4).
 func phases(steps []ReviewStep) ([]int, bool) {
 	out := make([]int, len(steps))
 	phase, down := phaseServing, false
@@ -132,41 +129,41 @@ func runKind(args []string) string {
 	return string(opTypeOf(args))
 }
 
-// reviewButtons are the review's (spec 0085 row 9): the command, where its
-// review passed, then Copy command and Cancel.
+// reviewButtons are the review's (spec 0086 row 17): the command, where its
+// review passed, then Cancel, the dry run as printed, and the command's line. A
+// narrow terminal's has the plan too, which its facts leave no room for.
 func (m *consoleModel) reviewButtons() []button {
 	a := m.acting
 	var out []button
-	if a.stage == actTyping {
-		// Row 37: what was typed is reviewed, not run.
-		if a.field != "" {
-			out = append(out, button{label: "Review", key: "enter", press: m.typedReview})
-		}
-		return append(out, button{label: "Cancel", key: "esc", press: func() tea.Cmd { return m.actKey("esc") }})
-	}
 	if a.stage == actReview && a.review.Passed && a.err == nil {
 		out = append(out, button{label: actionTitle(a.review.Action.Label), key: "enter", unlit: "y", press: m.confirm})
 	}
-	out = append(out, button{label: "Copy command", key: "c", press: func() tea.Cmd { return m.copyLine(a.review.Action.Line) }})
-	if m.launching() {
+	if !m.launching() {
 		// Starting, it can no longer be cancelled.
-		return out
+		out = append(out, button{label: "Cancel", key: "esc", press: m.cancelAct})
 	}
-	return append(out, button{label: "Cancel", key: "esc", press: func() tea.Cmd { return m.actKey("esc") }})
+	if a.stage == actReview && a.review.Plan != "" && (m.planned() || !m.placesFit()) {
+		// Where the list does not show it already.
+		out = append(out, button{label: "Show the dry run", key: "s", press: func() tea.Cmd { return m.openLog(logView{kind: logDryRun}) }})
+	}
+	out = append(out, button{label: "Copy the command", key: "c", press: func() tea.Cmd { return m.copyLine(a.review.Action.Line) }})
+	if a.stage == actReview && !m.placesFit() && m.planned() {
+		label := "Show the plan"
+		if a.plan {
+			label = "Show the facts"
+		}
+		out = append(out, button{label: label, key: "p", press: func() tea.Cmd { a.plan = !a.plan; return nil }})
+	}
+	return out
 }
 
-// reviewLit is the button the light is on, -1 where Enter presses none: while
-// the dry run is read, and over an empty field.
-func (m *consoleModel) reviewLit() int {
-	if a := m.acting; a.stage == actReview || a.stage == actTyping && a.field != "" {
-		return m.reviewButton()
+// fieldButtons are a restore's field's (spec 0085 row 37): what was typed is
+// reviewed, not run.
+func (m *consoleModel) fieldButtons() []button {
+	return []button{
+		{label: "Review it", key: "enter", press: m.typedReview, faint: m.acting.field == ""},
+		{label: "Cancel", key: "esc", press: m.cancelAct},
 	}
-	return -1
-}
-
-// reviewButton is the button tab is on: the first, until it moves.
-func (m *consoleModel) reviewButton() int {
-	return min(m.acting.button, len(m.reviewButtons())-1)
 }
 
 // spelled are the commands whose names are not their verbs.
@@ -198,253 +195,176 @@ func (m *consoleModel) reviewTitle() string {
 	return strings.Join(strings.Fields(capital(verb)+" "+clean(a.product)+" "+rest), " ")
 }
 
-// reviewCost is the review's one line of cost (§5.3, 0083 row 47), where the
-// journal times every step that will run: "~25 s · manager down ~9 s".
-func (m *consoleModel) reviewCost(r ConsoleReview, took []time.Duration, known []bool) string {
-	var total, down time.Duration
-	hurts := false
-	for i, s := range r.Steps {
+// reviewCost is how long the steps that will run take, and for how long the
+// services are down, where the journal times every one of them.
+func (m *consoleModel) reviewCost(product string, r ConsoleReview) (total, down time.Duration, ok bool) {
+	for _, s := range r.Steps {
 		if !s.WillRun {
 			continue
 		}
-		if !known[i] {
-			return ""
+		took, known := m.stepTook(product, opTypeOf(r.Action.Args), r.Action.Service, s.ID)
+		if !known {
+			return 0, 0, false
 		}
-		total += took[i]
+		total += took
 		if downSteps[s.ID] {
-			down, hurts = down+took[i], true
+			down += took
 		}
 	}
-	if total == 0 {
-		return ""
-	}
-	if !hurts {
-		return about(total)
-	}
-	who := r.Action.Service
-	if st, ok := m.status(); ok && who == "" {
-		who = onlyService(st)
-	}
-	if who == "" {
-		who = "services"
-	}
-	return about(total) + " " + m.g().dot + " " + clean(who) + " down " + about(down)
+	return total, down, total > 0
 }
 
-// reviewLines are the review's lines, for a box width wide.
-func (m *consoleModel) reviewLines(width int) []string {
+// reviewDetail is what a review has to say beside its plan (row 17): each fact
+// only where it is known, then the command.
+func (m *consoleModel) reviewDetail(width int) (title, right string, lines []string) {
 	p, g, a := m.palette, m.g(), m.acting
 	r := a.review
-	var lines []string
-	for _, l := range ui.Wrap("$ "+clean(r.Action.Line), width) {
-		lines = append(lines, p.Bold(l))
+	say := func(tone func(string) string, text string) {
+		for _, l := range ui.Wrap(clean(text), width) {
+			lines = append(lines, tone(l))
+		}
 	}
 	if r.Action.Does != "" {
-		for _, l := range ui.Wrap(clean(r.Action.Does), width) {
-			lines = append(lines, p.Secondary(l))
-		}
+		say(p.Secondary, r.Action.Does)
 	}
-	switch {
-	case a.stage == actTyping:
-		action := a.actions[a.fieldAt]
-		cursor := "▏"
-		if !p.Unicode {
-			cursor = "_"
-		}
-		lines = append(lines, "")
-		for _, l := range ui.Wrap("type "+clean(action.Confirm)+" to restore over it", width) {
-			lines = append(lines, p.Text(l))
-		}
-		lines = append(lines, p.Accent("> ")+p.Bold(clean(a.field))+p.Accent(cursor))
-		for _, l := range ui.Wrap("restore compares it; its review shows what it would do", width) {
-			lines = append(lines, p.Secondary(l))
-		}
-		return lines
-	case a.stage == actReviewing:
-		return append(lines, "", p.Secondary("running its dry run"+g.more))
-	case a.stage == actChecking && r.Action.Direct:
-		// Row 32: no review was read, so nothing was checked against one.
-		return append(lines, "", p.Secondary("starting"+g.more))
-	}
-	opType := opTypeOf(r.Action.Args)
-	took := make([]time.Duration, len(r.Steps))
-	known := make([]bool, len(r.Steps))
-	for i, s := range r.Steps {
-		took[i], known[i] = m.stepTook(a.product, opType, r.Action.Service, s.ID)
-	}
-	if cost := m.reviewCost(r, took, known); cost != "" && !r.Action.Setup {
-		lines = append([]string{p.Secondary(cost), ""}, lines...)
-	}
-	// What the dry run printed, as it printed it (RFC 0073 decision 41),
-	// with the time the journal gives a step beside the line that numbers it.
-	lines = append(lines, "", p.Bold("The plan"))
-	for _, l := range strings.Split(strings.TrimRight(clean(r.Plan), "\n"), "\n") {
-		cost := ""
-		for i, s := range r.Steps {
-			if s.WillRun && known[i] && strings.Contains(l, fmt.Sprintf("[%d/%d] ", i+1, len(r.Steps))) {
-				cost = p.Secondary(about(took[i]))
-			}
-		}
-		if cost == "" {
-			for _, w := range ui.Wrap(l, width) {
-				lines = append(lines, p.Text(w))
-			}
-			continue
-		}
-		// Wrapped whole, as an untimed line is, its time beside the first.
-		for i, w := range ui.Wrap(l, width-ui.Width(cost)-1) {
-			text := p.Text(w)
-			if i == 0 {
-				text += strings.Repeat(" ", max(1, width-ui.Width(text)-ui.Width(cost))) + cost
-			}
-			lines = append(lines, text)
-		}
-	}
-	lines = append(lines, m.phaseBar(r.Steps, took, known, width)...)
-	lines = append(lines, m.reviewSafety(r)...)
 	lines = append(lines, "")
 	switch {
+	case a.stage == actReviewing:
+		lines = append(lines, p.Secondary("running its dry run"+g.more))
 	case a.stage == actChecking:
 		lines = append(lines, p.Secondary("checking the installation is still the one reviewed"+g.more))
 	case a.err != nil:
-		lines = append(lines, p.Warn(p.Symbols.Warn+" "+clean(oneLine(a.err.Error()))))
-	case r.Passed:
-		lines = append(lines, p.Secondary("The command checks everything again in its own run; a review is not authorization."))
+		say(p.Fail, p.Symbols.Fail+" "+oneLine(a.err.Error()))
+	case !r.Passed:
+		say(p.Fail, p.Symbols.Fail+" the dry run did not pass, so there is nothing to run")
+		say(p.Text, refusal(r.Plan))
 	default:
-		lines = append(lines, p.Warn(p.Symbols.Warn+" the dry run did not pass, so there is nothing to run"))
+		lines = append(lines, m.reviewFacts(r)...)
+		if !m.placesFit() {
+			// Its steps are p away: how many, and how long each phase is.
+			lines = append(append(lines, ""), m.planSummary(m.reviewPlan(), width)...)
+		}
+		lines = append(lines, "")
+		say(p.Secondary, "Nothing has run yet. The command checks all of this again when it starts.")
 	}
-	if a.note != "" {
-		lines = append(lines, p.OK(p.Symbols.OK+" "+clean(a.note)))
-	}
-	return lines
+	lines = append(lines, "")
+	say(p.Secondary, "$ "+r.Action.Line)
+	return m.reviewTitle(), "", append(lines, m.actNote(width)...)
 }
 
-// phaseBar is §5.5's "when it hurts": the run as a bar of three phases, each
-// with when it starts where every step in it has a time the journal holds.
-func (m *consoleModel) phaseBar(steps []ReviewStep, took []time.Duration, known []bool, width int) []string {
-	place, ok := phases(steps)
-	if !ok {
+// refusal is why a dry run did not pass: its error and what follows it, else the
+// last thing it printed.
+func refusal(plan string) string {
+	said := strings.Split(strings.TrimSpace(plan), "\n")
+	for i := len(said) - 1; i >= 0; i-- {
+		if strings.HasPrefix(said[i], "error") {
+			return strings.Join(said[i:], "\n")
+		}
+	}
+	return said[len(said)-1]
+}
+
+// actNote is what the palette or a review last did, wrapped: a warning where it
+// did less than was asked.
+func (m *consoleModel) actNote(width int) []string {
+	p, a := m.palette, m.acting
+	if a.note == "" {
 		return nil
 	}
-	p, g := m.palette, m.g()
-	var total [phaseCount]time.Duration
-	timed := [phaseCount]bool{true, true, true}
-	present := [phaseCount]bool{}
-	for i, s := range steps {
+	style, sym := p.OK, p.Symbols.OK
+	if a.noteWarn {
+		style, sym = p.Warn, p.Symbols.Warn
+	}
+	out := []string{""}
+	for _, l := range ui.Wrap(sym+" "+clean(a.note), width) {
+		out = append(out, style(l))
+	}
+	return out
+}
+
+// reviewFacts are how long it takes and for how long the services are down, the
+// backup it takes first, what it keeps to go back to, and what to watch, as far as
+// the console can read them.
+func (m *consoleModel) reviewFacts(r ConsoleReview) []string {
+	p := m.palette
+	product := m.acting.product
+	// A setup acts on no installation yet: the selected one's lock and
+	// services are not its own (spec 0085 row 53).
+	st, ok := m.statusOf(product)
+	ok = ok && !r.Action.Setup
+	var out []string
+	fact := func(label, value string) { out = append(out, m.fact(label, value)) }
+	if total, down, timed := m.reviewCost(product, r); timed && !r.Action.Setup {
+		fact("Takes", p.Text("about "+clock(total)))
+		if down > 0 {
+			who := r.Action.Service
+			if ok && who == "" {
+				who = onlyService(st)
+			}
+			if who == "" {
+				who = "services"
+			}
+			fact("Down", p.Warn("about "+clock(down))+p.Secondary("  "+clean(who)))
+		}
+	}
+	for _, s := range r.Steps {
 		if !s.WillRun {
 			continue
 		}
-		present[place[i]] = true
-		if known[i] {
-			total[place[i]] += took[i]
-		} else {
-			timed[place[i]] = false
+		if s.ID == "pre-update-backup" {
+			fact("Backup", p.Text("taken first"))
+			break
 		}
-	}
-	var shown []int
-	for ph := range phaseCount {
-		if present[ph] {
-			shown = append(shown, ph)
-		}
-	}
-	if len(shown) == 0 {
-		return nil
-	}
-	allTimed, sum := true, time.Duration(0)
-	for _, ph := range shown {
-		allTimed = allTimed && timed[ph] && total[ph] > 0
-		sum += total[ph]
-	}
-	barW := max(len(shown)*8, width-2)
-	widths := make([]int, len(shown))
-	// Each phase has room first, and the rest goes by time: what one long
-	// phase takes cannot leave the last a negative width.
-	const least = 4
-	rest := barW - least*len(shown)
-	used := 0
-	for i, ph := range shown {
-		switch {
-		case i == len(shown)-1:
-			widths[i] = barW - used
-		case allTimed:
-			widths[i] = least + int(int64(rest)*int64(total[ph])/int64(sum))
-		default:
-			// Without every time, the phases are drawn alike: a width
-			// would be a guess.
-			widths[i] = barW / len(shown)
-		}
-		used += widths[i]
-	}
-	style := [phaseCount]func(string) string{p.OK, p.Fail, p.Accent}
-	var bar, times, legend strings.Builder
-	at, startKnown := time.Duration(0), true
-	for i, ph := range shown {
-		bar.WriteString(style[ph](strings.Repeat(g.h, widths[i])))
-		label := ""
-		if startKnown {
-			label = "0"
-			if at > 0 {
-				label = clock(at)
-			}
-		}
-		times.WriteString(label + strings.Repeat(" ", max(1, widths[i]-ui.Width(label))))
-		name := phaseNames[ph]
-		if timed[ph] && total[ph] > 0 {
-			name += " " + about(total[ph])
-		}
-		legend.WriteString(style[ph](g.h+g.h) + " " + p.Secondary(name) + "   ")
-		at += total[ph]
-		startKnown = startKnown && timed[ph]
-	}
-	return []string{"", p.Bold("When it hurts"), bar.String(), p.Secondary(strings.TrimRight(times.String(), " ")), strings.TrimRight(legend.String(), " ")}
-}
-
-// reviewSafety is what keeps the operator safe and what to watch, as far as
-// the console can read it: the backup the plan takes first, the release a
-// rollback returns to, the lock, and services not well now.
-func (m *consoleModel) reviewSafety(r ConsoleReview) []string {
-	p, sym := m.palette, m.palette.Symbols
-	var safe, warn []string
-	for _, s := range r.Steps {
-		if s.WillRun && (s.ID == "pre-update-backup" || s.ID == "restore-point") {
-			line := clean(s.Description)
-			// A restore point takes no backup: it keeps the release
-			// that was running, to bring back on failure.
-			if s.ID == "pre-update-backup" {
-				line = "a backup is taken first: " + line
-			}
-			safe = append(safe, p.OK(sym.OK)+" "+p.Text(line))
+		if s.ID == "restore-point" {
+			// It takes no backup: it keeps the release that was running, to
+			// bring back on failure.
+			fact("Keeps", p.Text(clean(s.Description)))
 			break
 		}
 	}
-	// A setup acts on no installation yet: the selected one's lock and
-	// services are not its own (row 53).
-	st, ok := m.statusOf(m.acting.product)
-	ok = ok && !r.Action.Setup
-	if ok && st.CurrentRelease != nil && opTypeOf(r.Action.Args) == domain.OpTypeUpdate {
+	if !ok {
+		return out
+	}
+	if c := st.CurrentRelease; c != nil && opTypeOf(r.Action.Args) == domain.OpTypeUpdate {
 		// Kept to return to, not a promise: rollback refuses past a
 		// migration the new release says cannot be undone.
-		safe = append(safe, p.OK(sym.OK)+" "+p.Text("it keeps "+st.CurrentRelease.Version.String()+
-			" to roll back to, if the migrations can be undone"))
+		fact("Undo", p.Text(clean(c.Version.String())+" is kept")+p.Secondary("  if the migrations can be undone"))
 	}
-	if ok {
-		if l := st.LockHeldBy; l != nil {
-			warn = append(warn, p.Warn(sym.Warn)+" "+p.Text(fmt.Sprintf("the lock is held by %s %s, pid %d", l.Type, clean(l.OperationID), l.PID)))
-		} else {
-			safe = append(safe, p.OK(sym.OK)+" "+p.Text("the lock is free; the command takes it"))
+	if l := st.LockHeldBy; l != nil {
+		fact("Lock", p.Warn(fmt.Sprintf("held by %s %s, pid %d", clean(l.Type), clean(l.OperationID), l.PID)))
+	}
+	for _, svc := range st.Services {
+		if ui.ServiceCondition(svc, st.Stopped != nil) == ui.ConditionFailed {
+			fact("Now", p.Warn(clean(svc.Name)+" is "+clean(ui.ServiceStateText(svc))))
 		}
-		for _, svc := range st.Services {
-			if c := ui.ServiceCondition(svc, st.Stopped != nil); c == ui.ConditionFailed {
-				warn = append(warn, p.Warn(sym.Warn)+" "+p.Text(clean(svc.Name)+" is "+clean(ui.ServiceStateText(svc))+" now"))
-			}
-		}
-	}
-	var out []string
-	if len(safe) > 0 {
-		out = append(append(out, "", p.Bold("What keeps you safe")), safe...)
-	}
-	if len(warn) > 0 {
-		out = append(append(out, ""), warn...)
 	}
 	return out
+}
+
+// fieldDetail asks for the installation's id before a restore over it is reviewed
+// (spec 0085 row 37). The console compares nothing: restore does.
+func (m *consoleModel) fieldDetail(width int) (title, right string, lines []string) {
+	p, a := m.palette, m.acting
+	action := a.actions[a.fieldAt]
+	say := func(tone func(string) string, text string) {
+		for _, l := range ui.Wrap(clean(text), width) {
+			lines = append(lines, tone(l))
+		}
+	}
+	if action.Does != "" {
+		say(p.Secondary, action.Does)
+	}
+	if cost := m.actionCost(a.product, action); cost != "" {
+		say(p.Warn, cost)
+	}
+	lines = append(lines, "")
+	say(p.Text, "Type the installation's id to go on:")
+	say(p.Secondary, action.Confirm)
+	room := max(1, min(width, 58)-4)
+	typed := ui.Truncate(clean(a.field), room-1, "") + m.g().input
+	lines = append(lines, "", p.Press(typed+strings.Repeat(" ", max(0, room-ui.Width(typed))), false), "")
+	say(p.Secondary, "restore compares it; its review shows what it would do")
+	lines = append(lines, "")
+	say(p.Secondary, "$ "+action.Line)
+	return m.reviewTitle(), "", append(lines, m.actNote(width)...)
 }

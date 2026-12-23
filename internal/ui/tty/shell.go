@@ -17,12 +17,12 @@ import (
 // glyphs are the shell's lines and marks, with an ASCII form of each, so a
 // screen under the ASCII theme holds no rune above U+007F (T11).
 type glyphs struct {
-	h, v, tl, tr, bl, br, sep, crumb, more, none, arrow, dot, input string
+	h, v, crumb, more, none, arrow, dot, input string
 }
 
 var (
-	unicodeGlyphs = glyphs{"─", "│", "╭", "╮", "╰", "╯", "│", "›", "…", "—", "→", "·", "▏"}
-	asciiGlyphs   = glyphs{"-", "|", "+", "+", "+", "+", "|", ">", "~", "-", "->", "-", "_"}
+	unicodeGlyphs = glyphs{"─", "│", "›", "…", "—", "→", "·", "▏"}
+	asciiGlyphs   = glyphs{"-", "|", ">", "~", "-", "->", "-", "_"}
 )
 
 func (m *consoleModel) g() glyphs {
@@ -45,11 +45,11 @@ func (m *consoleModel) View() tea.View {
 	v := tea.NewView(m.content())
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
-	if m.acting != nil || m.runShown() {
-		// A box's buttons answer the pointer over them.
+	if m.scene().asks() {
+		// A question's buttons answer the pointer over them.
 		v.MouseMode = tea.MouseModeAllMotion
 	} else {
-		// Nothing says where the pointer goes until the next box.
+		// Nothing says where the pointer goes until the next question.
 		m.pointer = [2]int{-1, -1}
 	}
 	if !m.placesFit() && len(m.host) > 0 {
@@ -72,55 +72,7 @@ func (m *consoleModel) content() string {
 		return fmt.Sprintf("\n  %s\n", p.Warn(fmt.Sprintf(
 			"the console needs %dx%d; this terminal is %dx%d", consoleMinW, consoleMinH, m.width, m.height)))
 	}
-	screen := m.columns()
-	switch {
-	case m.run != nil && m.run.asking, m.acting == nil && m.runShown():
-		d := m.runBox()
-		screen = m.overlayBox(screen, d.at, d.lines)
-	case m.acting != nil:
-		screen = m.actOverlay(screen)
-	case m.nav.help:
-		screen = m.overlay(screen, m.helpBox())
-	}
-	return strings.Join(screen, "\n")
-}
-
-// actOverlay draws the palette or the review over the shaded console.
-func (m *consoleModel) actOverlay(screen []string) []string {
-	a := m.acting
-	dot := " " + m.g().dot + " "
-	title, footer := "Commands", "type to filter"+dot+"enter runs"+dot+"tab copies"+dot+"esc closes"
-	if a.product != "" {
-		title += " for " + clean(a.product)
-	}
-	if a.stage == actMenu {
-		r, body, _ := m.paletteDrawn()
-		return m.overlayBox(screen, r, m.box(rect{0, 0, r.w, r.h}, title, true, body, m.palette.Secondary(footer)))
-	}
-	d := m.reviewBox()
-	return m.overlayBox(screen, d.at, d.lines)
-}
-
-// reviewBox is the review: its plan, which scrolls, and its buttons, which
-// stay (row 9), the light on the one tab is on.
-func (m *consoleModel) reviewBox() drawnBox {
-	a, dot := m.acting, " "+m.g().dot+" "
-	w := min(m.width-4, 100)
-	lines := m.reviewLines(w - 2)
-	bs := m.lit(m.reviewButtons(), m.reviewLit())
-	h := min(m.height-2, len(lines)+4)
-	rows := max(1, h-4)
-	// The plan scrolls, never past its end.
-	a.scroll = max(0, min(a.scroll, len(lines)-rows))
-	lines = lines[a.scroll:]
-	footer := ""
-	if m.reviewLit() >= 0 {
-		footer = "tab moves"
-	}
-	if len(lines) > rows {
-		footer = strings.TrimSuffix("j/k scroll"+dot+footer, dot)
-	}
-	return m.boxed(w, m.reviewTitle(), true, append(m.fit(lines, w-2, rows), "", ""), bs, m.palette.Secondary(footer))
+	return strings.Join(m.columns(), "\n")
 }
 
 // ago is how long ago something was read, "just now" under a second.
@@ -206,12 +158,9 @@ func (m *consoleModel) keyHint(keys, what string) string {
 	return m.palette.Text(keys) + " " + m.palette.Secondary(what)
 }
 
-// hintsNow are the keys that work because of what is on the screen: a run to
-// open again, and a read that failed.
+// hintsNow are the keys that work because of what is on the screen: a read that
+// failed.
 func (m *consoleModel) hintsNow(say func(keys, what string)) {
-	if m.run != nil && m.run.hidden {
-		say("o", "open the run")
-	}
 	if m.failure() != "" {
 		say("r", "read again")
 	}
@@ -233,36 +182,66 @@ func (m *consoleModel) hints() string {
 	var out []string
 	say := func(keys, what string) { out = append(out, m.keyHint(keys, what)) }
 	bind := func(b binding, what string) { say(b.hint(), what) }
-	switch r, a, s := m.run, m.acting, m.settingUp; {
-	case m.nav.input != inputNone && !m.nav.help:
-		say("enter", map[inputKind]string{inputFilter: "keep it", inputSearch: "find", inputJump: "go"}[m.nav.input])
-		say("esc", "cancel")
-	case r != nil && (r.asking || a == nil && m.runShown()):
-		// The panel's buttons, which its keys press, and z where it
-		// rolls back, which a short panel may cut.
-		for _, b := range m.runBox().buttons {
-			say(strings.TrimSpace(b.key), strings.TrimSpace(strings.ToLower(b.label)))
-		}
-		if v, ok := m.rollbackTo(); ok && !r.asking {
-			say("z", "roll back to "+v)
-		}
-	case a != nil && a.stage == actMenu:
-		// j and k are letters of the filter here: only the arrows move.
-		say(km.move.hint(), "row")
-		say("enter", "do it")
-		say("tab", "copy the command")
-		say("esc", "back")
-	case a != nil && a.stage == actTyping:
-		say("enter", "review")
-		say("esc", "cancel")
-	case a != nil && m.launching():
-		return "  " + m.palette.Secondary("starting"+m.g().more)
-	case a != nil:
-		if m.reviewLit() >= 0 {
+	question := func(esc string) {
+		if m.litButton() >= 0 {
 			say(km.focus.hint(), "button")
 			say("enter", "press")
 		}
+		if esc != "" {
+			say("esc", esc)
+		}
+	}
+	switch a, s, scene := m.acting, m.settingUp, m.scene(); {
+	case m.nav.input != inputNone && (scene == sceneNone || scene == sceneLog):
+		say("enter", map[inputKind]string{inputFilter: "keep it", inputSearch: "find", inputJump: "go"}[m.nav.input])
+		say("esc", "cancel")
+	case scene == sceneQuit:
+		question("back")
+	case scene == sceneLog:
 		say(km.move.hint(), "scroll")
+		bind(km.filter, "find")
+		if m.nav.search != "" {
+			bind(km.next, "match")
+		}
+		say("y", "copy it")
+		if k := m.nav.log.kind; k == logService || k == logDoctor {
+			say("r", "read it again")
+		}
+		say("esc", "back")
+	case scene == sceneKeys:
+		// A letter is typed here: only the arrows scroll.
+		say(km.move.hint(), "scroll")
+		say("esc", "back")
+	case scene == sceneCommands:
+		// j and k are letters of the filter here: only the arrows move.
+		say(km.move.hint(), "row")
+		what := "open"
+		if rows := m.paletteShown(); a.cursor < len(rows) {
+			switch r := rows[a.cursor]; r.kind {
+			case paletteCopy:
+				what = "copy the command"
+			case paletteRun:
+				if what = "review it"; a.actions[r.action].Direct {
+					what = "run it"
+				}
+			}
+			say("enter", what)
+			if rows[a.cursor].line != "" {
+				say("tab", "copy the command")
+			}
+		}
+		say("esc", "back")
+	case scene == sceneField:
+		question("cancel")
+	case a != nil && m.launching():
+		return "  " + m.palette.Secondary("starting"+m.g().more)
+	case scene == sceneReview:
+		question("")
+		what := "scroll the plan"
+		if m.layout().list.w == 0 {
+			what = "scroll"
+		}
+		say(km.move.hint(), what)
 		say("esc", "cancel")
 	case s != nil && s.inForm:
 		say("enter", "next")
@@ -296,12 +275,18 @@ func (m *consoleModel) hints() string {
 		say(km.focus.hint(), "button")
 		say("enter", "press")
 		bind(km.move, "scroll")
-		say("esc", "back to the list")
+		if m.nav.view == viewRun && m.run.ended {
+			say("esc", "close")
+		} else {
+			say("esc", "back to the list")
+		}
 		if m.nav.search != "" {
 			bind(km.next, "match")
 		}
 		m.hintsNow(say)
-		bind(km.filter, "find")
+		if m.nav.view != viewRun {
+			bind(km.filter, "find")
+		}
 		bind(km.palette, "commands")
 		bind(km.help, "keys")
 	default:
@@ -309,7 +294,7 @@ func (m *consoleModel) hints() string {
 		if m.litButton() == 0 {
 			say("enter", "press")
 		} else {
-			bind(km.move, "row")
+			bind(km.move, map[bool]string{true: "scroll", false: "row"}[m.nav.view == viewRun])
 			if m.opens() {
 				say("enter", "buttons")
 			}
@@ -321,7 +306,9 @@ func (m *consoleModel) hints() string {
 		if m.nav.view == viewActivity {
 			bind(km.tabs, "filter")
 		}
-		bind(km.filter, "find")
+		if m.nav.view != viewRun {
+			bind(km.filter, "find")
+		}
 		bind(km.palette, "commands")
 		bind(km.help, "keys")
 	}
@@ -335,35 +322,6 @@ func (m *consoleModel) hints() string {
 		line = "  " + strings.Join(out, "   ")
 	}
 	return line
-}
-
-// box draws a pane: rounded borders, its title in the top border and its
-// footer in the bottom one, focus marked by the border's colour and by the
-// active symbol, so not by colour alone (§5.7).
-func (m *consoleModel) box(r rect, title string, focused bool, body []string, footer string) []string {
-	p, g := m.palette, m.g()
-	edge := p.Border
-	if focused {
-		edge = p.Accent
-		title = p.Symbols.Active + " " + title
-	}
-	inner := max(0, r.w-2)
-	title = ansi.Truncate(title, max(0, inner-4), g.more)
-	head := edge(g.tl+g.h) + " " + p.Bold(title) + " "
-	head += edge(strings.Repeat(g.h, max(0, inner-ui.Width(head)+1))) + edge(g.tr)
-	footer = ansi.Truncate(footer, max(0, inner-4), g.more)
-	foot := edge(g.bl)
-	if footer != "" {
-		foot += edge(strings.Repeat(g.h, max(0, inner-ui.Width(footer)-3))) + " " + footer + " " + edge(g.h)
-	} else {
-		foot += edge(strings.Repeat(g.h, inner))
-	}
-	foot += edge(g.br)
-	out := []string{m.fit([]string{head}, r.w, 1)[0]}
-	for _, l := range m.fit(body, inner, max(0, r.h-2)) {
-		out = append(out, edge(g.v)+l+edge(g.v))
-	}
-	return append(out, m.fit([]string{foot}, r.w, 1)[0])
 }
 
 // fit cuts lines to exactly height rows of exactly width cells.

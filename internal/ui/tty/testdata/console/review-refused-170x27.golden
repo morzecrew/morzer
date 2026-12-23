@@ -1,0 +1,27 @@
+                           │                                                                               │
+                           │  The dry run                                                                  │ Back up demo
+                           │                                                                               │
+                           │  + [1/2] take the backup                                                      │ ✗ the dry run did not pass, so there is nothing to run
+                           │                                                                               │ error: the lock is held
+                           │  error: the lock is held                                                      │ hint:  wait for it
+                           │  hint:  wait for it                                                           │
+                           │                                                                               │ $ morzer --product=demo backup
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │ [› Cancel            enter]  [  Copy the command      c]
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ← → button   enter press   ↑↓ scroll the plan   esc cancel
