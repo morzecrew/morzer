@@ -2843,7 +2843,7 @@ on the same disk, so FileVault has to be on:</p>
 </ul>
 <p><code>init --allow-unencrypted-disk</code> goes on regardless, and records
 <a href="../../reference/parameters/#installation-settings-are-not-parameters"><code>secrets.allow_unencrypted_disk</code></a>,
-which is journalled. <code>doctor</code> still fails while FileVault is off.</p>
+which is journalled. <code>doctor</code> then warns while FileVault is off.</p>
 <p>Windows has no memory-backed filesystem either, and asks the same of
 BitLocker on the volume that holds the run directory and the age identity.
 Windows Home and Pro encrypt <code>C:</code> during setup but leave it with no key

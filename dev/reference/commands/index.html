@@ -4618,7 +4618,7 @@ sops in the run. It is ok only for hybrid recipients and a probe that passed.</p
 </tr>
 <tr>
 <td><code>secrets.disk-encryption</code></td>
-<td>Fails while FileVault is off, with <a href="../parameters/#installation-settings-are-not-parameters"><code>secrets.allow_unencrypted_disk</code></a> set or not: the age identity, and any decrypted secret, is readable by anyone with the disk. If the disk left your hands while it was off, rotate the identity and every secret.</td>
+<td>Fails while FileVault is off, or warns once <a href="../parameters/#installation-settings-are-not-parameters"><code>secrets.allow_unencrypted_disk</code></a> is set: the age identity, and any decrypted secret, is readable by anyone with the disk. If the disk left your hands while it was off, rotate the identity and every secret.</td>
 </tr>
 <tr>
 <td><code>storage.run-directory</code></td>
@@ -4659,7 +4659,7 @@ before the next boot.</p>
 <tbody>
 <tr>
 <td><code>secrets.disk-encryption</code></td>
-<td>Fails while BitLocker does not protect the volume that holds the run directory and the age identity, with <a href="../parameters/#installation-settings-are-not-parameters"><code>secrets.allow_unencrypted_disk</code></a> set or not. Windows Home and Pro encrypt <code>C:</code> during setup but leave it with no key protector, which BitLocker reports as off. The remedy names the three PowerShell commands that turn it on: <code>Enable-BitLocker -MountPoint C: -TpmProtector</code>, <code>Add-BitLockerKeyProtector -MountPoint C: -RecoveryPasswordProtector</code>, keeping the recovery password off the machine, and <code>Resume-BitLocker -MountPoint C:</code>. A data volume cannot take a TPM protector, so for one the remedy names <code>Enable-BitLocker -MountPoint D: -RecoveryPasswordProtector</code> and <code>Enable-BitLockerAutoUnlock -MountPoint D:</code>. A run directory or age identity on a volume mounted in a folder fails, since BitLocker is asked about drive letters.</td>
+<td>Fails while BitLocker does not protect the volume that holds the run directory and the age identity, or warns once <a href="../parameters/#installation-settings-are-not-parameters"><code>secrets.allow_unencrypted_disk</code></a> is set. Windows Home and Pro encrypt <code>C:</code> during setup but leave it with no key protector, which BitLocker reports as off. The remedy names the three PowerShell commands that turn it on: <code>Enable-BitLocker -MountPoint C: -TpmProtector</code>, <code>Add-BitLockerKeyProtector -MountPoint C: -RecoveryPasswordProtector</code>, keeping the recovery password off the machine, and <code>Resume-BitLocker -MountPoint C:</code>. A data volume cannot take a TPM protector, so for one the remedy names <code>Enable-BitLocker -MountPoint D: -RecoveryPasswordProtector</code> and <code>Enable-BitLockerAutoUnlock -MountPoint D:</code>. A run directory or age identity on a volume mounted in a folder fails, since BitLocker is asked about drive letters.</td>
 </tr>
 <tr>
 <td><code>secrets.identity</code></td>
