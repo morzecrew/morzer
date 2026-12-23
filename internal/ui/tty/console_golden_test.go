@@ -146,7 +146,7 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 		"log": func(t *testing.T) *consoleModel {
 			m := goldenDemo(t)
 			presses(m, "2", "l")
-			answer(m, panelLogs, logTail{service: "web", text: "app-web-1 | starting\napp-web-1 | ready"}, nil)
+			answer(m, panelLogs, logTail{text: "app-web-1 | starting\napp-web-1 | ready"}, nil)
 			return m
 		},
 		"run-restart": func(t *testing.T) *consoleModel {

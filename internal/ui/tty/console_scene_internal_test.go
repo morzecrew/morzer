@@ -287,7 +287,7 @@ func TestAnotherInstallationsLogIsReadForIt(t *testing.T) {
 	m.readServiceLog("beta", "web")
 	m.readServiceLog("beta", "db")
 	k := panelKey{"beta", panelLogs}
-	_, cmd := m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{service: "web", text: "from web"}, at: consoleClock})
+	_, cmd := m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{text: "from web"}, at: consoleClock})
 	assert.NotContains(t, shown(m), "from web")
 	require.NotNil(t, cmd, "its own is asked for now")
 	m.selStop()
@@ -401,7 +401,7 @@ func TestOnlyTheLogShownIsCopied(t *testing.T) {
 	m := newTestConsole(t, 170, 30, nil)
 	listed(m, entries("demo"), nil)
 	m.readServiceLog("demo", "web")
-	answer(m, panelLogs, logTail{service: "web", text: "from web"}, nil)
+	answer(m, panelLogs, logTail{text: "from web"}, nil)
 	assert.Equal(t, tea.SetClipboard("from web")(), m.key("y")())
 	m.readServiceLog("demo", "db")
 	assert.Nil(t, m.key("y"))
@@ -420,10 +420,10 @@ func TestALogOfAReplacedInstallationIsReadAgain(t *testing.T) {
 	slot, gen := m.observation(k).slot, m.gen
 	m.readPanel(panelStatus)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_2"}, nil)
-	_, cmd := m.Update(panelMsg{slot: slot, key: k, gen: gen, value: logTail{service: "web", text: "the old one's"}, at: consoleClock})
+	_, cmd := m.Update(panelMsg{slot: slot, key: k, gen: gen, value: logTail{text: "the old one's"}, at: consoleClock})
 	assert.NotContains(t, shown(m), "the old one's")
 	require.NotNil(t, cmd, "asked again")
-	answer(m, panelLogs, logTail{service: "web", text: "the new one's"}, nil)
+	answer(m, panelLogs, logTail{text: "the new one's"}, nil)
 	assert.Contains(t, shown(m), "the new one's")
 }
 
@@ -568,7 +568,7 @@ func TestALogOfAnotherInstallationReplacedIsReadAgain(t *testing.T) {
 			land(m, "inst_1")
 			k := panelKey{"beta", panelLogs}
 			arrive := func(text string) tea.Cmd {
-				_, cmd := m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{service: "web", text: text}, at: consoleClock})
+				_, cmd := m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{text: text}, at: consoleClock})
 				return cmd
 			}
 			m.readServiceLog("beta", "web")
@@ -607,7 +607,7 @@ func TestALogOfAnotherInstallationReplacedIsReadAgain(t *testing.T) {
 			slot, gen := m.observation(k).slot, m.gen
 			land(m, "inst_1")
 			land(m, "inst_2")
-			m.Update(panelMsg{slot: slot, key: k, gen: gen, value: logTail{service: "web", text: "the old one's"}, at: consoleClock})
+			m.Update(panelMsg{slot: slot, key: k, gen: gen, value: logTail{text: "the old one's"}, at: consoleClock})
 			assert.NotContains(t, shown(m), "the old one's")
 		})
 	}
@@ -622,13 +622,13 @@ func TestALogRefusedOnASmallTerminalIsReadOnceItGrows(t *testing.T) {
 	k := panelKey{"demo", panelLogs}
 	m.handovers++ // a command handed the terminal meanwhile: what was read is dropped
 	m.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
-	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{service: "web", text: "stale"}, at: consoleClock})
+	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{text: "stale"}, at: consoleClock})
 	m.Update(consoleTickMsg(consoleClock))
 	require.False(t, m.peek(k).pending, "too small to read for")
 	m.Update(tea.WindowSizeMsg{Width: 170, Height: 30})
 	m.Update(consoleTickMsg(consoleClock))
 	require.True(t, m.peek(k).pending)
-	answer(m, panelLogs, logTail{service: "web", text: "ready"}, nil)
+	answer(m, panelLogs, logTail{text: "ready"}, nil)
 	assert.Contains(t, shown(m), "ready")
 	m.Update(consoleTickMsg(consoleClock))
 	assert.False(t, m.peek(k).pending, "read once: r reads it again")
@@ -683,7 +683,7 @@ func TestALogsErrorIsItsOwnServices(t *testing.T) {
 	m := newTestConsole(t, 170, 30, nil)
 	listed(m, entries("demo"), nil)
 	m.readServiceLog("demo", "web")
-	answer(m, panelLogs, logTail{service: "web", text: "from web"}, nil)
+	answer(m, panelLogs, logTail{text: "from web"}, nil)
 	m.readServiceLog("demo", "db")
 	answer(m, panelLogs, nil, errors.New("db has no container"))
 	assert.Contains(t, shown(m), "db has no container")
@@ -766,4 +766,19 @@ func TestAReadLeftIsNotAskedForAgain(t *testing.T) {
 	require.NotEqual(t, gen, m.gen)
 	land(m, k, gen)
 	assert.False(t, m.peek(k).pending, "a report left")
+}
+
+// A log opened where the terminal is too small to read it does not take the error
+// of the one before for its own, and is read once there is room.
+func TestALogOpenedOnASmallTerminalIsReadOnceItGrows(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	listed(m, entries("demo"), nil)
+	m.readServiceLog("demo", "db")
+	answer(m, panelLogs, nil, errors.New("db has no container"))
+	m.Update(tea.WindowSizeMsg{Width: 40, Height: 10})
+	m.readServiceLog("demo", "api")
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 30})
+	assert.NotContains(t, shown(m), "db has no container")
+	m.Update(consoleTickMsg(consoleClock))
+	assert.True(t, m.peek(panelKey{"demo", panelLogs}).pending)
 }

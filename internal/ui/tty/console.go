@@ -219,6 +219,8 @@ type observation struct {
 	// commands had been handed the terminal when it was asked for.
 	bound time.Duration
 	asked int
+	// service is whose log it is of, "" for every service's.
+	service string
 	// from is the installation each read of its product named when it was
 	// asked for, or first did since.
 	from [3]string
@@ -232,9 +234,7 @@ type panelKey struct {
 // perInstallation is a machine read: one answer, or one error, for each
 // installation the inventory listed when it was asked.
 // logTail is the end of the log of a service, or of every service.
-type logTail struct {
-	service, text string
-}
+type logTail struct{ text string }
 
 type perInstallation[T any] struct {
 	values map[string]T
@@ -476,11 +476,11 @@ func (m *consoleModel) readPanelOf(product string, kind panelKind, ctx context.C
 		service = v.service
 	}
 	if o, named := m.observation(k), m.namedBy(product); !o.pending {
-		if tail, ok := o.value.(logTail); ok && tail.service != service || replaced(o.from, named) {
+		if o.service != service || replaced(o.from, named) {
 			// What is kept is another service's, or the one before's.
 			o.value, o.err = nil, nil
 		}
-		o.from = named
+		o.service, o.from = service, named
 	}
 	bound := consoleTimeout
 	switch kind {
@@ -510,7 +510,7 @@ func (m *consoleModel) readPanelOf(product string, kind panelKind, ctx context.C
 			// their end, so a quiet service's are not crowded out.
 			var text string
 			text, err = reads.Logs(c, k.product, service)
-			v = logTail{service: service, text: text}
+			v = logTail{text: text}
 		case panelDoctor:
 			v, err = reads.Doctor(c, k.product)
 		case panelConfig:
@@ -860,7 +860,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
-		if tail, ok := msg.value.(logTail); ok && m.logOf(msg.key) && tail.service != m.nav.log.service {
+		if m.logOf(msg.key) && o.service != m.nav.log.service {
 			// Another service's log, asked for before this one was
 			// opened: read or failed, it is not the one shown, which is
 			// read now that its slot is free.
@@ -900,7 +900,7 @@ func (m *consoleModel) sameInstallation(product, id string) {
 			case o.pending:
 				// A read still out keeps its place, so it is not asked
 				// twice; the new gen discards it on landing.
-				m.panels[k] = &observation{pending: true, slot: o.slot, bound: o.bound, from: o.from}
+				o.value, o.err = nil, nil
 			default:
 				delete(m.panels, k)
 			}

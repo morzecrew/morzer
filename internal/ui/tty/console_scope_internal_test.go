@@ -779,7 +779,7 @@ func TestALogOpenedAgainIsReadAgain(t *testing.T) {
 	require.NotNil(t, m.nav.log)
 	web := m.nav.log.service
 	require.NotEmpty(t, web)
-	answer(m, panelLogs, logTail{service: web, text: "web | ready"}, nil)
+	answer(m, panelLogs, logTail{text: "web | ready"}, nil)
 	press(m, "esc")
 	m.readServiceLog("demo", "")
 	answer(m, panelLogs, logTail{text: "web | ready\napi | ready"}, nil)

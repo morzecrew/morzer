@@ -705,7 +705,7 @@ func TestDoctorTheLogsAndTheFleetRunOnlyWhenAskedFor(t *testing.T) {
 		{"logs", func(m *consoleModel) {
 			answer(m, panelStatus, ops.Status{Product: "demo", Services: []ports.ServiceState{svcUp}}, nil)
 			m.key("2")
-		}, panelLogs, clean(svcUp.Name), "l", logTail{service: svcUp.Name, text: "app | ready"}},
+		}, panelLogs, clean(svcUp.Name), "l", logTail{text: "app | ready"}},
 		{"fleet", func(m *consoleModel) { m.key("6") }, panelFleet, "the rows on this installation's targets are not read yet", "r", ops.FleetReport{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

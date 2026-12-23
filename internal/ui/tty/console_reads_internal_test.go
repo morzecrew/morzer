@@ -449,7 +449,7 @@ func TestALogAskedForWhileAnotherIsOutIsRead(t *testing.T) {
 			m.key("l")
 			require.Equal(t, "web", m.nav.log.service)
 			k := panelKey{"demo", panelLogs}
-			m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{service: "api", text: "api-1 | up"}, err: err, at: consoleClock})
+			m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{text: "api-1 | up"}, err: err, at: consoleClock})
 			assert.True(t, m.peek(k).pending, "web's log is read once api's lands")
 			assert.NotContains(t, shown(m), "api", "and api's is not drawn as web's")
 		})

@@ -70,12 +70,14 @@ func (m *consoleModel) readLogAgain() tea.Cmd {
 
 func (m *consoleModel) closeLog() { m.nav.log, m.nav.search = nil, "" }
 
-// logRead is the service's log the view shows, where it was read, from the
-// installation its product still is.
-func (m *consoleModel) logRead(v *logView) (logTail, bool) {
-	o := m.peek(panelKey{v.product, panelLogs})
-	tail, ok := o.value.(logTail)
-	return tail, ok && tail.service == v.service && !replaced(o.from, m.namedBy(v.product))
+// logHeld is the read of the service's log v shows, without what is kept of another
+// service's or of an installation since replaced, its error too.
+func (m *consoleModel) logHeld(v *logView) observation {
+	o := *m.peek(panelKey{v.product, panelLogs})
+	if o.service != v.service || replaced(o.from, m.namedBy(v.product)) {
+		o.value, o.err = nil, nil
+	}
+	return o
 }
 
 // readShownLog reads the service's log shown where no read of it stands: it was
@@ -86,9 +88,8 @@ func (m *consoleModel) readShownLog() tea.Cmd {
 	if v == nil || v.kind != logService {
 		return nil
 	}
-	o := m.peek(panelKey{v.product, panelLogs})
-	failed := o.err != nil && !errors.Is(o.err, errReadsOut) && !replaced(o.from, m.namedBy(v.product))
-	if _, ok := m.logRead(v); ok || o.pending || failed {
+	o := m.logHeld(v)
+	if o.value != nil || o.err != nil && !errors.Is(o.err, errReadsOut) {
 		return nil
 	}
 	return m.requestOf(v.product, panelLogs)
@@ -126,13 +127,10 @@ func (m *consoleModel) logText(width int) (title, right string, lines []string) 
 		if v.product != m.selected {
 			title += " in " + clean(v.product)
 		}
-		o := *m.peek(panelKey{v.product, panelLogs})
-		tail, ok := m.logRead(v)
-		if !ok {
-			// Another service's log is not this one's, kept or not.
-			o.value = nil
-		}
+		o := m.logHeld(v)
+		tail, ok := o.value.(logTail)
 		if ok {
+			// Of the read itself: a copy of it has no time.
 			right = m.freshness(m.peek(panelKey{v.product, panelLogs}), "")
 		}
 		lines = m.state(&o, "not read yet")
@@ -174,11 +172,8 @@ func (m *consoleModel) logCopy() string {
 	case logDryRun:
 		return m.acting.review.Plan
 	case logService:
-		if tail, ok := m.logRead(v); ok {
-			return tail.text
-		}
-		// Another service's, kept while this one's is read.
-		return ""
+		tail, _ := m.logHeld(v).value.(logTail)
+		return tail.text
 	}
 	_, _, lines := m.logText(1 << 10)
 	return stripped(strings.Join(lines, "\n"))

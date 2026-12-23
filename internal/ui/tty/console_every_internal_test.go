@@ -579,7 +579,7 @@ func TestLOnEveryInstallationsServicesOpensItsLog(t *testing.T) {
 	assert.Empty(t, m.selected)
 	k := panelKey{"beta", panelLogs}
 	require.True(t, m.peek(k).pending)
-	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{service: "web", text: "app-web-1 | ready"}, at: consoleClock})
+	m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: logTail{text: "app-web-1 | ready"}, at: consoleClock})
 	assert.Contains(t, shown(m), "web's log in beta")
 	assert.Regexp(t, `│  ready`, shown(m), "its lines, without the prefix each has")
 	press(m, "esc")
