@@ -556,6 +556,11 @@ func TestALogOfAnotherInstallationReplacedIsReadAgain(t *testing.T) {
 			m.readMachine(panelAllStatus)
 			machine(m, panelAllStatus, map[string]ops.Status{"beta": {Product: "beta", InstallationID: id}}, nil)
 		},
+		"its own status": func(m *consoleModel, id string) {
+			m.requestOf("beta", panelStatus)
+			k := panelKey{"beta", panelStatus}
+			m.Update(panelMsg{slot: m.observation(k).slot, key: k, gen: m.gen, value: ops.Status{Product: "beta", InstallationID: id}, at: consoleClock})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newTestConsole(t, 170, 30, nil)
@@ -578,6 +583,24 @@ func TestALogOfAnotherInstallationReplacedIsReadAgain(t *testing.T) {
 			assert.NotContains(t, shown(m), "the old one's")
 			arrive("the new one's")
 			assert.Contains(t, shown(m), "the new one's", "and once")
+
+			land(m, "inst_3")
+			assert.NotContains(t, shown(m), "the new one's", "nor is one read before it")
+			m.Update(consoleTickMsg(consoleClock))
+			require.True(t, m.peek(k).pending, "read again")
+			arrive("the newest one's")
+			assert.Contains(t, shown(m), "the newest one's")
+		})
+		t.Run(name+", first named while the log is read", func(t *testing.T) {
+			m := newTestConsole(t, 170, 30, nil)
+			listed(m, entries("alpha", "beta"), nil)
+			m.readServiceLog("beta", "web")
+			k := panelKey{"beta", panelLogs}
+			slot, gen := m.observation(k).slot, m.gen
+			land(m, "inst_1")
+			land(m, "inst_2")
+			m.Update(panelMsg{slot: slot, key: k, gen: gen, value: logTail{service: "web", text: "the old one's"}, at: consoleClock})
+			assert.NotContains(t, shown(m), "the old one's")
 		})
 	}
 }

@@ -69,10 +69,12 @@ func (m *consoleModel) readLogAgain() tea.Cmd {
 
 func (m *consoleModel) closeLog() { m.nav.log, m.nav.search = nil, "" }
 
-// logTail is the service's log the view shows, where it was read.
+// logRead is the service's log the view shows, where it was read, from the
+// installation its product still is.
 func (m *consoleModel) logRead(v *logView) (logTail, bool) {
-	tail, ok := m.peek(panelKey{v.product, panelLogs}).value.(logTail)
-	return tail, ok && tail.service == v.service
+	o := m.peek(panelKey{v.product, panelLogs})
+	tail, ok := o.value.(logTail)
+	return tail, ok && tail.service == v.service && !replaced(o.from, m.namedBy(v.product))
 }
 
 // readShownLog reads the service's log shown where no read of it stands: it was

@@ -220,7 +220,7 @@ type observation struct {
 	bound time.Duration
 	asked int
 	// from is the installation each read of its product named when it was
-	// asked for.
+	// asked for, or first did since.
 	from [3]string
 }
 
@@ -874,6 +874,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.value = read.over(o.value)
 		}
 		o.value, o.ok, o.err = msg.value, msg.at, nil
+		m.nameReads()
 		return m, nil
 
 	default:
@@ -913,6 +914,18 @@ func (m *consoleModel) sameInstallation(product, id string) {
 func (m *consoleModel) namedBy(product string) [3]string {
 	all, _ := m.peek(panelKey{"", panelAllStatus}).value.(perInstallation[ops.Status])
 	return [3]string{m.ids[product], m.summaries().values[product].InstallationID, all.values[product].InstallationID}
+}
+
+// nameReads says of each read which installation it is of, where none was named
+// when it was asked for: one named after that is another.
+func (m *consoleModel) nameReads() {
+	for k, o := range m.panels {
+		for i, id := range m.namedBy(k.product) {
+			if o.from[i] == "" {
+				o.from[i] = id
+			}
+		}
+	}
 }
 
 // replaced says a read of product named one installation, and names another now:
