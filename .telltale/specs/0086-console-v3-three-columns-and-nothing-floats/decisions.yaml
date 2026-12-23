@@ -291,8 +291,15 @@ decisions:
 - id: 42
   grade: ASSUMED
   text: |-
-    while an operation runs on the machine, or the lock is held with none running, a row above the last names it, its step and its time.
+    while an operation runs on the machine, or the lock is held with none running, a row above the last names it, its step and its time. The command run in place is left out of it: its place says it.
   from: p1#18
+  history:
+  - at: "2026-12-23T05:53:29Z"
+    field: text
+    was: |-
+      while an operation runs on the machine, or the lock is held with none running, a row above the last names it, its step and its time.
+    why: "the owner, 2026-12-23: the console's own command is named by its place"
+    from: p2#5
 - id: 43
   grade: ASSUMED
   text: |-
@@ -338,6 +345,121 @@ decisions:
   text: |-
     the test of row 12 leaves out the palette and the keys until P2 and setup until P3, each taken back in when it is in the columns.
   from: p1#21
+- id: 52
+  grade: ASSUMED
+  text: |-
+    in a review up and down scroll the plan, as on its approved board, and J and K the detail; where the detail does not fit the last row says so. Below 110 columns, with the detail alone, up and down scroll it.
+  from: p2#15
+- id: 53
+  grade: ASSUMED
+  text: |-
+    a review's facts also have 'Keeps', what a restore point keeps, in place of Backup where the plan takes none, and 'Now' for each service that failed. 'Undo' says 'if the migrations can be undone'.
+  from: p2#9
+- id: 54
+  grade: ASSUMED
+  text: |-
+    a review with no plan to draw shows in the list what the dry run printed, titled 'The dry run', with no 's' beside it where the list shows it already; its detail repeats the error and its hint.
+  from: p2#8
+- id: 55
+  grade: ASSUMED
+  text: |-
+    a command with no review draws none while it starts, the last row saying 'starting'; one that does not start says why in one.
+  from: p2#6
+- id: 56
+  grade: ASSUMED
+  text: |-
+    below 110 columns a review is its detail, with a line for each group, how long it takes and a bar of it, and how many steps run; a button 'Show the plan p' puts the plan in its place, the detail's first line and buttons under it, and 'Show the facts p' brings them back.
+  from: p2#7
+- id: 57
+  grade: ASSUMED
+  text: |-
+    with the detail under the list, a restore's question and whether to quit take the height their text needs, 45% at least; the id to type and its field come first in it.
+  from: p2#16
+- id: 58
+  grade: ASSUMED
+  text: |-
+    the commands keep the 7-row strip under them on a terminal shorter than 20 rows too, and a strip with no buttons draws its text whole under its title, no line beside it.
+  from: p0#10
+- id: 59
+  grade: ASSUMED
+  text: |-
+    among the commands ctrl+d and ctrl+u scroll the detail a line, as does the wheel over it, and the last row says 'ctrl+d scroll' while there is more; another command's detail starts at its start.
+  from: p0#9
+- id: 60
+  grade: ASSUMED
+  text: |-
+    in a run's list the step it is on is the row chosen, lit while the arrows are there: the one running, else the one that failed, else the last done. Enter goes to the buttons, and when the run ends with the arrows in the list they move to its first button.
+  from: p2#2
+- id: 61
+  grade: ASSUMED
+  text: |-
+    a check of every installation stays where it was asked for, its runs' place beside it; every other run opens its place.
+  from: p2#4
+- id: 62
+  grade: ASSUMED
+  text: |-
+    Esc from an ended run's list or buttons closes it, and closing goes back to the place it was started from. From the places Esc is row 6's.
+  from: p2#3
+- id: 63
+  grade: ASSUMED
+  text: |-
+    after a self-update the first button is 'Restart into <v>', and 'Later esc' closes in place of Close.
+  from: p2#17
+- id: 64
+  grade: ASSUMED
+  text: |-
+    a run that did what it was asked also has 'Roll back to <v> z' where a release was kept, 'Read the log l' and 'Copy the log y'; one that failed 'Copy the error y' and 'Close esc'. Its bar is of time where the journal has every step left, else of the plan's steps finished. What a failure put back is said by the number of steps undone.
+  from: p2#18
+- id: 65
+  grade: ASSUMED
+  text: |-
+    a step the plan did not list, or said had nothing to do and that ran, goes to the end of Switch or Check where the console knows it for theirs, else of Prepare; one skipped is counted among those with nothing to do.
+  from: p2#10
+- id: 66
+  grade: ASSUMED
+  text: |-
+    a planned step that is skipped keeps its row and says 'nothing to do', one undone has '↺' and 'undone', and the one running says how long it has gone of what it took last time. What a step says of itself, its progress or its error, is in the detail, never a line under it.
+  from: p2#19
+- id: 67
+  grade: ASSUMED
+  text: |-
+    a command that starts takes an ended one's place; closing it goes back to where the first was started from, if it was started on that place.
+  from: p2#20
+- id: 68
+  grade: ASSUMED
+  text: |-
+    a log is read for its own installation, the scope left as it is; a service's and a run's open at their end and stay there until scrolled, a dry run and doctor's report at their start. A digit, d, :, ctrl+p and ? close it and do what they do, but over a review.
+  from: p2#12
+- id: 69
+  grade: ASSUMED
+  text: |-
+    doctor's report scrolls in its row's detail, and a button there, 'Read it in full', opens it as a log, which can be searched and copied.
+  from: p2#13
+- id: 70
+  grade: ASSUMED
+  text: |-
+    the keys' groups are Move, Do, Read and Anywhere, then the symbols beside their ASCII form, and the mouse; in one column where two of 34 cells do not fit. Every letter is typed there, q among them; the arrows scroll, and ? with nothing typed closes them.
+  from: p2#11
+- id: 71
+  grade: ASSUMED
+  text: |-
+    the filter line of the commands and of the keys starts with '/', as every other filter does, and says what to type while it is empty. A click outside the list closes the commands.
+  from: p2#14
+- id: 72
+  grade: ASSUMED
+  text: |-
+    in a question the arrows and tab go round its buttons, from the last to the first.
+  from: p2#21
+- id: 73
+  grade: ASSUMED
+  text: |-
+    closing a run whose installation has gone goes to its view in the scope there is then, or to the Overview where that scope has no such view, and with no installation left to the setup, where the console can set one up; morzer's own place is gone back to all the same.
+  from: p0#11
+- id: 74
+  grade: ASSUMED
+  text: |-
+    a read keeps the installation its product was named by when it was asked for, by its own status, its summary and every installation's status; where one of them names another since, what was read is dropped, and a log shown, doctor's report and the fleet's rows of the scope are asked for again. A summary that finds another installation under the name connects to it, as a status does (internal/cli/tui.go).
+  from: p0#12
 declined:
 - from: p0#3
   at: "2026-12-23T00:23:18Z"

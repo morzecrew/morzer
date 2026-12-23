@@ -4,7 +4,8 @@
   0.27.0 console; the layout (option A of three), the buttons (style 1) and the
   dim (bars) were chosen on the design canvas, and its Overview and review boards
   approved, the same day. P1 (the columns, with row 23 and most of row 22) is
-  built in #907. P2 (nothing floats) is next.
+  built in #907, and P2 (nothing floats) in #911. P3 (the setup, and the rest of
+  morzer's place) is next.
 - **Scope:** Rebuilds the console's layout, and moves everything that is drawn
   over it into it. Three columns: places, a list, and the chosen thing with its
   buttons. The palette, the review, a restore's question, a running command, its
