@@ -652,7 +652,7 @@ var runWords = map[domain.OperationType][3]string{
 	"download":                 {"Downloading", "Downloaded", "Download failed"},
 	"verify":                   {"Verifying", "Verified", "Verify failed"},
 	domain.OpTypeManagerUpdate: {"Updating morzer", "Updated morzer", "Morzer update failed"},
-	domain.OpTypeConfig:        {"Changing", "Changed", "Not changed:"},
+	domain.OpTypeConfig:        {"Changing", "Changed", "Did not finish changing"},
 }
 
 // where is what the run runs on: its installation, or morzer itself.
