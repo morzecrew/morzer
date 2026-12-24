@@ -1125,6 +1125,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Its theme">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#grey-over-ssh" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Grey over SSH
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -2679,6 +2696,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Its theme">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#grey-over-ssh" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Grey over SSH
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -3360,44 +3394,48 @@ reached as <code>:installation &lt;name&gt;</code>.</p>
 wheel scrolls what is under it. The mouse is the console's while it runs, so select
 text with <code>Shift</code> held, as in other full-screen programs.</p>
 <h2 id="its-theme">Its theme<a class="headerlink" href="#its-theme" title="Permanent link">&para;</a></h2>
-<p>The console draws on the terminal's own background, in a dark or light palette
-to suit it; the places and the detail have grounds of their own. To have it paint
-the whole screen, pick a theme on the <code>morzer</code> place:</p>
-<table>
-<thead>
-<tr>
-<th>Theme</th>
-<th>What it draws on</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>system</code></td>
-<td>The terminal's own background. The default</td>
-</tr>
-<tr>
-<td><code>dark</code></td>
-<td>A dark background of its own, whatever the terminal's</td>
-</tr>
-<tr>
-<td><code>light</code></td>
-<td>A light background of its own, whatever the terminal's</td>
-</tr>
-</tbody>
-</table>
+<p>The console paints a background of its own, whatever the terminal's: <code>dark</code>, the
+default, or <code>light</code>. Pick one on the <code>morzer</code> place.</p>
 <p>The console changes at once, and keeps the theme for every later run in a file
 beside the installations it lists: <code>/etc/morzer-console.yaml</code> as root,
 <code>$XDG_DATA_HOME/morzer/etc/morzer-console.yaml</code> as
 <a href="../running-as-your-own-user/">your own user</a>, or the same file under <code>--root</code>.
 It holds one line, <code>theme: dark</code>. Where the console cannot write it, the theme
 holds until you quit, and a line above the list says why.</p>
-<p><code>dark</code> and <code>light</code> need 256 colours. On a 16-colour terminal, or with colour
-off, the console draws as <code>system</code> does, with a line between the columns, and
-says so above the list.</p>
-<p>When the environment does not say the terminal takes 24-bit colour, the
-console asks the terminal itself. <code>sudo</code> drops <code>COLORTERM</code>, which is what says
-it. A terminal that answers is drawn in the palette's own colours; one that
-does not, in the nearest of 256.</p>
+<p>Both need 256 colours. On a 16-colour terminal, or with colour off, the console
+draws on the terminal's own background, with a line between the columns. The
+theme's row says so, and a line above the list does when you picked the theme.</p>
+<h3 id="grey-over-ssh">Grey over SSH<a class="headerlink" href="#grey-over-ssh" title="Permanent link">&para;</a></h3>
+<p>The theme's own colours need 24-bit colour. A terminal says it has it in
+<code>COLORTERM</code>, which <code>ssh</code> does not pass on unless both ends are told to. Without
+it the console asks the terminal itself; where that does not answer, it draws the
+nearest of 256 colours, and the dark columns come out grey.</p>
+<p>To see whether that is why, run this on the server:</p>
+<div class="highlight"><pre><span></span><code><span class="nb">echo</span><span class="w"> </span><span class="s2">"COLORTERM=</span><span class="nv">$COLORTERM</span><span class="s2">"</span>
+<span class="nv">COLORTERM</span><span class="o">=</span>truecolor<span class="w"> </span>morzer
+</code></pre></div>
+<p>If the first line ends at <code>=</code> and the console then has its colours, pass the
+variable on:</p>
+<ol>
+<li>
+<p>On your own machine, in <code>~/.ssh/config</code>:</p>
+<div class="highlight"><pre><span></span><code>Host my-server
+  SetEnv COLORTERM=truecolor
+</code></pre></div>
+</li>
+<li>
+<p>On the server, let <code>sshd</code> take it. Debian 13 and Ubuntu 26.04 already do; older
+   releases of theirs, and Arch and Manjaro, do not:</p>
+<div class="highlight"><pre><span></span><code><span class="nb">echo</span><span class="w"> </span><span class="s1">'AcceptEnv COLORTERM'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>sudo<span class="w"> </span>tee<span class="w"> </span>/etc/ssh/sshd_config.d/colorterm.conf
+sudo<span class="w"> </span>systemctl<span class="w"> </span>reload<span class="w"> </span>sshd<span class="w">   </span><span class="c1"># ssh on Debian and Ubuntu</span>
+</code></pre></div>
+</li>
+<li>
+<p>Close the session and connect again: one already open keeps what it had.</p>
+</li>
+</ol>
+<p><code>sudo</code> keeps the variable once it is set. If it still does not arrive,
+<code>sudo sshd -T | grep -i acceptenv</code> on the server lists what <code>sshd</code> accepts.</p>
 
 
 
