@@ -55,22 +55,20 @@ func TestTheConsoleShowsEveryPanelAndChangesNothing(t *testing.T) {
 	console.waitFor(t, "All installations", "sandbox")
 	console.press(t, ":demo")
 	console.press(t, "\r")
-	// The Overview's rows: its last, which names the installation, sync above
-	// it, and the configuration; doctor runs only when asked. Then the
-	// services, the releases, the logs and doctor, each asked for (T11).
+	// The Overview's rows: its last, which names the installation, and sync above
+	// it; doctor runs only when asked. Then the configuration, the services, the
+	// releases, the logs and doctor, each asked for (T11).
 	console.waitFor(t, "Installation")
 	console.press(t, "G")
 	console.waitFor(t, demoID)
 	console.press(t, "k")
-	console.waitFor(t, "sync is off for this installation")
+	console.waitFor(t, "off: this machine follows no authority")
 	console.press(t, ":cfg")
 	console.press(t, "\r")
 	console.waitFor(t, "drifted") // never applied, so its file is not there
-	console.press(t, "\t")
-	console.press(t, "G")
-	console.waitFor(t, "15m0s")
-	console.press(t, "\x1b[5~") // a page up
-	console.waitFor(t, "log_level", "Settings")
+	console.waitFor(t, "log_level", "Release parameters")
+	console.press(t, "/sync.interval\r")
+	console.waitFor(t, "15m0s", "a duration, as 30m")
 	console.press(t, "2")
 	console.waitFor(t, "nothing installed, or nothing running")
 	console.press(t, "3")
