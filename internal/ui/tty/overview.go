@@ -323,7 +323,7 @@ func (m *consoleModel) overviewDetail(width int) (title, right string, lines []s
 	switch overviewKind(r.key) {
 	case rowStatus:
 		o := m.peek(panelKey{m.selected, panelStatus})
-		line(append([]string{""}, m.state(o, "not read")...)...)
+		line(m.state(o, "not read")...)
 	case rowRelease:
 		if !ok {
 			// Its state files' word, until its status is read.
@@ -368,7 +368,7 @@ func (m *consoleModel) overviewDetail(width int) (title, right string, lines []s
 	case prefixProblem:
 		for i, problem := range s.Problems {
 			if fmt.Sprint(i) == of {
-				line("", p.Text(clean(problem)))
+				line(p.Warn(clean(oneLine(problem))))
 			}
 		}
 	case rowStopped:

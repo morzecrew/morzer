@@ -81,6 +81,7 @@ func TestAStateTooLongIsWholeUnderTheButtons(t *testing.T) {
 		m.key("down")
 	}
 	_, _, state, _ := m.detailParts(40)
+	assert.Contains(t, state, "could not read: the runtime")
 	assert.LessOrEqual(t, len([]rune(stripped(state))), 40)
 	assert.Contains(t, previewText(m), "at all", "its end is there")
 
@@ -180,4 +181,78 @@ func TestWhatIsTypedHasTheTerminalsCursor(t *testing.T) {
 	m.key("/")
 	assert.Equal(t, m.palette.AccentColor(), m.View().Cursor.Color)
 	assert.NotContains(t, m.View().Content, caret, "the mark is not sent")
+}
+
+// Settings stands at the bottom of the places however many installations scroll over
+// it, is clicked there, and is reached by either name.
+func TestSettingsIsAlwaysAtTheBottomOfThePlaces(t *testing.T) {
+	var many []string
+	for i := range 40 {
+		many = append(many, fmt.Sprintf("site-%02d", i))
+	}
+	for _, size := range [][2]int{{170, 40}, {120, 24}, {110, 16}, {80, 24}} {
+		m := newTestConsole(t, size[0], size[1], nil)
+		m.version = "0.30.0"
+		listed(m, entries(many...), nil)
+		m.key("left")
+		y := size[1] - 2
+		assert.Contains(t, columnText(m, paneRail), "Settings", "%v", size)
+		assert.Contains(t, strings.Split(shown(m), "\n")[y], "Settings", "%v", size)
+		assertFits(t, m)
+		pressAt(m, 4, y)
+		assert.Equal(t, viewMorzer, m.nav.view, "%v: clicked", size)
+	}
+	for _, name := range []string{"settings", "morzer"} {
+		m := newTestConsole(t, 170, 40, nil)
+		listed(m, entries("demo"), nil)
+		hit(m, append([]string{":"}, append(strings.Split(name, ""), "enter")...)...)
+		assert.Equal(t, viewMorzer, m.nav.view, name)
+	}
+	m := newTestConsole(t, 170, 40, nil)
+	m.act = (&fakeAct{actions: []ConsoleAction{backup}}).act(t)
+	listed(m, entries("demo"), nil)
+	drain(m, m.key("ctrl+p"))
+	hit(m, strings.Split("settings", "")...)
+	drain(m, m.key("enter"))
+	assert.Equal(t, viewMorzer, m.nav.view, "from the commands")
+}
+
+// A version too long for the brand's line gives up its end and keeps its mark.
+func TestALongVersionKeepsItsMark(t *testing.T) {
+	m := newTestConsole(t, 170, 40, nil)
+	m.version, m.manager.newer = "0.30.0-rc.10+build.7", "0.31.0"
+	listed(m, entries("demo"), nil)
+	assert.Regexp(t, `morzer  ↑ 0\.30\.0-rc…`, columnText(m, paneRail))
+}
+
+// A group's name comes back on the screen with its first row.
+func TestAGroupsNameScrollsWithItsFirstRow(t *testing.T) {
+	st := ops.Status{Product: "demo", CurrentRelease: release("1.2.0"), Problems: []string{"the port is taken"}}
+	for i := range 12 {
+		st.Services = append(st.Services, ports.ServiceState{Name: fmt.Sprintf("svc-%02d", i), Container: fmt.Sprint(i), State: "running"})
+	}
+	m := overviewWith(t, &fakeAct{}, st)
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	m.key("G")
+	require.NotContains(t, columnText(m, paneTable), "Needs you")
+	m.key("g")
+	assert.Contains(t, columnText(m, paneTable), "Needs you")
+	m.key("G")
+	for m.overviewRow() != prefixService+serviceKey(st.Services[0]) {
+		m.key("up")
+	}
+	assert.Regexp(t, `(?m)^ +Services *$`, columnText(m, paneTable))
+}
+
+// Typed from the places where they are over the screen, a filter and a name are drawn:
+// the places close.
+func TestWhatIsTypedIsDrawnOnANarrowTerminal(t *testing.T) {
+	for _, k := range []string{":", "/"} {
+		m := newTestConsole(t, 80, 24, nil)
+		listed(m, entries("demo", "wiki"), nil)
+		m.key("left")
+		require.Equal(t, paneRail, m.focused())
+		presses(m, k, "w", "i")
+		assert.Contains(t, typing(m), k+" wi▏", k)
+	}
 }

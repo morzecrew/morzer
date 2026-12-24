@@ -279,7 +279,7 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		cmd := m.key("enter")
 		require.NotNil(t, cmd)
 		assert.IsType(t, tea.QuitMsg{}, cmd(), "the console ends, for the CLI to start the new one")
-		assert.Equal(t, "/morzer", m.restartInto, "the place it was on")
+		assert.Equal(t, "/settings", m.restartInto, "the place it was on")
 	})
 	// ran ends the update with what the child that ran it said.
 	ran := func(t *testing.T, data string) *consoleModel {
@@ -408,7 +408,8 @@ func TestARestartedConsoleOpensWhereItWas(t *testing.T) {
 	}{
 		{"/rel", "", "", viewReleases},
 		{"/rel", "demo", "", viewReleases},
-		{"demo/morzer", "", "demo", viewMorzer},
+		{"demo/settings", "", "demo", viewMorzer},
+		{"demo/morzer", "", "demo", viewMorzer}, // as a console before 0.30 names it
 		{"demo/bak", "", "demo", viewBackups},
 		{"nonsense", "", "", viewOverview},
 	} {

@@ -380,6 +380,10 @@ func (m *consoleModel) resume(at string) {
 	// Every installation ("" before the slash) is a choice too, kept over
 	// --product's.
 	m.selected = product
+	if tab == "morzer" {
+		// As a console before 0.30 names it, restarting into this one.
+		tab = jumpAliases[viewMorzer]
+	}
 	for v, alias := range jumpAliases {
 		if alias == tab && viewKind(v) != viewRun && viewKind(v) != viewSetup {
 			m.setView(viewKind(v))

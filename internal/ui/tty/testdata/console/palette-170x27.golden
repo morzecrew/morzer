@@ -1,10 +1,10 @@
                            │                                                                               │
                            │  / type a command                                                             │ Back up
                            │                                                                               │
-                           │  demo                                                                         │
-                           │›    Back up                                                                   │ You see the plan before anything runs.
-                           │     Run doctor                                                             d  │
-                           │     Read the logs                                                          l  │ $ morzer --product=demo backup
+                           │  demo                                                                         │ You see the plan before anything runs.
+                           │›    Back up                                                                   │
+                           │     Run doctor                                                             d  │ $ morzer --product=demo backup
+                           │     Read the logs                                                          l  │
                            │     Read the fleet's rows                                                     │
                            │                                                                               │
                            │  Go to                                                                        │
@@ -15,7 +15,7 @@
                            │     Backups                                                                4  │
                            │     Activity                                                               5  │
                            │     Fleet                                                                  6  │
-                           │                                                                               │
+                           │     Settings                                                                  │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │

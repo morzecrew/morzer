@@ -110,7 +110,7 @@ fleet publish or `doctor` that came due meanwhile starts once, and the command
 waits for it to end.
 
 The [console](the-console.md#settings) runs the same command:
-once a check found a newer morzer, `Update morzer` on its `morzer` place reviews
+once a check found a newer morzer, `Update morzer` in its `Settings` reviews
 `self-update --to <version>`, runs it, and offers to restart the console into
 the new binary.
 

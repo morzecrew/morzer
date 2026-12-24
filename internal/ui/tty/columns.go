@@ -441,10 +441,11 @@ func (m *consoleModel) detailText(width int) []string {
 	return text
 }
 
-// asked says the detail is read before it is answered: a question, or the setup's,
-// whose buttons stand under what it asks (spec 0087 row 7).
+// asked says the detail is read from its first line: a question, or the setup's,
+// whose buttons stand under what it asks (spec 0087 row 7), or what a command does.
 func (m *consoleModel) asked() bool {
-	return m.scene().asks() || m.nav.view == viewSetup && m.scene() == sceneNone
+	s := m.scene()
+	return s.asks() || s == sceneCommands || s == sceneNone && m.nav.view == viewSetup
 }
 
 // detailParts are the detail's title, what is at its right, the one line of its

@@ -809,7 +809,7 @@ func TestMorzersPlaceOpensWithNoInstallation(t *testing.T) {
 func TestTheSetupIsAPlaceLikeAnyOther(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{runtimes: []ops.RuntimeFound{{Name: "docker", Found: true}}}, nil, "wiki")
 	hit(m, ":", "s", "e", "t", "u")
-	assert.Contains(t, shown(m), "morzer setup all doc cfg")
+	assert.Contains(t, shown(m), "settings setup all doc cfg")
 	send(m, enter)
 	require.Equal(t, viewSetup, m.nav.view)
 	assert.Equal(t, "docker", m.settingUp.fields.runtime, "read as it opens")
@@ -823,7 +823,7 @@ func TestTheSetupIsAPlaceLikeAnyOther(t *testing.T) {
 	m = newTestConsole(t, 140, 40, nil)
 	listed(m, entries("wiki"), nil)
 	hit(m, ":", "s", "e", "t", "u")
-	assert.NotContains(t, shown(m), "morzer setup")
+	assert.NotContains(t, shown(m), "settings setup")
 	hit(m, "enter")
 	assert.Contains(t, shown(m), "nothing is called that")
 }

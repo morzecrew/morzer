@@ -69,3 +69,82 @@ entries:
   options:
   - by height alone, as row 5 has it
   lean: by both
+- n: 6
+  decision: 6
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T06:45:03Z"
+  attempt: 1
+  claim: |-
+    the board has two blank rows between the buttons and the facts, and a detail of six rows under the list has none to spare
+  evidence: internal/ui/tty/columns.go
+  action: departed
+  proposal: |-
+    ASSUMED: two blank rows stand between a detail's buttons and its text where the detail has 12 rows or more, one where it has fewer, which then has none between its state and its buttons. What a command does, among the commands, has no state: its text starts under its title. Refines row 6.
+  options:
+  - |-
+    one blank row everywhere, as row 6 has it: the buttons and the facts read as one block
+  lean: two where there is room
+- n: 7
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T06:45:03Z"
+  attempt: 1
+  claim: row 6 gives a detail a line of its state and says of no row what that is
+  evidence: internal/ui/tty/overview.go
+  action: departed
+  proposal: |-
+    ASSUMED: the state of the Release row is '<v> is ready to install' or '<v> is out, not downloaded yet', in the accent, that of a problem is the problem and that of a status not read is why, each cut to its line and whole under the buttons where it does not fit.
+  options:
+  - "blank for each: the reason a row needs a look is then under the buttons"
+  lean: say it
+- n: 8
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T06:45:03Z"
+  attempt: 1
+  claim: |-
+    row 4 says nothing of a row that is idle or not read yet, and calls a service that is down a failure whatever stopped it
+  evidence: internal/ui/tty/table.go
+  action: departed
+  proposal: |-
+    ASSUMED: the value of a row marked '·' or '?' is in the secondary role too. ✗ is a service that failed; one that is down because its installation was stopped, or that ran once and ended, is '○' in the secondary role. A step that is done, in a run and in Activity, has a quiet ✓. Refines row 4.
+  options:
+  - |-
+    idle values in the text role: Theme, Runs from and Installation would be louder than what is well
+  lean: quiet
+- n: 9
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T06:45:03Z"
+  attempt: 1
+  claim: |-
+    with no service running the list has one row for all of them, called Services
+  evidence: internal/ui/tty/overview.go
+  action: departed
+  proposal: |-
+    ASSUMED: with no service there is no name over the row that says so, 'Services  none running'.
+  options:
+  - "the name and a row 'none running' under it: it says Services twice"
+  lean: no name
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-24T06:45:03Z"
+  attempt: 1
+  claim: "the accent on the light theme's button ground is 4.41:1"
+  evidence: internal/ui/theme/console.go
+  action: decided
+  proposal: |-
+    ASSUMED: the light theme's button ground is #E7E7F2, on which the accent is 4.5:1 or more.
+  options:
+  - "a darker accent for that label alone: a role more"
+  lean: the ground
+- n: 11
+  at: "2026-12-24T06:45:14Z"
+  review: |-
+    23 findings: 14 fixed (1, 2, 3, 5, 6, 7, 8, 9, 19, 20, 21, and the tests for them), 5 already logged (p1#2-5), 5 logged (p1#6-10), 23 left: the blank row over the brand is the column's margin

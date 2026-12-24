@@ -293,6 +293,10 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		return m.actKey(k)
 	}
 	km := m.keys()
+	if (matches(k, km.jump) || matches(k, km.filter)) && !m.placesFit() && m.focused() == paneRail {
+		// What is typed is drawn in the row the places are over: they close.
+		m.nav.focus = paneTable
+	}
 	switch {
 	case matches(k, km.quit):
 		return m.quit()
@@ -626,7 +630,7 @@ func (m *consoleModel) putCursor(id int, rows []row, i, offset int) tea.Cmd {
 	moved := m.cursorAt(id, rows) != i
 	l.cursor, l.key, l.follow = i, rows[i].key, true
 	if offset < 0 {
-		offset = keepOnScreen(l.offset, i, m.paneRows(paneTable))
+		offset = rowOnScreen(l.offset, rows, i, m.paneRows(paneTable))
 	}
 	l.offset = offset
 	if !moved {
@@ -649,6 +653,16 @@ func keepOnScreen(offset, i, rows int) int {
 		return i - rows + 1
 	}
 	return offset
+}
+
+// rowOnScreen is keepOnScreen for a list's row, with the name of its group over it
+// where the row is the group's first.
+func rowOnScreen(offset int, rows []row, i, visible int) int {
+	first := i
+	for first > 0 && rows[first-1].blank {
+		first--
+	}
+	return keepOnScreen(keepOnScreen(offset, first, visible), i, visible)
 }
 
 func (m *consoleModel) scrollPreview(step int) {

@@ -250,7 +250,7 @@ func (m *consoleModel) planMark(s planStep) string {
 	p, sym := m.palette, m.palette.Symbols
 	switch s.state {
 	case stateDone:
-		return p.OK(sym.OK)
+		return p.Secondary(sym.OK)
 	case stateFailed:
 		return p.Fail(sym.Fail)
 	case stateCompensated:

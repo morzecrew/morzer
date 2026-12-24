@@ -183,7 +183,7 @@ func (m *consoleModel) drawnOffset(id int, rows []row, visible int) int {
 	l := m.nav.list(id)
 	offset := min(l.offset, max(0, len(rows)-visible))
 	if l.follow {
-		offset = keepOnScreen(offset, m.cursorAt(id, rows), visible)
+		offset = rowOnScreen(offset, rows, m.cursorAt(id, rows), visible)
 	}
 	return offset
 }

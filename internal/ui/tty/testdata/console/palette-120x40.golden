@@ -15,7 +15,7 @@
                            │     Backups                                                                             4
                            │     Activity                                                                            5
                            │     Fleet                                                                               6
-                           │
+                           │     Settings
                            │
                            │
                            │
@@ -23,10 +23,10 @@
                            │────────────────────────────────────────────────────────────────────────────────────────────
                            │  Back up
                            │
-                           │
                            │  You see the plan before anything runs.
                            │
                            │  $ morzer --product=demo backup
+                           │
                            │
                            │
                            │

@@ -185,7 +185,9 @@ func (m *consoleModel) placeLines(height int) ([]string, []int) {
 	if m.roomy() {
 		top = append(top, "")
 	}
-	top = append(top, m.sides("  "+p.Brand(), m.managerMark(), placesW))
+	brand := "  " + p.Brand()
+	// Its mark first: a long version gives up its end, not what it is marked with.
+	top = append(top, m.sides(brand, ui.Truncate(m.managerMark(), placesW-ui.Width(brand)-4, m.g().more), placesW))
 	if len(m.host) > 0 {
 		top = append(top, "  "+p.Secondary(ui.Truncate(clean(m.host[0]), inner-2, m.g().more)))
 	}
@@ -254,8 +256,9 @@ func (m *consoleModel) placeLines(height int) ([]string, []int) {
 	if len(lines) > room {
 		offset = max(0, min(max(0, slices.Index(of, at))-room/2, len(lines)-room))
 	}
-	out := append(slices.Clone(top), lines[offset:]...)
-	idx := append(slices.Repeat([]int{noPlace}, len(top)), of[offset:]...)
+	end := min(len(lines), offset+room)
+	out := append(slices.Clone(top), lines[offset:end]...)
+	idx := append(slices.Repeat([]int{noPlace}, len(top)), of[offset:end]...)
 	for len(out) < height-2 {
 		out, idx = append(out, ""), append(idx, noPlace)
 	}
