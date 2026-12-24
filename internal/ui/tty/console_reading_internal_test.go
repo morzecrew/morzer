@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -20,24 +21,26 @@ import (
 // colour but its names' and the quiet one, so that a coloured one is one to look at.
 func TestWhatIsFineIsQuiet(t *testing.T) {
 	for name, board := range goldenBoards(t) {
-		m := board(t)
-		if m.scene() != sceneNone || m.nav.view == viewRun {
-			continue
-		}
-		m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
-		m.Update(tea.WindowSizeMsg{Width: 170, Height: 40})
-		p := m.palette
-		cols, _, _ := m.viewColumns()
-		rows := m.listRows(m.listID())
-		for i, l := range m.tableRows(cols, rows, 90) {
-			if rows[i].level < levelOK {
-				continue
+		t.Run(name, func(t *testing.T) {
+			m := board(t)
+			if m.scene() != sceneNone || m.nav.view == viewRun {
+				return
 			}
-			for role, open := range map[string]string{"ok": p.OK("x"), "warn": p.Warn("x"), "fail": p.Fail("x"), "accent": p.Accent("x")} {
-				open, _, _ = strings.Cut(open, "x")
-				assert.NotContains(t, l, open, "%s: %q is drawn in the %s colour", name, stripped(l), role)
+			m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+			m.Update(tea.WindowSizeMsg{Width: 170, Height: 40})
+			p := m.palette
+			cols, _, _ := m.viewColumns()
+			rows := m.listRows(m.listID())
+			for i, l := range m.tableRows(cols, rows, 90) {
+				if rows[i].level < levelOK {
+					continue
+				}
+				for role, open := range map[string]string{"ok": p.OK("x"), "warn": p.Warn("x"), "fail": p.Fail("x"), "accent": p.Accent("x")} {
+					open, _, _ = strings.Cut(open, "x")
+					assert.NotContains(t, l, open, "%s: %q is drawn in the %s colour", name, stripped(l), role)
+				}
 			}
-		}
+		})
 	}
 	m := newTestConsole(t, 170, 30, nil)
 	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
@@ -53,21 +56,42 @@ func TestWhatIsFineIsQuiet(t *testing.T) {
 func TestTheButtonsStandStill(t *testing.T) {
 	for name, board := range goldenBoards(t) {
 		for _, size := range append(goldenSizes, [2]int{110, 16}, [2]int{150, 20}) {
-			m := board(t)
-			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-			if m.scene() != sceneNone || m.nav.view == viewSetup || m.layout().detail.w == 0 {
-				continue
-			}
-			at := map[int][]string{}
-			for range m.listRows(m.listID()) {
-				if d := m.drawDetail(m.layout().detail); len(d.spans) > 0 {
-					at[d.spans[0][0]] = append(at[d.spans[0][0]], m.overviewRow())
+			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
+				m := board(t)
+				m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+				if m.scene() != sceneNone || m.nav.view == viewSetup || m.layout().detail.w == 0 {
+					return
 				}
-				m.key("down")
-			}
-			assert.LessOrEqual(t, len(at), 1, "%s at %v: %v", name, size, at)
+				at := map[int][]string{}
+				for range m.listRows(m.listID()) {
+					if d := m.drawDetail(m.layout().detail); len(d.spans) > 0 {
+						at[d.spans[0][0]] = append(at[d.spans[0][0]], m.overviewRow())
+					}
+					m.key("down")
+				}
+				assert.LessOrEqual(t, len(at), 1, "%v", at)
+			})
 		}
 	}
+}
+
+// Where a detail is too short for a row of its state, what it says is still read: the
+// state is the first line under the buttons, and scrolls with the rest.
+func TestAShortDetailStillSaysItsState(t *testing.T) {
+	m := newTestConsole(t, 110, 16, nil)
+	listed(m, entries("demo"), nil)
+	answer(m, panelStatus, nil, errors.New("the runtime did not answer "+strings.Repeat("and did not answer ", 8)+"at all"))
+	for m.overviewRow() != rowStatus {
+		m.key("down")
+	}
+	require.Less(t, m.layout().detail.h, stateH)
+	screen := shown(m)
+	assert.Contains(t, screen, "could not read: the runtime did not answer")
+	assert.Contains(t, screen, "Run doctor")
+	for range 5 {
+		m.key("J")
+	}
+	assert.Contains(t, shown(m), "at all", "its end")
 }
 
 // A state that does not fit its line is cut there and whole in the text under the
@@ -132,13 +156,15 @@ func TestTheOverviewsGroupsHaveNames(t *testing.T) {
 // alone where there are not.
 func TestAGroupsNameTakesTheBlankRowsPlaceWhereRowsAreFew(t *testing.T) {
 	for size, want := range map[[2]int]bool{{170, 27}: true, {110, 24}: true, {109, 40}: false, {80, 24}: false, {120, 23}: false} {
-		m := overviewWith(t, &fakeAct{}, demoStatus())
-		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-		blank := false
-		for _, r := range m.overviewRows() {
-			blank = blank || r.blank && r.head == ""
-		}
-		assert.Equal(t, want, blank, "%v", size)
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m := overviewWith(t, &fakeAct{}, demoStatus())
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			blank := false
+			for _, r := range m.overviewRows() {
+				blank = blank || r.blank && r.head == ""
+			}
+			assert.Equal(t, want, blank, "%v", size)
+		})
 	}
 }
 
@@ -192,15 +218,17 @@ func TestWhatIsTypedHasTheTerminalsCursor(t *testing.T) {
 	assert.Empty(t, typing(m), "nothing is typed on a place")
 
 	for name, open := range map[string]string{"a filter": "/", "the : bar": ":", "the keys": "?", "the commands": "ctrl+p"} {
-		drain(m, m.key(open))
-		require.NotEmpty(t, typing(m), name)
-		presses(m, "b", "a")
-		assert.Contains(t, typing(m), " ba▏", name)
-		c := m.View().Cursor
-		assert.True(t, c.Blink, name)
-		assert.Equal(t, tea.CursorBar, c.Shape, name)
-		m.key("esc")
-		assert.Empty(t, typing(m), "%s closed", name)
+		t.Run(name, func(t *testing.T) {
+			drain(m, m.key(open))
+			require.NotEmpty(t, typing(m), name)
+			presses(m, "b", "a")
+			assert.Contains(t, typing(m), " ba▏", name)
+			c := m.View().Cursor
+			assert.True(t, c.Blink, name)
+			assert.Equal(t, tea.CursorBar, c.Shape, name)
+			m.key("esc")
+			assert.Empty(t, typing(m), "%s closed", name)
+		})
 	}
 	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
 	m.key("/")
@@ -216,22 +244,26 @@ func TestSettingsIsAlwaysAtTheBottomOfThePlaces(t *testing.T) {
 		many = append(many, fmt.Sprintf("site-%02d", i))
 	}
 	for _, size := range [][2]int{{170, 40}, {120, 24}, {110, 16}, {80, 24}} {
-		m := newTestConsole(t, size[0], size[1], nil)
-		m.version = "0.30.0"
-		listed(m, entries(many...), nil)
-		m.key("left")
-		y := size[1] - 2
-		assert.Contains(t, columnText(m, paneRail), "Settings", "%v", size)
-		assert.Contains(t, strings.Split(shown(m), "\n")[y], "Settings", "%v", size)
-		assertFits(t, m)
-		pressAt(m, 4, y)
-		assert.Equal(t, viewMorzer, m.nav.view, "%v: clicked", size)
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m := newTestConsole(t, size[0], size[1], nil)
+			m.version = "0.30.0"
+			listed(m, entries(many...), nil)
+			m.key("left")
+			y := size[1] - 2
+			assert.Contains(t, columnText(m, paneRail), "Settings", "%v", size)
+			assert.Contains(t, strings.Split(shown(m), "\n")[y], "Settings", "%v", size)
+			assertFits(t, m)
+			pressAt(m, 4, y)
+			assert.Equal(t, viewMorzer, m.nav.view, "%v: clicked", size)
+		})
 	}
 	for _, name := range []string{"settings", "morzer"} {
-		m := newTestConsole(t, 170, 40, nil)
-		listed(m, entries("demo"), nil)
-		hit(m, append([]string{":"}, append(strings.Split(name, ""), "enter")...)...)
-		assert.Equal(t, viewMorzer, m.nav.view, name)
+		t.Run(name, func(t *testing.T) {
+			m := newTestConsole(t, 170, 40, nil)
+			listed(m, entries("demo"), nil)
+			hit(m, append([]string{":"}, append(strings.Split(name, ""), "enter")...)...)
+			assert.Equal(t, viewMorzer, m.nav.view, name)
+		})
 	}
 	m := newTestConsole(t, 170, 40, nil)
 	m.act = (&fakeAct{actions: []ConsoleAction{backup}}).act(t)
@@ -273,12 +305,14 @@ func TestAGroupsNameScrollsWithItsFirstRow(t *testing.T) {
 // the places close.
 func TestWhatIsTypedIsDrawnOnANarrowTerminal(t *testing.T) {
 	for _, k := range []string{":", "/"} {
-		m := newTestConsole(t, 80, 24, nil)
-		listed(m, entries("demo", "wiki"), nil)
-		m.key("left")
-		require.Equal(t, paneRail, m.focused())
-		presses(m, k, "w", "i")
-		assert.Contains(t, typing(m), k+" wi▏", k)
+		t.Run(map[string]string{":": "the : bar", "/": "a filter"}[k], func(t *testing.T) {
+			m := newTestConsole(t, 80, 24, nil)
+			listed(m, entries("demo", "wiki"), nil)
+			m.key("left")
+			require.Equal(t, paneRail, m.focused())
+			presses(m, k, "w", "i")
+			assert.Contains(t, typing(m), k+" wi▏", k)
+		})
 	}
 }
 
@@ -321,4 +355,68 @@ func TestAProblemIsItsRowsState(t *testing.T) {
 	_, _, state, text := m.detailParts(60)
 	assert.Equal(t, m.palette.Warn("the port is taken"), state)
 	assert.Empty(t, text)
+}
+
+// However much is typed, its end and the cursor after it are on the screen.
+func TestTheCursorStaysOnTheScreen(t *testing.T) {
+	for name, open := range map[string]string{"a filter": "/", "the : bar": ":", "the keys": "?", "the commands": "ctrl+p"} {
+		for _, size := range append(goldenSizes, [2]int{consoleMinW, consoleMinH}) {
+			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
+				m := newTestConsole(t, size[0], size[1], nil)
+				listed(m, entries(strings.Repeat("w", 40)), nil)
+				m.goScope(strings.Repeat("w", 40))
+				m.key(open)
+				for range 2 * size[0] {
+					m.key("a")
+				}
+				m.key("z")
+				v := m.View()
+				require.NotNil(t, v.Cursor)
+				require.Less(t, v.Cursor.X, size[0])
+				line := []rune(stripped(strings.Split(v.Content, "\n")[v.Cursor.Y]))
+				require.Greater(t, len(line), v.Cursor.X-1)
+				assert.Equal(t, "z", string(line[v.Cursor.X-1]), "the last letter typed is before it")
+			})
+		}
+	}
+}
+
+// With more installations than the places have rows, Settings keeps the last of them on
+// the screen, which it stands under.
+func TestSettingsKeepsThePlacesNearItOnTheScreen(t *testing.T) {
+	var names []string
+	for i := range 40 {
+		names = append(names, fmt.Sprintf("app%02d", i))
+	}
+	m := newTestConsole(t, 170, 24, nil)
+	listed(m, entries(names...), nil)
+	m.jumpTo(viewMorzer)
+	assert.Contains(t, columnText(m, paneRail), "app39")
+	m.nav.focus = paneRail
+	m.key("up")
+	assert.Contains(t, columnText(m, paneRail), "app39", "and going up moves nothing")
+}
+
+// The names of groups at either end of a list stop nothing: the cursor goes to the
+// first row and to the last.
+func TestTheCursorEndsOnARow(t *testing.T) {
+	m := newTestConsole(t, 170, 40, nil)
+	listed(m, entries("demo"), nil)
+	for _, k := range []string{"g", "up", "pgup", "G", "down", "pgdown"} {
+		m.key(k)
+		_, ok := m.currentRow(m.listID())
+		assert.True(t, ok, k)
+	}
+	m.jumpTo(viewMorzer)
+	for _, k := range []string{"G", "g"} {
+		m.key(k)
+		rows := m.listRows(m.listID())
+		r, ok := m.currentRow(m.listID())
+		require.True(t, ok, k)
+		if k == "G" {
+			assert.Equal(t, rows[len(rows)-1].key, r.key)
+		} else {
+			assert.Equal(t, managerKey, r.key)
+		}
+	}
 }

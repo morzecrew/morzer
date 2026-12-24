@@ -254,7 +254,11 @@ func (m *consoleModel) placeLines(height int) ([]string, []int) {
 	room := max(0, height-len(top)-2)
 	offset := 0
 	if len(lines) > room {
-		offset = max(0, min(max(0, slices.Index(of, at))-room/2, len(lines)-room))
+		shown := max(0, slices.Index(of, at))
+		if i == at {
+			shown = len(lines) // Settings, under the last of them
+		}
+		offset = max(0, min(shown-room/2, len(lines)-room))
 	}
 	end := min(len(lines), offset+room)
 	out := append(slices.Clone(top), lines[offset:end]...)
