@@ -212,7 +212,9 @@ func TestAnEditorThatIsNotKept(t *testing.T) {
 
 	m = goldenEditor(t, "")
 	m.startEditor(ConsoleEditor{Default: "vim", Open: m.editor.Open,
-		Load: func() (string, error) { return "", errors.New("the editor kept there is not used, since bob can replace it") }})
+		Load: func() (string, error) {
+			return "", errors.New("the editor kept there is not used, since bob can replace it")
+		}})
 	assert.Regexp(t, `!  Editor +vim +default`, tableLine(t, m, "Editor"))
 	assert.Contains(t, previewText(m), "The editor kept there is not used, since bob can replace it")
 }

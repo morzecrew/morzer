@@ -334,7 +334,7 @@ func goldenSync(t *testing.T, r ops.SyncStatusReport) *consoleModel {
 	t.Helper()
 	m := goldenConfig(t)
 	m.act = changing(t)
-	c := m.peek(panelKey{"demo", panelConfig}).value.(ConsoleConfig)
+	c, _ := m.peek(panelKey{"demo", panelConfig}).value.(ConsoleConfig)
 	c.Command = "sudo morzer --product=demo config"
 	c.Settings.Settings = append(c.Settings.Settings,
 		ops.SettingEntry{Name: "sync.authority", Type: domain.ParamString, Trust: true},
@@ -354,7 +354,9 @@ func goldenEditor(t *testing.T, kept string) *consoleModel {
 	m.act = changing(t)
 	m.startEditor(ConsoleEditor{Default: "vim", From: "$EDITOR", Found: []string{"nano", "vim"},
 		Load: func() (string, error) { return kept, nil },
-		Open: func(context.Context, string, string, string) (EditedFile, error) { return EditedFile{}, errors.New("no editor here") }})
+		Open: func(context.Context, string, string, string) (EditedFile, error) {
+			return EditedFile{}, errors.New("no editor here")
+		}})
 	m.jumpTo(viewMorzer)
 	m.goRow(int(viewMorzer), editorKey)
 	return m

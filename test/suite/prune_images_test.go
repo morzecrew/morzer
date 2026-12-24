@@ -142,12 +142,12 @@ func TestWhatIsMarkedOldIsWhatAPruneRemoves(t *testing.T) {
 	assert.Equal(t, []string{"1.5.0", "1.4.0", "1.3.0"}, marked(), "the release's own")
 	assert.Equal(t, planned(), marked())
 	require.NoError(t, os.WriteFile(manifest, raw, 0o644))
-	for _, keep := range []string{"4", "1"} {
-		_, err := ops.ConfigSet(ctx, h.Deps, ops.ConfigSetOptions{Set: map[string]string{"retention.releases": keep}})
+	for keep, want := range map[string][]string{"4": {"1.3.0"}, "1": {"1.6.0", "1.5.0", "1.4.0", "1.3.0"}} {
+		_, err := ops.SetSettings(ctx, h.Deps, ops.SetSettingsOptions{Set: map[string]string{"retention.releases": keep}})
 		require.NoError(t, err)
-		assert.Equal(t, planned(), marked(), keep)
+		assert.Equal(t, want, marked(), "the installation's own, over it")
+		assert.Equal(t, planned(), marked())
 	}
-	assert.Equal(t, []string{"1.6.0", "1.5.0", "1.4.0", "1.3.0"}, marked())
 }
 
 // TestPruneNeverRemovesWhatAnotherInstallationNames is the row the design is
