@@ -263,7 +263,7 @@ func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
 	m := actingConsole(t, f)
 	settle(m)
 	answer(m, panelStatus, nil, nil)
-	m.nav.list(overviewList).key = rowConfig
+	m.jumpTo(viewConfig)
 	answer(m, panelConfig, nil, nil)
 
 	exit := exec.Command("sh", "-c", "exit 9").Run()
@@ -273,16 +273,15 @@ func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
 	assert.True(t, m.observation(panelKey{"demo", panelConfig}).pending, "the tab shown is read again")
 	assert.True(t, m.observation(panelKey{"demo", panelStatus}).pending, "and the status")
 
-	// A row not chosen, read a moment before, is read again when it is.
+	// A place not shown, read a moment before, is read again when it is.
 	answer(m, panelStatus, demoStatus(), nil)
-	m.nav.list(overviewList).key = rowChannel
 	answer(m, panelSync, nil, nil)
 	m.observation(panelKey{"demo", panelSync}).tried = consoleClock
-	m.nav.list(overviewList).key = rowRelease
 	m.Update(handedBackMsg{label: backup.Label})
 	settle(m)
+	clear(m.slots) // every read out answered
 	answer(m, panelStatus, demoStatus(), nil)
-	m.nav.list(overviewList).key = rowChannel
+	m.jumpTo(viewOverview)
 	m.readVisible(false)
 	assert.True(t, m.observation(panelKey{"demo", panelSync}).pending)
 }
@@ -292,7 +291,7 @@ func TestTheConsoleComesBackSayingHowTheCommandEnded(t *testing.T) {
 func TestAReadOutAcrossTheHandOverIsReadAgain(t *testing.T) {
 	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
 	settle(m)
-	m.nav.list(overviewList).key = rowConfig
+	m.jumpTo(viewConfig)
 	m.readPanel(panelConfig)
 	m.readInventory()
 	k := panelKey{"demo", panelConfig}

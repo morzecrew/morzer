@@ -11,11 +11,11 @@ import (
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 )
 
-// The : bar (§5.4, §5.5): a tab, the Overview's Doctor or Config, every
+// The : bar (§5.4, §5.5): a tab, the Overview's Doctor, every
 // installation, or one, by name or alias, with tab completion.
 
 // jumpAliases are each tab's alias, in view order.
-var jumpAliases = [viewCount]string{"over", "svc", "rel", "bak", "act", "fleet", "settings", "setup", "run"}
+var jumpAliases = [viewCount]string{"over", "svc", "rel", "bak", "act", "fleet", "cfg", "settings", "setup", "run"}
 
 // jumpName is a name the bar takes and where it goes.
 type jumpName struct{ name, to string }
@@ -40,12 +40,12 @@ func (m *consoleModel) jumpNames() []jumpName {
 	for _, v := range views {
 		out = append(out, jumpName{jumpAliases[v], viewNames[v]})
 	}
-	out = append(out, jumpName{"all", "all installations"}, jumpName{"doc", "doctor"}, jumpName{"cfg", "config"})
+	out = append(out, jumpName{"all", "all installations"}, jumpName{"doc", "doctor"})
 	for _, v := range views {
 		out = append(out, jumpName{strings.ToLower(viewNames[v]), viewNames[v]})
 	}
 	// Its name before 0.30.
-	out = append(out, jumpName{"doctor", "doctor"}, jumpName{"config", "config"}, jumpName{"morzer", viewNames[viewMorzer]})
+	out = append(out, jumpName{"doctor", "doctor"}, jumpName{"morzer", viewNames[viewMorzer]})
 	for _, e := range m.entries {
 		out = append(out, jumpName{strings.ToLower(e.Product), "installation " + e.Product})
 	}
@@ -105,17 +105,12 @@ func (m *consoleModel) jump(typed string) (tea.Cmd, string) {
 	if to[0] == "all installations" {
 		return m.goScope(""), ""
 	}
-	if m.selected == "" && (to[0] == "doctor" || to[0] == "config") {
-		return nil, "choose an installation first"
-	}
-	switch to[0] {
-	case "doctor":
+	if to[0] == "doctor" {
+		if m.selected == "" {
+			return nil, "choose an installation first"
+		}
 		m.jumpTo(viewOverview)
 		return m.openDoctor(), ""
-	case "config":
-		m.jumpTo(viewOverview)
-		m.goRow(overviewList, rowConfig)
-		return m.readVisible(false), ""
 	}
 	for v := range viewCount {
 		if to[0] != viewNames[v] {

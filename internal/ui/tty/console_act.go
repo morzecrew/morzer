@@ -564,6 +564,10 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 			a.cursor = slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.kind == paletteRun || r.kind == paletteCopy || r.kind == paletteOpen })
 			a.cursor = max(0, a.cursor)
 		}
+		if m.selected != "" && m.due(panelKey{m.selected, panelConfig}, false) {
+			// The names in Config, which typing finds here too.
+			return m.readPanel(panelConfig)
+		}
 	case reviewMsg:
 		if a == nil || msg.gen != a.gen {
 			return nil

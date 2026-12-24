@@ -11,10 +11,10 @@
     Backups                │  Check                                                                        │ [1/5] Check this host
     Activity               │  ·  Wait for health checks        ~10 s                                       │ ok (3s)
     Fleet                  │                                                                               │ [3/5] Stage the release
-                           │     1 more has nothing to do                                                  │ ok (3s)
+    Config                 │     1 more has nothing to do                                                  │ ok (3s)
                            │                                                                               │ [4/5] Start services
-▌ ⠼ Update          4 of 5 │                                                                               │
-                           │                                                                               │ Go anywhere meanwhile. Quitting does not stop it.
+                           │                                                                               │
+▌ ⠼ Update          4 of 5 │                                                                               │ Go anywhere meanwhile. Quitting does not stop it.
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │

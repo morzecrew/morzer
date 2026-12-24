@@ -344,7 +344,7 @@ func TestTheKeysAreThoseOfTheRow(t *testing.T) {
 				}
 			}
 			assert.ElementsMatch(t, want, got)
-			assert.Equal(t, m.nav.view == viewActivity, seen["[ ]"] != "", "Activity's filters")
+			assert.Equal(t, m.nav.view == viewActivity || m.nav.view == viewConfig, seen["[ ]"] != "", "the filters of a list that has some")
 			for _, size := range append(goldenSizes, [2]int{150, 16}, [2]int{110, 20}) {
 				m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 				assertFits(t, m)

@@ -1,0 +1,40 @@
+                           │
+  ▬ ▬ morzer        0.26.0 │  Config   [All]  Set here   Parameters   Settings                                of 1.2.0
+  web-1                    │
+                           │  ✗  Files on disk         2 drifted
+  All installations      1 │› ✗  /etc/demo/app.yaml    drifted
+                           │  ✗  web                   drifted  a service
+  demo                   ✗ │
+    Overview               │     Release parameters
+    Services           ✗ 2 │     exit_country          de                                                      default
+    Releases               │     http_port             8080                                                   set here
+    Backups              2 │     motto                 —                                                       not set
+    Activity               │     routing_rules         # home ...  7 lines                                    set here
+    Fleet                  │     tracing               off                                                     default
+▌   Config               ✗ │
+                           │     Installation
+                           │     installation.profile  small                                                  set here
+                           │
+                           │     Updates
+                           │     retention.releases    3                                                       default
+                           │     update.channel        ghcr.io/acme/demo:stable                               set here
+                           │     update.check          on                                                     set here
+                           │     6 more
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  /etc/demo/app.yaml                                                      read at 12:31:08
+                           │  differs from what 1.2.0 renders
+                           │
+                           │  [  Compare again      r]  [  Copy path          y]
+                           │
+                           │
+                           │  --- 1.2.0
+                           │  +++ on disk
+                           │  @@ -1,2 +1,2 @@
+                           │   port: 8080
+                           │  -level: warning
+                           │  +level: debug
+                           │
+                           │  `morzer apply` replaces it; a change meant to last belongs in a parameter.
+                           │
+  Settings                 │
+                           │  ← → column  ↑↓ row  enter buttons  [ ] filter  / find  ctrl+p commands  ? keys    q quit

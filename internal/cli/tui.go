@@ -415,14 +415,19 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 				return tty.ConsoleConfig{}, err
 			}
 			var out tty.ConsoleConfig
-			if out.Drift, err = ops.ConfigDiff(ctx, s.deps); err != nil {
+			if out.Settings, err = ops.ListSettings(ctx, s.deps); err != nil {
 				return out, err
 			}
-			if out.Parameters, err = ops.ConfigList(ctx, s.deps); err != nil {
-				return out, err
+			// Its own error: with no release there are the settings still.
+			out.Parameters, out.ParametersErr = ops.ConfigList(ctx, s.deps)
+			return out, nil
+		},
+		Drift: func(ctx context.Context, product string) (ops.ConfigDiffReport, error) {
+			s, err := c.scope(ctx, product, false)
+			if err != nil {
+				return ops.ConfigDiffReport{}, err
 			}
-			out.Settings, err = ops.ListSettings(ctx, s.deps)
-			return out, err
+			return ops.ConfigDiff(ctx, s.deps)
 		},
 		Sync: func(ctx context.Context, product string) (ops.SyncStatusReport, error) {
 			s, err := c.scope(ctx, product, false)

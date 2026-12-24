@@ -79,7 +79,7 @@ func TestTheRailChoiceChangesEveryTabsScope(t *testing.T) {
 	one := shown(m)
 	assert.Contains(t, one, "1.0.0")
 	assert.NotContains(t, one, "2.0.0", "the other installation's releases are not this scope's")
-	assert.Len(t, m.scopeTabs(), 6)
+	assert.Len(t, m.scopeTabs(), 7)
 
 	press(m, "6")
 	assert.Equal(t, viewFleet, m.nav.view)
@@ -348,7 +348,7 @@ func TestSetupOpensBesideTheRailWithThePaletteHelpAndMouse(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
 	m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
 	m.goScope("alpha")
-	press(m, "6")
+	press(m, "7")
 	press(m, "left")
 	require.Equal(t, paneRail, m.focused())
 	press(m, "down")
@@ -527,7 +527,7 @@ func TestNarrowPlacesHandTheSetupItsKeysOnceTheyClose(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.goScope("alpha")
-	press(m, "6")
+	press(m, "7")
 	press(m, "left")
 	require.Equal(t, paneRail, m.focused())
 	press(m, "down")
@@ -662,7 +662,7 @@ func TestAPaletteReadOverTheSetup(t *testing.T) {
 	}
 	t.Run("run doctor", func(t *testing.T) {
 		m := over(t, "run doctor")
-		assert.Equal(t, tabDoctor, m.tab())
+		assert.Equal(t, rowDoctor, m.overviewRow())
 		press(m, "esc")
 		assert.Equal(t, viewSetup, m.nav.view, "and back")
 	})
@@ -703,7 +703,7 @@ func TestTheHelpNamesTheScopesTabKeys(t *testing.T) {
 	press(m, "esc")
 	m.goScope("alpha")
 	press(m, "?")
-	assert.Regexp(t, `\[1-6\] Go to a place`, shown(m))
+	assert.Regexp(t, `\[1-7\] Go to a place`, shown(m))
 }
 
 // The costs the buttons, the palette and a review say come from the
@@ -768,7 +768,7 @@ func TestThePlacesBesideTheSetupSayTheirOwnKeys(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "alpha")
 	m.Update(tea.WindowSizeMsg{Width: 180, Height: 44})
 	m.goScope("alpha")
-	press(m, "6")
+	press(m, "7")
 	press(m, "left")
 	press(m, "down")
 	require.Equal(t, viewSetup, m.nav.view)
@@ -874,7 +874,6 @@ func TestARowAskedForByNameIsNotFiltered(t *testing.T) {
 	for name, ask := range map[string]func(m *consoleModel){
 		"d":    func(m *consoleModel) { m.key("d") },
 		":doc": func(m *consoleModel) { _, miss := m.jump("doc"); assert.Empty(t, miss) },
-		":cfg": func(m *consoleModel) { _, miss := m.jump("cfg"); assert.Empty(t, miss) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := overviewWith(t, &fakeAct{}, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
@@ -890,11 +889,7 @@ func TestARowAskedForByNameIsNotFiltered(t *testing.T) {
 				m.nav.filter[overviewList] = "release"
 			}
 			ask(m)
-			want := rowDoctor
-			if name == ":cfg" {
-				want = rowConfig
-			}
-			assert.Equal(t, want, m.overviewRow())
+			assert.Equal(t, rowDoctor, m.overviewRow())
 		})
 	}
 }

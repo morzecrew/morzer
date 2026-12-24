@@ -251,7 +251,7 @@ func (m *consoleModel) titleLeft() string {
 		if a := m.acting; a.command != "" {
 			return p.Bold(a.command) + "   " + typed(a.typed, paletteCommands[a.command].field)
 		}
-		return typed(m.acting.typed, "type a command or a place")
+		return typed(m.acting.typed, "type a command, a place or a name")
 	case sceneKeys:
 		return p.Bold(keysTitle) + "   " + typed(n.typed, "type what you want to do")
 	case sceneReview:
@@ -280,7 +280,7 @@ func (m *consoleModel) titleLeft() string {
 		for _, v := range m.jumpViews() {
 			names += jumpAliases[v] + " "
 		}
-		return out + p.Secondary(names+"all doc cfg")
+		return out + p.Secondary(names+"all doc")
 	}
 	name := viewNames[n.view]
 	switch {
@@ -362,8 +362,8 @@ func (m *consoleModel) listTop(r rect) []string {
 			out = append(out, "")
 		}
 		left := "  " + m.titleLeft()
-		if own && m.nav.view == viewActivity && m.nav.input == inputNone {
-			left += "   " + m.chipLine()
+		if chips := m.chipLine(); own && chips != "" && m.nav.input == inputNone {
+			left += "   " + chips
 		}
 		out = append(out, m.sides(left, m.titleRight(), r.w))
 	}
@@ -373,8 +373,8 @@ func (m *consoleModel) listTop(r rect) []string {
 	if !own {
 		return out
 	}
-	if !m.placesFit() && m.nav.view == viewActivity {
-		out = append(out, "  "+m.chipLine())
+	if chips := m.chipLine(); !m.placesFit() && chips != "" {
+		out = append(out, "  "+chips)
 		if roomy {
 			out = append(out, "")
 		}

@@ -163,18 +163,27 @@ func TestALongListSaysHowManyMore(t *testing.T) {
 	assertFits(t, m)
 }
 
-// The configuration and sync are read once their row is chosen, not before.
-func TestAnOverviewRowReadsWhatItDraws(t *testing.T) {
+// The Overview reads its sync itself, and compares its files only when asked: the
+// runtime answers for it (spec 0087 row 19).
+func TestTheOverviewComparesOnlyWhenAsked(t *testing.T) {
 	m := newTestConsole(t, 170, 30, nil)
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.0.0")}, nil)
 	settle(m)
-	assert.True(t, m.peek(panelKey{"demo", panelConfig}).tried.IsZero())
+	m.readVisible(false)
+	assert.False(t, m.peek(panelKey{"demo", panelSync}).tried.IsZero())
 	for m.overviewRow() != rowConfig {
 		m.key("j")
 	}
-	assert.True(t, m.peek(panelKey{"demo", panelConfig}).pending)
-	answer(m, panelConfig, ConsoleConfig{Drift: ops.ConfigDiffReport{ServicesCompared: true}}, nil)
+	settle(m)
+	m.readVisible(true)
+	assert.True(t, m.peek(panelKey{"demo", panelDrift}).tried.IsZero(), "not for its row being chosen")
+	assert.Contains(t, tableLine(t, m, "Config"), "open it to compare")
+	settle(m)
+	m.key("r")
+	assert.True(t, m.peek(panelKey{"demo", panelDrift}).pending)
+	assert.Contains(t, tableLine(t, m, "Config"), "comparing")
+	answer(m, panelDrift, ops.ConfigDiffReport{ServicesCompared: true}, nil)
 	assert.Contains(t, tableLine(t, m, "Config"), "no drift", "and its row keeps what it said")
 }
 

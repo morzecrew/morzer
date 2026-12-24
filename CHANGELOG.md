@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Config` in the console, on `7`: an installation's parameters and settings, a line
+  each, with what each is for, its default and what it takes. A value of many lines is
+  shown whole. It says which files on disk, and which services, have drifted from the
+  release, and shows the values while Docker is down. Typing in `Ctrl+P` finds a value
+  by its name.
+
 ### Changed
 
 - The console paints a dark background until you pick `light` in `Settings`.
@@ -38,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Verifying a backup is its button in `Backups` alone, on `v`.
 - `?` in the console shows the keys that work on the row you are on, by its buttons'
   names, and then those that work everywhere.
+- The console compares an installation's files with its release as you open `Config`, and
+  when you press `r`. It did every ten seconds while the Overview's `Config` row was
+  chosen.
+- Sync has its own row in an installation's Overview, on or off and when it last
+  fetched. It was in the detail of `Channel`.
 
 ### Fixed
 

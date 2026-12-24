@@ -136,9 +136,9 @@ func TestTheOverviewsGroupsHaveNames(t *testing.T) {
 		require.NotEmpty(t, at)
 		m.key("down")
 	}
-	assert.Equal(t, len(st.Services)+len(st.Health)+7, seen, "every row is stopped on, and no name")
+	assert.Equal(t, len(st.Services)+len(st.Health)+8, seen, "every row is stopped on, and no name")
 	m.key("k")
-	assert.Equal(t, rowChannel, m.overviewRow())
+	assert.Equal(t, rowSync, m.overviewRow())
 
 	st.Problems, st.Services, st.Health = nil, nil, nil
 	answer(m, panelStatus, st, nil)

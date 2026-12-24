@@ -355,7 +355,7 @@ func (m *consoleModel) hints() string {
 		if m.detailLonger() {
 			bind(km.scroll, "scroll the detail")
 		}
-		if m.nav.view == viewActivity {
+		if _, chip := m.filters(); chip != nil {
 			bind(km.tabs, "filter")
 		}
 		if m.nav.view != viewRun {

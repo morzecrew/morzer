@@ -7,7 +7,7 @@
        [d] Run doctor                        [esc] Back
        [l] Read logs
        [s] Change the order                        Anywhere
-     [1-6] Go to a place                  [ctrl+p] Commands
+     [1-7] Go to a place                  [ctrl+p] Commands
                                                [/] Find in the list
                                                [r] Refresh
                                                [q] Quit

@@ -92,8 +92,7 @@ func TestTheColonBarJumpsByName(t *testing.T) {
 	m.key("f")
 	m.key("g")
 	m.key("enter")
-	assert.Equal(t, viewOverview, m.nav.view)
-	assert.Equal(t, tabConfig, m.tab())
+	assert.Equal(t, viewConfig, m.nav.view)
 
 	m.key(":")
 	m.key("x")
@@ -124,7 +123,7 @@ func TestTheColonBarJumpsByName(t *testing.T) {
 	m.key("c")
 	m.key("enter")
 	assert.Equal(t, inputNone, m.nav.input, "doc is Doctor's alias exactly, whatever docs begins with")
-	assert.Equal(t, tabDoctor, m.tab())
+	assert.Equal(t, rowDoctor, m.overviewRow())
 }
 
 func servicesConsole(t *testing.T, f *fakeAct) *consoleModel {
@@ -302,7 +301,7 @@ func TestAnUpdatesReviewDoesNotPromiseTheRollback(t *testing.T) {
 
 // The bar forgets a miss once it is opened again or its text completed; an
 // installation named as an alias is reached by `installation <name>`; and
-// :cfg opens the preview where the console shows one pane.
+// :cfg opens Config where the console shows one column.
 func TestTheColonBarMendsItsMissAndReachesEveryName(t *testing.T) {
 	m := newTestConsole(t, 120, 40, nil)
 	listed(m, entries("demo", "svc"), nil)
@@ -353,7 +352,8 @@ func TestTheColonBarMendsItsMissAndReachesEveryName(t *testing.T) {
 		narrow.key(string(r))
 	}
 	narrow.key("enter")
-	assert.Equal(t, tabConfig, narrow.tab())
+	assert.Equal(t, viewConfig, narrow.nav.view)
+	answer(narrow, panelConfig, ConsoleConfig{}, nil)
 	assert.Contains(t, columnText(narrow, paneTable), "›")
 }
 

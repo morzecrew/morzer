@@ -71,6 +71,8 @@ type paletteCommand struct{ one, many, does, field string }
 const (
 	commandCopied = "Stop, start"
 	commandSecret = "Set the secret"
+	// commandConfig is no command: it stands for the names in Config.
+	commandConfig = "Config"
 )
 
 var paletteCommands = map[string]paletteCommand{
@@ -80,6 +82,7 @@ var paletteCommands = map[string]paletteCommand{
 	"Restore":     {"backup", "backups", "Puts a backup back over what is there now.", "type a date or an id"},
 	commandCopied: {"command", "commands", "Run in a shell: the console only copies them.", "type a command"},
 	commandSecret: {"secret", "secrets", "Run in a shell, which asks for the value: the console takes no secret.", "type a name"},
+	commandConfig: {"name", "names", "What the installation is set to, each with what it may be.", "type a name"},
 }
 
 // commandOf is the command an action is a target of, "" for one with none, and where
@@ -194,6 +197,7 @@ func (m *consoleModel) placeRows() []paletteRow {
 				does: "shows " + clean(e.Product), run: func() tea.Cmd { return m.goScope(e.Product) }})
 		}
 	}
+	rows = append(rows, m.configNames()...)
 	if m.run != nil {
 		rows = append(rows, paletteRow{group: goTo, kind: paletteView, name: actionTitle(clean(m.run.action.Label)), where: "a place",
 			does: "shows the command in place, as :run does", run: m.openRun})
@@ -688,6 +692,9 @@ func (m *consoleModel) openingLines(r paletteRow, width int) []string {
 	}
 	fact := m.fact(capital(of.many), p.Text(fmt.Sprint(len(targets)))+p.Secondary("  "+what))
 	next := "You pick the " + of.one + " next, then see the plan."
+	if r.command == commandConfig {
+		next = "You pick the name next, and Config opens on it."
+	}
 	if len(targets) > 0 && targets[0].kind == paletteCopy {
 		next = "You pick the " + of.one + " next, and enter copies its command."
 	}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,4 +47,43 @@ func TestALogIsReadFromTheInstallationASummaryFound(t *testing.T) {
 	assert.Equal(t, "inst_quadlet", s.InstallationID)
 	_, err = reads.Logs(t.Context(), "demo", "")
 	assert.NoError(t, err)
+}
+
+// Config's values are read from files: with no docker on the PATH they are there, the
+// release's parameters and what each setting takes, and with no release the settings
+// still are, with why the parameters are not (spec 0087 row 19).
+func TestConfigsValuesAskNoRuntime(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	app := &App{Deps: &ops.Deps{}}
+	app.Flags.root, app.Flags.product = t.TempDir(), "demo"
+	logger, redactor := logging.New(logging.Options{})
+	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor, logger))
+	store := state.New(domain.PathsUnder(app.Flags.root, "demo"))
+	require.NoError(t, store.SaveInstallation(t.Context(), domain.Installation{Product: "demo", ID: "inst_demo", Runtime: "compose",
+		Update: domain.UpdateConfig{Check: true}}))
+	reads := newConsoleScopes(app).reads()
+
+	c, err := reads.Config(t.Context(), "demo")
+	require.NoError(t, err)
+	require.ErrorContains(t, c.ParametersErr, "no release is installed")
+	check := func() ops.SettingEntry {
+		i := slices.IndexFunc(c.Settings.Settings, func(e ops.SettingEntry) bool { return e.Name == "update.check" })
+		require.GreaterOrEqual(t, i, 0)
+		return c.Settings.Settings[i]
+	}
+	assert.True(t, check().Set)
+	assert.Equal(t, "true", check().Value)
+	_, err = reads.Drift(t.Context(), "demo")
+	require.Error(t, err, "nothing renders a file")
+
+	rel, err := release.Load(filepath.Join("..", "..", "testdata", "bundle"))
+	require.NoError(t, err)
+	require.NoError(t, store.SetCurrentRelease(t.Context(), domain.ReleaseRecord{
+		SchemaVersion: domain.InstallationSchemaVersion, Name: rel.Name(), Version: rel.Version(), Digest: rel.Digest, Root: rel.Root}))
+	c, err = reads.Config(t.Context(), "demo")
+	require.NoError(t, err)
+	require.NoError(t, c.ParametersErr)
+	assert.Equal(t, rel.Version().String(), c.Parameters.Release)
+	assert.Len(t, c.Parameters.Parameters, len(rel.Manifest.Parameters))
+	assert.NotEmpty(t, c.Parameters.Parameters)
 }

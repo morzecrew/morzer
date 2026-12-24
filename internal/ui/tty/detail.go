@@ -80,6 +80,9 @@ func (m *consoleModel) detail(width int) (title, right string, lines []string) {
 		}
 	case viewFleet:
 		return title, "", m.fleetLines()
+	case viewConfig:
+		right, lines = m.configDetail(r, width)
+		return title, right, lines
 	case viewMorzer:
 		return m.managerDetail(r)
 	}
@@ -92,55 +95,6 @@ func (m *consoleModel) outcomeLine() string {
 		return m.palette.OK(clean(oneLine(m.outcome)))
 	}
 	return m.palette.Fail(clean(oneLine(m.outcome)))
-}
-
-// configLines are the drift first, because it is the finding, then the
-// parameters and the settings, as their reports carry them: redacted.
-func (m *consoleModel) configLines(c ConsoleConfig) []string {
-	p, sym := m.palette, m.palette.Symbols
-	d := c.Drift
-	lines := []string{p.Bold("Drift")}
-	switch {
-	case len(d.Drift) > 0 || len(d.Unreadable) > 0 || len(d.Services) > 0:
-	case d.ServicesCompared:
-		lines = append(lines, p.Secondary(sym.OK)+" "+p.Text("no drift"))
-	default:
-		// The files only: the summary below says why the services were not.
-		lines = append(lines, p.Warn(sym.Warn)+" "+p.Text("no drift in the files; the services were not compared"))
-	}
-	for _, t := range d.Drift {
-		lines = append(lines, p.Fail(sym.Fail)+" "+p.Text(clean(t.Target))+p.Secondary("  drifted"))
-		for _, l := range strings.Split(strings.TrimRight(clean(t.Diff), "\n"), "\n") {
-			if l != "" {
-				lines = append(lines, "    "+p.Secondary(l))
-			}
-		}
-	}
-	for _, u := range d.Unreadable {
-		lines = append(lines, p.Warn(sym.Warn)+" "+p.Text(clean(u.Target))+p.Secondary("  "+clean(oneLine(u.Error))))
-	}
-	for _, s := range d.Services {
-		lines = append(lines, p.Fail(sym.Fail)+" "+p.Text(clean(s.Service))+p.Secondary("  declared "+clean(s.Declared)+", running "+clean(strings.Join(s.Running, ", "))))
-	}
-	if sum := strings.TrimSpace(d.Summary()); sum != "" {
-		for _, l := range strings.Split(clean(sum), "\n") {
-			lines = append(lines, p.Secondary(l))
-		}
-	}
-	lines = append(lines, "", p.Bold("Parameters"))
-	if len(c.Parameters.Parameters) == 0 {
-		lines = append(lines, p.Secondary("none"))
-	}
-	for _, e := range c.Parameters.Parameters {
-		lines = append(lines, p.Text(clean(e.Name))+" = "+p.Text(clean(oneLine(e.Value)))+p.Secondary("  "+clean(e.Source)))
-	}
-	if len(c.Settings.Settings) > 0 {
-		lines = append(lines, "", p.Bold("Settings"))
-		for _, s := range c.Settings.Settings {
-			lines = append(lines, p.Text(clean(s.Name))+" = "+p.Text(clean(oneLine(s.Value))))
-		}
-	}
-	return lines
 }
 
 // checkCounts is how checks ended: '1 failed, 2 to look at, 9 passed'.
@@ -209,16 +163,25 @@ func (m *consoleModel) doctorLines(d ops.DoctorReport, width int, every bool) []
 
 func (m *consoleModel) syncLines(s ops.SyncStatusReport) []string {
 	p := m.palette
-	if !s.Enabled {
-		return []string{p.Secondary("sync is off for this installation")}
+	says := p.Secondary("off: this machine follows no authority")
+	switch {
+	case !s.Enabled:
+	case s.LastFetch != nil && !fetched(s.LastFetch.Result):
+		says = p.Warn("the last fetch ended " + clean(string(s.LastFetch.Result)))
+	default:
+		says = p.Secondary("this machine follows what its authority signs")
 	}
-	var lines []string
+	lines := []string{says, ""}
 	add := func(name, v string) {
 		if v != "" {
 			lines = append(lines, m.fact(name, p.Text(clean(oneLine(v)))))
 		}
 	}
 	add("Target", s.Target)
+	add("Key", s.AuthorityKeyID)
+	if !s.Enabled {
+		return lines
+	}
 	add("Every", s.Interval)
 	if f := s.LastFetch; f != nil {
 		add("Fetched", fmt.Sprintf("%s, %s", m.when(f.At.Time), f.Result))

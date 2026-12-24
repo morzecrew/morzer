@@ -56,12 +56,26 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 		}
 	}
 	return map[string]func(t *testing.T) *consoleModel{
-		"one-overview":   one("1"),
-		"one-services":   one("2"),
-		"one-releases":   one("3"),
-		"one-backups":    one("4"),
-		"one-activity":   one("5"),
-		"one-fleet":      one("6"),
+		"one-overview": one("1"),
+		"one-services": one("2"),
+		"one-releases": one("3"),
+		"one-backups":  one("4"),
+		"one-activity": one("5"),
+		"one-fleet":    one("6"),
+		"config":       func(t *testing.T) *consoleModel { return goldenConfig(t) },
+		"config-text": func(t *testing.T) *consoleModel {
+			m := goldenConfig(t)
+			m.goRow(int(viewConfig), "routing_rules")
+			return m
+		},
+		"config-drifted": func(t *testing.T) *consoleModel {
+			m := goldenConfig(t)
+			answer(m, panelDrift, ops.ConfigDiffReport{Release: "1.2.0", Targets: 2, Redacted: true, ServicesCompared: true,
+				Drift:    []ops.TargetDiff{{Target: "/etc/demo/app.yaml", Diff: "--- 1.2.0\n+++ on disk\n@@ -1,2 +1,2 @@\n port: 8080\n-level: warning\n+level: debug\n"}},
+				Services: []ops.ServiceDrift{{Service: "web", Declared: "sha256:aa", Running: []string{"sha256:bb"}}}}, nil)
+			m.goRow(int(viewConfig), prefixFile+"/etc/demo/app.yaml")
+			return m
+		},
 		"every-overview": every("1"),
 		"every-services": every("2"),
 		"every-releases": every("3"),
@@ -210,6 +224,42 @@ func goldenDemo(t *testing.T) *consoleModel {
 		{ID: "bkp_2", At: at(3 * time.Hour), Size: 12 << 20}, {ID: "bkp_1", At: at(27 * time.Hour), Size: 11 << 20}}, nil)
 	press(m, "6")
 	answer(m, panelFleet, ops.FleetReport{}, nil)
+	answer(m, panelSync, ops.SyncStatusReport{}, nil)
+	return m
+}
+
+// goldenConfig is goldenDemo's Config: parameters of every kind of value, and some of
+// each group's settings.
+func goldenConfig(t *testing.T) *consoleModel {
+	t.Helper()
+	m := goldenDemo(t)
+	press(m, "7")
+	str := func(s string) *string { return &s }
+	answer(m, panelConfig, ConsoleConfig{
+		Parameters: ops.ConfigReport{Product: "demo", Release: "1.2.0", Parameters: []ops.ConfigEntry{
+			{Name: "exit_country", Type: domain.ParamEnum, Value: "de", Default: str("de"), Source: "release", Values: []string{"de", "nl", "se"},
+				Description: "where traffic leaves"},
+			{Name: "http_port", Type: domain.ParamPort, Value: "8080", Default: str("80"), Source: "installation", Services: []string{"web"},
+				Description: "the port the web server answers on"},
+			{Name: "motto", Type: domain.ParamString, Source: "release", Description: "what the first page says"},
+			{Name: "routing_rules", Type: domain.ParamText, Source: "installation", Default: str(""), Services: []string{"web"},
+				Value: "# home\n192.168.0.0/16     direct\n10.0.0.0/8         direct\n\n# work\n*.corp.example     direct\n*                  proxy\n", Description: "which addresses skip the proxy"},
+			{Name: "tracing", Type: domain.ParamBool, Value: "false", Default: str("false"), Source: "release"},
+		}},
+		Settings: ops.SettingsReport{Settings: []ops.SettingEntry{
+			{Name: "backup.scheduled", Type: domain.ParamBool, Value: "true", Default: "true", Description: "whether this manager runs backups on a timer at all"},
+			{Name: "doctor.schedule", Type: domain.ParamString, Description: "when the scheduled doctor runs, as a systemd OnCalendar expression"},
+			{Name: "fleet.interval", Type: domain.ParamDuration, Value: "15m0s", Default: "15m0s"},
+			{Name: "installation.profile", Type: domain.ParamString, Value: "small", Set: true},
+			{Name: "retention.backups", Type: domain.ParamInt, Value: "10", Set: true, Description: "how many of the newest backups retention keeps"},
+			{Name: "retention.operations", Type: domain.ParamInt},
+			{Name: "retention.releases", Type: domain.ParamInt, Value: "3", Default: "3"},
+			{Name: "sync.enabled", Type: domain.ParamBool, Value: "false", Default: "false"},
+			{Name: "update.channel", Type: domain.ParamString, Value: "ghcr.io/acme/demo:stable", Set: true},
+			{Name: "update.check", Type: domain.ParamBool, Value: "true", Default: "false", Set: true},
+		}},
+	}, nil)
+	answer(m, panelDrift, ops.ConfigDiffReport{Release: "1.2.0", Targets: 2, Redacted: true, ServicesCompared: true}, nil)
 	return m
 }
 

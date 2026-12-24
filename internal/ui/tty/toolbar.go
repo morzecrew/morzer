@@ -63,6 +63,8 @@ func (m *consoleModel) placeButtons() []button {
 	switch m.nav.view {
 	case viewMorzer:
 		return m.managerButtons(r)
+	case viewConfig:
+		return m.configButtons(r)
 	case viewSetup:
 		return m.setupButtons()
 	case viewOverview:
@@ -220,7 +222,10 @@ func (m *consoleModel) overviewButtons(r row) []button {
 		}
 		return out
 	case rowConfig:
-		return other("Compare again", "", m.refresh)
+		return append(other("Open config", "", func() tea.Cmd { return m.openConfig(rowFiles) }),
+			button{label: "Compare again", key: "r", press: m.refresh})
+	case rowSync:
+		return other("Open config", "", func() tea.Cmd { return m.openConfig("sync.enabled") })
 	case rowDoctor:
 		if _, ok := m.peek(panelKey{m.selected, panelDoctor}).value.(ops.DoctorReport); ok {
 			return append(other("Run again", "d", m.openDoctor),

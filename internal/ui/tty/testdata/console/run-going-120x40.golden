@@ -11,10 +11,10 @@
     Backups                │  Check
     Activity               │  ·  Wait for health checks        ~10 s
     Fleet                  │
-                           │     1 more has nothing to do
+    Config                 │     1 more has nothing to do
+                           │
                            │
 ▌ ⠼ Update          4 of 5 │
-                           │
                            │
                            │
                            │

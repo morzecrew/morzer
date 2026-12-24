@@ -38,8 +38,8 @@ func TestARowSaysItsReportIsNotCurrent(t *testing.T) {
 		kind         panelKind
 		value, found any
 	}{
-		{"config", "Config", panelConfig, ConsoleConfig{Drift: ops.ConfigDiffReport{ServicesCompared: true}},
-			ConsoleConfig{Drift: ops.ConfigDiffReport{ServicesCompared: true, Drift: []ops.TargetDiff{{Target: "/etc/demo/app.yaml"}}}}},
+		{"config", "Config", panelDrift, ops.ConfigDiffReport{ServicesCompared: true},
+			ops.ConfigDiffReport{ServicesCompared: true, Drift: []ops.TargetDiff{{Target: "/etc/demo/app.yaml"}}}},
 		{"doctor", "Doctor", panelDoctor, ops.DoctorReport{}, failing},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -72,9 +72,9 @@ func TestARowSaysItsReportIsNotCurrent(t *testing.T) {
 // is not drawn as passing where it was not.
 func TestARetriedReportIsNotDrawnAsPassing(t *testing.T) {
 	m := overviewWith(t, &fakeAct{}, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")})
-	answer(m, panelConfig, ConsoleConfig{Drift: ops.ConfigDiffReport{ServicesCompared: true}}, nil)
-	answer(m, panelConfig, nil, errors.New("the daemon did not answer"))
-	m.observation(panelKey{"demo", panelConfig}).pending = true
+	answer(m, panelDrift, ops.ConfigDiffReport{ServicesCompared: true}, nil)
+	answer(m, panelDrift, nil, errors.New("the daemon did not answer"))
+	m.observation(panelKey{"demo", panelDrift}).pending = true
 	assert.Contains(t, tableLine(t, m, "Config"), "not current")
 
 	answer(m, panelDoctor, ops.DoctorReport{}, nil)

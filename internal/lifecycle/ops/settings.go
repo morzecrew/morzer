@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -39,6 +40,11 @@ import (
 type setting struct {
 	Description string
 
+	// Type is what Apply takes, a string where it says none, and Values the
+	// permitted ones of an enum: what the console says of it (RFC 0087 row 32).
+	Type   domain.ParameterType
+	Values []string
+
 	// Read renders the current value, for `config get`.
 	Read func(domain.Installation) string
 
@@ -59,6 +65,7 @@ type setting struct {
 
 var settings = map[string]setting{
 	"update.check": {
+		Type:        domain.ParamBool,
 		Description: "contact the vendor's registry unprompted, for `doctor` and `status`",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Update.Check) },
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
@@ -72,6 +79,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Update.Check = false },
 	},
 	"manager.check": {
+		Type:        domain.ParamBool,
 		Description: "ask GitHub unprompted whether a newer manager is published, for `doctor`",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Update.ManagerCheck) },
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
@@ -85,6 +93,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Update.ManagerCheck = false },
 	},
 	"update.prune_releases": {
+		Type:        domain.ParamBool,
 		Description: "end every update that succeeds by pruning releases past retention.releases, as a sandbox does",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Update.PruneReleases) },
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
@@ -98,6 +107,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Update.PruneReleases = false },
 	},
 	"update.auto_apply": {
+		Type:        domain.ParamBool,
 		Description: "install what the channel offers, when the release declares it is recoverable",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Update.AutoApply) },
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
@@ -153,6 +163,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Update.Schedule = "" },
 	},
 	"update.randomized_delay": {
+		Type:        domain.ParamDuration,
 		Description: "how long each update tick may wait at random, as a duration in whole seconds such as 30m; 0 for none",
 		// The value in force rather than the stored one, because unset
 		// means half an hour in production and none on a sandbox.
@@ -183,6 +194,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Update.RandomizedDelay = nil },
 	},
 	"retention.pre_update_backups": {
+		Type:        domain.ParamInt,
 		Description: "how many of the newest pre-update backups retention keeps; at least 1",
 		Read: func(i domain.Installation) string {
 			return strconv.Itoa(i.RetentionPreUpdateBackups())
@@ -241,6 +253,7 @@ var settings = map[string]setting{
 	// decision 4): one of the two, which checkIntervalSettings asks of the
 	// whole command (decision 20).
 	"fleet.interval": {
+		Type: domain.ParamDuration,
 		Description: "how often the fleet row is published and its facts refreshed, a duration of at least 1m, " +
 			"in place of fleet.schedule",
 		Read: func(i domain.Installation) string {
@@ -264,6 +277,7 @@ var settings = map[string]setting{
 	// own, which no document sets. Its floor, the interval, is
 	// checkIntervalSettings', asked of the whole command.
 	"fleet.heartbeat": {
+		Type: domain.ParamDuration,
 		Description: "the longest an unchanged fleet row is left on a target, a duration of at least 1m and of at " +
 			"least fleet.interval; while unset, every run publishes the row",
 		Read: func(i domain.Installation) string { return i.Policy.FleetHeartbeat },
@@ -312,6 +326,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Policy.MetricsTextfile = "" },
 	},
 	"doctor.scheduled": {
+		Type:        domain.ParamBool,
 		Description: "whether doctor runs on a timer, while a notify target or a metrics export is configured",
 		Read: func(i domain.Installation) string {
 			return strconv.FormatBool(!i.Policy.SkipScheduledDoctor)
@@ -329,6 +344,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Policy.SkipScheduledDoctor = false },
 	},
 	"backup.scheduled": {
+		Type:        domain.ParamBool,
 		Description: "whether this manager runs backups on a timer at all",
 		Read: func(i domain.Installation) string {
 			return strconv.FormatBool(!i.Policy.SkipScheduledBackups)
@@ -352,6 +368,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Policy.SkipScheduledBackups = false },
 	},
 	"backup.before_update": {
+		Type:        domain.ParamBool,
 		Description: "whether an update takes a backup before it changes anything; only a dev-mode installation may turn it off",
 		Read: func(i domain.Installation) string {
 			return strconv.FormatBool(!i.Policy.SkipBackupBeforeUpdate)
@@ -376,6 +393,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Policy.SkipBackupBeforeUpdate = false },
 	},
 	"secrets.allow_unencrypted_disk": {
+		Type:        domain.ParamBool,
 		Description: "render secrets where the disk is checked and found unencrypted: a Mac with FileVault off, or Windows with BitLocker off",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Policy.AllowUnencryptedDisk) },
 		// On, which is the less safe state, so it runs as a journalled
@@ -392,6 +410,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Policy.AllowUnencryptedDisk = false },
 	},
 	"release.require_signature": {
+		Type:        domain.ParamBool,
 		Description: "refuse any release not signed by a key `morzer release trust` lists",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Policy.RequireSignature) },
 		// The rules that need a trusted key and keep `update.auto_apply`
@@ -452,6 +471,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Profiles = nil },
 	},
 	"retention.releases": {
+		Type: domain.ParamInt,
 		Description: "how many releases the store keeps beside the current, previous and staged ones; " +
 			"at least 1, and unset follows the release",
 		Read: func(i domain.Installation) string { return countOrEmpty(i.Policy.RetainReleases) },
@@ -466,6 +486,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Policy.RetainReleases = 0 },
 	},
 	"retention.backups": {
+		Type:        domain.ParamInt,
 		Description: "how many of the newest backups retention keeps; at least 1, and unset follows the release",
 		Read:        func(i domain.Installation) string { return countOrEmpty(i.Policy.RetainBackups) },
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
@@ -481,6 +502,7 @@ var settings = map[string]setting{
 	// The installation's only, with no manifest field: how long an audit
 	// record is kept is the operator's decision (RFC 0049 decision 6).
 	"retention.attestations": {
+		Type: domain.ParamInt,
 		Description: "how many of the newest attestations this machine keeps; at least 1, and unset keeps " +
 			"them all. A statement a backup target should hold and lacks is never removed",
 		Read: func(i domain.Installation) string { return countOrEmpty(i.Policy.RetainAttestations) },
@@ -499,6 +521,7 @@ var settings = map[string]setting{
 	// installation's statements past it are removed there (RFC 0082
 	// decisions 5 and 6). The installation's only, as above.
 	"retention.attestations_remote": {
+		Type: domain.ParamInt,
 		Description: "how many of this installation's newest attestations each backup target keeps; at " +
 			"least 1, and unset removes none. The newest that succeeded, and everything newer, stay",
 		Read: func(i domain.Installation) string { return countOrEmpty(i.Policy.RetainAttestationsRemote) },
@@ -516,6 +539,7 @@ var settings = map[string]setting{
 	// installation's only, as above: no release knows how often a machine
 	// refreshes its facts.
 	"retention.operations": {
+		Type: domain.ParamInt,
 		Description: "how many finished facts runs the operation journal keeps; at least 1, and unset keeps " +
 			"1000. Every other operation, and any unfinished one, is kept",
 		Read: func(i domain.Installation) string { return countOrEmpty(i.Policy.RetainOperations) },
@@ -532,6 +556,7 @@ var settings = map[string]setting{
 	// How many months of the journal's archive stay (#720). The
 	// installation's only, as retention.operations is.
 	"retention.operations_archive": {
+		Type: domain.ParamInt,
 		Description: "how many months back from the current one the operation journal's archive keeps; " +
 			"at least 1, and unset keeps all of it",
 		Read: func(i domain.Installation) string { return countOrEmpty(i.Policy.RetainOperationsArchive) },
@@ -690,6 +715,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Sync.Recipient, i.Sync.Facts = "", nil },
 	},
 	"sync.interval": {
+		Type:        domain.ParamDuration,
 		Description: "how often the sync timer fetches, a duration of at least 1m, or 10s with a git sync.target; 15m when unset",
 		// The machine's own: a document's interval stands in for it while
 		// in force, and `sync status` shows that (RFC 0070 decision 10).
@@ -727,6 +753,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Sync.Hint, i.Sync.HintSeen = "", nil },
 	},
 	"sync.hint_interval": {
+		Type:        domain.ParamDuration,
 		Description: "how often the sync timer reads sync.hint, a duration of at least 10s; 1m when unset",
 		Read:        func(i domain.Installation) string { return i.Sync.LocalSyncHintInterval().String() },
 		Stored:      func(i domain.Installation) string { return i.Sync.HintInterval },
@@ -741,6 +768,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Sync.HintInterval = "" },
 	},
 	"sync.hint_spread": {
+		Type: domain.ParamDuration,
 		Description: "the most a changed sync.hint waits before the timer lists the target, " +
 			"so machines do not all list at once; 30s when unset, never more than sync.interval",
 		Read:   func(i domain.Installation) string { return i.Sync.SyncHintSpread().String() },
@@ -777,6 +805,7 @@ var settings = map[string]setting{
 		},
 	},
 	"sync.enabled": {
+		Type:        domain.ParamBool,
 		Description: "fetch and apply desired-state documents on a timer; needs sync.authority and sync.target",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Sync.Enabled) },
 		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
@@ -797,6 +826,7 @@ var settings = map[string]setting{
 	// (RFC 0068 decision 4). Local, as every sync.* setting is; what it
 	// needs is asked of the whole command's result, by checkSyncPolicy.
 	"sync.allow_release": {
+		Type: domain.ParamEnum, Values: []string{domain.AllowReleaseOff, domain.AllowReleaseGated, domain.AllowReleaseUngated},
 		Description: "let the authority's document name the release this machine installs from its own channel: " +
 			"off, gated (only what the update timer's gate passes) or ungated; " +
 			"needs release.require_signature, update.channel and update.check",
@@ -826,6 +856,7 @@ var settings = map[string]setting{
 	// setting is. Turned off, the machine's own intervals are back at once
 	// (decision 12).
 	"sync.allow_intervals": {
+		Type: domain.ParamEnum, Values: []string{domain.AllowIntervalsOff, domain.AllowIntervalsBounded},
 		Description: "let the authority's document set sync.interval, sync.hint_interval and fleet.interval, " +
 			"each held within its _min and _max: off or bounded",
 		Read: func(i domain.Installation) string {
@@ -887,6 +918,7 @@ func repinAuthority(s *domain.SyncConfig, keys domain.AuthorityKeys) {
 func intervalBoundSetting(field, which string, def time.Duration, at func(*domain.Installation) *string) setting {
 	word := map[string]string{"min": "shortest", "max": "longest"}[which]
 	return setting{
+		Type: domain.ParamDuration,
 		Description: fmt.Sprintf("the %s %s the authority's document may set, a duration; %s when unset",
 			word, field, def),
 		Read: func(i domain.Installation) string {
@@ -1171,6 +1203,23 @@ type SettingEntry struct {
 	Name        string `json:"name"`
 	Value       string `json:"value"`
 	Description string `json:"description"`
+
+	// What the console draws beside them, and no JSON output has (RFC 0087 row
+	// 32): whether this installation records it, what it is where it does not,
+	// and what it takes.
+	Set     bool                 `json:"-"`
+	Default string               `json:"-"`
+	Type    domain.ParameterType `json:"-"`
+	Values  []string             `json:"-"`
+}
+
+func (s setting) entry(name string, inst domain.Installation) SettingEntry {
+	unset := zeroFor(inst, s)
+	return SettingEntry{
+		Name: name, Value: s.Read(inst), Description: s.Description,
+		Set: s.stored(inst) != s.stored(unset), Default: s.Read(unset),
+		Type: cmp.Or(s.Type, domain.ParamString), Values: s.Values,
+	}
 }
 
 // ListSettings reads them all. Read-only: no lock, no journal.
@@ -1182,11 +1231,7 @@ func ListSettings(ctx context.Context, d *Deps) (SettingsReport, error) {
 
 	out := SettingsReport{}
 	for _, name := range SettingNames() {
-		out.Settings = append(out.Settings, SettingEntry{
-			Name:        name,
-			Value:       settings[name].Read(inst),
-			Description: settings[name].Description,
-		})
+		out.Settings = append(out.Settings, settings[name].entry(name, inst))
 	}
 	return out, nil
 }
@@ -1201,7 +1246,7 @@ func GetSetting(ctx context.Context, d *Deps, name string) (SettingEntry, error)
 	if err != nil {
 		return SettingEntry{}, err
 	}
-	return SettingEntry{Name: name, Value: s.Read(inst), Description: s.Description}, nil
+	return s.entry(name, inst), nil
 }
 
 // SetSettingsOptions is a change to the installation's own knobs.

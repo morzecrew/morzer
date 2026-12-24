@@ -76,7 +76,7 @@ func (m *consoleModel) operationColumns() []column {
 }
 
 // activityChips are Activity's filter chips (spec 0085 row 30).
-var activityChips = [...]string{"all", "running", "updates", "backups", "failed"}
+var activityChips = []string{"all", "running", "updates", "backups", "failed"}
 
 // inChip says an operation of typ at lvl is in the chip chosen.
 func (m *consoleModel) inChip(typ domain.OperationType, lvl level) bool {
@@ -94,19 +94,33 @@ func (m *consoleModel) inChip(typ domain.OperationType, lvl level) bool {
 	return true
 }
 
+// filters are the chips of the place shown, and which is chosen: none where it has
+// none.
+func (m *consoleModel) filters() ([]string, *int) {
+	switch m.nav.view {
+	case viewActivity:
+		return activityChips, &m.nav.chip
+	case viewConfig:
+		return configChips, &m.nav.configChip
+	}
+	return nil, nil
+}
+
 func (m *consoleModel) moveChip(step int) {
-	n := len(activityChips)
-	m.nav.chip = ((m.nav.chip+step)%n + n) % n
+	if names, at := m.filters(); at != nil {
+		*at = ((*at+step)%len(names) + len(names)) % len(names)
+	}
 }
 
 // chipLabels are the chips drawn, the one chosen on the accent.
 func (m *consoleModel) chipLabels() []string {
 	p := m.palette
-	out := make([]string, len(activityChips))
-	for i, c := range activityChips {
+	names, at := m.filters()
+	out := make([]string, len(names))
+	for i, c := range names {
 		c = capital(c)
 		switch {
-		case i != m.nav.chip:
+		case i != *at:
 			out[i] = " " + p.Secondary(c) + " "
 		case !p.Colour:
 			out[i] = "[" + c + "]"
@@ -124,7 +138,8 @@ func (m *consoleModel) chipClick(from, x int) tea.Cmd {
 	for i, l := range m.chipLabels() {
 		to := from + ui.Width(l)
 		if x >= from && x < to {
-			m.nav.chip = i
+			_, chosen := m.filters()
+			*chosen = i
 			return nil
 		}
 		from = to + 1

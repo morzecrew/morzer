@@ -23,6 +23,7 @@ const (
 	viewBackups
 	viewActivity
 	viewFleet
+	viewConfig
 	viewMorzer
 	viewSetup
 	// viewRun is the command in place, while there is one (spec 0086 row 18).
@@ -30,7 +31,7 @@ const (
 	viewCount
 )
 
-var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet", "Settings", "setup", "run"}
+var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet", "Config", "Settings", "setup", "run"}
 
 // scopeTabs are the scope's tabs, on keys 1 up (row 4).
 func (m *consoleModel) scopeTabs() []viewKind { return tabsOf(m.selected) }
@@ -40,7 +41,7 @@ func tabsOf(product string) []viewKind {
 	if product == "" {
 		return []viewKind{viewOverview, viewServices, viewReleases, viewBackups, viewActivity}
 	}
-	return []viewKind{viewOverview, viewServices, viewReleases, viewBackups, viewActivity, viewFleet}
+	return []viewKind{viewOverview, viewServices, viewReleases, viewBackups, viewActivity, viewFleet, viewConfig}
 }
 
 // paneKind is the column the arrows are in (spec 0086 row 5).
@@ -53,21 +54,6 @@ const (
 	// paneRail is the places.
 	paneRail
 )
-
-// previewTab is what an installation's Overview reads for the row its cursor is
-// on: its status, or one of the reads made only for their own row.
-type previewTab int
-
-const (
-	tabStatus previewTab = iota
-	tabConfig
-	tabDoctor
-	tabSync
-	tabCount
-)
-
-// tabRead is what each tab draws from.
-var tabRead = [tabCount]panelKind{panelStatus, panelConfig, panelDoctor, panelSync}
 
 // listState is where one list is: the row under the cursor, by its key so a
 // refresh that reorders the rows keeps it, and the first row drawn.
@@ -139,8 +125,8 @@ type navigation struct {
 	search string
 	// sorts is each list's order, by list, once s has changed it.
 	sorts map[int]sortKind
-	// chip is Activity's filter chip.
-	chip int
+	// chip is Activity's filter chip, and configChip Config's.
+	chip, configChip int
 	// aside is the filter a row opened from All installations set aside,
 	// given back when All installations is chosen again.
 	aside map[int]string
@@ -228,13 +214,13 @@ func (m *consoleModel) keys() keyMap {
 	km.ends = pair(km.top, km.bottom, "g G", "top and bottom", "")
 	km.focus = pair(km.nextPane, km.prevPane, lr, "places, list, buttons", sides)
 	km.scroll = pair(km.scrollDown, km.scrollUp, "J K", "scroll the detail", "J/K")
-	km.tabs = pair(km.tabLeft, km.tabRight, "[ ]", "Activity's filters", "[ ]")
+	km.tabs = pair(km.tabLeft, km.tabRight, "[ ]", "the list's filters", "[ ]")
 	km.next = pair(km.nextMatch, km.prevMatch, "n N", "next, previous match", "")
 	km.open = help(newBinding("enter"), "enter", "the buttons, or press", "")
 	km.back = help(newBinding("esc"), "esc", "back", "")
 	km.filter = help(newBinding("/"), "/", "find", "")
 	km.sort = help(newBinding("s"), "s", "change the order", "")
-	km.views = help(newBinding("1", "2", "3", "4", "5", "6"), fmt.Sprintf("1 to %d", len(m.scopeTabs())), "a place", "")
+	km.views = help(newBinding("1", "2", "3", "4", "5", "6", "7"), fmt.Sprintf("1 to %d", len(m.scopeTabs())), "a place", "")
 	km.help = help(newBinding("?"), "?", "these keys", "")
 	km.quit = help(newBinding("q", "ctrl+c"), "q", "quit", "")
 	km.refresh = help(newBinding("r"), "r", "read it all again", "")
@@ -322,9 +308,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	case matches(k, km.back):
 		return m.back()
 	case matches(k, km.tabLeft), matches(k, km.tabRight):
-		if m.nav.view == viewActivity {
-			m.moveChip(map[bool]int{true: 1, false: -1}[matches(k, km.tabRight)])
-		}
+		m.moveChip(map[bool]int{true: 1, false: -1}[matches(k, km.tabRight)])
 	case matches(k, km.filter) && m.nav.view != viewRun:
 		m.nav.typed = ""
 		m.nav.input = inputFilter
@@ -336,7 +320,7 @@ func (m *consoleModel) key(k string) tea.Cmd {
 	case matches(k, km.prevMatch):
 		m.jumpMatch(-1)
 	case matches(k, km.sort):
-		if id := m.listID(); id != overviewList && !scopeless(m.nav.view) {
+		if id := m.listID(); m.sortable() {
 			m.nav.sorts[id] = (m.sortOf(id) + 1) % sortCount // as read, then attention
 		}
 	case matches(k, km.refresh):
@@ -425,6 +409,11 @@ func (m *consoleModel) setView(v viewKind) {
 // scopeless says a view is of no installation: morzer's own, the setup's, or the
 // run's.
 func scopeless(v viewKind) bool { return v == viewMorzer || v == viewSetup || v == viewRun }
+
+// sortable says s orders the list shown: one in groups keeps its own order.
+func (m *consoleModel) sortable() bool {
+	return m.listID() != overviewList && m.nav.view != viewConfig && !scopeless(m.nav.view)
+}
 
 // focused is the column the arrows are in: a question's buttons, or the list that
 // stands in for the place's.
@@ -807,6 +796,8 @@ func (m *consoleModel) requestShown() (panelKind, bool) {
 	switch {
 	case m.overviewRow() == rowDoctor && (wide || focus != paneRail):
 		return panelDoctor, true
+	case m.nav.view == viewConfig, m.overviewRow() == rowConfig && (wide || focus != paneRail):
+		return panelDrift, true
 	case m.nav.view == viewFleet:
 		return panelFleet, true
 	}
@@ -820,13 +811,16 @@ func (m *consoleModel) shownReads() []panelKind {
 	var kinds []panelKind
 	switch m.nav.view {
 	case viewOverview:
-		kinds = []panelKind{tabRead[m.tab()]}
+		// Its journal before its sync: the Overview's rows say what each cost.
+		return []panelKind{panelHistory, panelSync}
 	case viewServices:
 		kinds = []panelKind{panelStatus}
 	case viewBackups:
 		kinds = []panelKind{panelBackups}
 	case viewFleet:
 		kinds = []panelKind{panelFleet}
+	case viewConfig:
+		kinds = []panelKind{panelConfig, panelDrift}
 	}
 	return append(kinds, panelHistory)
 }
@@ -971,8 +965,7 @@ func (m *consoleModel) listClick(r rect, x, y int) tea.Cmd {
 		return nil
 	}
 	top := m.listTop(r)
-	if m.nav.view == viewActivity {
-		chips := m.chipLine()
+	if chips := m.chipLine(); chips != "" {
 		for i, l := range top {
 			if from, _, ok := strings.Cut(l, chips); ok && y == r.y+i {
 				return m.chipClick(r.x+ui.Width(from), x)
