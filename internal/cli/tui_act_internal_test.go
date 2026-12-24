@@ -62,7 +62,7 @@ func TestTheConsolesArgvComesFromTheAllowlistAlone(t *testing.T) {
 	assert.Empty(t, actionsFor(ops.Status{}, services, releases, nil, scope), "nothing installed, nothing to do")
 }
 
-// Spec 0085 row 32: a check and a verify run with no review; a download is
+// Spec 0085 row 32: a check, a verify and a download run with no review; a download is
 // offered by the channel's name only where one is followed; a restore of each
 // listed backup carries --force with the installation id the operator types,
 // and nothing else of theirs.
@@ -86,7 +86,7 @@ func TestTheChecksDownloadsAndRestoresTheConsoleOffers(t *testing.T) {
 	}
 	assert.Equal(t, [][]string{
 		{"check for updates", "update --check", "true", "", "", "morzer --product=demo update --check"},
-		{"download stable", "update --stage", "false", "", "", "morzer --product=demo update --stage"},
+		{"download stable", "update --stage", "true", "", "", "morzer --product=demo update --stage"},
 		{"verify -bkp new", "backup verify -- -bkp new", "true", "-bkp new", "", "morzer --product=demo backup verify -- '-bkp new'"},
 		{"restore -bkp new", "restore --backup=-bkp new --force", "false", "-bkp new", "inst_1",
 			"morzer --product=demo restore '--backup=-bkp new' --force --confirm=<installation id>"},
