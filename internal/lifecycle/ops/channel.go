@@ -68,6 +68,10 @@ type FollowChannelResult struct {
 	// WouldForgetIndex is the sequence a plan with `--forget-index` would
 	// forget: the plan forgets nothing, and polls as if it had.
 	WouldForgetIndex int64 `json:"would_forget_index,omitempty"`
+
+	// runs is the release this machine runs, where the channel turned out to
+	// point at that one: nothing moved, but the summary says why.
+	runs domain.Version
 }
 
 // Summary renders the outcome for a human.
@@ -83,6 +87,8 @@ func (r FollowChannelResult) Summary() string {
 
 func (r FollowChannelResult) outcome() string {
 	switch {
+	case !r.runs.IsZero():
+		return fmt.Sprintf("%s points at %s, which is installed; nothing to stage", r.Ref, r.runs)
 	case !r.Moved:
 		return fmt.Sprintf("%s is unchanged; nothing to stage", r.Ref)
 	case r.Candidate.IsZero():
@@ -274,6 +280,11 @@ func (d *Deps) stageUnderLock(
 		return domain.Release{}, err
 	}
 	rel, stageErr := d.stageCandidate(ctx, state.Pinned, result.Ref, marks, judged)
+	if errors.Is(stageErr, errRunsAlready) {
+		// Nothing is refused: a machine installed from a file learns what
+		// its release is upstream, or a vendor pushed the same bundle again.
+		return domain.Release{}, d.adoptUpstream(ctx, state.UpstreamDigest, result)
+	}
 	if stageErr != nil && transientStaging(stageErr) {
 		// The transport's failure or this machine's, not the artifact's:
 		// the next attempt need not repeat it, so nothing is recorded and
@@ -316,6 +327,39 @@ func (d *Deps) stageUnderLock(
 
 	result.Candidate = candidate
 	return rel, nil
+}
+
+// errRunsAlready marks a channel that points at the very release this machine runs.
+var errRunsAlready = errors.New("the channel points at the installed release")
+
+// adoptUpstream records, on the release that runs, what the channel calls it, so the
+// next poll finds the tag unmoved and fetches nothing. A release staged before is what
+// the vendor took back, and is no longer offered.
+func (d *Deps) adoptUpstream(ctx context.Context, digest string, result *FollowChannelResult) error {
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil {
+		return err
+	}
+	current.UpstreamDigest = digest
+	if current.SourceRef == "" {
+		current.SourceRef = result.Ref
+	}
+	if err := d.State.SetCurrentRelease(ctx, current); err != nil {
+		return err
+	}
+	// Second: a crash between the two leaves the old candidate, and the poll
+	// comes back here.
+	if err := d.State.ClearUpdateCandidate(ctx); err != nil {
+		return err
+	}
+	result.Moved, result.runs = false, current.Version
+	return nil
+}
+
+// refusedWhatRuns says a recorded refusal is what 0.29.0 and older made of a channel
+// that points at the installed release, which refuses nothing.
+func refusedWhatRuns(refused string) bool {
+	return strings.HasPrefix(refused, "the channel now points at ") && strings.HasSuffix(refused, ", which is already installed")
 }
 
 // transientStaging reports a staging failure that is the transport's or this
@@ -365,7 +409,7 @@ func (d *Deps) lastSeenUpstream(ctx context.Context, judged *domain.AcceptedInde
 		if err != nil {
 			return "", err
 		}
-		if outdated || indexRefusalOutdated(candidate, judged) {
+		if outdated || indexRefusalOutdated(candidate, judged) || refusedWhatRuns(candidate.Refused) {
 			// Unknown, so the channel is looked at again.
 			return "", nil
 		}
@@ -488,13 +532,8 @@ func (d *Deps) stageCandidate(
 	}
 	if !current.IsZero() && current.Version.Equal(resolved.Version) {
 		if atomicfs.SameDigest(current.Digest, resolved.Digest) {
-			// The tag moved to a different artefact carrying the
-			// same bundle -- a re-push of identical content. There
-			// is nothing to stage, and saying so is more useful
-			// than staging the release that is already running.
-			return domain.Release{}, domain.ValidationError(nil,
-				"the channel now points at %s, which is already installed",
-				resolved.Version)
+			// There is nothing to stage, and nothing wrong.
+			return domain.Release{}, errRunsAlready
 		}
 		return domain.Release{}, domain.ValidationError(domain.ErrDigestMismatch,
 			"the channel published %s again with different content", resolved.Version).

@@ -290,6 +290,106 @@ func TestARefusedCandidateIsNotFetchedTwice(t *testing.T) {
 		"the refused bundle was downloaded a second time")
 }
 
+// A channel that points at the release that runs refuses nothing: the machine was
+// installed from a file, or the vendor pushed the same bundle again. The poll says
+// there is nothing to stage, remembers what the tag points at so the bundle is fetched
+// once, and status has nothing to report.
+func TestAChannelThatPointsAtWhatRunsIsNoProblem(t *testing.T) {
+	h, registry, _, notifier := followingHarness(t)
+	ctx := context.Background()
+	archive := func(root string) []byte {
+		path := filepath.Join(t.TempDir(), "bundle.tar.zst")
+		writeTarZst(t, root, path)
+		data, err := os.ReadFile(path)
+		require.NoError(t, err)
+		return data
+	}
+	newer := registry.blob
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	require.Empty(t, current.UpstreamDigest, "installed from a file")
+	registry.republish(archive(current.Root))
+
+	res, err := ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+	require.NoError(t, err)
+	assert.False(t, res.Moved)
+	assert.Contains(t, res.Summary(), "points at 1.2.0, which is installed; nothing to stage")
+	assert.Empty(t, notifier.kinds())
+	candidate, err := h.Deps.State.UpdateCandidate(ctx)
+	require.NoError(t, err)
+	assert.True(t, candidate.IsZero())
+	st, err := ops.GetStatus(ctx, h.Deps)
+	require.NoError(t, err)
+	assert.NotContains(t, strings.Join(st.Problems, "\n"), "channel")
+
+	now, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, res.UpstreamDigest, now.UpstreamDigest)
+	assert.Equal(t, res.Ref, now.SourceRef)
+	now.UpstreamDigest, now.SourceRef = current.UpstreamDigest, current.SourceRef
+	assert.Equal(t, current, now, "nothing else of the release is touched")
+	fetched := registry.blobBytes.Load()
+	res, err = ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+	require.NoError(t, err)
+	assert.Contains(t, res.Summary(), "is unchanged; nothing to stage")
+	assert.Equal(t, fetched, registry.blobBytes.Load(), "the same bundle was fetched again")
+
+	// Moved on, it stages what is newer; back again, that is withdrawn and not offered.
+	registry.republish(newer)
+	res, err = ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+	require.NoError(t, err)
+	require.True(t, res.Candidate.IsStaged())
+	registry.republish(archive(current.Root))
+	res, err = ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+	require.NoError(t, err)
+	assert.False(t, res.Moved)
+	candidate, err = h.Deps.State.UpdateCandidate(ctx)
+	require.NoError(t, err)
+	assert.True(t, candidate.IsZero())
+}
+
+// What 0.29.0 and older recorded as a refusal for the same is no problem either; what
+// a channel really refused still is.
+func TestARecordedRefusalOfWhatRunsIsNoProblem(t *testing.T) {
+	h, _, _, _ := followingHarness(t)
+	ctx := context.Background()
+	for refused, shown := range map[string]bool{
+		"the channel now points at 1.2.0, which is already installed": false,
+		"the channel points at 1.1.0, older than the installed 1.2.0": true,
+		"the channel published 1.2.0 again with different content":    true,
+	} {
+		require.NoError(t, h.Deps.State.SetUpdateCandidate(ctx, domain.UpdateCandidate{
+			SchemaVersion: domain.UpdateCandidateSchemaVersion, SourceRef: "oci://x/y:stable", UpstreamDigest: "sha256:aa", Refused: refused}))
+		st, err := ops.GetStatus(ctx, h.Deps)
+		require.NoError(t, err)
+		assert.Equal(t, shown, strings.Contains(strings.Join(st.Problems, "\n"), refused), refused)
+	}
+
+	// The next poll looks again, though the channel has not moved, and records it as it
+	// is, so nothing that reads the record finds a refusal.
+	h, registry, _, _ := followingHarness(t)
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "bundle.tar.zst")
+	writeTarZst(t, current.Root, path)
+	archive, err := os.ReadFile(path)
+	require.NoError(t, err)
+	registry.republish(archive)
+	inst, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	require.NoError(t, h.Deps.State.SetUpdateCandidate(ctx, domain.UpdateCandidate{
+		SchemaVersion: domain.UpdateCandidateSchemaVersion, SourceRef: inst.Update.Channel, UpstreamDigest: registry.manifestDig,
+		Refused: "the channel now points at 1.2.0, which is already installed"}))
+	_, err = ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+	require.NoError(t, err)
+	candidate, err := h.Deps.State.UpdateCandidate(ctx)
+	require.NoError(t, err)
+	assert.True(t, candidate.IsZero())
+	current, err = h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, registry.manifestDig, current.UpstreamDigest)
+}
+
 // TestAnUnpromptedPollNeedsPermission.
 //
 // The same rule `update --check` follows: a poll contacts the vendor's registry,
