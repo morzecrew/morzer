@@ -10,7 +10,7 @@
                            │       [l] Read logs                                                           │ ○  a service stopped, or ended
                            │                                            [esc] Back                         │ ·  off, or not started
                            │       [s] Change the order                                                    │ ?  not read yet
-                           │                                                  Anywhere                     │ ↺  a step put back
+                           │                                                  Anywhere                     │ ↺ »  a step put back, or skipped
                            │     [1-6] Go to a place                 [ctrl+p] Commands                     │
                            │                                                                               │ Mouse
                            │                                              [/] Find in the list             │

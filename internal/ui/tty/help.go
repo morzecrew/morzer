@@ -358,7 +358,7 @@ func (m *consoleModel) symbolLines(width int) []string {
 		{m.pip(ui.ConditionDown), "a service stopped, or ended"},
 		{m.symbol(levelIdle), "off, or not started"},
 		{m.symbol(levelUnknown), "not read yet"},
-		{p.Secondary(sym.Compensated), "a step put back"},
+		{p.Warn(sym.Compensated) + " " + p.Secondary(sym.Skipped), "a step put back, or skipped"},
 	} {
 		marks = append(marks, s.mark+"  "+p.Text(s.what))
 	}

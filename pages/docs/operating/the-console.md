@@ -217,7 +217,8 @@ answers now: an old row is marked stale, not offline.
 `Ctrl+P` puts the commands in the list, one row for each thing you can do:
 
 - `Needs you`, where there is any: what settles what needs a look, as an update that
-  is ready or a service that failed, in each installation with all of them chosen;
+  is ready or a service that failed, and an operation held, to look at. With all
+  installations chosen it has those of each;
 - the installation's name: its commands, and the reads the console runs when you ask
   (`doctor`, the logs, the fleet). With all installations chosen, `All installations`
   checks each of them for updates;
@@ -373,8 +374,7 @@ beside its version and on `Settings` until you restart it there. Activity's `Upd
 ## Setting up an installation
 
 On a machine with no installation the console opens on `Set up an installation`.
-Elsewhere it is the place `Set up another`, or "Set up another installation" among the
-commands.
+Elsewhere it is the place `Set up another`, among the commands too.
 
 Its list is what it asks, each with your answer beside it, `✓` once it is given. The
 detail is the question the list is on. The first, `How`, chooses what the rest are:

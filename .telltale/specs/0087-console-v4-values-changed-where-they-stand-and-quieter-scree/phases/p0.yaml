@@ -21,3 +21,17 @@ entries:
   - |-
     the state's row at every height: a long error is one cut line and 'N more lines'
   lean: none under 7 rows
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-24T12:52:02Z"
+  attempt: 1
+  claim: a long text typed put the cursor past the last column (#918)
+  evidence: internal/ui/tty/columns.go
+  action: decided
+  proposal: |-
+    ASSUMED: text typed in the first row is drawn from its end once it is longer than half the list, or a third of the bar where the places are not drawn, where it goes before the installation's name; the cursor after it is always on the screen.
+  options:
+  - "scroll by the cell as a field does: the same, with more to keep"
+  lean: from its end

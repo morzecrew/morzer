@@ -205,7 +205,7 @@ func (m *consoleModel) placeRows() []paletteRow {
 // the button that reviews it, where one is drawn; those that are only copied apart.
 func (m *consoleModel) actionRows(a *acting, group string) (rows, copied []paletteRow) {
 	buttons := m.pressable()
-	needed := m.settling(a.product)
+	needed := m.settling()
 	order := map[int]int{}
 	for i, action := range a.actions {
 		if action.Direct && action.Backup != "" {
@@ -248,9 +248,6 @@ func (m *consoleModel) actionRows(a *acting, group string) (rows, copied []palet
 		rows = append(rows, r)
 	}
 	slices.SortStableFunc(rows, func(a, b paletteRow) int { return order[a.action] - order[b.action] })
-	if a.product != m.selected {
-		return rows, copied
-	}
 	st, _ := m.status()
 	for _, r := range m.overviewRows() {
 		for _, rec := range st.NeedsAttention {
@@ -263,13 +260,10 @@ func (m *consoleModel) actionRows(a *acting, group string) (rows, copied []palet
 	return rows, copied
 }
 
-// settling says which actions settle what needs a look in product, the scope: those
-// its rows' coloured buttons review, a start where it is stopped, and the secrets not
-// set.
-func (m *consoleModel) settling(product string) func(ConsoleAction) bool {
-	if product == "" || product != m.selected {
-		return func(ConsoleAction) bool { return false }
-	}
+// settling says which actions settle what needs a look in the installation in scope:
+// those its rows' coloured buttons review, a start where it is stopped, and the secrets
+// not set.
+func (m *consoleModel) settling() func(ConsoleAction) bool {
 	var wants []func(ConsoleAction) bool
 	copies := func(arg string) func(ConsoleAction) bool {
 		return func(a ConsoleAction) bool { return a.CopyOnly && len(a.Args) > 0 && a.Args[0] == arg }
@@ -295,13 +289,19 @@ func (m *consoleModel) settling(product string) func(ConsoleAction) bool {
 }
 
 // neededRows are what settles what needs a look in any installation, with every
-// installation in scope: its review is asked for as its button there asks.
+// installation in scope: its review is asked for as its button there asks. One with
+// nothing to run, as an operation held, is opened.
 func (m *consoleModel) neededRows() []paletteRow {
 	var rows []paletteRow
 	for _, in := range m.installations() {
 		product := clean(in.entry.Product)
 		for _, n := range m.needsOf(in) {
-			if i := settles(n.buttons); i >= 0 {
+			i := settles(n.buttons)
+			if n.level == levelFail && len(n.buttons) == 0 {
+				rows = append(rows, paletteRow{group: groupNeeds, kind: paletteView, name: "Open " + product, note: clean(oneLine(n.what)), needed: true,
+					does: "shows " + product + ", with what clears it", run: func() tea.Cmd { return m.openIn(in.entry.Product, viewOverview) }})
+			}
+			if i >= 0 {
 				b := n.buttons[i]
 				rows = append(rows, paletteRow{group: groupNeeds, kind: paletteRead, name: clean(b.label), note: product, needed: true, asks: true,
 					does: "in " + product + ": " + clean(oneLine(n.what)), run: b.press})
@@ -369,6 +369,15 @@ func (m *consoleModel) folded(rows []paletteRow) []paletteRow {
 // it names (spec 0087 row 11).
 func (m *consoleModel) matched(rows []paletteRow, typed string) ([]paletteRow, int) {
 	rows = slices.DeleteFunc(slices.Clone(rows), func(r paletteRow) bool { return !r.named(typed) })
+	// What begins with it first: 'ser' is Services before 'Restart every service'.
+	begins := strings.ToLower(strings.TrimSpace(typed))
+	later := func(r paletteRow) int {
+		if strings.HasPrefix(strings.ToLower(r.name), begins) || strings.HasPrefix(strings.ToLower(r.also), begins) {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(rows, func(a, b paletteRow) int { return later(a) - later(b) })
 	var out []paletteRow
 	seen := map[string]int{}
 	for _, r := range rows {

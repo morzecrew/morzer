@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
 // demoAct is a command of demo's, as the allowlist offers it.
@@ -84,6 +86,13 @@ func TestTheCommandsAreOneRowForEachThingToDo(t *testing.T) {
 	}, rowsOf(m))
 	assert.Contains(t, shown(m), "Places and installations come up as you type.")
 	assert.Zero(t, m.acting.cursor, "the light is on what needs a look")
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	assert.NotContains(t, shown(m), "come up as you type", "they take the list")
+	for range m.paletteShown() {
+		m.key("down")
+	}
+	assert.Contains(t, shown(m), "come up as you type", "under the last row, once the light is there")
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 40})
 	typed(m, "verify")
 	assert.Empty(t, m.paletteShown())
 	assert.Contains(t, shown(m), "nothing matches")
@@ -248,12 +257,61 @@ func TestEveryInstallationsNeedsAreAmongTheCommands(t *testing.T) {
 	rows := rowsOf(m)
 	require.Equal(t, "[Needs you]", rows[0])
 	assert.ElementsMatch(t, []string{"Back up now  alpha", "Restart worker  beta", "Update to 2.1.0  beta"}, rows[1:4])
+	assert.Contains(t, rows, "[All installations]")
 	typed(m, "back up")
 	assert.Contains(t, previewText(m), "In alpha: its newest backup is 3 d old")
 	assert.Contains(t, stripped(m.hints()), "enter review it")
 	drain(m, m.key("enter"))
 	assert.Equal(t, sceneReview, m.scene())
 	assert.Equal(t, "alpha", m.acting.product)
+	m.key("esc")
+
+	held := summary("gamma", "1.0.0", "")
+	held.NeedsAttention = []domain.OperationRecord{{ID: "op_9", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted}}
+	machine(m, panelSummaries, map[string]ops.Summary{"gamma": held}, nil)
+	drain(m, m.key("ctrl+p"))
+	assert.Contains(t, rowsOf(m), "Open gamma  restore held, needs you", "one with nothing to run is opened")
+	typed(m, "open gamma")
+	m.key("enter")
+	assert.Equal(t, "gamma", m.selected)
+}
+
+// Morzer's own update is read among the scope's commands and stands in morzer's group,
+// after them.
+func TestMorzersOwnCommandsAreTogether(t *testing.T) {
+	m := managerConsole(t, &fakeAct{actions: []ConsoleAction{selfAct, backup}}, &fakeManager{consent: true, newer: "0.27.0"})
+	listed(m, entries("demo"), nil)
+	m.goScope("demo")
+	settle(m)
+	drain(m, m.key("ctrl+p"))
+	rows := rowsOf(m)
+	i := slices.Index(rows, "[morzer]")
+	require.Positive(t, i, "%v", rows)
+	assert.Equal(t, []string{"Update morzer to 0.27.0", "Check for updates", "Settings"}, rows[i+1:])
+	assert.Equal(t, 1, strings.Count(strings.Join(rows, "\n"), "[morzer]"))
+}
+
+// What begins with the words typed is before what has them inside.
+func TestWhatBeginsWithTheWordsTypedIsFirst(t *testing.T) {
+	m := commandsOf(t, demoStatus(), manyActions()...)
+	typed(m, "ser")
+	assert.Equal(t, []string{"Services", "Restart every service  copied, not run"}, rowsOf(m))
+	for range "ser" {
+		m.key("backspace")
+	}
+	typed(m, "backup")
+	assert.Equal(t, "Back up now", rowsOf(m)[0], "a command before the place of its name")
+}
+
+// A command being run leaves the others faint: one at a time.
+func TestCommandsAreFaintWhileOneRuns(t *testing.T) {
+	m := commandsOf(t, demoStatus(), manyActions()...)
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+	m.run = &running{product: "demo", action: backup, steps: New(m.theme, nil), started: consoleClock}
+	m.acting.cursor = 3
+	screen := strings.Join(m.listColumn(m.layout().list), "\n")
+	assert.Contains(t, screen, m.palette.Faint("Back up now"))
+	assert.Contains(t, screen, m.palette.Text("Run doctor"), "a read runs at any time")
 }
 
 // Spec 0087 row 13: the keys are the row's buttons by their labels, and no key has two

@@ -116,3 +116,83 @@ entries:
   options:
   - as elsewhere, esc last
   lean: esc third
+- n: 9
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T12:52:02Z"
+  attempt: 1
+  claim: |-
+    row 9 finds the places by typing alone, and the approved board lists Settings and Set up another in the group morzer
+  evidence: internal/ui/tty/palette.go
+  action: departed
+  proposal: |-
+    ASSUMED: the group 'morzer' has 'Check for updates', morzer's own update once one is found, 'Set up another' and 'Settings'; every other place is found by typing alone.
+  options:
+  - "those two by typing as well: the board has them"
+  lean: as on the board
+- n: 10
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T12:52:02Z"
+  attempt: 1
+  claim: |-
+    a problem, a failing check, a drifted Config or a failed doctor needs a look and has no button that settles it, and an installation other than the scope can hold an operation
+  evidence: internal/ui/tty/palette.go
+  action: departed
+  proposal: |-
+    ASSUMED: 'Needs you' among the commands has what a command settles, and no row for a problem, a check, Config or Doctor, which the Overview has. With every installation chosen an operation held in one is 'Open <installation>' with what is held beside it, and the rows of the installations are not folded by command.
+  options:
+  - |-
+    a row for each that opens it in the Overview: the list grows with what is already on the first screen
+  lean: what a command settles
+- n: 11
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T12:52:02Z"
+  attempt: 1
+  claim: |-
+    with no release installed, 'Install a release' and 'Restore the data' are only copied, and are the two things to do
+  evidence: internal/ui/tty/palette.go
+  action: departed
+  proposal: |-
+    ASSUMED: with no release installed, 'Install a release' and 'Restore the data' are rows of their own, not under 'Stop, start ...'. The detail of a row that opens says how many targets it has, names them or the newest backup, and what comes next.
+  options:
+  - "under 'Stop, start ...' with the others that are copied"
+  lean: rows of their own
+- n: 12
+  decision: 11
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T12:52:02Z"
+  attempt: 1
+  claim: |-
+    in the order of the groups, 'ser' found 'Restart every service' before Services
+  evidence: internal/ui/tty/palette.go
+  action: departed
+  proposal: |-
+    ASSUMED: what begins with the words typed stands before what has them inside, a command before a place.
+  options:
+  - the order of the groups alone
+  lean: what begins with them first
+- n: 13
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T12:52:02Z"
+  attempt: 1
+  claim: |-
+    a button with no key, as a theme's or 'Read in full', has nothing to list among the keys
+  evidence: internal/ui/tty/help.go
+  action: departed
+  proposal: |-
+    ASSUMED: the keys list the row's buttons that have a key; where none has, the group is not drawn. With every installation chosen the second group is 'In all installations'.
+  options:
+  - "every button, those with no key as 'enter'"
+  lean: those with a key
+- n: 14
+  at: "2026-12-24T12:52:02Z"
+  review: |-
+    21 findings: 6 fixed (3 held operations of other installations, 5 and 6 the marks of steps, 7 and 8 the docs, and the test for morzer's group), 8 already logged (10, 11, 12, 13, 14, 15, 18, 21), 7 logged since (1, 2, 4, 9, 16, 17, 19 and 20 in p2#9 to p2#13 and p0#2)

@@ -35,6 +35,6 @@
                            │  ○  a service stopped, or ended
                            │  ·  off, or not started
                            │  ?  not read yet
-                           │  ↺  a step put back
+                           │  ↺ »  a step put back, or skipped
                            │
                            │  ↑↓ scroll   esc back
