@@ -607,15 +607,12 @@ func (m *consoleModel) move(step int) tea.Cmd {
 	if step < 0 {
 		way = -1
 	}
-	for i > 0 && i < len(rows)-1 && rows[i].blank {
-		i += way
-	}
-	for i > 0 && rows[i].blank || i == 0 && len(rows) > 1 && rows[i].blank {
-		// Past the end: a group's name stands first, and is no row.
-		if way = 1; i > 0 {
-			way = -1
+	// Over the names of groups, and back from the end where one stands there.
+	for _, way := range []int{way, -way} {
+		for i >= 0 && i < len(rows) && rows[i].blank {
+			i += way
 		}
-		i += way
+		i = max(0, min(len(rows)-1, i))
 	}
 	return m.putCursor(id, rows, i, -1)
 }

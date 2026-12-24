@@ -1,0 +1,23 @@
+# telltale: the log of spec 0087 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 87
+phase: 0
+entries:
+- n: 1
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T12:34:24Z"
+  attempt: 1
+  claim: |-
+    on a terminal 16 rows tall the detail under the list has 6 rows, and a row for its state leaves none to read under the buttons
+  evidence: internal/ui/tty/columns.go
+  action: departed
+  proposal: |-
+    ASSUMED: a detail of fewer than 7 rows has no row for its state: the state is the first line of its text, under the buttons. Refines row 6.
+  options:
+  - |-
+    the state's row at every height: a long error is one cut line and 'N more lines'
+  lean: none under 7 rows

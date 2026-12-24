@@ -202,7 +202,28 @@ func (m *consoleModel) barLine(width int) string {
 	case scene.asks() && m.layout().list.w == 0:
 		name = p.Bold(map[sceneKind]string{sceneReview: "Review", sceneField: "Restore", sceneQuit: "Quit"}[scene])
 	}
+	if strings.Contains(name, caret) && ui.Width(left+" "+name) >= width {
+		// What is typed goes before the installation's name.
+		left = "  " + p.Brand() + "  "
+	}
 	return m.sides(left+" "+name, right, width)
+}
+
+// typedTail is text typed into the first row as it is drawn there: its end, where it is
+// longer than half the list or, beside the brand, a third of the bar, so the cursor
+// after it is always on the screen.
+func (m *consoleModel) typedTail(text string) string {
+	text = clean(text)
+	lay := m.layout()
+	room := lay.list.w / 2
+	if lay.bar.w > 0 {
+		room = lay.bar.w / 3
+	}
+	if over := ui.Width(text) - room; over > 0 {
+		more := m.g().more
+		return more + ansi.TruncateLeft(text, over+ui.Width(more), "")
+	}
+	return text
 }
 
 // titleLeft is what the list is: the filter, the : bar or a search being typed,
@@ -214,7 +235,7 @@ func (m *consoleModel) titleLeft() string {
 		if text != "" {
 			empty = ""
 		}
-		return p.Accent("/ ") + p.Text(clean(text)) + caret + p.Secondary(empty)
+		return p.Accent("/ ") + p.Text(m.typedTail(text)) + caret + p.Secondary(empty)
 	}
 	switch m.scene() {
 	case sceneCommands:
@@ -236,12 +257,10 @@ func (m *consoleModel) titleLeft() string {
 		return p.Bold(actionTitle(clean(m.run.action.Label)))
 	}
 	switch n.input {
-	case inputFilter:
-		return p.Accent("/ ") + p.Text(clean(n.typed)) + caret
-	case inputSearch:
-		return p.Accent("/ ") + p.Text(clean(n.typed)) + caret
+	case inputFilter, inputSearch:
+		return typed(n.typed, "")
 	case inputJump:
-		out := p.Accent(": ") + p.Text(clean(n.typed)) + caret
+		out := p.Accent(": ") + p.Text(m.typedTail(n.typed)) + caret
 		if n.jumpMiss != "" {
 			return out + p.Warn("  "+clean(n.jumpMiss))
 		}
@@ -449,15 +468,18 @@ func (m *consoleModel) asked() bool {
 }
 
 // detailParts are the detail's title, what is at its right, the one line of its
-// state, and the text under them. A state too long for its line is in the text too.
+// state, and the text under them. A state too long for its line is in the text too, and
+// one with no line of its own is there alone.
 func (m *consoleModel) detailParts(width int) (title, right, state string, text []string) {
 	title, right, lines := m.detail(width)
 	if len(lines) == 0 || m.asked() {
 		return title, right, "", wrapped(lines, width)
 	}
-	state = ui.Truncate(lines[0], width, m.g().more)
-	if first := wrapped(lines[:1], width); len(first) == 1 {
-		lines = lines[1:]
+	if h := m.layout().detail.h; h == 0 || h >= stateH {
+		state = ui.Truncate(lines[0], width, m.g().more)
+		if first := wrapped(lines[:1], width); len(first) == 1 {
+			lines = lines[1:]
+		}
 	}
 	for len(lines) > 0 && strings.TrimSpace(stripped(lines[0])) == "" {
 		lines = lines[1:]
@@ -468,6 +490,10 @@ func (m *consoleModel) detailParts(width int) (title, right, state string, text 
 // tightH is the height under which a detail gives up the blank rows around its
 // buttons.
 const tightH = 12
+
+// stateH is the height from which a detail has a row of its own for its state: below it
+// that would leave none to read under the buttons.
+const stateH = 7
 
 // drawDetail is the detail in r: its title and its state, its buttons, always on the
 // same rows, then as much of its text as fits, from where it is scrolled to (spec
@@ -507,6 +533,8 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 		room--
 		text = nil
 	case strip || asked:
+		lines = append(lines, m.sides("  "+p.Bold(title), right, r.w))
+	case r.h < stateH:
 		lines = append(lines, m.sides("  "+p.Bold(title), right, r.w))
 	default:
 		lines = append(lines, m.sides("  "+p.Bold(title), right, r.w), "  "+state)
