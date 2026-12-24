@@ -201,7 +201,7 @@ func TestSetupOpensOnTheInstallationItMade(t *testing.T) {
 	cmd := press(m, "ctrl+p")
 	land(m, cmd)
 	typed(m, "set up")
-	assert.Contains(t, shown(m), "Set up another installation")
+	assert.Regexp(t, `Set up another +an installation`, shown(m))
 	send(m, enter)
 	require.Equal(t, viewSetup, m.nav.view)
 	assert.Contains(t, columnText(m, paneRail), "▌ + Set up another", "the places are on the setup")

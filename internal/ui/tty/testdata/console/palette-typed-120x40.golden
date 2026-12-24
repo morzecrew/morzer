@@ -1,0 +1,40 @@
+                           │
+                           │  / res                                                                            8 found
+                           │
+                           │›    Restart web              demo
+                           │     Restart worker           demo
+                           │     Restore today 09:31      12 MiB
+                           │     Restore yesterday 09:31  11 MiB
+                           │     Restore Dec 1 09:31      10 MiB
+                           │     Restore ...              2 more
+                           │     Restart every service    copied, not run
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Restart web
+                           │  Re-creates web
+                           │
+                           │  You see the plan before anything runs.
+                           │
+                           │  $ morzer --product=demo restart -- web
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ↑↓ row   enter review it   esc back   tab copy the command

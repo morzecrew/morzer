@@ -131,7 +131,7 @@ func TestMorzersPlaceSwitchesTheThemeAtOnceAndKeepsIt(t *testing.T) {
 	})
 	m.key("ctrl+p")
 	for _, r := range m.paletteRows() {
-		assert.NotContains(t, r.label, "theme")
+		assert.NotContains(t, r.name, "heme")
 	}
 	m.key("esc")
 
@@ -297,7 +297,7 @@ func TestThePaletteOpensOnTheFirstCommand(t *testing.T) {
 	press(m, "ctrl+p")
 	rows := m.paletteShown()
 	require.Less(t, m.acting.cursor, len(rows))
-	assert.Equal(t, "backup", rows[m.acting.cursor].label)
+	assert.Equal(t, "Back up now", rows[m.acting.cursor].name)
 }
 
 // Bubble Tea upgrades only on a bare RGB or Tc; a terminal that answers RGB

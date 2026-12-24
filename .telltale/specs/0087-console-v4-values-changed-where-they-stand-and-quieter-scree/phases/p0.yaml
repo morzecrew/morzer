@@ -21,3 +21,33 @@ entries:
   - |-
     the state's row at every height: a long error is one cut line and 'N more lines'
   lean: none under 7 rows
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-24T12:52:02Z"
+  attempt: 1
+  claim: a long text typed put the cursor past the last column (#918)
+  evidence: internal/ui/tty/columns.go
+  action: decided
+  proposal: |-
+    ASSUMED: text typed in the first row is drawn from its end once it is longer than half the list, or a third of the bar where the places are not drawn, where it goes before the installation's name; the cursor after it is always on the screen.
+  options:
+  - "scroll by the cell as a field does: the same, with more to keep"
+  lean: from its end
+- n: 3
+  decision: 9
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T20:09:29Z"
+  attempt: 1
+  claim: |-
+    a read that lands while the commands are open moves their rows, and the cursor stayed on the same line, on another command (#919)
+  evidence: internal/ui/tty/palette.go
+  action: departed
+  proposal: |-
+    ASSUMED: the commands' cursor stays on the row chosen wherever a read moves it, or, where no row opens its command any more, on the first of that command's rows. Where what was chosen is offered no more nothing is lit, the detail says so, and Enter does nothing until another is chosen.
+  options:
+  - |-
+    the cursor on the same line: Enter reviews another command, or another installation's
+  lean: on the row

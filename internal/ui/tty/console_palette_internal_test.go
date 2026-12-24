@@ -35,7 +35,7 @@ func TestACopyOnlyRowIsCopiedNeverRun(t *testing.T) {
 	view := shown(m)
 	assert.Contains(t, view, "$ morzer --product=demo stop")
 	assert.Contains(t, view, "not run from the console")
-	assert.Contains(t, m.hints(), "enter copy the command")
+	assert.Contains(t, m.hints(), "enter copy it")
 
 	for _, k := range []string{"enter", "tab"} {
 		cmd := press(m, k)
@@ -59,8 +59,8 @@ func TestThePaletteHoldsTheViewsWhenTheConsoleOnlyObserves(t *testing.T) {
 		m.key(string(r))
 	}
 	view := shown(m)
-	assert.Contains(t, view, "│  Go to ", "under its group, which the filter matches too")
-	assert.Regexp(t, `›    Backups +4`, view, "with its number key")
+	assert.Contains(t, view, "1 found")
+	assert.Regexp(t, `›    Backups +a place +4`, view, "with its number key")
 	m.key("enter")
 	assert.Nil(t, m.acting)
 	assert.Equal(t, viewBackups, m.nav.view)
@@ -160,8 +160,11 @@ func TestRRestartsTheServiceUnderTheCursorThroughItsReview(t *testing.T) {
 	assert.Contains(t, previewText(m), "Restart down for about 12 s", "what it cost the last time")
 	assert.Contains(t, buttonsOf(m), "Restart  R")
 	m.nav.help = true
-	assert.Contains(t, shown(m), "restart web · ~12 s down")
+	assert.Regexp(t, `\[R\] Restart\b`, shown(m), "by its button's own label")
 	m.nav.help = false
+	press(m, "ctrl+p")
+	assert.Regexp(t, `Restart web +~12 s down +R`, shown(m), "what it costs beside it")
+	press(m, "esc")
 
 	if next := press(m, "R"); next != nil {
 		m.Update(next())
@@ -213,8 +216,8 @@ func TestTheReviewDrawsThePlanAndWhenItHurts(t *testing.T) {
 	press(m, "esc")
 	assert.Equal(t, sceneReview, m.scene(), "esc is back at the review")
 	press(m, "esc")
-	press(m, "?")
-	assert.Contains(t, shown(m), "restart web · ~9 s down", "the downtime is the step that re-created it")
+	press(m, "ctrl+p")
+	assert.Regexp(t, `Restart web +~9 s down`, shown(m), "the downtime is the step that re-created it")
 }
 
 // p3#4: a step the bar cannot place leaves no bar rather than a guess.
@@ -418,15 +421,18 @@ func TestALongPaletteKeepsTheSelectedCommandInView(t *testing.T) {
 			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 			press(m, "ctrl+p")
 			assert.Contains(t, shown(m), "$ morzer --product=demo backup", "the selected command, whole")
-			for range 10 {
+			press(m, "down")
+			press(m, "enter")
+			for range 9 {
 				press(m, "down")
 			}
 			view := shown(m)
-			assert.Contains(t, view, "type a command")
+			assert.Contains(t, view, "Restart   / type a service")
 			assert.Contains(t, view, "$ morzer --product=demo restart -- svc09")
 			assert.Contains(t, view, "Re-creates svc09")
-			assert.Contains(t, view, "›    Restart svc09")
+			assert.Contains(t, view, "›    svc09")
 			assertFits(t, m)
+			press(m, "esc")
 			press(m, "esc")
 		})
 	}
@@ -460,7 +466,7 @@ func TestALongDescriptionIsWhole(t *testing.T) {
 	m := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup, every}})
 	m.Update(tea.WindowSizeMsg{Width: 170, Height: 27})
 	press(m, "ctrl+p")
-	press(m, "down")
+	presses(m, "e", "v", "e", "r", "y")
 	view := shown(m)
 	assert.Contains(t, view, "Restart every service", "the selected row")
 	for _, part := range []string{"svc000000001", "every one is down", "$ morzer --product=demo restart", "enter copies it"} {

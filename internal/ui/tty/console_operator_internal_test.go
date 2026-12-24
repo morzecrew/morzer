@@ -346,9 +346,9 @@ func TestCommandsThatLandMoveNothing(t *testing.T) {
 
 	cmd = hit(m, "ctrl+p")
 	hit(m, "down")
-	was := m.paletteShown()[m.acting.cursor].label
+	was := m.paletteShown()[m.acting.cursor].name
 	drain(m, cmd)
-	assert.Equal(t, was, m.paletteShown()[m.acting.cursor].label)
+	assert.Equal(t, was, m.paletteShown()[m.acting.cursor].name)
 	hit(m, "esc")
 	drain(m, hit(m, "ctrl+p"))
 	assert.Zero(t, m.acting.cursor, "one not moved is on the first command")
@@ -393,7 +393,7 @@ func TestALogOverTheSetupGoesBackToItsQuestion(t *testing.T) {
 	require.True(t, m.typing())
 	read := func() {
 		send(m, tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl})
-		typed(m, "read the logs")
+		typed(m, "read logs")
 		send(m, enter)
 		require.Equal(t, sceneLog, m.scene())
 	}

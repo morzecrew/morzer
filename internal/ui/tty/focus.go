@@ -165,8 +165,7 @@ type keyMap struct {
 	move, page, half, ends, focus, open, back, scroll, tabs binding
 	filter, next, sort, views, help, quit                   binding
 	refresh, logs, doctor, palette, jump, restart           binding
-	update, backup, rollback, copy, fleet                   binding
-	check, restore, verify, openIt                          binding
+	copy                                                    binding
 
 	// One direction each: what a key is matched against. Each pair above,
 	// which the help and the hints name, is the union of two of these.
@@ -243,32 +242,9 @@ func (m *consoleModel) keys() keyMap {
 	km.doctor = help(newBinding("d"), "d", "run doctor", "")
 	km.palette = help(newBinding("ctrl+p"), "ctrl+p", "commands", "ctrl+p")
 	km.jump = help(newBinding(":"), ":", "go somewhere by name", "")
-	km.update = help(newBinding("u"), "u", "update, or roll back", "")
-	km.backup = help(newBinding("b"), "b", "back up now", "")
-	km.check = help(newBinding("c"), "c", "check for updates", "")
-	km.restore = help(newBinding("e"), "e", "restore the backup", "")
-	km.verify = help(newBinding("v"), "v", "verify the backup", "")
-	km.rollback = help(newBinding("z"), "z", "roll back", "")
 	km.copy = help(newBinding("y"), "y", "copy", "")
-	km.fleet = help(newBinding("f"), "f", "read the fleet's rows", "")
-	km.openIt = help(newBinding("o"), "o", "open the installation", "")
-	what := "restart the service"
-	if svc := m.cursorServiceName(); svc != "" {
-		what = "restart " + svc
-		product := m.selected
-		if row, ok := m.currentRow(int(viewServices)); ok && product == "" {
-			product = row.product
-		}
-		if d, ok := m.lastRestart(product, svc); ok {
-			what += " " + m.g().dot + " " + about(d) + " down"
-		}
-	}
-	km.restart = help(newBinding("R"), "R", what, "")
-	if m.act.Offer == nil {
-		for _, b := range []*binding{&km.restart, &km.update, &km.backup, &km.rollback, &km.check, &km.restore, &km.verify} {
-			b.SetEnabled(false)
-		}
-	}
+	km.restart = help(newBinding("R"), "R", "restart the service", "")
+	km.restart.SetEnabled(m.act.Offer != nil)
 	return km
 }
 
@@ -933,7 +909,7 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 			return nil
 		}
 		if _, rowAt := m.paletteDrawn(lay.list); at.Y-lay.list.y < len(rowAt) && rowAt[at.Y-lay.list.y] >= 0 {
-			m.acting.cursor = rowAt[at.Y-lay.list.y]
+			m.acting.cursor, m.acting.gone = rowAt[at.Y-lay.list.y], false
 			return m.paletteKey("enter")
 		}
 		return nil
@@ -1044,7 +1020,7 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 			m.scrollPreview(step)
 			return
 		}
-		m.acting.cursor, m.acting.text = max(0, min(len(m.paletteShown())-1, m.acting.cursor+step/3)), 0
+		m.acting.cursor, m.acting.text, m.acting.gone = max(0, min(len(m.paletteShown())-1, m.acting.cursor+step/3)), 0, false
 		return
 	case sceneKeys:
 		m.nav.helpAt += step

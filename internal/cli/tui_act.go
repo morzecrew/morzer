@@ -483,7 +483,7 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 		}
 		add("restore "+b.ID, "restore", "--backup="+b.ID, "--force")
 		r := &out[len(out)-1]
-		r.Backup, r.Confirm = b.ID, status.InstallationID
+		r.Backup, r.Of, r.Confirm = b.ID, b, status.InstallationID
 		r.Does = "restores " + b.ID + " over the installation; what was written since is gone"
 		// The id is the operator's to type (RFC 0073 decision 43).
 		r.Line += " --confirm=<installation id>"

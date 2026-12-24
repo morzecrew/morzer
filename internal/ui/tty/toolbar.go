@@ -45,7 +45,7 @@ func (m *consoleModel) buttons() []button {
 		return m.fieldButtons()
 	case sceneQuit:
 		return m.quitButtons()
-	case sceneCommands:
+	case sceneCommands, sceneKeys:
 		return nil
 	}
 	return m.placeButtons()

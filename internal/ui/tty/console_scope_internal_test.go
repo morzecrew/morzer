@@ -206,15 +206,15 @@ func TestThePaletteIsGroupedAndTheAKeyIsGone(t *testing.T) {
 	var groups []string
 	for i, line := range drawn {
 		if rowAt[i] < 0 {
-			if g := strings.TrimSpace(stripped(line)); g == "demo" || g == "Go to" {
+			if g := strings.TrimSpace(stripped(line)); g == "demo" || g == "morzer" || g == "Go to" {
 				groups = append(groups, g)
 			}
 		}
 	}
-	assert.Equal(t, []string{"demo", "Go to"}, groups)
+	assert.Equal(t, []string{"demo", "morzer"}, groups, "the places are found by typing")
 	rows := m.paletteShown()
 	require.NotEmpty(t, rows)
-	assert.Equal(t, "backup", rows[0].label, "the scope's commands first")
+	assert.Equal(t, "Back up now", rows[0].name, "the scope's commands first")
 	assert.Equal(t, "b", rows[0].key, "with the key of the button that reviews it")
 }
 
@@ -271,7 +271,7 @@ func TestAColumnOutOfReachIsBars(t *testing.T) {
 	}{
 		"a place":      {func(*consoleModel) {}, true, true, true},
 		"the commands": {func(m *consoleModel) { drain(m, m.key("ctrl+p")) }, false, true, true},
-		"the keys":     {func(m *consoleModel) { m.key("?") }, false, true, false},
+		"the keys":     {func(m *consoleModel) { m.key("?") }, false, true, true},
 		"a review":     {func(m *consoleModel) { drain(m, m.key("b")) }, false, true, true},
 		"a restore's field": {func(m *consoleModel) {
 			m.acting = &acting{product: "demo", stage: actTyping, stop: func() {}, actions: []ConsoleAction{restoreAct}, review: ConsoleReview{Action: restoreAct}}
@@ -324,20 +324,20 @@ func TestThePlacesOpenWithTheBrandAndTheHost(t *testing.T) {
 	assert.Empty(t, strings.TrimSpace(places[len(places)-1]), "level with the keys")
 }
 
-// Row 25: the keys in their groups.
+// Spec 0087 row 13: the keys in their groups, in two columns where both fit.
 func TestTheKeysAreInTheirGroups(t *testing.T) {
-	m := newTestConsole(t, 180, 60, nil)
-	listed(m, entries("alpha", "beta"), nil)
+	m := overviewWith(t, &fakeAct{actions: []ConsoleAction{backup}}, demoStatus())
+	press(m, "?")
 	var names []string
-	for _, g := range m.helpGroups() {
+	groups, _ := m.helpGroups()
+	for _, g := range groups {
 		names = append(names, g.name)
 	}
-	assert.Equal(t, []string{"Move", "Do", "Read", "Anywhere"}, names)
-	press(m, "?")
-	for _, size := range [][3]int{{180, 44, 2}, {120, 40, 2}, {80, 24, 2}, {64, 24, 1}} {
+	assert.Equal(t, []string{"On this row", "In demo", "Moving", "Anywhere"}, names)
+	for _, size := range [][3]int{{180, 44, 2}, {120, 40, 2}, {80, 24, 2}, {64, 24, 2}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-			assert.Equal(t, size[2] == 2, regexp.MustCompile(`Move +[A-Z]`).MatchString(shown(m)), "%s", shown(m))
+			assert.Equal(t, size[2] == 2, regexp.MustCompile(`On this row .*(Moving|Anywhere)`).MatchString(shown(m)), "%s", shown(m))
 			assertFits(t, m)
 		})
 	}
@@ -445,7 +445,7 @@ func TestTheMouseChoosesPressesAndRunsInTheProgram(t *testing.T) {
 	_, rowAt := twin.paletteDrawn(box)
 	restart := -1
 	for y, row := range rowAt {
-		if row >= 0 && twin.paletteShown()[row].label == "restart web" {
+		if row >= 0 && twin.paletteShown()[row].name == "Restart web" {
 			restart = y
 		}
 	}
@@ -667,7 +667,7 @@ func TestAPaletteReadOverTheSetup(t *testing.T) {
 		assert.Equal(t, viewSetup, m.nav.view, "and back")
 	})
 	t.Run("read the logs", func(t *testing.T) {
-		m := over(t, "read the logs")
+		m := over(t, "read logs")
 		assert.Contains(t, shown(m), "Every service's log")
 		press(m, "esc")
 		assert.Equal(t, viewSetup, m.nav.view)
@@ -699,11 +699,11 @@ func TestTheHelpNamesTheScopesTabKeys(t *testing.T) {
 	m := newTestConsole(t, 180, 44, nil)
 	listed(m, entries("alpha", "beta"), nil)
 	press(m, "?")
-	assert.Contains(t, shown(m), "1 to 5")
+	assert.Regexp(t, `\[1-5\] Go to a place`, shown(m))
 	press(m, "esc")
 	m.goScope("alpha")
 	press(m, "?")
-	assert.Contains(t, shown(m), "1 to 6")
+	assert.Regexp(t, `\[1-6\] Go to a place`, shown(m))
 }
 
 // The costs the buttons, the palette and a review say come from the

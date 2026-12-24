@@ -357,3 +357,25 @@ entries:
   evidence: |-
     `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestTheSetupFormAsksForNoSecret"` 4 passed
   action: decided
+- n: 36
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T12:46:59Z"
+  attempt: 1
+  claim: |-
+    spec 0087 P2 groups the commands and lists a command's targets apart; what a row runs is the action the allowlist offered, started through the same review, and a verify only left the list. An action now carries the backup it is of, to be drawn; the argv is as it was
+  evidence: |-
+    `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver|TestARefusedOrVoidedReviewRunsNothing|TestAReviewThatFailedOffersNothingToRun|TestTheConsolesArgvComesFromTheAllowlistAlone|TestAnActionTheAllowlistDoesNotNameIsRefused|TestTheReviewIsTheCommandsOwnDryRun|TestSetupRunsOnlyInitAndImport|TestACopyOnlyRowIsCopiedNeverRun|TestACommandsTargetsAreASecondList"` 9 passed
+  action: decided
+- n: 37
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T12:46:59Z"
+  attempt: 1
+  claim: |-
+    spec 0087 P2 lists the secrets not set first among the commands, each still copied as 'secret set -- <name>' and run nowhere; the change adds no field but the filter over a command's targets
+  evidence: |-
+    `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestTheSetupFormAsksForNoSecret|TestWhatNeedsALookIsFirstAmongTheCommands"` 5 passed
+  action: decided

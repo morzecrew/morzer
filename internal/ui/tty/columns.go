@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"fmt"
 	"image/color"
 	"slices"
 	"strings"
@@ -58,8 +59,16 @@ func (m *consoleModel) layout() layout {
 	area := rect{x, y, w, max(0, m.height-y-bottom)}
 	scene := m.scene()
 	switch focus := m.focused(); {
-	case scene == sceneLog, scene == sceneNone && m.empty(), scene == sceneKeys && !m.placesFit():
+	case scene == sceneLog, scene == sceneNone && m.empty():
 		l.list = area
+	case scene == sceneKeys:
+		// The symbols and the mouse in the detail, where it holds them whole.
+		l.list = area
+		if dw := max(detailMinW, w*45/100); m.width >= threeWide && len(m.symbolLines(dw-4))+4 <= area.h {
+			l.list.w, l.detail = w-dw, rect{x + w - dw, y, dw, area.h}
+		} else if h := len(m.symbolLines(w-4)) + 3; m.width < threeWide && m.placesFit() && h <= area.h*45/100 {
+			l.list.h, l.detail = area.h-h, rect{x, y + area.h - h, w, h}
+		}
 	case m.width >= threeWide:
 		dw := max(detailMinW, w*45/100)
 		l.list = rect{x, y, w - dw, area.h}
@@ -239,9 +248,12 @@ func (m *consoleModel) titleLeft() string {
 	}
 	switch m.scene() {
 	case sceneCommands:
-		return typed(m.acting.typed, "type a command")
+		if a := m.acting; a.command != "" {
+			return p.Bold(a.command) + "   " + typed(a.typed, paletteCommands[a.command].field)
+		}
+		return typed(m.acting.typed, "type a command or a place")
 	case sceneKeys:
-		return p.Bold("Keys") + "   " + typed(n.typed, "type to find one")
+		return p.Bold(keysTitle) + "   " + typed(n.typed, "type what you want to do")
 	case sceneReview:
 		if a := m.acting; a.stage == actReview && !m.planned() {
 			return p.Bold("The dry run")
@@ -307,7 +319,12 @@ func (m *consoleModel) titleRight() string {
 			return p.Secondary("times from the last run")
 		}
 		return ""
-	case sceneCommands, sceneKeys:
+	case sceneCommands:
+		if _, n := m.paletteFound(); n > 0 && m.acting.typed != "" {
+			return p.Secondary(fmt.Sprintf("%d found", n))
+		}
+		return ""
+	case sceneKeys:
 		return ""
 	}
 	if m.nav.view == viewRun {
@@ -387,7 +404,8 @@ func (m *consoleModel) listColumn(r rect) []string {
 		return m.fit(m.logColumn(r), r.w, r.h)
 	case sceneKeys:
 		out := m.listTop(r)
-		for _, l := range scrolled(m.keyLines(r.w-4), &m.nav.helpAt, max(0, r.h-len(out))) {
+		height := max(0, r.h-len(out))
+		for _, l := range scrolled(m.keyLines(r.w-4, height), &m.nav.helpAt, height) {
 			out = append(out, "  "+l)
 		}
 		return m.fit(out, r.w, r.h)
@@ -461,10 +479,11 @@ func (m *consoleModel) detailText(width int) []string {
 }
 
 // asked says the detail is read from its first line: a question, or the setup's,
-// whose buttons stand under what it asks (spec 0087 row 7), or what a command does.
+// whose buttons stand under what it asks (spec 0087 row 7), what a command does, or
+// the symbols.
 func (m *consoleModel) asked() bool {
 	s := m.scene()
-	return s.asks() || s == sceneCommands || s == sceneNone && m.nav.view == viewSetup
+	return s.asks() || s == sceneCommands || s == sceneKeys || s == sceneNone && m.nav.view == viewSetup
 }
 
 // detailParts are the detail's title, what is at its right, the one line of its
@@ -650,11 +669,17 @@ func (m *consoleModel) needed(bs []button) []button {
 	if !ok || r.level > levelUpdate {
 		return bs
 	}
-	if i := slices.IndexFunc(bs, func(b button) bool { return b.want != nil }); i >= 0 {
+	if i := settles(bs); i >= 0 {
 		bs = slices.Clone(bs)
 		bs[i].needed = true
 	}
 	return bs
+}
+
+// settles is which of a row's buttons settles what it needs a look for: the first
+// that runs a command, or -1.
+func settles(bs []button) int {
+	return slices.IndexFunc(bs, func(b button) bool { return b.want != nil })
 }
 
 // buttonGrid is buttons as wide as the widest of them, two cells apart, as many

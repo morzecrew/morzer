@@ -269,7 +269,7 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		drain(m, m.openAct())
 		require.NotEmpty(t, m.paletteRows())
 		for _, r := range m.paletteRows() {
-			assert.NotContains(t, r.label, "update morzer", "the palette: nothing to install")
+			assert.NotContains(t, r.name, "Update morzer", "the palette: nothing to install")
 		}
 		press(m, "esc")
 		assert.NotContains(t, shown(m), "is published", "nothing to install")
@@ -372,10 +372,10 @@ func TestANewerMorzerIsOnItsPlace(t *testing.T) {
 	var labels []string
 	for _, r := range m.paletteRows() {
 		if r.group == "morzer" {
-			labels = append(labels, r.label)
+			labels = append(labels, r.name)
 		}
 	}
-	assert.Equal(t, []string{"update morzer to 0.27.0", "check for a newer morzer"}, labels)
+	assert.Equal(t, []string{"Update morzer to 0.27.0", "Check for updates", "Settings"}, labels)
 }
 
 // Row 39: a dry run that needs root has sudo's credentials before it runs.
@@ -440,7 +440,7 @@ func TestMorzersUpdateFromOneInstallationIsNotItsOwn(t *testing.T) {
 	m := managerConsole(t, f, &fakeManager{consent: true, newer: "0.27.0"})
 	drain(m, m.choose("alpha"))
 	drain(m, m.openAct())
-	at := slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.label == "update morzer to 0.27.0" })
+	at := slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.name == "Update morzer to 0.27.0" })
 	require.GreaterOrEqual(t, at, 0)
 	m.acting.cursor = at
 	press(m, "enter")

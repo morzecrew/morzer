@@ -707,6 +707,13 @@ func (m *consoleModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg, tea.MouseClickMsg:
 		return m.take(msg)
 	}
+	switch msg.(type) {
+	case tea.MouseWheelMsg, tea.PasteMsg:
+		// The operator's own: it moves the commands' cursor.
+	default:
+		a, on := m.underCursor()
+		defer func() { m.holdCursor(a, on) }()
+	}
 	if m.nav.focus != panePreview {
 		return m.take(msg)
 	}

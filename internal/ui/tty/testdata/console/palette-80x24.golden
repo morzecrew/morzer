@@ -1,24 +1,24 @@
-  ▬ ▬ morzer   demo › / type a command                                  0.26.0
+  ▬ ▬ morzer   demo › / type a command or a place                       0.26.0
 
+  Needs you
+›    Restart worker
   demo
-›    Back up
+     Back up now
+     Update to 1.3.0
+     Restart ...           2 services
+     Roll back ...         2 releases
+     Restore ...           5 backups
+     Check for updates
      Run doctor                                                              d
-     Read the logs                                                           l
-     Read the fleet's rows
-
-  Go to
-     All installations                                                     esc
-     Overview                                                                1
-     Services                                                                2
-     Releases                                                                3
-     Backups                                                                 4
-     Activity                                                                5
-     Fleet                                                                   6
+     Read logs                                                               l
+     Read fleet rows
+     Stop, start ...       copied, not run
+  morzer
 ────────────────────────────────────────────────────────────────────────────────
-  Back up
+  Restart worker
+  Re-creates worker
   You see the plan before anything runs.
-  $ morzer --product=demo backup
+  $ morzer --product=demo restart -- worker
 
 
-
-  ↑↓ row   enter review it   tab copy the command   esc back
+  ↑↓ row   enter review it   esc back   tab copy the command

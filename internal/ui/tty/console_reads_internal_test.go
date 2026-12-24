@@ -209,7 +209,7 @@ func TestHelpFindsAKeyByItsOtherKeys(t *testing.T) {
 	for _, r := range "home" {
 		m.key(string(r))
 	}
-	assert.Contains(t, shown(m), "g G")
+	assert.Regexp(t, `\[g\] \[G\].* Move`, shown(m))
 	assert.NotContains(t, shown(m), "ctrl+p", "typing finds one")
 	m.key("esc")
 	assert.Equal(t, sceneNone, m.scene())

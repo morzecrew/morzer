@@ -1,40 +1,40 @@
                            │
-                           │  Keys   / type to find one
+                           │  Keys   / type what you want to do
                            │
-                           │  Move                                        Anywhere
-                           │  ← → tab       places, list, buttons         ctrl+p        commands
-                           │  ↑ ↓ j k       a row, in a list or of butt…  /             find
-                           │  enter         the buttons, or press         n N           next, previous match
-                           │  esc           back                          :             go somewhere by name
-                           │  1 to 6        a place                       s             change the order
-                           │  [ ]           Activity's filters            y             copy
-                           │  J K           scroll the detail             ?             these keys
-                           │  PgDn PgUp     a page                        q             quit
-                           │  ctrl+d ctrl+u half a page
-                           │  g G           top and bottom                Symbols
-                           │                                              ✓  +  healthy, done
-                           │  Do                                          ✗  x  failed
-                           │  u             update, or roll back          !  !  needs a look
-                           │  b             back up now                   ↑  ^  update ready
-                           │  z             roll back                     ⠹  |  running
-                           │  R             restart the service           ·  .  pending, stopped
-                           │  c             check for updates             »  -  skipped
-                           │  e             restore the backup            ↺  <  rolled back
+                           │           On this row                                   Moving
+                           │       [f] Read rows                             [←] [→] Between columns
+                           │
+                           │           In demo                               [↑] [↓] Between rows
+                           │       [d] Run doctor
+                           │                                                 [enter] Open, or press
+                           │       [l] Read logs
+                           │                                                   [esc] Back
+                           │       [s] Change the order
+                           │                                                         Anywhere
+                           │     [1-6] Go to a place                        [ctrl+p] Commands
+                           │
+                           │                                                     [/] Find in the list
+                           │
+                           │                                                     [r] Refresh
+                           │
+                           │                                                     [q] Quit
+                           │
+                           │  Also: j k g G ctrl+d ctrl+u PgDn PgUp move, J K scroll the detail, n N next and previous
+                           │  match, : goes somewhere by name, ? these keys.
+                           │
+                           │
+                           │
                            │────────────────────────────────────────────────────────────────────────────────────────────
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
-                           │
+                           │  Symbols
+                           │  ↑  something newer                            Mouse
+                           │  !  needs a look
+                           │  ✗  failed                                     Click a row or a button.
+                           │  ⠼  running now                                The wheel scrolls what is under it.
+                           │  ✓  fine, or done                              Hold shift to select text.
+                           │  ●  a service that is up
+                           │  ○  a service stopped, or ended
+                           │  ·  off, or not started
+                           │  ?  not read yet
+                           │  ↺ »  a step put back, or skipped
                            │
                            │  ↑↓ scroll   esc back
