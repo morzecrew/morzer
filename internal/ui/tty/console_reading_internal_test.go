@@ -173,9 +173,12 @@ func TestTheSetupsButtonsAreUnderItsField(t *testing.T) {
 	m := goldenBoards(t)["setup-typed"](t)
 	m.Update(tea.WindowSizeMsg{Width: 170, Height: 27})
 	require.True(t, m.typing())
-	d := m.drawDetail(m.layout().detail)
-	require.NotEmpty(t, d.spans)
-	assert.Greater(t, d.spans[0][0], m.View().Cursor.Y)
+	assert.Empty(t, m.drawDetail(m.layout().detail).spans, "and none are beside it")
+	b, top, ok := m.blockAt(m.layout().list)
+	require.True(t, ok)
+	require.NotEmpty(t, b.spans)
+	assert.Equal(t, top, m.View().Cursor.Y)
+	assert.Greater(t, top+b.spans[0][0], m.View().Cursor.Y)
 }
 
 // The button that settles what a row needs a look for is coloured while it is not lit,

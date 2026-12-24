@@ -421,6 +421,10 @@ func (m *consoleModel) reviewColumn(r rect) []string {
 	}
 	out := m.listTop(r)
 	var lines []string
+	if a.review.Passed && a.review.Action.Change != nil {
+		// A setting's dry run has no step to list (spec 0087 row 26).
+		return append(out, "  "+m.palette.Text("No service is touched."))
+	}
 	for _, l := range wrapped(strings.Split(strings.TrimRight(clean(a.review.Plan), "\n"), "\n"), r.w-4) {
 		lines = append(lines, "  "+m.palette.Text(l))
 	}

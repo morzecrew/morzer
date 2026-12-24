@@ -1,24 +1,24 @@
   ▬ ▬ morzer   Set up an installation                              8 of 8 left
 
-  How
   no installation on this machine yet
 
+▌    How
+▌                        `morzer init`, of a release
+▌
+▌                       [› A new installation      enter]
+▌                       [  Rebuild from an export       ]
+▌                       [  Rebuild from a backup        ]
+▌                       [  Join a fleet                 ]
+▌
+  ·  Release
+  ·  Name
+  ·  Profile
+     4 more
+────────────────────────────────────────────────────────────────────────────────
+  How
   Nothing is written until you have reviewed its dry run.
-
   A new installation
     `morzer init`, of a release
   Rebuild from an export
-    `installation import`, from the file `installation export` wrote
-  Rebuild from a backup
-    `installation import --from-backup`, from a backup that carries it
-  Join a fleet
-    `morzer init`, publishing its row to the fleet's repository
-
-  What it will run
-  built as you answer
-
-  [› A new installation      enter]  [  Rebuild from an export       ]
-
-  [  Rebuild from a backup        ]  [  Join a fleet                 ]
-
-  ↑↓ ← → button   enter press   esc back to the list   / find   ctrl+p commands
+  5 more lines
+  ↑↓ ← → button   enter press   J/K scroll   esc back to the list   / find

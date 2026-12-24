@@ -763,14 +763,14 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.typing() {
-			return m, m.setupType(msg)
+			return m, m.typeIn(msg)
 		}
 		return m, nil
 
 	case tea.KeyPressMsg:
 		defer m.heard()
 		if m.typing() {
-			return m, m.setupType(msg)
+			return m, m.typeIn(msg)
 		}
 		return m, m.key(msg.String())
 
@@ -918,7 +918,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 	default:
 		// The field's own: what ctrl+v read from the clipboard.
 		if m.typing() {
-			return m, m.setupType(msg)
+			return m, m.typeIn(msg)
 		}
 	}
 	return m, nil

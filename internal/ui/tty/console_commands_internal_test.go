@@ -483,3 +483,33 @@ func TestTwoColumnsWhereBothFit(t *testing.T) {
 		assert.LessOrEqual(t, ui.Width(l), 10)
 	}
 }
+
+// A command typed as it is run finds that command first, as the acceptance picks it.
+func TestACommandsOwnWordsFindItFirst(t *testing.T) {
+	acts := []ConsoleAction{backup}
+	add := func(label string, args ...string) {
+		acts = append(acts, ConsoleAction{Label: label, Args: args, Line: "morzer --product=demo " + label})
+	}
+	add("restart app", "restart", "--", "app")
+	acts[len(acts)-1].Service = "app"
+	add("restart db", "restart", "--", "db")
+	acts[len(acts)-1].Service = "db"
+	add("update to 1.3.1", "update", "--to=1.3.1")
+	add("rollback to 1.3.0", "rollback", "--to=1.3.0")
+	add("rollback to 1.2.0", "rollback", "--to=1.2.0")
+	add("restore bkp_1", "restore", "--backup=bkp_1", "--force")
+	acts[len(acts)-1].Backup, acts[len(acts)-1].Of, acts[len(acts)-1].Confirm = "bkp_1", ports.BackupRef{ID: "bkp_1", At: at(3600e9)}, "inst_demo"
+	acts = append(acts, ConsoleAction{Label: "restart every service", CopyOnly: true, Args: []string{"restart", "--", "app", "db"}, Line: "morzer restart -- app db"})
+	for typedWords, want := range map[string][]string{"backup": {"backup"}, "restart -- app": {"restart", "--", "app"},
+		"update --to=1.3.1": {"update", "--to=1.3.1"}, "rollback --to=1.3.0": {"rollback", "--to=1.3.0"}} {
+		t.Run(typedWords, func(t *testing.T) {
+			m := overviewWith(t, &fakeAct{actions: acts}, demoStatus())
+			drain(m, m.key("ctrl+p"))
+			typed(m, typedWords)
+			rows := m.paletteShown()
+			require.NotEmpty(t, rows)
+			require.Equal(t, paletteRun, rows[0].kind)
+			assert.True(t, slices.Equal(want, m.acting.actions[rows[0].action].Args), "%v", rows[0].name)
+		})
+	}
+}

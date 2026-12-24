@@ -127,6 +127,8 @@ type navigation struct {
 	sorts map[int]sortKind
 	// chip is Activity's filter chip, and configChip Config's.
 	chip, configChip int
+	// edit is the value of Config's opened in its row, if one is.
+	edit *editing
 	// aside is the filter a row opened from All installations set aside,
 	// given back when All installations is chosen again.
 	aside map[int]string
@@ -251,6 +253,8 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		return m.logKey(k)
 	case scene == sceneKeys:
 		return m.helpKey(k)
+	case scene == sceneValue:
+		return m.valueKey(k)
 	case m.held() != nil:
 		return m.actKey(k)
 	}
@@ -276,6 +280,8 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		}
 	case matches(k, km.nextPane):
 		m.moveColumn(1)
+	case k == "shift+tab" && m.typing():
+		return m.questionBefore()
 	case matches(k, km.prevPane):
 		m.moveColumn(-1)
 	case matches(k, km.up), matches(k, km.down):
@@ -401,7 +407,7 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 
 // setView shows v, its list focused.
 func (m *consoleModel) setView(v viewKind) {
-	m.nav.view, m.nav.focus, m.nav.preview, m.nav.button, m.nav.log = v, paneTable, 0, 0, nil
+	m.nav.view, m.nav.focus, m.nav.preview, m.nav.button, m.nav.log, m.nav.edit = v, paneTable, 0, 0, nil, nil
 	// What was typed there, and what the last thing pressed did, are not its.
 	m.nav.input, m.nav.typed, m.outcome = inputNone, "", ""
 }
@@ -533,7 +539,7 @@ func (m *consoleModel) paneRows(p paneKind) int {
 		if titled(cols) {
 			height--
 		}
-		return rowsShown(len(m.listRows(m.listID())), height)
+		return rowsShown(len(m.drawnRows(m.listID())), height)
 	}
 	return max(1, m.height/2)
 }
@@ -618,13 +624,16 @@ func keepOnScreen(offset, i, rows int) int {
 }
 
 // rowOnScreen is keepOnScreen for a list's row, with the name of its group over it
-// where the row is the group's first.
+// where the row is the group's first, and all of its block where it is open.
 func rowOnScreen(offset int, rows []row, i, visible int) int {
-	first := i
+	first, last := i, i
 	for first > 0 && rows[first-1].blank {
 		first--
 	}
-	return keepOnScreen(keepOnScreen(offset, first, visible), i, visible)
+	for last+1 < len(rows) && rows[last+1].line > 1 {
+		last++
+	}
+	return keepOnScreen(keepOnScreen(keepOnScreen(offset, first, visible), last, visible), i, visible)
 }
 
 func (m *consoleModel) scrollPreview(step int) {
@@ -653,6 +662,9 @@ func (m *consoleModel) enter() tea.Cmd {
 	}
 	if m.litButton() == 0 {
 		return m.buttons()[0].press()
+	}
+	if v, ok := m.chosenValue(); ok && m.canChange(v) {
+		return m.openValue(v)
 	}
 	m.enterDetail()
 	return nil
@@ -914,6 +926,9 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 		return m.detailClick(lay.detail, at.X, at.Y)
 	case sceneKeys:
 		return nil
+	case sceneValue:
+		cmd, _ := m.blockClick(lay.list, at.X, at.Y)
+		return cmd
 	case sceneLog:
 		if m.held() != nil || !lay.places.contains(at.X, at.Y) {
 			return nil
@@ -955,16 +970,25 @@ func (m *consoleModel) detailClick(r rect, x, y int) tea.Cmd {
 		return d.buttons[i].press()
 	}
 	if m.nav.view == viewSetup && m.scene() == sceneNone {
-		// On its field, or what it asks: the question is answered there.
+		// On what it asks: the question is answered in its row.
 		m.enterDetail()
 	}
 	return nil
 }
 
+// listFrom is the screen's row the list's first is drawn on.
+func (m *consoleModel) listFrom(r rect) int {
+	first := r.y + len(m.listTop(r))
+	if cols, _, _ := m.viewColumns(); titled(cols) {
+		first++
+	}
+	return first
+}
+
 // listClick chooses the row, or the chip, drawn at x, y.
 func (m *consoleModel) listClick(r rect, x, y int) tea.Cmd {
-	m.nav.focus = paneTable
 	if m.nav.view == viewRun {
+		m.nav.focus = paneTable
 		return nil
 	}
 	top := m.listTop(r)
@@ -975,13 +999,15 @@ func (m *consoleModel) listClick(r rect, x, y int) tea.Cmd {
 			}
 		}
 	}
-	cols, _, _ := m.viewColumns()
-	first := r.y + len(top)
-	if titled(cols) {
-		first++
+	if m.answering() {
+		if cmd, on := m.blockClick(r, x, y); on {
+			return cmd
+		}
 	}
+	m.nav.focus = paneTable
+	first := m.listFrom(r)
 	id := m.listID()
-	rows := m.listRows(id)
+	rows := m.drawnRows(id)
 	visible := m.paneRows(paneTable)
 	i := y - first
 	if i < 0 || i >= visible {
@@ -990,6 +1016,11 @@ func (m *consoleModel) listClick(r rect, x, y int) tea.Cmd {
 	// The list stays where it was drawn.
 	offset := m.drawnOffset(id, rows, visible)
 	if offset+i >= len(rows) {
+		return nil
+	}
+	if r := rows[offset+i]; m.nav.view == viewSetup && !r.blank {
+		// Its detail has nothing to press: the question is answered there.
+		m.toQuestion(r.key)
 		return nil
 	}
 	return m.putCursor(id, rows, offset+i, offset)
@@ -1031,7 +1062,7 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 			m.scrollPreview(step)
 		}
 		return
-	case sceneField, sceneQuit:
+	case sceneField, sceneQuit, sceneValue:
 		// Nothing under the question moves.
 		return
 	}
@@ -1046,7 +1077,7 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 		m.scrollRun(step)
 	case lay.list.contains(at.X, at.Y):
 		id := m.listID()
-		rows := m.listRows(id)
+		rows := m.drawnRows(id)
 		l := m.nav.list(id)
 		last := max(0, len(rows)-m.paneRows(paneTable))
 		l.offset, l.follow = max(0, min(last, m.drawnOffset(id, rows, m.paneRows(paneTable))+step)), false

@@ -152,9 +152,10 @@ func TestAValuesDetail(t *testing.T) {
 	assert.Equal(t, "Now — default Takes a whole number", on("retention.operations"))
 	assert.Contains(t, on("fleet.interval"), "Takes a duration, as 30m")
 	assert.Equal(t, "a size, as 512MB", configValue{typ: domain.ParamBytes}.takes())
-	assert.Contains(t, on("routing_rules"), "Now 7 lines set here Default — Takes text Restarts web when it changes 1 # home 2 192.168.0.0/16 direct")
+	assert.Contains(t, on("routing_rules"), "Now 7 lines set here Default — Takes text Restarts web when it changes "+
+		"It can have many lines: `morzer config edit routing_rules` changes it. 1 # home 2 192.168.0.0/16 direct")
 
-	assert.Equal(t, []string{"Copy value  y"}, buttonsOf(m))
+	assert.Equal(t, []string{"Reset to default  x", "Copy value  y"}, buttonsOf(m))
 	assert.Equal(t, tea.SetClipboard(m.configValues()[3].value)(), m.key("y")(), "as it is, not as it is drawn")
 	assert.Contains(t, shown(m), "copied the value of routing_rules")
 	on("motto")

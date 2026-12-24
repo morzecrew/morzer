@@ -1,0 +1,40 @@
+                           │
+                           │  Config   [All]  Set here   Parameters   Settings                                of 1.2.0
+                           │
+                           │  ✓  Files on disk         no drift  2 files and services
+                           │
+                           │     Release parameters
+                           │     exit_country          de                                                      default
+                           │▌    http_port            [80801                                             ]    now 8080
+                           │▌                          a port, 1 to 65535
+                           │▌
+                           │▌                         [› Review  enter]  [  Cancel    esc]
+                           │▌
+                           │     motto                 —                                                       not set
+                           │     routing_rules         # home ...  7 lines                                    set here
+                           │     tracing               off                                                     default
+                           │
+                           │     Installation
+                           │     installation.profile  small                                                  set here
+                           │
+                           │     Updates
+                           │     retention.releases    3                                                       default
+                           │     8 more
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  http_port
+                           │  The port the web server answers on
+                           │
+                           │  Now       8080  set here
+                           │  Default   80
+                           │  Takes     a port, 1 to 65535
+                           │  Restarts  web  when it changes
+                           │
+                           │  Nothing changes until you have seen the plan.
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  enter review it   tab button   esc cancel

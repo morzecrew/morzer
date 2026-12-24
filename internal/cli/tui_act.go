@@ -39,7 +39,9 @@ import (
 // setup's init and installation import (spec 0083 row 11, tui_setup.go).
 // Spec 0085 row 32 adds update --check, update --stage, backup verify and
 // restore of a listed backup, and rows 32 and 34 self-update to the release
-// a check found (managerActions). Removal, secrets and sync are not on it.
+// a check found (managerActions). Spec 0087 row 24 adds config set and unset of one
+// parameter the release declares, or one setting (configAction). Removal, secrets and
+// sync are not on it.
 
 // consolePlanLimit bounds the dry run's output the console keeps.
 const consolePlanLimit = 64 << 10
@@ -389,12 +391,71 @@ func needsSudo(paths domain.Paths) bool {
 // offered is offer for one action: it is run only if the allowlist, read
 // again, still names it, and it runs as that reading has it.
 func (c *consoleScopes) offered(ctx context.Context, product string, scope []string, action tty.ConsoleAction) (ops.Status, tty.ConsoleAction, error) {
+	if action.Change != nil {
+		return c.configAction(ctx, product, scope, *action.Change)
+	}
 	status, actions, err := c.offer(ctx, product, scope, action.Backup != "")
 	if err != nil {
 		return ops.Status{}, tty.ConsoleAction{}, err
 	}
 	offered, err := offeredAction(actions, product, action)
 	return status, offered, err
+}
+
+// configAction is `config set` or `config unset` of one value, made from what the
+// installation declares now: no name of its own, no value of many lines, which an editor
+// changes, and none that decides whom this machine trusts (spec 0087 rows 24, 25, 27).
+func (c *consoleScopes) configAction(ctx context.Context, product string, scope []string, change tty.ConfigChange) (ops.Status, tty.ConsoleAction, error) {
+	refuse := func(why string) (ops.Status, tty.ConsoleAction, error) {
+		return ops.Status{}, tty.ConsoleAction{}, fmt.Errorf("not run: %s %s", change.Name, why)
+	}
+	s, err := c.scope(ctx, product, false)
+	if err != nil {
+		return ops.Status{}, tty.ConsoleAction{}, err
+	}
+	status, err := ops.GetStatus(ctx, s.deps)
+	if err != nil {
+		return ops.Status{}, tty.ConsoleAction{}, err
+	}
+	does := "records it; no service is touched"
+	if ops.IsSettingName(change.Name) {
+		e, err := ops.GetSetting(ctx, s.deps, change.Name)
+		switch {
+		case err != nil:
+			return ops.Status{}, tty.ConsoleAction{}, err
+		case e.Trust:
+			return refuse("decides whom this machine trusts, so it is set in a shell")
+		}
+		change.Old, change.Type, change.Services = e.Value, e.Type, nil
+		switch change.Name {
+		case "installation.domains":
+			does = "records it and re-creates every running service"
+		case "installation.profile":
+			does = "records it and applies the release under it"
+		}
+	} else {
+		e, err := ops.ConfigGet(ctx, s.deps, change.Name)
+		switch {
+		case err != nil:
+			return ops.Status{}, tty.ConsoleAction{}, err
+		case e.Type == domain.ParamText && !change.Unset, strings.Contains(change.Value, "\n"):
+			return refuse("can have many lines, so it is changed with `morzer config edit`")
+		}
+		change.Old, change.Type, change.Services = e.Value, e.Type, e.Services
+		if does = "records it; it takes effect on the next apply"; len(e.Services) > 0 {
+			does = "records it and re-creates " + strings.Join(e.Services, ", ")
+		}
+	}
+	a := tty.ConsoleAction{Label: "change " + change.Name, Args: []string{"config", "set", "--", change.Name + "=" + change.Value}, Does: does}
+	if change.Unset {
+		change.Value = ""
+		a.Label, a.Args = "reset "+change.Name, []string{"config", "unset", "--", change.Name}
+	}
+	a.Change, a.Line = &change, commandLine(scope, a.Args)
+	if needsSudo(s.deps.Paths) {
+		a.Sudo, a.Line = true, "sudo "+a.Line
+	}
+	return status, a, nil
 }
 
 // offeredAction refuses an action the allowlist does not name, and one
@@ -596,6 +657,10 @@ func voided(review tty.ConsoleReview, status ops.Status, offered tty.ConsoleActi
 	// installation (row 32).
 	if what := changed(review.Identity, identityOf(status)); what != "" && !offered.Direct && !managing(offered) {
 		return fmt.Errorf("not run: %s since the review", what)
+	}
+	if was, now := review.Action.Change, offered.Change; was != nil && now != nil && was.Old != now.Old {
+		// What the review said it changes from, and how to undo it.
+		return fmt.Errorf("not run: %s changed since the review", now.Name)
 	}
 	if offered.Line != review.Action.Line {
 		return fmt.Errorf("not run: the command is now `%s`, not the one reviewed", offered.Line)

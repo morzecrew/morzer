@@ -1,0 +1,40 @@
+                           │
+                           │  Config   [All]  Set here   Parameters   Settings                                of 1.2.0
+                           │
+                           │  ✓  Files on disk         no drift  2 files and services
+                           │
+                           │     Release parameters
+                           │▌    exit_country          de                                                      default
+                           │▌                          where traffic leaves
+                           │▌
+                           │▌                         [  de, in use       ]  [› nl          enter]
+                           │▌
+                           │▌                         [  se               ]
+                           │▌
+                           │     http_port             8080                                                   set here
+                           │     motto                 —                                                       not set
+                           │     routing_rules         # home ...  7 lines                                    set here
+                           │     tracing               off                                                     default
+                           │
+                           │     Installation
+                           │     installation.profile  small                                                  set here
+                           │
+                           │     9 more
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  exit_country
+                           │  Where traffic leaves
+                           │
+                           │  Now       de  default
+                           │  Default   de
+                           │  Takes     one of de, nl, se
+                           │  Restarts  nothing: a change waits for the next `morzer apply`
+                           │
+                           │  Nothing changes until you have seen the plan.
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ↑↓ ← → button   enter press   esc cancel

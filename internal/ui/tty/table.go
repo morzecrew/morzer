@@ -84,6 +84,8 @@ type row struct {
 	// the name of the group under it.
 	blank bool
 	head  string
+	// line is which line of the open row's block this is, from 1; 0 for none.
+	line int
 }
 
 // noMark is the mark of a row that has none.
@@ -273,9 +275,12 @@ func (m *consoleModel) drawTable(cols []column, rows []row, id, width, height in
 	}
 	cursor, visible := m.cursorAt(id, rows), rowsShown(len(rows), height)
 	offset := m.drawnOffset(id, rows, visible)
+	block, _ := m.block(m.listRows(id), width)
 	for i := offset; i < min(len(rows), offset+visible); i++ {
 		text := m.rowText(rows[i], line)
-		if i == cursor && !rows[i].blank {
+		if n := rows[i].line; n > 0 {
+			text = block.lines[n-1]
+		} else if i == cursor && !rows[i].blank {
 			text = m.chosenRow(text, width, m.focused() == paneTable && m.opens())
 		}
 		out = append(out, text)

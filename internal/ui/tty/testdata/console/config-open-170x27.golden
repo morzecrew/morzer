@@ -1,0 +1,27 @@
+                           │                                                                               │
+                           │  Config   [All]  Set here   Parameters   Settings                   of 1.2.0  │ http_port
+                           │                                                                               │ The port the web server answers on
+                           │  ✓  Files on disk         no drift  2 files and services                      │
+                           │                                                                               │ Now       8080  set here
+                           │     Release parameters                                                        │ Default   80
+                           │     exit_country          de                                         default  │ Takes     a port, 1 to 65535
+                           │▌    http_port            [80801                                ]    now 8080  │ Restarts  web  when it changes
+                           │▌                          a port, 1 to 65535                                  │
+                           │▌                                                                              │ Nothing changes until you have seen the plan.
+                           │▌                         [› Review  enter]  [  Cancel    esc]                 │
+                           │▌                                                                              │
+                           │     motto                 —                                          not set  │
+                           │     routing_rules         # home ...  7 lines                       set here  │
+                           │     tracing               off                                        default  │
+                           │                                                                               │
+                           │     Installation                                                              │
+                           │     installation.profile  small                                     set here  │
+                           │                                                                               │
+                           │     Updates                                                                   │
+                           │     retention.releases    3                                          default  │
+                           │     update.channel        ghcr.io/acme/demo:stable                  set here  │
+                           │     update.check          on                                        set here  │
+                           │                                                                               │
+                           │     Backups                                                                   │
+                           │     6 more                                                                    │
+                           │  enter review it   tab button   esc cancel

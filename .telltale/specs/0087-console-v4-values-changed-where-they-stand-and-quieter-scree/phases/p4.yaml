@@ -1,0 +1,14 @@
+# telltale: the log of phase 4 of spec 0087: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 87
+phase: 4
+entries:
+- n: 1
+  at: "2026-12-24T19:56:20Z"
+  plan: |-
+    Files: internal/ui/tty/openrow.go (new: a row opened where it stands, its field, its buttons and what they press, for Config's values and the setup's questions, rows 20 to 22); view_config.go (Change, Reset, what is set in a shell, rows 20, 21, 25); scene.go, focus.go, columns.go, table.go, shell.go (the scene, its keys, its clicks, the rows moved down); setup.go (its questions in their rows, row 22); review.go, plan.go, runplan.go, runpanel.go (a change's review and its run, row 26); console_act.go (ConfigChange); internal/cli/tui_act.go and tui.go (config set and unset on the allowlist, for one declared name, compared with what was reviewed, rows 24 and 25); internal/lifecycle/ops/settings.go (which settings decide whom to trust, row 32); tests, golden boards, pages/docs/operating/the-console.md, CHANGELOG.md.
+
+    Spec 0085's LOCKED rows 1 and 2 govern tui_act.go and console_act.go. Row 1 holds: config set and unset are allowlisted commands, run after a passed review of their own --dry-run, and the console writes nothing itself. Row 2 holds: the two settings that decide whom to trust are only copied, and no parameter is a secret (domain.ParameterSpec). Each gets a close-out with its test.
+
+    Not settled by the spec, to be logged as decided: the field opens with the value there is; a refused dry run keeps the row open and says why in it; a value of many lines, until the editor of the last phase, names config edit; what Reset says; a value changed since the review voids it; where the question's own words stand between the row and the detail; what the run's place is called.

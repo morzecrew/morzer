@@ -276,3 +276,54 @@ func alive(pid int) bool {
 	// A zombie has ended; only its parent's wait is left.
 	return err == nil && !strings.Contains(string(data), ") Z ")
 }
+
+// A value changed in its row at a terminal (spec 0087 rows 20 to 26): a port typed, one
+// out of range refused where it was typed, a setting chosen, and one reset. Each is
+// reviewed by the command's own dry run, runs as the command typed, and is recorded.
+func TestTheConsoleChangesAValueInItsRow(t *testing.T) {
+	r := clitest.NewInstalled(t)
+	t.Setenv(asMorzer, "1")
+	c := openConsole(t, r.Root, "--product", "demo")
+	c.waitFor(t, "ctrl+p commands")
+	value := func(name string) string { return strings.TrimSpace(r.Run("config", "get", name).ExitCode(0).Stdout) }
+	require.Equal(t, "18080", value("http_port"))
+
+	c.press(t, "7")
+	c.waitForNew(t, "Release parameters", "18080")
+	c.press(t, "/http_port\r")
+	c.press(t, "\r")
+	c.waitForNew(t, "a port, 1 to 65535", "Review")
+	c.press(t, "0") // 180800
+	c.press(t, "\r")
+	c.waitForNew(t, "180800 is not a port")
+	require.Equal(t, "18080", value("http_port"))
+	c.press(t, "\x7f")
+	c.press(t, "1") // 180801, then back to 18081
+	c.press(t, "\x7f")
+	c.press(t, "\x7f")
+	c.press(t, "1")
+	c.press(t, "\r")
+	c.waitForNew(t, "18080 → 18081", "Change now")
+	require.Equal(t, "18080", value("http_port"), "nothing is changed by its review")
+	c.press(t, "\r")
+	c.waitForNew(t, "succeeded", "Close")
+	require.Equal(t, "18081", value("http_port"))
+	c.press(t, "\r")
+
+	c.press(t, "/update.check\r")
+	c.press(t, "\r")
+	c.waitForNew(t, "Off, in use")
+	c.press(t, "\r")
+	c.waitForNew(t, "off → on", "No service is touched.")
+	c.press(t, "\r")
+	c.waitForNew(t, "succeeded", "Close")
+	require.Equal(t, "true", value("update.check"))
+	c.press(t, "\r")
+	c.waitForNew(t, "Reset to off")
+	c.press(t, "x")
+	c.waitForNew(t, "on → off", "Reset now")
+	c.press(t, "\r")
+	c.waitForNew(t, "succeeded", "Close")
+	require.Equal(t, "false", value("update.check"))
+	c.quit(t)
+}

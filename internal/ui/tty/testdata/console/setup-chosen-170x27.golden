@@ -1,27 +1,27 @@
                            │                                                                               │
   ▬ ▬ morzer        0.26.0 │  Set up another                                                  6 of 8 left  │ Runs with
-  web-1                    │                                                                               │ Where the services run. Found: this machine has every tool
-                           │  ✓  How                 A new installation                                    │ it needs.
-  All installations      1 │  ✓  Release             ./bundle                                              │
-    Overview             1 │  ·  Name                                                                      │ docker   found
-    Services               │  ·  Profile                                                                   │ quadlet  not found: podman is not installed
-    Releases               │▌ ·  Runs with                                                                 │
-    Backups                │  ·  Domains                                                                   │
-    Activity               │  ·  Recovery key                                                              │ [› docker   enter]  [  quadlet       ]  [  Back          ]
+  web-1                    │                                                                               │ Where the services run.
+                           │  ✓  How                 A new installation                                    │
+  All installations      1 │  ✓  Release             ./bundle                                              │ Found: this machine has every tool it needs.
+    Overview             1 │  ·  Name                                                                      │
+    Services               │  ·  Profile                                                                   │ docker   found
+    Releases               │▌    Runs with                                                                 │ quadlet  not found: podman is not installed
+    Backups                │▌                        found                                                 │
+    Activity               │▌                                                                              │
+                           │▌                       [› docker   enter]  [  quadlet       ]                 │
+  ✓ alpha                  │▌                                                                              │
+                           │▌                       [  Back          ]                                     │
+▌ + Set up another         │▌                                                                              │
+                           │  ·  Domains                                                                   │
+                           │  ·  Recovery key                                                              │
                            │  ·  Public key                                                                │
-  ✓ alpha                  │                                                                               │
+                           │                                                                               │
                            │  What it will run                                                             │
-▌ + Set up another         │  $ morzer init --product= --release=./bundle                                  │
+                           │  $ morzer init --product= --release=./bundle                                  │
                            │                                                                               │
                            │  What init checks first                                                       │
                            │  ✗  tool.sops  sops is not installed                                          │
                            │  ✓  tool.docker  docker 29.7.2                                                │
                            │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
   Settings                 │                                                                               │
-                           │  ← → button   enter press   esc back to the list   / find   ctrl+p commands   ? keys                                     r refresh   q quit
+                           │  ↑↓ ← → button   enter press   esc back to the list   / find   ctrl+p commands   ? keys                                  r refresh   q quit

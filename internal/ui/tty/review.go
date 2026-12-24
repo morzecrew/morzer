@@ -137,7 +137,14 @@ func (m *consoleModel) reviewButtons() []button {
 	a := m.acting
 	var out []button
 	if a.stage == actReview && a.review.Passed && a.err == nil {
-		out = append(out, button{label: actionTitle(a.review.Action.Label), key: "enter", unlit: "y", press: m.confirm})
+		label := actionTitle(a.review.Action.Label)
+		if c := a.review.Action.Change; c != nil {
+			// Its name is the title over it.
+			if label = "Change now"; c.Unset {
+				label = "Reset now"
+			}
+		}
+		out = append(out, button{label: label, key: "enter", unlit: "y", press: m.confirm})
 	}
 	if !m.launching() {
 		// Starting, it can no longer be cancelled.
@@ -186,6 +193,9 @@ func (m *consoleModel) reviewTitle() string {
 	if a.setup {
 		return "Review: " + clean(a.review.Action.Label)
 	}
+	if a.review.Action.Change != nil {
+		return capital(clean(a.review.Action.Label))
+	}
 	verb, rest, _ := strings.Cut(clean(a.review.Action.Label), " ")
 	if verb == "restart" {
 		return "Restart " + rest + " in " + clean(a.product)
@@ -225,6 +235,9 @@ func (m *consoleModel) reviewDetail(width int) (title, right string, lines []str
 			lines = append(lines, tone(l))
 		}
 	}
+	if c := r.Action.Change; c != nil && r.Action.Line != "" {
+		say(p.Accent, m.changes(*c))
+	}
 	if r.Action.Does != "" {
 		say(p.Secondary, r.Action.Does)
 	}
@@ -249,8 +262,21 @@ func (m *consoleModel) reviewDetail(width int) (title, right string, lines []str
 		say(p.Secondary, "Nothing has run yet. The command checks all of this again when it starts.")
 	}
 	lines = append(lines, "")
-	say(p.Secondary, "$ "+r.Action.Line)
+	if r.Action.Line != "" {
+		say(p.Secondary, "$ "+r.Action.Line)
+	}
 	return m.reviewTitle(), "", append(lines, m.actNote(width)...)
+}
+
+// changes is what a change makes of a value, '1080 → 1443' (spec 0087 row 26).
+func (m *consoleModel) changes(c ConfigChange) string {
+	to := "its default"
+	if !c.Unset {
+		to = stripped(m.shortValue(c.Value, c.Type))
+	} else if v, ok := m.valueNamed(c.Name); ok && v.def != nil {
+		to = stripped(m.shortValue(*v.def, c.Type))
+	}
+	return stripped(m.shortValue(c.Old, c.Type)) + " " + m.g().arrow + " " + to
 }
 
 // refusal is why a dry run did not pass: its error and what follows it, else the
@@ -325,6 +351,16 @@ func (m *consoleModel) reviewFacts(r ConsoleReview) []string {
 	if !ok {
 		return out
 	}
+	if c := r.Action.Change; c != nil {
+		if len(c.Services) > 0 {
+			fact("Restarts", p.Text(clean(strings.Join(c.Services, ", "))))
+		}
+		back := "set it back to " + stripped(m.shortValue(c.Old, c.Type))
+		if v, ok := m.valueNamed(c.Name); ok && !v.set {
+			back = "reset it, to " + stripped(m.shortValue(c.Old, c.Type))
+		}
+		fact("Undo", p.Text(back))
+	}
 	if c := st.CurrentRelease; c != nil && opTypeOf(r.Action.Args) == domain.OpTypeUpdate {
 		// Kept to return to, not a promise: rollback refuses past a
 		// migration the new release says cannot be undone.
@@ -344,7 +380,12 @@ func (m *consoleModel) reviewFacts(r ConsoleReview) []string {
 // fieldLine is a field with text in it, and the cursor on its rune at, none at -1:
 // the end of a text too long for it, or what is around the cursor.
 func (m *consoleModel) fieldLine(text string, at, width int) string {
-	room := max(1, min(width, 58)-4)
+	return m.fieldOn(text, at, min(width, fieldMax)-2, func(s string) string { return m.palette.Press(s, false) })
+}
+
+// fieldOn is fieldLine as ground draws it, its text two cells less than width.
+func (m *consoleModel) fieldOn(text string, at, width int, ground func(string) string) string {
+	room := max(1, width-2)
 	line, end := clean(text), 0
 	if r := []rune(text); at >= 0 {
 		// With the cell the next letter goes in.
@@ -352,7 +393,7 @@ func (m *consoleModel) fieldLine(text string, at, width int) string {
 	}
 	from := max(0, end-room)
 	line = ansi.Cut(line, from, from+room)
-	field := m.palette.Press(line+strings.Repeat(" ", max(0, room-ui.Width(line))), false)
+	field := ground(line + strings.Repeat(" ", max(0, room-ui.Width(line))))
 	if at < 0 {
 		return field
 	}

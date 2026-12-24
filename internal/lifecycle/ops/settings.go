@@ -45,6 +45,10 @@ type setting struct {
 	Type   domain.ParameterType
 	Values []string
 
+	// Trust says it decides whom this machine trusts, so the console only
+	// copies its command (RFC 0085 row 2, RFC 0087 row 25).
+	Trust bool
+
 	// Read renders the current value, for `config get`.
 	Read func(domain.Installation) string
 
@@ -410,6 +414,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Policy.AllowUnencryptedDisk = false },
 	},
 	"release.require_signature": {
+		Trust:       true,
 		Type:        domain.ParamBool,
 		Description: "refuse any release not signed by a key `morzer release trust` lists",
 		Read:        func(i domain.Installation) string { return strconv.FormatBool(i.Policy.RequireSignature) },
@@ -665,6 +670,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) { i.Sync.ProxyCredentials = nil },
 	},
 	"sync.authority": {
+		Trust: true,
 		Description: "the public keys a desired-state document must be signed with, one per suite and " +
 			"comma-separated: the authority's minisign key, and its mldsa65 key once it signs with one",
 		Read: func(i domain.Installation) string { return i.Sync.Authority.String() },
@@ -1206,11 +1212,12 @@ type SettingEntry struct {
 
 	// What the console draws beside them, and no JSON output has (RFC 0087 row
 	// 32): whether this installation records it, what it is where it does not,
-	// and what it takes.
+	// what it takes, and whether it decides whom this machine trusts.
 	Set     bool                 `json:"-"`
 	Default string               `json:"-"`
 	Type    domain.ParameterType `json:"-"`
 	Values  []string             `json:"-"`
+	Trust   bool                 `json:"-"`
 }
 
 func (s setting) entry(name string, inst domain.Installation) SettingEntry {
@@ -1218,7 +1225,7 @@ func (s setting) entry(name string, inst domain.Installation) SettingEntry {
 	return SettingEntry{
 		Name: name, Value: s.Read(inst), Description: s.Description,
 		Set: s.stored(inst) != s.stored(unset), Default: s.Read(unset),
-		Type: cmp.Or(s.Type, domain.ParamString), Values: s.Values,
+		Type: cmp.Or(s.Type, domain.ParamString), Values: s.Values, Trust: s.Trust,
 	}
 }
 

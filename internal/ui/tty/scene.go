@@ -25,6 +25,8 @@ const (
 	sceneKeys
 	// sceneLog is a log over the list and the detail together.
 	sceneLog
+	// sceneValue is a value of Config's, open in its row.
+	sceneValue
 )
 
 func (m *consoleModel) scene() sceneKind {
@@ -38,13 +40,24 @@ func (m *consoleModel) scene() sceneKind {
 		return sceneCommands
 	case a != nil && a.stage == actTyping:
 		return sceneField
+	case a != nil && a.stage == actReviewing && a.review.Action.Change != nil && m.valueOpen():
+		// Its dry run is read in its row: what it refuses is said there.
+		return sceneValue
 	case a != nil && (a.stage != actChecking || !a.review.Action.Direct):
 		// A command with no review has none to draw while it starts.
 		return sceneReview
 	case m.nav.help:
 		return sceneKeys
+	case m.valueOpen():
+		return sceneValue
 	}
 	return sceneNone
+}
+
+// valueOpen says a value of Config's is open in its row.
+func (m *consoleModel) valueOpen() bool {
+	_, ok := m.edited()
+	return ok
 }
 
 // asks says the scene is a question: its detail holds the keys, and its buttons
@@ -54,7 +67,7 @@ func (s sceneKind) asks() bool { return s == sceneReview || s == sceneField || s
 // barred says which columns a scene keeps out of reach.
 func (m *consoleModel) barred() (places, list, detail bool) {
 	switch m.scene() {
-	case sceneCommands, sceneReview, sceneKeys:
+	case sceneCommands, sceneReview, sceneKeys, sceneValue:
 		return true, false, false
 	case sceneLog:
 		// The dry run's, read before the review is answered.
@@ -144,6 +157,8 @@ func (m *consoleModel) lightAt() *int {
 		return &m.acting.button
 	case sceneQuit:
 		return &m.run.button
+	case sceneValue:
+		return &m.nav.edit.button
 	}
 	return &m.nav.button
 }

@@ -592,7 +592,7 @@ func (m *consoleModel) runButtons() []button {
 		return append(m.restartButtons(), read, copyLog)
 	case r.ok:
 		out := []button{closer}
-		if v, ok := m.rollbackTo(); ok {
+		if v, ok := m.rollbackTo(); ok && r.action.Change == nil {
 			out = append(out, button{label: "Roll back to " + v, key: "z", press: m.runRollback})
 		}
 		return append(out, read, copyLog)
@@ -652,6 +652,7 @@ var runWords = map[domain.OperationType][3]string{
 	"download":                 {"Downloading", "Downloaded", "Download failed"},
 	"verify":                   {"Verifying", "Verified", "Verify failed"},
 	domain.OpTypeManagerUpdate: {"Updating morzer", "Updated morzer", "Morzer update failed"},
+	domain.OpTypeConfig:        {"Changing", "Changed", "Not changed:"},
 }
 
 // where is what the run runs on: its installation, or morzer itself.
@@ -664,6 +665,11 @@ func (r *running) where() string {
 
 func (r *running) words() [3]string {
 	if w, ok := runWords[domain.OperationType(runKind(r.action.Args))]; ok {
+		if c := r.action.Change; c != nil {
+			for i := range w {
+				w[i] += " " + clean(c.Name)
+			}
+		}
 		return w
 	}
 	return [3]string{"Running " + r.action.Label, capital(r.action.Label) + " finished", capital(r.action.Label) + " failed"}
@@ -700,6 +706,10 @@ func (r *running) counted() string {
 func (m *consoleModel) runName() string {
 	if isSelfUpdate(m.run.action) {
 		return "Self-update"
+	}
+	if m.run.action.Change != nil {
+		// Not Config: that is a place beside it.
+		return "Change"
 	}
 	return capital(runKind(m.run.action.Args))
 }

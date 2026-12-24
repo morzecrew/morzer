@@ -1,25 +1,25 @@
                            │                                                                               │
   ▬ ▬ morzer        0.26.0 │  Set up another                                                  6 of 8 left  │ Name
-  web-1                    │                                                                               │
-                           │  ✓  How                 A new installation                                    │ [wiki                                                  ]
-  All installations      1 │  ✓  Release             ./bundle                                              │
-    Overview             1 │▌ ·  Name                wiki                                                  │ The installation's name on this machine.
-    Services               │  ·  Profile                                                                   │
-    Releases               │  ·  Runs with                                                                 │
-    Backups                │  ·  Domains                                                                   │ [› Next  enter]  [  Back       ]
-    Activity               │  ·  Recovery key                                                              │
+  web-1                    │                                                                               │ Each command names it with --product.
+                           │  ✓  How                 A new installation                                    │
+  All installations      1 │  ✓  Release             ./bundle                                              │ Its files stand under it.
+    Overview             1 │▌    Name               [wiki                                              ]   │
+    Services               │▌                        its name on this machine                              │
+    Releases               │▌                                                                              │
+    Backups                │▌                       [› Next  enter]  [  Back  shift+tab]                   │
+    Activity               │▌                                                                              │
+                           │  ·  Profile                                                                   │
+  ✓ alpha                  │  ·  Runs with                                                                 │
+                           │  ·  Domains                                                                   │
+▌ + Set up another         │  ·  Recovery key                                                              │
                            │  ·  Public key                                                                │
-  ✓ alpha                  │                                                                               │
+                           │                                                                               │
                            │  What it will run                                                             │
-▌ + Set up another         │  $ morzer init --product=wiki --release=./bundle                              │
+                           │  $ morzer init --product=wiki --release=./bundle                              │
                            │                                                                               │
                            │  What init checks first                                                       │
                            │  ✗  tool.sops  sops is not installed                                          │
                            │  ✓  tool.docker  docker 29.7.2                                                │
-                           │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │

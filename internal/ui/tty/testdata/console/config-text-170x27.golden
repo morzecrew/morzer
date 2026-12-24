@@ -2,7 +2,7 @@
   ▬ ▬ morzer        0.26.0 │  Config   [All]  Set here   Parameters   Settings                   of 1.2.0  │ routing_rules
   web-1                    │                                                                               │ Which addresses skip the proxy
                            │  ✓  Files on disk         no drift  2 files and services                      │
-  All installations      1 │                                                                               │ [  Copy value      y]
+  All installations      1 │                                                                               │ [  Reset to default      x]  [  Copy value            y]
                            │     Release parameters                                                        │
   demo                   ✗ │     exit_country          de                                         default  │
     Overview               │     http_port             8080                                      set here  │ Now       7 lines  set here
@@ -10,16 +10,16 @@
     Releases               │›    routing_rules         # home ...  7 lines                       set here  │ Takes     text
     Backups              2 │     tracing               off                                        default  │ Restarts  web  when it changes
     Activity               │                                                                               │
-    Fleet                  │     Installation                                                              │  1  # home
-▌   Config                 │     installation.profile  small                                     set here  │  2  192.168.0.0/16     direct
-                           │                                                                               │  3  10.0.0.0/8         direct
-                           │     Updates                                                                   │  4
-                           │     retention.releases    3                                          default  │  5  # work
-                           │     update.channel        ghcr.io/acme/demo:stable                  set here  │  6  *.corp.example     direct
-                           │     update.check          on                                        set here  │  7  *                  proxy
+    Fleet                  │     Installation                                                              │ It can have many lines: `morzer config edit routing_rules`
+▌   Config                 │     installation.profile  small                                     set here  │ changes it.
                            │                                                                               │
-                           │     Backups                                                                   │
-                           │     backup.scheduled      on                                         default  │
+                           │     Updates                                                                   │  1  # home
+                           │     retention.releases    3                                          default  │  2  192.168.0.0/16     direct
+                           │     update.channel        ghcr.io/acme/demo:stable                  set here  │  3  10.0.0.0/8         direct
+                           │     update.check          on                                        set here  │  4
+                           │                                                                               │  5  # work
+                           │     Backups                                                                   │  6  *.corp.example     direct
+                           │     backup.scheduled      on                                         default  │  7  *                  proxy
                            │     retention.backups     10                                        set here  │
                            │                                                                               │
                            │     Sync                                                                      │

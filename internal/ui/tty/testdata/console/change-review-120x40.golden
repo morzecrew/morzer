@@ -1,0 +1,40 @@
+                           │
+                           │  The plan
+                           │
+                           │  Prepare                 services stay up
+                           │  ·  record parameters
+                           │
+                           │  Switch                  services down
+                           │  ·  re-create web
+                           │
+                           │     1 more has nothing to do
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Change http_port
+                           │  8080 → 8443
+                           │  records it
+                           │
+                           │  Restarts  web
+                           │  Undo      set it back to 8080
+                           │  Now       worker is exited (0)
+                           │
+                           │  Nothing has run yet. The command checks all of this again when it starts.
+                           │
+                           │  $ morzer --product=demo config set -- http_port=8443
+                           │
+                           │  [› Change now    enter]  [  Cancel          esc]  [  Show dry run      s]
+                           │
+                           │  [  Copy command      c]
+                           │
+                           │  ↑↓ ← → button   enter press   esc cancel

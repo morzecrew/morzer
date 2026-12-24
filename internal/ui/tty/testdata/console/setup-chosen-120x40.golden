@@ -5,30 +5,30 @@
   All installations      1 │  ✓  Release             ./bundle
     Overview             1 │  ·  Name
     Services               │  ·  Profile
-    Releases               │▌ ·  Runs with
-    Backups                │  ·  Domains
-    Activity               │  ·  Recovery key
+    Releases               │▌    Runs with
+    Backups                │▌                        found
+    Activity               │▌
+                           │▌                       [› docker   enter]  [  quadlet       ]  [  Back          ]
+  ✓ alpha                  │▌
+                           │  ·  Domains
+▌ + Set up another         │  ·  Recovery key
                            │  ·  Public key
-  ✓ alpha                  │
+                           │
                            │  What it will run
-▌ + Set up another         │  $ morzer init --product= --release=./bundle
+                           │  $ morzer init --product= --release=./bundle
                            │
                            │  What init checks first
                            │  ✗  tool.sops  sops is not installed
                            │  ✓  tool.docker  docker 29.7.2
-                           │
-                           │
-                           │
-                           │
                            │────────────────────────────────────────────────────────────────────────────────────────────
                            │  Runs with
-                           │  Where the services run. Found: this machine has every tool it needs.
+                           │  Where the services run.
+                           │
+                           │  Found: this machine has every tool it needs.
                            │
                            │  docker   found
                            │  quadlet  not found: podman is not installed
                            │
-                           │
-                           │  [› docker   enter]  [  quadlet       ]  [  Back          ]
                            │
                            │
                            │

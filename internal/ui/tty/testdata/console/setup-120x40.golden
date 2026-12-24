@@ -3,7 +3,14 @@
   web-1                    │
                            │  no installation on this machine yet
 ▌ + Set up an installation │
-                           │▌ ·  How
+                           │▌    How
+                           │▌                        `morzer init`, of a release
+                           │▌
+                           │▌                       [› A new installation      enter]
+                           │▌                       [  Rebuild from an export       ]
+                           │▌                       [  Rebuild from a backup        ]
+                           │▌                       [  Join a fleet                 ]
+                           │▌
                            │  ·  Release
                            │  ·  Name
                            │  ·  Profile
@@ -11,14 +18,7 @@
                            │  ·  Domains
                            │  ·  Recovery key
                            │  ·  Public key
-                           │
-                           │  What it will run
                            │  built as you answer
-                           │
-                           │
-                           │
-                           │
-                           │
                            │
                            │────────────────────────────────────────────────────────────────────────────────────────────
                            │  How
@@ -33,8 +33,8 @@
                            │  Join a fleet
                            │    `morzer init`, publishing its row to the fleet's repository
                            │
-                           │  [› A new installation      enter]  [  Rebuild from an export       ]
                            │
-                           │  [  Rebuild from a backup        ]  [  Join a fleet                 ]
+                           │
+                           │
   Settings                 │
                            │  ↑↓ ← → button   enter press   esc back to the list   / find   ctrl+p commands   ? keys

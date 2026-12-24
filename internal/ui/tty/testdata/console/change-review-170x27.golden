@@ -1,0 +1,27 @@
+                           │                                                                               │
+                           │  The plan                                                                     │ Change http_port
+                           │                                                                               │ 8080 → 8443
+                           │  Prepare                 services stay up                                     │ records it
+                           │  ·  record parameters                                                         │
+                           │                                                                               │ Restarts  web
+                           │  Switch                  services down                                        │ Undo      set it back to 8080
+                           │  ·  re-create web                                                             │ Now       worker is exited (0)
+                           │                                                                               │
+                           │     1 more has nothing to do                                                  │ Nothing has run yet. The command checks all of this again
+                           │                                                                               │ when it starts.
+                           │                                                                               │
+                           │                                                                               │ $ morzer --product=demo config set -- http_port=8443
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │ [› Change now    enter]  [  Cancel          esc]
+                           │                                                                               │
+                           │                                                                               │ [  Show dry run      s]  [  Copy command      c]
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ↑↓ ← → button   enter press   esc cancel
