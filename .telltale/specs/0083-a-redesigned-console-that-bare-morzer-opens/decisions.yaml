@@ -343,8 +343,16 @@ decisions:
 - id: 59
   grade: ASSUMED
   text: |-
-    After a setup command's hand-back the console lists the installations again and selects the one that was not listed before it, whichever command made it; with none new, the selection stays.
+    After a setup command's hand-back the console lists the installations again and opens on the one the answers name, listed before it or not; one named and not listed was not made, and the setup stays with its answers. An import's answers name none: it opens on the only one that was not listed before it, and with none or several the selection stays and no commands are opened.
   from: p4#7
+  history:
+  - at: "2026-12-24T03:36:14Z"
+    field: text
+    was: |-
+      After a setup command's hand-back the console lists the installations again and selects the one that was not listed before it, whichever command made it; with none new, the selection stays.
+    why: |-
+      the owner, 2026-12-24: the one named; a first try that failed can leave the installation listed, and the only new one may be another's
+    from: p0#15
 - id: 60
   grade: ASSUMED
   text: |-

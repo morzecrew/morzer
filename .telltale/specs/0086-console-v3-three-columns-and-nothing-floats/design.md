@@ -1,11 +1,11 @@
 # Spec 0086 — Console v3: three columns, and nothing floats
 
-- **Status:** 🚧 In progress. Proposed 2026-12-22, after the author used the
+- **Status:** ✅ Implemented. Proposed 2026-12-22, after the author used the
   0.27.0 console; the layout (option A of three), the buttons (style 1) and the
   dim (bars) were chosen on the design canvas, and its Overview and review boards
-  approved, the same day. P1 (the columns, with row 23 and most of row 22) is
-  built in #907, and P2 (nothing floats) in #911. P3 (the setup, and the rest of
-  morzer's place) is next.
+  approved, the same day. P1 (the columns, with row 23 and most of row 22) was
+  built in #907, P2 (nothing floats) in #911, and P3 (the setup, and the rest of
+  morzer's place) in #912, all in 0.29.0.
 - **Scope:** Rebuilds the console's layout, and moves everything that is drawn
   over it into it. Three columns: places, a list, and the chosen thing with its
   buttons. The palette, the review, a restore's question, a running command, its

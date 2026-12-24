@@ -182,9 +182,17 @@ decisions:
 - id: 22
   grade: ASSUMED
   text: |-
-    'morzer' is a place: Version, Theme, Checks for updates and Runs from, each a row with its detail; Update morzer, Check again and the themes are its buttons. The Releases row, the header's mark and the palette's theme rows go; Needs you's line becomes ↑ on the place. Supersedes spec 0085 rows 29 (its first line), 36 and 105.
+    'morzer' is a place: Version, Theme, Checks for updates and Runs from, each a row with its detail; Update morzer, 'Check for a newer one' and the themes are its buttons. The Releases row and the palette's theme rows go; Needs you's line becomes ↑ on the place. The header's mark goes where the places are drawn; where they are not, the first row has morzer's version at its right, with its mark, unless the list's title or a run has that room. Supersedes spec 0085 rows 29 (its first line), 36 and 105.
   paths:
   - internal/ui/tty/manager.go
+  history:
+  - at: "2026-12-24T03:36:13Z"
+    field: text
+    was: |-
+      'morzer' is a place: Version, Theme, Checks for updates and Runs from, each a row with its detail; Update morzer, Check again and the themes are its buttons. The Releases row, the header's mark and the palette's theme rows go; Needs you's line becomes ↑ on the place. Supersedes spec 0085 rows 29 (its first line), 36 and 105.
+    why: |-
+      the owner, 2026-12-24: on a narrow terminal the first row is the only one that says a newer morzer is out, and the button checks before any check was made
+    from: p3#14
 - id: 23
   grade: ASSUMED
   text: |-
@@ -198,16 +206,34 @@ decisions:
   paths:
   - internal/ui/tty/setup.go
 - id: 25
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    whether the mouse lights what it is over outside a question, as it does a question's buttons
+    the mouse lights only a question's buttons; everywhere else a click works and nothing follows the pointer.
   paths:
   - "internal/ui/tty/**"
-  options:
-  - |-
-    light rows and buttons everywhere: the terminal reports every movement while the console is open, which over ssh is traffic for each
-  - "only a question's buttons, as today: a click still works everywhere"
-  lean: "only a question's buttons, as today: a click still works everywhere"
+  history:
+  - at: "2026-12-24T03:36:13Z"
+    field: text
+    was: |-
+      whether the mouse lights what it is over outside a question, as it does a question's buttons
+    why: |-
+      the owner, 2026-12-24: only in questions; lighting everything makes the terminal report every movement while the console is open, which is traffic over ssh
+    from: p3#2
+  - at: "2026-12-24T03:36:14Z"
+    field: grade
+    was: OPEN
+    why: "the owner decided it on 2026-12-24: only a question's buttons"
+  - at: "2026-12-24T03:36:14Z"
+    field: options
+    was:
+    - |-
+      light rows and buttons everywhere: the terminal reports every movement while the console is open, which over ssh is traffic for each
+    - "only a question's buttons, as today: a click still works everywhere"
+    why: "the owner decided it on 2026-12-24: only a question's buttons"
+  - at: "2026-12-24T03:36:14Z"
+    field: lean
+    was: "only a question's buttons, as today: a click still works everywhere"
+    why: "the owner decided it on 2026-12-24: only a question's buttons"
 - id: 26
   grade: ASSUMED
   text: |-
@@ -460,8 +486,86 @@ decisions:
   text: |-
     a read keeps the installation its product was named by when it was asked for, by its own status, its summary and every installation's status; where one of them names another since, what was read is dropped, and a log shown, doctor's report and the fleet's rows of the scope are asked for again. A summary that finds another installation under the name connects to it, as a status does (internal/cli/tui.go).
   from: p0#12
+- id: 75
+  grade: ASSUMED
+  text: |-
+    a question with options is answered by its buttons, one for each option, as the themes are, with what each is as text above them; a typed one has a field, 'Next' or, with no other left, 'Review it', and both have 'Back' to the question before.
+  from: p3#3
+- id: 76
+  grade: ASSUMED
+  text: |-
+    each thing the setup asks is a row: Fleet repository and Sync recipient, Target and Credentials file, and Recovery key ('I have its public key' or 'Go without one') and, with one, Public key.
+  from: p3#4
+- id: 77
+  grade: ASSUMED
+  text: |-
+    an answer goes on to the next question not answered yet, from the top again after the last, and to the review once none is; one changed since is not answered until Enter. A review closed, or a command that failed, is back on the question it was opened from, and an answer the command cannot be made with says why where it is given.
+  from: p3#5
+- id: 78
+  grade: ASSUMED
+  text: |-
+    in a typed question Enter presses the lit button, Tab goes on, Shift+Tab goes to the question before, Up and Down scroll, Esc goes to the list, and Ctrl+P opens the commands. Everywhere else on the setup the keys are any place's, the digits too, and ':setup' goes there. Supersedes spec 0085 row 22's tabs.
+  from: p3#6
+- id: 79
+  grade: ASSUMED
+  text: |-
+    opened by name, or because the machine has no installation, the setup has the light on the question it was left at; walked to with the arrows or clicked in the places, the light stays on the place.
+  from: p3#7
+- id: 80
+  grade: ASSUMED
+  text: |-
+    row 5 but for the setup's questions: Enter on one goes to the button of its answer so far; in a typed one Left and Right move in the text, Tab goes on as Enter does and Shift+Tab goes to the question before, so its 'Back' is for the mouse.
+  from: p3#12
+- id: 81
+  grade: ASSUMED
+  text: |-
+    with no installation on the machine the setup's place and title are 'Set up an installation'.
+  from: p3#10
+- id: 82
+  grade: ASSUMED
+  text: |-
+    a question of the setup's detail is its field, first so a short detail draws it, or its options with what each is, and what it asks in a sentence or two; every other row's is row 9's facts.
+  from: p3#13
+- id: 83
+  grade: ASSUMED
+  text: |-
+    under the questions stand the command, then init's checks, what failed first, those that do not fit counted; short of room for both each is one row, the command cut and the checks as '1 failed, 5 passed'; and where the rows leave none, neither is drawn. Under 110 columns the question at hand has them under it. Replaces p3#8.
+  from: p3#17
+- id: 84
+  grade: ASSUMED
+  text: |-
+    while the release answered is read, Profile says so and has neither a field nor buttons; read, it is asked, with the light on its answer. Any other read leaves the light where it is (row 29), a runtime found here among them.
+  from: p3#16
+- id: 85
+  grade: ASSUMED
+  text: |-
+    the console opens on what a setup made only where the operator still is where the command left them, on the setup with nothing open and the answers as they were; else nothing moves, the installation is among the places, and answers changed since are kept.
+  from: p0#15
+- id: 86
+  grade: ASSUMED
+  text: "opening a question of the setup takes the list's filter away."
+  from: p0#16
+- id: 87
+  grade: ASSUMED
+  text: |-
+    Checks for updates says 'on', for which installations, or 'off', as the last check read it; its detail names the setting that changes it, manager.check, and, where none is known to have it on, the command that turns it on for an installation here. Runs from is the path of the running morzer, copied by its button. Neither changes a setting.
+  from: p3#9
+- id: 88
+  grade: ASSUMED
+  text: |-
+    Checks for updates says 'not read', for which installations, where none is known to have manager.check on and one could not be read, and Version says why it was not checked in the same words.
+  from: p3#15
+- id: 89
+  grade: ASSUMED
+  text: |-
+    Checks for updates also says 'not read', 'for every installation, as this user', where none is known to have manager.check on and this user cannot look everywhere; it names no directory, as one may be the host's.
+  from: p0#14
 declined:
 - from: p0#3
   at: "2026-12-23T00:23:18Z"
   why: |-
     the owner, 2026-12-23: kept, and said in the row that answers p1#6, which lists Channel among the rows that stay
+- from: p3#8
+  at: "2026-12-24T03:23:29Z"
+  why: |-
+    Replaced by p3#17, which the owner accepted on 2026-12-24: short of room, the command and the checks are one row each.
