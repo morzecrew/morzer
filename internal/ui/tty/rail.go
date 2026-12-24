@@ -124,7 +124,7 @@ func (m *consoleModel) choose(product string) tea.Cmd {
 		return nil
 	}
 	n := &m.nav
-	n.crumbs, n.log, n.edit = nil, nil, nil
+	n.crumbs, n.log = nil, nil
 	if product == "" {
 		maps.Copy(n.filter, n.aside)
 		n.aside = nil

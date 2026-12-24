@@ -3,6 +3,7 @@ package tty
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -210,6 +211,9 @@ func TestAResetIsReviewed(t *testing.T) {
 	asked := reviewedChanges(m)
 	on := func(key string) []string { m.goRow(int(viewConfig), key); return buttonsOf(m) }
 	assert.Equal(t, []string{"Change  e", "Copy value  y"}, on("exit_country"))
+	assert.Contains(t, stripped(m.hints()), "enter change it")
+	on(rowFiles)
+	assert.Contains(t, stripped(m.hints()), "enter buttons")
 	assert.Equal(t, []string{"Change  e", "Copy name  y"}, on("motto"))
 	assert.Equal(t, []string{"Change  e", "Unset  x", "Copy value  y"}, on("retention.backups"), "what it is then is not known")
 	assert.Equal(t, []string{"Change  e", "Reset to off  x", "Copy value  y"}, on("update.check"))
@@ -221,6 +225,11 @@ func TestAResetIsReviewed(t *testing.T) {
 	assert.Equal(t, "Reset now enter", litOff(m)[0].text)
 	press(m, "esc")
 	assert.Equal(t, sceneNone, m.scene(), "no row was open")
+
+	long := strings.Repeat("a", 17)
+	answer(m, panelConfig, ConsoleConfig{Parameters: ops.ConfigReport{Parameters: []ops.ConfigEntry{
+		{Name: "motto", Type: domain.ParamString, Value: "b", Default: &long, Source: "installation"}}}}, nil)
+	assert.Equal(t, []string{"Change  e", "Reset to default  x", "Copy value  y"}, on("motto"), "a long one is beside it already")
 }
 
 // Row 25: what decides whom this machine trusts is said and copied, and never typed.
@@ -265,7 +274,7 @@ func TestWhatTheConsoleDoesNotChange(t *testing.T) {
 	for _, key := range []string{prefixStale + "old", prefixWaits + "p"} {
 		m.goRow(int(viewConfig), key)
 		assert.NotContains(t, strings.Join(buttonsOf(m), " "), "Change", key)
-		assert.NotContains(t, strings.Join(buttonsOf(m), " "), "Reset", key)
+		assert.Len(t, buttonsOf(m), 1, "%s: to copy, not to reset: %v", key, buttonsOf(m))
 	}
 }
 
@@ -297,6 +306,8 @@ func TestAnOpenRowsGrounds(t *testing.T) {
 			assert.True(t, strings.HasPrefix(l, on))
 		}
 		assert.Contains(t, b.lines[0], strings.TrimSuffix(paint("", m.palette.Field()), "\x1b[m")+" ")
+		cancel, _, _ := strings.Cut(m.palette.PressOn("x"), "x")
+		assert.Contains(t, strings.Join(b.lines, ""), cancel+"Cancel", "dark %t", dark)
 	}
 }
 
@@ -323,4 +334,66 @@ func TestAnUnchangedValueIsNotReviewed(t *testing.T) {
 	asked = reviewedChanges(m)
 	land(m, m.key("enter"))
 	assert.Equal(t, "3", (*asked)[0].Value, "its default, set here so that it stays")
+}
+
+// A block longer than the list shows the line its light is on, and what does not fit
+// beside it is scrolled with PgDn and the wheel.
+func TestAnOpenRowFollowsItsLight(t *testing.T) {
+	c := ConsoleConfig{Parameters: ops.ConfigReport{Parameters: []ops.ConfigEntry{{Name: "region", Type: domain.ParamEnum, Source: "release",
+		Description: strings.Repeat("where it is served from ", 30)}}}}
+	for i := range 14 {
+		c.Parameters.Parameters[0].Values = append(c.Parameters.Parameters[0].Values, fmt.Sprintf("region-no-%02d", i))
+	}
+	m := configConsole(t, c)
+	m.act = changing(t)
+	m.goRow(int(viewConfig), "region")
+	m.key("enter")
+	m.Update(tea.WindowSizeMsg{Width: 60, Height: 16})
+	assert.Regexp(t, `▌ +region +—`, columnText(m, paneTable), "its first line, while the light is near it")
+	assert.Regexp(t, `where it is served from \S.*\n▌ +\S.*…`, columnText(m, paneTable), "two lines of what it is for, which its detail has whole")
+	for i := range 14 {
+		assert.Contains(t, litOff(m)[0].text, fmt.Sprintf("no-%02d", i), shown(m))
+		assertFits(t, m)
+		m.key("right")
+	}
+	assert.Contains(t, litOff(m)[0].text, "no-00", "round to the first")
+
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
+	assert.Contains(t, stripped(m.hints()), "PgDn scroll the detail")
+	require.Zero(t, m.nav.preview)
+	m.key("pgdown")
+	assert.Equal(t, 1, m.nav.preview)
+	d := m.layout().detail
+	wheel(m, d.x+2, d.y+2, tea.MouseWheelDown)
+	assert.Equal(t, 4, m.nav.preview)
+	offset := m.nav.list(int(viewConfig)).offset
+	wheel(m, m.layout().list.x+2, m.layout().list.y+4, tea.MouseWheelDown)
+	assert.Equal(t, offset, m.nav.list(int(viewConfig)).offset, "the list stays under what is asked")
+	m.key("pgup")
+	assert.Equal(t, 3, m.nav.preview)
+}
+
+// A value that can have many lines is an editor's, though it has one now, and so is one
+// that has many.
+func TestAValueOfManyLinesOpensNoRow(t *testing.T) {
+	m := configConsole(t, ConsoleConfig{Parameters: ops.ConfigReport{Parameters: []ops.ConfigEntry{
+		{Name: "rules", Type: domain.ParamText, Value: "one", Source: "installation"},
+		{Name: "words", Type: domain.ParamString, Value: "a\nb", Source: "installation"}}}})
+	m.act = changing(t)
+	for _, key := range []string{"rules", "words"} {
+		m.goRow(int(viewConfig), key)
+		assert.Equal(t, []string{"Unset  x", "Copy value  y"}, buttonsOf(m), key)
+	}
+	m.goRow(int(viewConfig), "rules")
+	assert.Contains(t, previewText(m), "`morzer config edit rules` changes it")
+}
+
+// A value open is of its installation: another's is not opened by its going.
+func TestAnOpenValueIsOfItsInstallation(t *testing.T) {
+	m := goldenChange(t, "http_port")
+	values := m.peek(panelKey{"demo", panelConfig}).value
+	m.selectProduct("wiki")
+	answer(m, panelConfig, values, nil)
+	assert.Equal(t, viewConfig, m.nav.view)
+	assert.Equal(t, sceneNone, m.scene())
 }

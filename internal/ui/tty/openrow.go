@@ -61,10 +61,12 @@ type rowBlock struct {
 	spans [][3]int
 }
 
-// fieldMax is a field's width at the most, minField the least it is drawn with.
+// fieldMax is a field's width at the most, and fieldMin the least it is drawn with;
+// saysMax is how many lines what is said under it takes.
 const (
 	fieldMax = 58
 	fieldMin = 16
+	saysMax  = 2
 )
 
 // block is the open row among rows, laid out in the columns of their table.
@@ -99,7 +101,12 @@ func (m *consoleModel) block(rows []row, width int) (rowBlock, bool) {
 	if o.wrong {
 		says = p.Symbols.Fail + " " + says
 	}
-	for _, l := range ui.Wrap(says, room) {
+	said := ui.Wrap(says, room)
+	if len(said) > saysMax && !o.wrong {
+		// The detail has it whole; the buttons stay near.
+		said = append(said[:saysMax-1], ui.Truncate(strings.Join(said[saysMax-1:], " "), room, g.more))
+	}
+	for _, l := range said {
 		out.lines = append(out.lines, line(at, p.Text(l)))
 	}
 	bs := m.lit(o.buttons, o.lit)
@@ -300,6 +307,10 @@ func (m *consoleModel) valueKey(k string) tea.Cmd {
 	case k == "esc":
 		m.nav.edit = nil
 		return nil
+	case k == "pgdown", k == "pgup":
+		// Beside it, what does not fit.
+		m.scrollPreview(map[string]int{"pgdown": 1, "pgup": -1}[k])
+		return nil
 	}
 	cmd, _ := m.askKey(k)
 	return cmd
@@ -309,7 +320,7 @@ func (m *consoleModel) valueKey(k string) tea.Cmd {
 func (m *consoleModel) valueType(msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyPressMsg); ok {
 		switch k := k.String(); k {
-		case "enter", "esc", "tab", "shift+tab", "up", "down", "ctrl+c":
+		case "enter", "esc", "tab", "shift+tab", "up", "down", "pgup", "pgdown", "ctrl+c":
 			return m.key(k)
 		}
 	}

@@ -23,7 +23,7 @@ func TestWhatIsFineIsQuiet(t *testing.T) {
 	for name, board := range goldenBoards(t) {
 		t.Run(name, func(t *testing.T) {
 			m := board(t)
-			if m.scene() != sceneNone || m.nav.view == viewRun {
+			if s := m.scene(); s != sceneNone && s != sceneValue || m.nav.view == viewRun {
 				return
 			}
 			m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
@@ -34,6 +34,10 @@ func TestWhatIsFineIsQuiet(t *testing.T) {
 			for i, l := range m.tableRows(cols, rows, 90) {
 				if rows[i].level < levelOK {
 					continue
+				}
+				if b, ok := m.block(rows, 90); ok && rows[i].key == b.key {
+					// Open, it is on a ground of its own; its text is one role.
+					l = b.lines[0] + strings.Join(b.lines[len(b.lines)-1:], "")
 				}
 				for role, open := range map[string]string{"ok": p.OK("x"), "warn": p.Warn("x"), "fail": p.Fail("x"), "accent": p.Accent("x")} {
 					open, _, _ = strings.Cut(open, "x")

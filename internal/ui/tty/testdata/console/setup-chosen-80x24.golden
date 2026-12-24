@@ -14,11 +14,11 @@
   ·  Domains
   ·  Recovery key
   ·  Public key
-────────────────────────────────────────────────────────────────────────────────
-  Runs with
-  Where the services run.
-  Found: this machine has every tool it needs.
-  docker   found
-  quadlet  not found: podman is not installed
 
+  What it will run
+  $ morzer init --product= --release=./bundle
+
+  What init checks first
+  ✗  tool.sops  sops is not installed
+  ✓  tool.docker  docker 29.7.2
   ↑↓ ← → button   enter press   esc back to the list   / find   ctrl+p commands

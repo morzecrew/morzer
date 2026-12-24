@@ -72,7 +72,7 @@ colour too.
 `←` `→` move between the columns and `↑` `↓` within one, between the rows of
 buttons too. One thing on the screen
 is lit, and `Enter` acts on it: on a place it goes to the list, on a row to the
-row's buttons, and on a button it presses it. `Esc` goes back a step at a time:
+row's buttons, or into a row you can type in, and on a button it presses it. `Esc` goes back a step at a time:
 from the buttons to the list, to the places, then to all the installations. The
 last row lists the keys that work now, and in its corner how to refresh and quit.
 
@@ -132,8 +132,8 @@ for an update is under `Waiting for <v>`. `[` and `]` move between
 
 The detail says what the value is for, its default, what it takes, and which services
 restart when it changes. A value of many lines is there whole, its lines numbered; `J`
-`K` scroll it, and `y` copies the value of any row. The values are read from files, so
-they are there while Docker is down.
+`K` scroll it, and `y` copies the value. The values are read from files, so they are
+there while Docker is down.
 
 `Enter`, or `e`, opens a value where it stands. Type the new one, or press the button of
 one where there is a fixed set, and `Esc` closes it with nothing changed. The change is
@@ -224,7 +224,7 @@ never been read says `reading…`, never that it is empty.
 | --- | --- |
 | 150 columns or more | the three columns |
 | 110 to 149 | the places, and the list with the detail under it |
-| under 110 | the list, and under it the detail's first line and its buttons; `←` opens the places over the list, and `Enter` the whole detail in its place |
+| under 110 | the list, and under it the detail's first line and its buttons; `←` opens the places over the list, and `Enter` the whole detail in its place, but for a value in [Config](#config) and a question of the [setup](#setting-up-an-installation), which open in their rows |
 
 It needs at least 60 by 16.
 
@@ -473,7 +473,7 @@ reached as `:installation <name>`.
 | `↑` `↓`, `j` `k` | Move one place, one row or one row of buttons; past the last, scroll the detail |
 | `PgDn` `PgUp`, `Ctrl+D` `Ctrl+U` | Move a page, or half of one |
 | `g` `G` | Go to the top or the bottom |
-| `Enter` | Act on what is lit: go to a place's list, to a row's buttons, or press the button |
+| `Enter` | Act on what is lit: go to a place's list, to a row's buttons, open a value in Config in its row, or press the button |
 | `Esc` | Go back: from a log to where it was opened, from the buttons to the list, to the places, to all installations |
 | `J` `K` | Scroll the detail from the list |
 | `[` `]` | The filters of Activity and Config |

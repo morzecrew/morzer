@@ -282,6 +282,9 @@ func (m *consoleModel) hints() string {
 		default:
 			question("cancel")
 		}
+		if a == nil && m.detailLonger() {
+			say("PgDn", "scroll the detail")
+		}
 	case a != nil && m.launching():
 		return "  " + m.palette.Secondary("starting"+m.g().more)
 	case scene == sceneReview:

@@ -133,3 +133,91 @@ entries:
   options:
   - "the two names in the console: a third such setting would be typed there"
   lean: in the table
+- n: 10
+  at: "2026-12-24T20:15:10Z"
+  note: |-
+    p4#2's contrast, measured: on the light theme's selected ground the places' is 1.08:1, a button's 1.04:1 and the detail's 1.27:1.
+- n: 11
+  decision: 22
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T20:25:57Z"
+  attempt: 1
+  claim: |-
+    spec 0086 row 83 has the command and init's checks under the question below 110 columns, where the question was the whole detail; open in its row, the strip under the list took their room
+  evidence: internal/ui/tty/columns.go
+  action: departed
+  proposal: |-
+    ASSUMED: below 110 columns a question open in its row has the list whole, with no detail: under the questions stand the command and init's checks as elsewhere, and over them what the question asks where there is room for all three. What a choice is stands under it in its row, 'Go without one' of the recovery key's among them: 'losing this machine then loses its secrets'.
+  options:
+  - |-
+    the strip as under any list: neither the command nor the checks are drawn at 80x24
+  lean: the list whole
+- n: 12
+  decision: 20
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T20:25:57Z"
+  attempt: 1
+  claim: |-
+    a detail beside an open row can be longer than its place, and a block than the list
+  evidence: internal/ui/tty/openrow.go
+  action: departed
+  proposal: |-
+    ASSUMED: while a value is open PgDn and PgUp, and the wheel over it, scroll the detail; a block longer than the list shows the line its light is on. Below 110 columns and 20 rows there is no detail, as under any list.
+  options:
+  - "J and K: they are typed"
+  lean: PgDn and PgUp
+- n: 13
+  decision: 21
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:25:57Z"
+  attempt: 1
+  claim: |-
+    an open choice has no field to put what it takes under, and its values are its buttons
+  evidence: internal/ui/tty/openrow.go
+  action: departed
+  proposal: |-
+    ASSUMED: an open choice has its value in its place and 'set here' or 'default' at the right, and under it what the value is for. The one in use closes the row also where it is only the default, so the console does not pin a choice at its default.
+  options:
+  - "'one of de, nl, se' under it: the buttons say it"
+  lean: what it is for
+- n: 14
+  decision: 24
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:25:57Z"
+  attempt: 1
+  claim: |-
+    the two settings a service is made of have steps in their dry run, and the review named no service
+  evidence: internal/cli/tui_act.go
+  action: departed
+  proposal: |-
+    ASSUMED: a change of installation.domains or installation.profile names the installation's services as what it restarts, and its dry run's steps are the plan; any other setting's says 'No service is touched.'
+  options:
+  - "the plan alone: its detail would say nothing restarts"
+  lean: named
+- n: 15
+  decision: 25
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:25:57Z"
+  attempt: 1
+  claim: |-
+    y copies a value, and the two settings set in a shell have a command to copy
+  evidence: internal/ui/tty/view_config.go
+  action: departed
+  proposal: |-
+    ASSUMED: on a setting that decides whom to trust y is 'Copy command', the whole line with <keys> to fill in, or the other of true and false, and 'Copy value' has no key. 'Change' is on e besides Enter. Each question of the setup's has a few words of its own for its row and its detail.
+  options:
+  - "y the value there too: the command is what the row is for"
+  lean: the command
+- n: 16
+  at: "2026-12-24T20:25:57Z"
+  review: |-
+    24 findings: 8 fixed (undo, the services of two settings, the setup below 110 columns, scrolling, the docs twice, two tests), 7 logged (p4#10-15), 9 already logged
+- n: 17
+  at: "2026-12-24T20:31:00Z"
+  note: |-
+    The review's findings not logged before are p4#11 to p4#15, five entries.

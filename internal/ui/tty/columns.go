@@ -76,7 +76,9 @@ func (m *consoleModel) layout() layout {
 	case !m.placesFit() && focus == panePreview && !m.inRow() && (scene != sceneReview || !m.acting.plan):
 		// The whole detail, in the list's place.
 		l.detail = area
-	case !m.placesFit() && m.height < shortH && scene != sceneCommands:
+	case !m.placesFit() && (m.height < shortH || m.answering()) && scene != sceneCommands:
+		// A question of the setup's is asked in the list whole, with what it asks
+		// and what it makes under it.
 		l.list = area
 	default:
 		h := stripH
@@ -434,6 +436,17 @@ func (m *consoleModel) listBody(width, height int) []string {
 		case m.nav.view == viewOverview && m.selected == "":
 			body = append(body, m.lately(width, height-len(body))...)
 		case m.nav.view == viewSetup:
+			if m.layout().detail.w == 0 {
+				// No detail says what it asks: here, where there is room for the
+				// command and its checks too.
+				_, _, about := m.setupDetail(width - 4)
+				if about = wrapped(about, width-4); len(body)+1+len(about)+3 <= height {
+					body = append(body, "")
+					for _, l := range about {
+						body = append(body, "  "+l)
+					}
+				}
+			}
 			for _, l := range m.setupUnder(width-4, height-len(body)) {
 				body = append(body, "  "+l)
 			}
@@ -752,9 +765,6 @@ func (m *consoleModel) litButton() int {
 	case sceneQuit:
 		return m.buttonAt()
 	case sceneValue:
-		if len(m.buttons()) == 0 {
-			return -1
-		}
 		return m.buttonAt()
 	default:
 		return -1

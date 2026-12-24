@@ -1062,8 +1062,13 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 			m.scrollPreview(step)
 		}
 		return
-	case sceneField, sceneQuit, sceneValue:
+	case sceneField, sceneQuit:
 		// Nothing under the question moves.
+		return
+	case sceneValue:
+		if lay.detail.contains(at.X, at.Y) {
+			m.scrollPreview(step)
+		}
 		return
 	}
 	if m.held() != nil {

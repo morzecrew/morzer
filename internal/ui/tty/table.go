@@ -191,7 +191,15 @@ func (m *consoleModel) drawnOffset(id int, rows []row, visible int) int {
 	l := m.nav.list(id)
 	offset := min(l.offset, max(0, len(rows)-visible))
 	if l.follow {
-		offset = rowOnScreen(offset, rows, m.cursorAt(id, rows), visible)
+		at := m.cursorAt(id, rows)
+		offset = rowOnScreen(offset, rows, at, visible)
+		if rows[at:][0].line == 1 {
+			// A block longer than the list shows where its light is.
+			b, _ := m.block(m.listRows(id), m.layout().list.w)
+			if lit := m.litButton(); lit >= 0 && lit < len(b.spans) {
+				offset = keepOnScreen(offset, at+b.spans[lit][0], visible)
+			}
+		}
 	}
 	return offset
 }

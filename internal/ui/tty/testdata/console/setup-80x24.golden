@@ -13,12 +13,12 @@
   ·  Release
   ·  Name
   ·  Profile
-     4 more
-────────────────────────────────────────────────────────────────────────────────
-  How
-  Nothing is written until you have reviewed its dry run.
-  A new installation
-    `morzer init`, of a release
-  Rebuild from an export
-  5 more lines
-  ↑↓ ← → button   enter press   J/K scroll   esc back to the list   / find
+  ·  Runs with
+  ·  Domains
+  ·  Recovery key
+  ·  Public key
+
+  What it will run
+  built as you answer
+
+  ↑↓ ← → button   enter press   esc back to the list   / find   ctrl+p commands

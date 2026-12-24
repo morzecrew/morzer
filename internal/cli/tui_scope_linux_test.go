@@ -89,6 +89,15 @@ func TestConfigsValuesAskNoRuntime(t *testing.T) {
 	assert.Equal(t, rel.Version().String(), c.Parameters.Release)
 	assert.Len(t, c.Parameters.Parameters, len(rel.Manifest.Parameters))
 	assert.NotEmpty(t, c.Parameters.Parameters)
+
+	line := "morzer --root=" + app.Flags.root + " --product=demo config"
+	assert.Equal(t, line, c.Command)
+	uid, can := effectiveUID, writable
+	t.Cleanup(func() { effectiveUID, writable = uid, can })
+	effectiveUID, writable = func() int { return 1000 }, func(string) bool { return false }
+	c, err = reads.Config(t.Context(), "demo")
+	require.NoError(t, err)
+	assert.Equal(t, "sudo "+line, c.Command, "where this user cannot write its state")
 }
 
 // config set and unset are made for one value the installation declares now (spec 0087
@@ -141,6 +150,7 @@ func TestAConfigChangeIsMadeOfWhatIsDeclared(t *testing.T) {
 			assert.Equal(t, commandLine(scope, tc.args), a.Line)
 			assert.Equal(t, tc.old, a.Change.Old, "as it is read now")
 			assert.Equal(t, tc.does, a.Does)
+			assert.Equal(t, tc.change.Unset, a.Change.Value == "", "a reset is to no value")
 		})
 	}
 	for name, tc := range map[string]struct {
@@ -161,6 +171,19 @@ func TestAConfigChangeIsMadeOfWhatIsDeclared(t *testing.T) {
 			assert.Empty(t, a.Args)
 		})
 	}
+
+	// Every setting is either made a change of, to be reviewed, or refused and only
+	// copied, and the refused are the two that decide whom this machine trusts.
+	var copied []string
+	for _, name := range ops.SettingNames() {
+		if a, err := made(tty.ConfigChange{Name: name, Value: "x"}); err != nil {
+			assert.ErrorContains(t, err, "decides whom this machine trusts")
+			copied = append(copied, name)
+		} else {
+			assert.Equal(t, []string{"config", "set", "--", name + "=x"}, a.Args)
+		}
+	}
+	assert.Equal(t, []string{"release.require_signature", "sync.authority"}, copied)
 
 	change := tty.ConfigChange{Name: "http_port", Value: "8443"}
 	status, reviewed, err := c.offered(t.Context(), "demo", scope, tty.ConsoleAction{Change: &change})

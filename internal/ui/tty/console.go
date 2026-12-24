@@ -710,7 +710,7 @@ func (m *consoleModel) selectProduct(product string) tea.Cmd {
 	m.selCtx, m.selStop = context.WithCancel(m.ctx)
 	m.selected = product
 	m.gen++
-	m.nav.preview = 0
+	m.nav.preview, m.nav.edit = 0, nil
 	m.outcome = ""
 	return m.readVisible(false)
 }

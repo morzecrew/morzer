@@ -12,12 +12,12 @@
   ·  Domains
   ·  Recovery key
   ·  Public key
+
+  Each command names it with --product.
+
+  Its files stand under it.
   $ morzer init --product=wiki --release=./bundle
   init's checks: 1 failed, 1 passed
-────────────────────────────────────────────────────────────────────────────────
-  Name
-  Each command names it with --product.
-  Its files stand under it.
 
 
 

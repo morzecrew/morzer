@@ -355,11 +355,7 @@ func (m *consoleModel) reviewFacts(r ConsoleReview) []string {
 		if len(c.Services) > 0 {
 			fact("Restarts", p.Text(clean(strings.Join(c.Services, ", "))))
 		}
-		back := "set it back to " + stripped(m.shortValue(c.Old, c.Type))
-		if v, ok := m.valueNamed(c.Name); ok && !v.set {
-			back = "reset it, to " + stripped(m.shortValue(c.Old, c.Type))
-		}
-		fact("Undo", p.Text(back))
+		fact("Undo", p.Text("set it back to "+stripped(m.shortValue(c.Old, c.Type))))
 	}
 	if c := st.CurrentRelease; c != nil && opTypeOf(r.Action.Args) == domain.OpTypeUpdate {
 		// Kept to return to, not a promise: rollback refuses past a

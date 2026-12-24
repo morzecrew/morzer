@@ -221,7 +221,8 @@ func (m *consoleModel) questions() []question {
 			question{key: "domains", name: "Domains", value: &f.domains, hint: "comma-separated, empty for none",
 				about: "The names it is served under, the main one first. `installation.domains` in Config changes them later."},
 			question{key: "recovery", name: "Recovery key", value: &f.recovery,
-				options: []option{{value: "key", label: "I have its public key"}, {value: "none", label: "Go without one"}},
+				options: []option{{value: "key", label: "I have its public key", says: "it recovers the secrets if this machine is lost"},
+					{value: "none", label: "Go without one", says: "losing this machine then loses its secrets"}},
 				about: "A public age key whose private half you keep off this machine, to recover the secrets with. " +
 					"To make one, in another terminal, ideally on another machine: " +
 					"morzer secret recipients generate-recovery-key <path>. With none, losing this machine loses its secrets."},

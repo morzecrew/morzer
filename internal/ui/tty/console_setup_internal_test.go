@@ -698,6 +698,21 @@ func TestSetupDropsAProfileTheReleaseNoLongerHas(t *testing.T) {
 	assert.Equal(t, "typed", st.fields.profile, "one of a release whose profiles are not known is kept")
 }
 
+// A question opened again says the answer it has.
+func TestAnAnsweredChoiceOpensWithItsAnswer(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
+	assert.NotRegexp(t, `How +A new installation`, columnText(m, paneTable), "not answered yet")
+	send(m, right)
+	send(m, enter)
+	require.Equal(t, "export", m.question().key)
+	m.toQuestion("kind")
+	assert.Regexp(t, `How +Rebuild from an export`, columnText(m, paneTable))
+	assert.Equal(t, "Rebuild from an export enter", litOff(m)[0].text)
+	assert.Contains(t, columnText(m, paneTable), "from the file `installation export` wrote", "what the choice lit is")
+	send(m, right)
+	assert.Contains(t, columnText(m, paneTable), "from a backup that carries it")
+}
+
 // While the release is read its profile is neither typed nor chosen: nothing typed on
 // ahead is lost, or taken for the console's own keys. Read, it is asked.
 func TestTheProfileWaitsForTheRelease(t *testing.T) {

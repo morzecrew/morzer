@@ -427,11 +427,16 @@ func (c *consoleScopes) configAction(ctx context.Context, product string, scope 
 			return refuse("decides whom this machine trusts, so it is set in a shell")
 		}
 		change.Old, change.Type, change.Services = e.Value, e.Type, nil
-		switch change.Name {
-		case "installation.domains":
-			does = "records it and re-creates every running service"
-		case "installation.profile":
-			does = "records it and applies the release under it"
+		if change.Name == "installation.domains" || change.Name == "installation.profile" {
+			// The two settings a service is made of.
+			if does = "records it and re-creates every running service"; change.Name == "installation.profile" {
+				does = "records it and applies the release under it"
+			}
+			for _, svc := range status.Services {
+				if !svc.OneOff && !slices.Contains(change.Services, svc.Name) {
+					change.Services = append(change.Services, svc.Name)
+				}
+			}
 		}
 	} else {
 		e, err := ops.ConfigGet(ctx, s.deps, change.Name)
