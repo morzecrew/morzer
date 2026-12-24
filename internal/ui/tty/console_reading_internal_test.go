@@ -420,3 +420,28 @@ func TestTheCursorEndsOnARow(t *testing.T) {
 		}
 	}
 }
+
+// A detail with something to say under its buttons has a line of it on the screen on
+// every terminal the console takes, and scrolls to the rest.
+func TestADetailAlwaysHasALineToRead(t *testing.T) {
+	st := demoStatus()
+	st.StagedRelease = &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")}
+	st.Problems = []string{strings.Repeat("the port is taken ", 20)}
+	for _, w := range []int{110, 120, 149, 150, 170} {
+		for h := consoleMinH; h <= 30; h++ {
+			t.Run(fmt.Sprintf("%dx%d", w, h), func(t *testing.T) {
+				m := overviewWith(t, &fakeAct{actions: []ConsoleAction{backup}}, st)
+				m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+				m.key("g")
+				for range m.listRows(overviewList) {
+					r := m.layout().detail
+					said := strings.TrimSpace(stripped(strings.Join(m.detailText(max(1, r.w-4)), "")))
+					if d := m.drawDetail(r); said != "" {
+						assert.Positive(t, d.rows, "%s: %d buttons over %q", m.overviewRow(), len(d.buttons), said)
+					}
+					m.key("down")
+				}
+			})
+		}
+	}
+}
