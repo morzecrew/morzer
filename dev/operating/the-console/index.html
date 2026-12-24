@@ -1024,6 +1024,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#config" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Config
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#all-installations" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2595,6 +2606,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#config" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Config
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#all-installations" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2829,7 +2851,7 @@ directory. <code>morzer doctor</code> runs all of them.</p>
 <p>The console is three columns:</p>
 <ul>
 <li><strong>Places</strong>, on the left: morzer's version on top; the installation's Overview,
-  Services, Releases, Backups, Activity and Fleet; every other installation;
+  Services, Releases, Backups, Activity, Fleet and Config; every other installation;
   setting up another; and <code>Settings</code> at the bottom. A place shows how many it holds,
   and a mark where something in it needs a look.</li>
 <li><strong>A list</strong>, in the middle: what the place holds.</li>
@@ -2865,7 +2887,7 @@ with <code>--product</code>. Moving onto an installation opens it, its places un
 <tr>
 <td><code>1</code></td>
 <td>Overview</td>
-<td>what needs a look, then its release, services, health checks, backup, configuration, doctor, channel and the installation itself</td>
+<td>what needs a look, then its release, services, health checks, backup, configuration, doctor, channel, sync and the installation itself</td>
 <td>every installation, and the last operations of all of them</td>
 <td><code>morzer status</code>, <code>morzer ls</code></td>
 </tr>
@@ -2904,6 +2926,13 @@ with <code>--product</code>. Moving onto an installation opens it, its places un
 <td></td>
 <td><code>morzer fleet ls</code>, with <code>tui</code>'s <code>--expect</code></td>
 </tr>
+<tr>
+<td><code>7</code></td>
+<td>Config</td>
+<td>what its files on disk say against its release, the release's parameters and its settings</td>
+<td></td>
+<td><code>morzer config diff</code>, <code>config list</code>, <code>config settings</code></td>
+</tr>
 </tbody>
 </table>
 <h3 id="one-installations-overview">One installation's Overview<a class="headerlink" href="#one-installations-overview" title="Permanent link">&para;</a></h3>
@@ -2926,7 +2955,7 @@ a command prints:</p>
 </tr>
 <tr>
 <td>Config</td>
-<td><code>morzer config diff</code>, <code>config list</code> and <code>config settings</code>, read while the row is chosen</td>
+<td><code>morzer config diff</code>, once you open <a href="#config">Config</a> or press <code>r</code> on the row</td>
 </tr>
 <tr>
 <td>Doctor</td>
@@ -2934,12 +2963,36 @@ a command prints:</p>
 </tr>
 <tr>
 <td>Channel</td>
-<td><code>morzer sync status</code></td>
+<td>the channel it follows, and when a check last ran</td>
+</tr>
+<tr>
+<td>Sync</td>
+<td><code>morzer sync status</code>: off, or when it last fetched, marked <code>!</code> where that fetch found something wrong</td>
 </tr>
 </tbody>
 </table>
 <p>While the status cannot be read, as when Docker is down, the rows that do not
-need it stay, <code>Doctor</code> and <code>Channel</code> among them.</p>
+need it stay, <code>Doctor</code> and <code>Sync</code> among them.</p>
+<h3 id="config">Config<a class="headerlink" href="#config" title="Permanent link">&para;</a></h3>
+<p><code>7</code> is the installation's configuration, a line for each value:</p>
+<ul>
+<li><code>Files on disk</code>: whether a configuration file, or a service, is no longer what the
+  release makes of the values below. Each that drifted is a row of its own, with what
+  differs. It compares once as you open Config, and again when you press <code>r</code>;</li>
+<li><code>Release parameters</code>: what the release lets you choose;</li>
+<li>the installation's settings, in groups: <code>Installation</code>, <code>Updates</code>, <code>Backups</code>, <code>Sync</code>,
+  <code>Fleet</code>, <code>Checks</code> and <code>Records</code>.</li>
+</ul>
+<p>At a row's right is <code>set here</code>, or <code>default</code> where the installation leaves it as it is;
+<code>not set</code> is a parameter the release has no default for. A value recorded for a
+parameter the release no longer has is under <code>No longer declared</code>, and one that waits
+for an update is under <code>Waiting for &lt;v&gt;</code>. <code>[</code> and <code>]</code> move between
+<code>All</code>, <code>Set here</code>, <code>Parameters</code> and <code>Settings</code>.</p>
+<p>The detail says what the value is for, its default, what it takes, and which services
+restart when it changes. A value of many lines is there whole, its lines numbered; <code>J</code>
+<code>K</code> scroll it, and <code>y</code> copies the value of any row. The values are read from files, so they are
+there while Docker is down. To change one, type
+<a href="../changing-configuration/"><code>morzer config set</code></a>.</p>
 <h3 id="all-installations">All installations<a class="headerlink" href="#all-installations" title="Permanent link">&para;</a></h3>
 <p>The list has each installation's release, services, health checks and newest
 backup, what needs you first; <code>s</code> sorts it by what needs you, by name or by the
@@ -3000,6 +3053,10 @@ a percentage: no step records how far along it is.</p>
 <td>Fleet</td>
 <td><code>Read rows f</code>, <code>Copy row y</code></td>
 </tr>
+<tr>
+<td>A value in Config</td>
+<td><code>Copy value y</code></td>
+</tr>
 </tbody>
 </table>
 <p>On an installation's Overview <code>u</code>, <code>z</code>, <code>c</code> and <code>b</code> work from any row, and <code>R</code>
@@ -3015,7 +3072,7 @@ finds and <code>n</code> <code>N</code> go to the next and previous match, <code
 again, and <code>Esc</code> goes back to where you opened it. What a command printed, a dry run
 as it was printed, and <code>doctor</code>'s report (<code>Read in full</code>) open the same way.</p>
 <p>The status is read every two seconds; the lists every ten, and only those on
-screen. A read older than twice its interval says <code>as of 14:55:02</code> at its list's
+screen; Config compares its files once, as you open it. A read older than twice its interval says <code>as of 14:55:02</code> at its list's
 right. The logs, <code>doctor</code> and the fleet are read only when you ask: <code>l</code>, <code>d</code> and
 <code>f</code>. Opening them, the clock and choosing another installation never run them, and
 each says <code>read at</code> the time of the run you asked for. <code>doctor</code> is
@@ -3080,9 +3137,10 @@ answers now: an old row is marked stale, not offline.</p>
 <p>A command with several targets is one row with their number, as <code>Restore ...  10
 backups</code>. <code>Enter</code> on it lists them in its place, and <code>Esc</code> goes back. With one target
 the row names it.</p>
-<p>Type to find a command, a target inside one, a place or another installation: the last
-two are found by typing alone. At most three targets of one command are listed, then
-how many more, which <code>Enter</code> opens. <code>↑</code> <code>↓</code> move, and <code>Esc</code> goes back.</p>
+<p>Type to find a command, a target inside one, a place, another installation or a name in
+Config: the last three are found by typing alone. At most three targets of one command,
+or names in Config, are listed, then how many more, which <code>Enter</code> opens. <code>↑</code> <code>↓</code> move,
+and <code>Esc</code> goes back.</p>
 <p>The detail says what the row under the cursor does, what it costs where the
 journal says (a restart's downtime from its last run, a restore's data age from
 the newest backup), and the command it runs, whole, starting with the console's own
@@ -3297,9 +3355,8 @@ restore that come next, to copy.</p>
 setup.</p>
 <h2 id="keys">Keys<a class="headerlink" href="#keys" title="Permanent link">&para;</a></h2>
 <p><code>:</code> jumps to a place by name or by alias (<code>:over</code>, <code>:svc</code>, <code>:rel</code>, <code>:bak</code>,
-<code>:act</code>, <code>:fleet</code>, <code>:settings</code>, <code>:setup</code>, and <code>:run</code> for a command in place), to the
-Overview's Doctor and Config with <code>:doc</code> and <code>:cfg</code>, to every installation with
-<code>:all</code>, or to an installation by its name. <code>Tab</code> completes the name. A name typed whole wins; otherwise what you typed must
+<code>:act</code>, <code>:fleet</code>, <code>:cfg</code>, <code>:settings</code>, <code>:setup</code>, and <code>:run</code> for a command in place), to
+the Overview's Doctor with <code>:doc</code>, to every installation with <code>:all</code>, or to an installation by its name. <code>Tab</code> completes the name. A name typed whole wins; otherwise what you typed must
 begin only one of them. An installation with the name of a place or an alias is
 reached as <code>:installation &lt;name&gt;</code>.</p>
 <table>
@@ -3340,7 +3397,7 @@ reached as <code>:installation &lt;name&gt;</code>.</p>
 </tr>
 <tr>
 <td><code>[</code> <code>]</code></td>
-<td>Activity's filters</td>
+<td>The filters of Activity and Config</td>
 </tr>
 <tr>
 <td><code>/</code></td>
@@ -3359,8 +3416,8 @@ reached as <code>:installation &lt;name&gt;</code>.</p>
 <td>Sort by what needs you, by name or by age</td>
 </tr>
 <tr>
-<td><code>1</code>–<code>6</code></td>
-<td>The places: six for one installation, five for all of them</td>
+<td><code>1</code>–<code>7</code></td>
+<td>The places: seven for one installation, five for all of them</td>
 </tr>
 <tr>
 <td><code>r</code></td>
