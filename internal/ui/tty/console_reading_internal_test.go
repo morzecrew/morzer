@@ -281,3 +281,44 @@ func TestWhatIsTypedIsDrawnOnANarrowTerminal(t *testing.T) {
 		assert.Contains(t, typing(m), k+" wi▏", k)
 	}
 }
+
+// A step that is done has a quiet mark in its run's list; the run's own end keeps its
+// colour, being news.
+func TestAStepThatIsDoneIsQuiet(t *testing.T) {
+	m := goldenBoards(t)["run-done"](t)
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 27})
+	ok, _, _ := strings.Cut(m.palette.OK("x"), "x")
+	list := strings.Join(m.listColumn(m.layout().list), "\n")
+	assert.Contains(t, stripped(list), "✓")
+	assert.NotContains(t, list, ok)
+	assert.Contains(t, m.View().Content, ok, "the run succeeded")
+}
+
+// What a command does is read from its first line, with no blank row in it.
+func TestWhatACommandDoesIsNotSplit(t *testing.T) {
+	long := backup
+	long.Does = strings.TrimSpace(strings.Repeat("takes a backup of it ", 8))
+	m := overviewWith(t, &fakeAct{actions: []ConsoleAction{long}}, demoStatus())
+	drain(m, m.key("ctrl+p"))
+	hit(m, strings.Split("backup", "")...)
+	lines := strings.Split(columnText(m, panePreview), "\n")
+	var said []int
+	for i, l := range lines {
+		if strings.Contains(l, "backup of") {
+			said = append(said, i)
+		}
+	}
+	require.Greater(t, len(said), 1, "it wraps: %q", lines)
+	assert.Equal(t, len(said)-1, said[len(said)-1]-said[0], "%q", lines)
+}
+
+// A problem is its row's state, over the buttons, in the warning's colour.
+func TestAProblemIsItsRowsState(t *testing.T) {
+	m := overviewWith(t, &fakeAct{}, ops.Status{Product: "demo", CurrentRelease: release("1.2.0"), Problems: []string{"the port is taken"}})
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+	m.goRow(overviewList, prefixProblem+"0")
+	_, _, state, text := m.detailParts(60)
+	assert.Equal(t, m.palette.Warn("the port is taken"), state)
+	assert.Empty(t, text)
+}
