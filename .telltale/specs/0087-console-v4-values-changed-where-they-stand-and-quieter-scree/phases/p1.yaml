@@ -148,3 +148,7 @@ entries:
   at: "2026-12-24T06:45:14Z"
   review: |-
     23 findings: 14 fixed (1, 2, 3, 5, 6, 7, 8, 9, 19, 20, 21, and the tests for them), 5 already logged (p1#2-5), 5 logged (p1#6-10), 23 left: the blank row over the brand is the column's margin
+- n: 12
+  at: "2026-12-24T06:45:29Z"
+  note: |-
+    p1#11 counts wrong. Of 23 findings, 11 were fixed (1, 2, 3, 5, 6, 7, 8, 9, 19, 20, 21), 5 were logged already (10 to 14), 6 are logged since (4, 15, 16, 17, 18, 22, in p1#6 to p1#10), and 23 is left: the blank row over the brand is the column's margin, as before.
