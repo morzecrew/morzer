@@ -8,3 +8,111 @@ entries:
   at: "2026-12-24T12:15:50Z"
   plan: |-
     Files: internal/ui/tty/palette.go (the groups, a command with several targets as one row and its second list, what typing finds, no verify: rows 9 to 12), console_act.go (an action carries the backup it is of; the command opened), toolbar.go and overview.go (which button settles a row, shared with the coloured one), help.go and scene.go (the keys: row 13), columns.go, detail.go, focus.go, shell.go (titles, layout, mouse, the last row), internal/cli/tui_act.go (the backup's date and size on its restore), their tests and golden screens, pages/docs/operating/the-console.md, CHANGELOG.md. Not settled by the spec, to log as decided: a target that needs a look stands in 'Needs you' and in its command's list, and a command all of whose targets stand there has no row; what is only copied but settles what needs a look (start, a secret, what clears a held operation) is in 'Needs you'; what typing finds has no groups and says where each is from; names in Config are found once Config is a place (P3), so not yet; the keys not drawn untyped (j k g G and the like) are named on one line under the groups; the symbols follow the keys where the detail has no room for them.
+- n: 2
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T12:44:53Z"
+  attempt: 1
+  claim: |-
+    Config is no place of its own before P3, so a name found in it would have nowhere to go
+  evidence: internal/ui/tty/palette.go
+  action: departed
+  proposal: |-
+    ASSUMED: until Config is a place (P3) its names are not found among the commands, and the line typed in says 'type a command or a place'.
+  options:
+  - |-
+    go to the Overview's Config row, whose detail lists every value: the name is somewhere in it
+  lean: wait for P3
+- n: 3
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T12:44:53Z"
+  attempt: 1
+  claim: |-
+    a target that needs a look can be one of several, and what settles a stop, an unset secret or a held operation is no button that runs a command
+  evidence: internal/ui/tty/palette.go
+  action: departed
+  proposal: |-
+    ASSUMED: a target that needs a look stands in 'Needs you' and in its command's list too, and a command all of whose targets stand there has no row. 'Start' and the unset secrets, which are only copied, are in 'Needs you' as well, two secrets or more as 'Set the secret ...' with 'N not set', and a held operation as 'Show the held <operation>', which opens it in Activity.
+  options:
+  - |-
+    a target in one of the two alone: 'Restart ...' would miss the service that failed
+  lean: both
+- n: 4
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T12:44:53Z"
+  attempt: 1
+  claim: |-
+    with every installation chosen there is no installation's name to group under
+  evidence: internal/ui/tty/palette.go
+  action: departed
+  proposal: |-
+    ASSUMED: with every installation chosen 'Needs you' has what needs a look in each, the installation's name beside it, and its review is asked for there; a group 'All installations' has 'Check all for updates'.
+  options:
+  - "no 'Needs you' there: each installation is opened first"
+  lean: "each installation's"
+- n: 5
+  decision: 10
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T12:44:53Z"
+  attempt: 1
+  claim: |-
+    a backup as its engine lists it has no release and no place, which the board drew beside its date
+  evidence: internal/ports/backup.go:182-194
+  action: departed
+  proposal: |-
+    ASSUMED: the backups under 'Restore ...' have the columns of Backups: Taken, Age, Backup and Size. The targets of any other command have their name, and a service what its last restart cost.
+  options:
+  - |-
+    read each backup's own manifest for its release: a read for each, remote ones too
+  lean: the columns of Backups
+- n: 6
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T12:44:53Z"
+  attempt: 1
+  claim: row 11 does not say how what typing finds is drawn, or by what words
+  evidence: internal/ui/tty/palette.go
+  action: departed
+  proposal: |-
+    ASSUMED: what typing finds has no groups: beside each row stand what it costs or opens, else where it is from (the installation, 'a place', 'an installation', 'of morzer'), and at the title's right how many were found. A row is found by its name, its command's words and a place's alias, not by its group. Opened from there, a command keeps what was typed after its own name.
+  options:
+  - |-
+    found by its group's name and its whole line too, as before: 'morzer' would find every command
+  lean: by its own words
+- n: 7
+  decision: 13
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T12:44:53Z"
+  attempt: 1
+  claim: |-
+    the detail holds the symbols whole only where it is tall enough, and the four groups leave out the keys that move by pages and the like
+  evidence: internal/ui/tty/help.go
+  action: departed
+  proposal: |-
+    ASSUMED: where the detail cannot hold the symbols and the mouse whole they stand under the keys, which take its room. The keys in no group (j k g G and the pages, J K, n N, :, ?) are on one line under the groups, and typing finds them too. A key a button has is named by the button alone, and s and [ ] stand with the installation's where they work.
+  options:
+  - "scroll the detail: the arrows scroll the keys there"
+  lean: under the keys
+- n: 8
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-24T12:44:53Z"
+  attempt: 1
+  claim: |-
+    on 80 columns the last row dropped 'esc', the way out, for 'tab copy the command'
+  evidence: internal/ui/tty/shell.go
+  action: decided
+  proposal: |-
+    ASSUMED: among the commands the last row says esc right after enter, before ctrl+d and tab, since what does not fit goes from its end.
+  options:
+  - as elsewhere, esc last
+  lean: esc third

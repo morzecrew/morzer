@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same spot, right under its title, and the one that settles what needs a look is in
   colour.
 - What you type in the console has a blinking cursor everywhere.
+- `Ctrl+P` in the console lists one row for each thing you can do, what needs you
+  first. `Restore ...`, `Roll back ...`, `Restart ...` and `Update ...` open a list of
+  what they can act on, and typing finds what is inside them. Operators may notice:
+  - Places and other installations are found by typing, and no longer listed.
+  - Verifying a backup is its button in `Backups` alone, on `v`.
+- `?` in the console shows the keys that work on the row you are on, by its buttons'
+  names, and then those that work everywhere.
 
 ### Fixed
 

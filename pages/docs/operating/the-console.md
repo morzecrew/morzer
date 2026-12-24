@@ -214,13 +214,23 @@ answers now: an old row is marked stale, not offline.
 
 ## Running a command from it
 
-`Ctrl+P` puts the commands in the list: those of the installation chosen, with the
-reads the console runs when you ask (`doctor`, the logs, the fleet); "Go to", with
-all installations, each of the others, the places and the command running, if one
-is; and setting up another installation. With all of them chosen, the
-installation's group is "Every installation", which checks each of them for
-updates. A "morzer" group checks for a newer morzer and, once one is found, updates
-morzer itself. Type to narrow them, `↑` `↓` move, and `Esc` goes back.
+`Ctrl+P` puts the commands in the list, one row for each thing you can do:
+
+- `Needs you`, where there is any: what settles what needs a look, as an update that
+  is ready or a service that failed, in each installation with all of them chosen;
+- the installation's name: its commands, and the reads the console runs when you ask
+  (`doctor`, the logs, the fleet). With all installations chosen, `All installations`
+  checks each of them for updates;
+- `morzer`: checking for a newer one, updating it once one is found, setting up
+  another installation, and `Settings`.
+
+A command with several targets is one row with their number, as `Restore ...  10
+backups`. `Enter` on it lists them in its place, and `Esc` goes back. With one target
+the row names it.
+
+Type to find a command, a target inside one, a place or another installation: the last
+two are found by typing alone. At most three targets of one command are listed, then
+how many more, which `Enter` opens. `↑` `↓` move, and `Esc` goes back.
 
 The detail says what the row under the cursor does, what it costs where the
 journal says (a restart's downtime from its last run, a restore's data age from
@@ -240,11 +250,11 @@ under the cursor in Backups, and `R` the restart of the service under
 the cursor in Services. The download names
 the channel, not a version: it fetches what the channel points at now, which
 may be older than what a check found. A check (`c`) and a verify (`v`) change
-nothing, so they run with no review. A restore first asks you, in the detail, to
+nothing, so they run with no review; a verify is a button of its backup alone. A restore first asks you, in the detail, to
 type the installation's id, which it shows; its review and its run carry what you
-typed as `--confirm`, with `--force`, and `restore` compares it, not the console. Nothing that stops more than one service has a key. The commands also
-list restarting every service, `stop` and `start`, but only as their
-command, to copy and type: the console does not run them. Removal, secrets
+typed as `--confirm`, with `--force`, and `restore` compares it, not the console. Nothing that stops more than one service has a key. The commands
+have restarting every service, `stop` and `start` under `Stop, start ...`, but only
+as their command, to copy and type: the console does not run them. Removal, secrets
 and sync are not in it; type those. Two
 exceptions are copied, not run. For each secret the release requires and the
 installation has no value for, there is `secret set -- <name>`, which asks for
@@ -342,7 +352,7 @@ a stray key never throws a review away.
 The console asks GitHub for a newer morzer once, as it opens, and only where an
 installation on the machine has `manager.check` on, as `doctor` does (see
 [upgrading the manager](upgrading-the-manager.md)). With it on nowhere, Version says
-"not checked", and `c`, or "Check for a newer morzer" among the commands, asks once.
+"not checked", and `c`, or `Check for updates` under `morzer` among the commands, asks once.
 A check that fails at start shows nothing; one you asked for says why. A newer
 morzer marks the version on top of the places, and `Settings`, with `↑`.
 
@@ -429,7 +439,7 @@ reached as `:installation <name>`.
 | `[` `]` | Activity's filters |
 | `/` | Filter the list, or with the arrows on the buttons search the detail; `n` `N` go to the next and previous match |
 | `:` | Go to a place or an installation by name |
-| `Ctrl+P` | The commands: every place, read and command, each with what it does and runs |
+| `Ctrl+P` | The [commands](#running-a-command-from-it), each with what it does and runs |
 | `s` | Sort by what needs you, by name or by age |
 | `1`–`6` | The places: six for one installation, five for all of them |
 | `r` | Read everything on screen again now; on the logs, doctor and fleet, the key that reads them |
@@ -440,7 +450,7 @@ reached as `:installation <name>`.
 | `y` | Copy the row's id, image or line |
 | `f` | Read the fleet's rows again |
 | `o` | Open the row's installation |
-| `?` | Every key, and what each symbol means; type to find one by what it does |
+| `?` | The keys that work where you are: the row's buttons, the installation's, and those that work anywhere, with what each symbol means; type to find one by what it does |
 | `q`, `Ctrl+C` | Quit; while a command runs, ask first whether to wait for it |
 
 A click chooses a place or a row, and presses a button; the
