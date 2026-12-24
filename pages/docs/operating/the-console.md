@@ -481,12 +481,15 @@ variable on:
       SetEnv COLORTERM=truecolor
     ```
 
-2. On the server, let `sshd` take it. Recent Debian and Ubuntu releases already do;
-   Debian 12 and Ubuntu 24.04 do not:
+2. On the server, let `sshd` take it. Debian 13 and Ubuntu 26.04 already do; older
+   releases of theirs, and Arch and Manjaro, do not:
 
     ```sh
     echo 'AcceptEnv COLORTERM' | sudo tee /etc/ssh/sshd_config.d/colorterm.conf
-    sudo systemctl reload ssh   # sshd on Fedora and its relatives
+    sudo systemctl reload sshd   # ssh on Debian and Ubuntu
     ```
 
-`sudo` keeps the variable once it is set.
+3. Close the session and connect again: one already open keeps what it had.
+
+`sudo` keeps the variable once it is set. If it still does not arrive,
+`sudo sshd -T | grep -i acceptenv` on the server lists what `sshd` accepts.
