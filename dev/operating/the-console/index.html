@@ -2836,18 +2836,18 @@ directory. <code>morzer doctor</code> runs all of them.</p>
 <li><strong>The detail</strong>, on the right: the row the list is on, and the buttons that act
   on it.</li>
 </ul>
-<p><code>←</code> <code>→</code> move between the columns and <code>↑</code> <code>↓</code> within one. One thing on the screen
+<p><code>←</code> <code>→</code> move between the columns and <code>↑</code> <code>↓</code> within one, between the rows of
+buttons too. One thing on the screen
 is lit, and <code>Enter</code> acts on it: on a place it goes to the list, on a row to the
 row's buttons, and on a button it presses it. <code>Esc</code> goes back a step at a time:
 from the buttons to the list, to the places, then to all the installations. The
-last row lists the keys that work now.</p>
+last row lists the keys that work now, and in its corner how to refresh and quit.</p>
 <p>A button shows its key, which presses it from any column. The lit one says
 <code>enter</code> in its key's place. A button with nothing to act on is not drawn. Where a
 list is empty, its button is lit.</p>
-<p>With several installations, <code>All installations</code> is the first place and has places
-of its own. Moving onto an installation opens it, its places under its name. A
-machine with one installation opens on it, and one with several on all of them,
-unless you named one with <code>--product</code>.</p>
+<p><code>All installations</code> is the first place, whether the machine has one or several, and
+has places of its own. The console opens on it, unless you named an installation
+with <code>--product</code>. Moving onto an installation opens it, its places under its name.</p>
 <table>
 <thead>
 <tr>
@@ -2926,7 +2926,7 @@ show in the detail what a command prints:</p>
 </tr>
 <tr>
 <td>Doctor</td>
-<td><code>morzer doctor</code>, less what reaches off the machine, when you press <code>d</code></td>
+<td><code>morzer doctor</code>, less what reaches off the machine, when you press <code>d</code>: what failed or needs a look, and how many passed. <code>Read in full</code> lists every check</td>
 </tr>
 <tr>
 <td>Channel</td>
@@ -2947,7 +2947,7 @@ while the Overview, Services or Backups is shown.</p>
 it: a held operation, a service that failed (<code>Read &lt;service&gt;'s log</code>, <code>Restart
 &lt;service&gt;</code>), a backup older than its <code>stale_backup_after</code> allows (<code>Back up now</code>),
 and a release ready to install (<code>Update to &lt;v&gt;</code>). It says too why an installation
-could not be read. <code>Open it</code> (<code>o</code>) opens it. Opened with <code>--config</code>, the console
+could not be read. <code>Open</code> (<code>o</code>) opens it. Opened with <code>--config</code>, the console
 has that installation alone.</p>
 <p><code>c</code> in Releases checks for updates: <code>morzer update --check</code> for the installation
 chosen, or for each installation with a release in turn with all of them
@@ -2982,19 +2982,19 @@ a percentage: no step records how far along it is.</p>
 </tr>
 <tr>
 <td>A service</td>
-<td><code>Restart &lt;service&gt; R</code>, <code>Read its log l</code>, <code>Copy its image y</code></td>
+<td><code>Restart R</code>, <code>Read log l</code>, <code>Copy image y</code></td>
 </tr>
 <tr>
 <td>A backup</td>
-<td><code>Verify it v</code>, <code>Restore it e</code>, <code>Back up now b</code>, <code>Copy its id y</code></td>
+<td><code>Verify v</code>, <code>Restore e</code>, <code>Back up now b</code>, <code>Copy ID y</code></td>
 </tr>
 <tr>
 <td>An operation</td>
-<td><code>Copy its id y</code></td>
+<td><code>Copy ID y</code></td>
 </tr>
 <tr>
 <td>Fleet</td>
-<td><code>Read the rows f</code>, <code>Copy the row y</code></td>
+<td><code>Read rows f</code>, <code>Copy row y</code></td>
 </tr>
 </tbody>
 </table>
@@ -3009,7 +3009,7 @@ A one-off run's output is not in its service's log, so its row offers none.</p>
 end, and stays there as lines are added until you scroll it. <code>↑</code> <code>↓</code> scroll, <code>/</code>
 finds and <code>n</code> <code>N</code> go to the next and previous match, <code>y</code> copies it, <code>r</code> reads it
 again, and <code>Esc</code> goes back to where you opened it. What a command printed, a dry run
-as it was printed, and <code>doctor</code>'s report (<code>Read it in full</code>) open the same way.</p>
+as it was printed, and <code>doctor</code>'s report (<code>Read in full</code>) open the same way.</p>
 <p>The status is read every two seconds; the lists every ten, and only those on
 screen. A read older than twice its interval says <code>as of 14:55:02</code> at its list's
 right. The logs, <code>doctor</code> and the fleet are read only when you ask: <code>l</code>, <code>d</code> and
@@ -3113,8 +3113,9 @@ review. The places are drawn as bars, out of reach until you answer.</p>
 <p><code>s</code> shows the dry run as it was printed, as you would see it typed. The dry run runs
 as you, without <code>sudo</code>. If it refuses, the detail says why, the list shows what it
 printed, and there is nothing to run. Otherwise the first button runs the command:
-<code>Enter</code> on it, a click, or <code>y</code>. <code>Tab</code> and the left and right arrows move between the
-buttons, and <code>↑</code> <code>↓</code> scroll the plan. <code>c</code> copies the command, and <code>Esc</code> cancels.
+<code>Enter</code> on it, a click, or <code>y</code>. <code>Tab</code> and the arrows move between the buttons; past
+the last row of them <code>↑</code> <code>↓</code> scroll the plan, as <code>PgUp</code> and <code>PgDn</code> do from anywhere.
+<code>c</code> copies the command, and <code>Esc</code> cancels.
 Under 110 columns the detail has the screen, with a bar for each group, and <code>p</code> puts
 the plan in its place.</p>
 <p>The command runs as you would type
@@ -3179,7 +3180,7 @@ a stray key never throws a review away.</p>
 <tr>
 <td>Version</td>
 <td>the version that runs, and what the console found published</td>
-<td><code>Update morzer u</code> where a newer one is, <code>Check for a newer one c</code>, <code>Copy the version y</code></td>
+<td><code>Update morzer u</code> where a newer one is, <code>Check for updates c</code>, <code>Copy version y</code></td>
 </tr>
 <tr>
 <td>Theme</td>
@@ -3189,12 +3190,12 @@ a stray key never throws a review away.</p>
 <tr>
 <td>Checks for updates</td>
 <td><code>on</code>, and for which installations, <code>off</code>, or <code>not read</code> where this user cannot read an installation's settings</td>
-<td><code>Check for a newer one c</code></td>
+<td><code>Check for updates c</code></td>
 </tr>
 <tr>
 <td>Runs from</td>
 <td>the path of the <code>morzer</code> that runs, which also runs the console's commands</td>
-<td><code>Copy the path y</code></td>
+<td><code>Copy path y</code></td>
 </tr>
 </tbody>
 </table>
@@ -3302,7 +3303,7 @@ reached as <code>:installation &lt;name&gt;</code>.</p>
 </tr>
 <tr>
 <td><code>↑</code> <code>↓</code>, <code>j</code> <code>k</code></td>
-<td>Move one place or one row; on the buttons, scroll the detail</td>
+<td>Move one place, one row or one row of buttons; past the last, scroll the detail</td>
 </tr>
 <tr>
 <td><code>PgDn</code> <code>PgUp</code>, <code>Ctrl+D</code> <code>Ctrl+U</code></td>
