@@ -1,0 +1,154 @@
+# telltale: the log of phase 1 of spec 0087: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 87
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-24T06:24:24Z"
+  plan: |-
+    Files: internal/ui/tty/rail.go (brand line, Settings on its own row, places in the order drawn: rows 1, 2), focus.go (the view's name, the arrows over names of groups), manager.go (two groups, Automatic checks: row 3), table.go (quiet marks and values, named gaps: rows 4, 5), overview.go (group names: row 5), view_installations.go, view_operations.go, detail.go, setup.go (other healthy marks: row 4), columns.go (the detail's order: rows 6, 7; typed lines), review.go (the field), shell.go (the cursor: row 8), toolbar.go and internal/ui/theme/console.go (the coloured button), the tests and golden screens, pages/docs/operating/the-console.md, CHANGELOG.md. Not settled by the spec, to log as decided: the button that settles what needs a look is coloured (on the approved board, missed in the rows); Settings stands on the last row but one, as on the board, since on the last it reads as one line with the keys; the setup keeps its buttons under its field until P4 moves both.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T06:30:21Z"
+  attempt: 1
+  claim: |-
+    the approved board colours the button that settles what a row needs a look for, and no row says so
+  evidence: internal/ui/tty/columns.go
+  action: decided
+  proposal: |-
+    ASSUMED: the first button of a row marked ↑, ! or ✗ that runs a command has its label in the accent, bold, on the button ground, while it is not lit; on 16 colours it is bold alone. A row whose buttons run nothing, as a warning of doctor's, colours none.
+  options:
+  - |-
+    the first button whatever it does: 'Run again' would be coloured under a warning it does not settle
+  lean: the first that runs a command
+- n: 3
+  decision: 2
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T06:30:21Z"
+  attempt: 1
+  claim: |-
+    on the last row of the places Settings reads as one line with the keys beside it
+  evidence: internal/ui/tty/rail.go
+  action: departed
+  proposal: |-
+    ASSUMED: Settings stands on the last row but one of the places' column, as on its board; the last is empty, level with the keys, and where the places are over the screen has the keys. A mark ↑ or ↻ is at its right too, where the update is.
+  options:
+  - "the last row, as row 2 has it: 'Settings  ← → column'"
+  lean: the last but one
+- n: 4
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T06:30:21Z"
+  attempt: 1
+  claim: |-
+    the setup's field is in its detail until P4 moves it, and buttons over it would come before what they act on
+  evidence: internal/ui/tty/columns.go
+  action: departed
+  proposal: |-
+    ASSUMED: until its questions open in their rows (row 22) the setup keeps its buttons under its field and what it asks.
+  options:
+  - "buttons over the field: Next above what is typed"
+  lean: under it
+- n: 5
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T06:30:21Z"
+  attempt: 1
+  claim: |-
+    below 110 columns the Overview's list has 13 rows at 80x24, and a blank row and a name between groups leave a third of it to neither
+  evidence: internal/ui/tty/table.go
+  action: departed
+  proposal: |-
+    ASSUMED: a group's name takes the place of the blank row over it where the terminal is shorter than 24 rows or narrower than 110 columns. Refines row 5.
+  options:
+  - by height alone, as row 5 has it
+  lean: by both
+- n: 6
+  decision: 6
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T06:45:03Z"
+  attempt: 1
+  claim: |-
+    the board has two blank rows between the buttons and the facts, and a detail of six rows under the list has none to spare
+  evidence: internal/ui/tty/columns.go
+  action: departed
+  proposal: |-
+    ASSUMED: two blank rows stand between a detail's buttons and its text where the detail has 12 rows or more, one where it has fewer, which then has none between its state and its buttons. What a command does, among the commands, has no state: its text starts under its title. Refines row 6.
+  options:
+  - |-
+    one blank row everywhere, as row 6 has it: the buttons and the facts read as one block
+  lean: two where there is room
+- n: 7
+  decision: 6
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T06:45:03Z"
+  attempt: 1
+  claim: row 6 gives a detail a line of its state and says of no row what that is
+  evidence: internal/ui/tty/overview.go
+  action: departed
+  proposal: |-
+    ASSUMED: the state of the Release row is '<v> is ready to install' or '<v> is out, not downloaded yet', in the accent, that of a problem is the problem and that of a status not read is why, each cut to its line and whole under the buttons where it does not fit.
+  options:
+  - "blank for each: the reason a row needs a look is then under the buttons"
+  lean: say it
+- n: 8
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T06:45:03Z"
+  attempt: 1
+  claim: |-
+    row 4 says nothing of a row that is idle or not read yet, and calls a service that is down a failure whatever stopped it
+  evidence: internal/ui/tty/table.go
+  action: departed
+  proposal: |-
+    ASSUMED: the value of a row marked '·' or '?' is in the secondary role too. ✗ is a service that failed; one that is down because its installation was stopped, or that ran once and ended, is '○' in the secondary role. A step that is done, in a run and in Activity, has a quiet ✓. Refines row 4.
+  options:
+  - |-
+    idle values in the text role: Theme, Runs from and Installation would be louder than what is well
+  lean: quiet
+- n: 9
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T06:45:03Z"
+  attempt: 1
+  claim: |-
+    with no service running the list has one row for all of them, called Services
+  evidence: internal/ui/tty/overview.go
+  action: departed
+  proposal: |-
+    ASSUMED: with no service there is no name over the row that says so, 'Services  none running'.
+  options:
+  - "the name and a row 'none running' under it: it says Services twice"
+  lean: no name
+- n: 10
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-24T06:45:03Z"
+  attempt: 1
+  claim: "the accent on the light theme's button ground is 4.41:1"
+  evidence: internal/ui/theme/console.go
+  action: decided
+  proposal: |-
+    ASSUMED: the light theme's button ground is #E7E7F2, on which the accent is 4.5:1 or more.
+  options:
+  - "a darker accent for that label alone: a role more"
+  lean: the ground
+- n: 11
+  at: "2026-12-24T06:45:14Z"
+  review: |-
+    23 findings: 14 fixed (1, 2, 3, 5, 6, 7, 8, 9, 19, 20, 21, and the tests for them), 5 already logged (p1#2-5), 5 logged (p1#6-10), 23 left: the blank row over the brand is the column's margin
+- n: 12
+  at: "2026-12-24T06:45:29Z"
+  note: |-
+    p1#11 counts wrong. Of 23 findings, 11 were fixed (1, 2, 3, 5, 6, 7, 8, 9, 19, 20, 21), 5 were logged already (10 to 14), 6 are logged since (4, 15, 16, 17, 18, 22, in p1#6 to p1#10), and 23 is left: the blank row over the brand is the column's margin, as before.

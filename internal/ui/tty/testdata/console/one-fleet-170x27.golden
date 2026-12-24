@@ -1,8 +1,8 @@
                            │                                                                               │
-  ▬ ▬ morzer               │  Fleet                                                      read at 12:31:08  │
-  web-1                    │                                                                               │ [› Read rows  enter]
+  ▬ ▬ morzer        0.26.0 │  Fleet                                                      read at 12:31:08  │
+  web-1                    │                                                                               │
                            │  no row on this installation's targets                                        │
-  All installations      1 │                                                                               │
+  All installations      1 │                                                                               │ [› Read rows  enter]
                            │                                                                               │
   demo                   ✗ │                                                                               │
     Overview               │                                                                               │
@@ -12,7 +12,6 @@
     Activity               │                                                                               │
 ▌   Fleet                  │                                                                               │
                            │                                                                               │
-  morzer            0.26.0 │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +23,5 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
+  Settings                 │                                                                               │
                            │  ← → column   enter press   / find   ctrl+p commands   ? keys                                                            r refresh   q quit

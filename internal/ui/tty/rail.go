@@ -57,11 +57,10 @@ func (m *consoleModel) places() []place {
 	if m.canSetUp() {
 		out = append(out, place{product: m.selected, view: viewSetup})
 	}
-	out = append(out, place{product: m.selected, view: viewMorzer})
 	if m.run != nil {
 		out = append(out, place{product: m.selected, view: viewRun})
 	}
-	return out
+	return append(out, place{product: m.selected, view: viewMorzer})
 }
 
 // noInstallation says the machine was read and has none: there is nothing to
@@ -186,7 +185,9 @@ func (m *consoleModel) placeLines(height int) ([]string, []int) {
 	if m.roomy() {
 		top = append(top, "")
 	}
-	top = append(top, "  "+p.Brand())
+	brand := "  " + p.Brand()
+	// Its mark first: a long version gives up its end, not what it is marked with.
+	top = append(top, m.sides(brand, ui.Truncate(m.managerMark(), placesW-ui.Width(brand)-4, m.g().more), placesW))
 	if len(m.host) > 0 {
 		top = append(top, "  "+p.Secondary(ui.Truncate(clean(m.host[0]), inner-2, m.g().more)))
 	}
@@ -239,22 +240,33 @@ func (m *consoleModel) placeLines(height int) ([]string, []int) {
 		add(i, "  "+p.Accent("+")+" "+p.Text(m.setupTitle()), "")
 		i++
 	}
-	add(i, "  "+p.Secondary("morzer"), m.managerMark())
 	if m.run != nil {
 		add(noPlace, "", "")
-		add(i+1, "  "+m.runSymbol()+" "+p.Text(m.runName()), p.Secondary(m.runState()))
+		add(i, "  "+m.runSymbol()+" "+p.Text(m.runName()), p.Secondary(m.runState()))
+		i++
+	}
+	// Apart from what scrolls, and over the row the keys are on beside it.
+	settings := m.sides("  "+p.Secondary(viewNames[viewMorzer]), m.newerMark(), placesW)
+	if i == at {
+		settings = m.chosenRow(settings, placesW, m.focused() == paneRail)
 	}
 	// From the line that keeps the place shown on screen.
-	room := max(0, height-len(top))
+	room := max(0, height-len(top)-2)
 	offset := 0
 	if len(lines) > room {
-		offset = max(0, min(max(0, slices.Index(of, at))-room/2, len(lines)-room))
+		shown := max(0, slices.Index(of, at))
+		if i == at {
+			shown = len(lines) // Settings, under the last of them
+		}
+		offset = max(0, min(shown-room/2, len(lines)-room))
 	}
-	out := append(slices.Clone(top), lines[offset:]...)
-	idx := append(slices.Repeat([]int{noPlace}, len(top)), of[offset:]...)
-	for len(out) < height {
+	end := min(len(lines), offset+room)
+	out := append(slices.Clone(top), lines[offset:end]...)
+	idx := append(slices.Repeat([]int{noPlace}, len(top)), of[offset:end]...)
+	for len(out) < height-2 {
 		out, idx = append(out, ""), append(idx, noPlace)
 	}
+	out, idx = append(out, settings, ""), append(idx, i, noPlace)
 	return out[:height], idx[:height]
 }
 

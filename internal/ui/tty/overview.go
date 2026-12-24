@@ -68,7 +68,7 @@ func (m *consoleModel) tab() previewTab {
 	return tabStatus
 }
 
-// overviewRows are the rows, a blank one between groups.
+// overviewRows are the rows, in groups with their names.
 func (m *consoleModel) overviewRows() []row {
 	s, ok := m.status()
 	p, now := m.palette, m.now()
@@ -77,15 +77,11 @@ func (m *consoleModel) overviewRows() []row {
 		rows = append(rows, row{key: key, product: m.selected, label: label, level: lvl,
 			cells: []string{p.Text(clean(label)), value, note}})
 	}
-	gap := func() {
-		if len(rows) > 0 && !rows[len(rows)-1].blank {
-			rows = append(rows, row{blank: true})
-		}
-	}
+	gap := func(name string) { rows = append(rows, m.gap(name)...) }
 
 	if !ok {
 		m.unreadRows(add)
-		gap()
+		gap("Upkeep")
 		m.configRow(add)
 		m.doctorRow(add)
 		// Its report has a read of its own, which needs no service.
@@ -119,7 +115,10 @@ func (m *consoleModel) overviewRows() []row {
 		add(rowUnset, levelWarn, "Secrets", p.Warn("not read"), p.Secondary(clean(oneLine(read.err.Error()))))
 	}
 
-	gap()
+	if len(rows) > 0 {
+		rows = append([]row{{blank: true, head: "Needs you"}}, rows...)
+		gap("")
+	}
 	switch c := s.CurrentRelease; {
 	case c == nil && s.StagedRelease == nil:
 		add(rowRelease, levelIdle, "Release", p.Secondary("none"), p.Secondary("nothing is installed"))
@@ -136,7 +135,11 @@ func (m *consoleModel) overviewRows() []row {
 		add(rowRelease, lvl, "Release", runs, note)
 	}
 
-	gap()
+	if len(s.Services) > 0 {
+		gap("Services")
+	} else {
+		gap("")
+	}
 	for _, svc := range s.Services {
 		c := ui.ServiceCondition(svc, s.Stopped != nil)
 		add(prefixService+serviceKey(svc), conditionLevel(c), svc.Name, m.tone(conditionLevel(c))(clean(ui.ServiceStateText(svc))),
@@ -147,7 +150,9 @@ func (m *consoleModel) overviewRows() []row {
 		add(prefixService, levelIdle, "Services", p.Secondary("none running"), "")
 	}
 
-	gap()
+	if len(s.Health) > 0 {
+		gap("Checks")
+	}
 	for i, h := range s.Health {
 		lvl, says := levelOK, p.Text("passes")
 		if !h.OK {
@@ -156,7 +161,7 @@ func (m *consoleModel) overviewRows() []row {
 		add(fmt.Sprintf("%s%d/%s", prefixCheck, i, h.Name), lvl, h.Name, says, p.Secondary(clean(oneLine(h.Message))))
 	}
 
-	gap()
+	gap("Upkeep")
 	switch b := s.LastBackup; {
 	case b == nil:
 		add(rowBackup, levelIdle, "Backup", p.Secondary("none taken"), "")
@@ -318,7 +323,7 @@ func (m *consoleModel) overviewDetail(width int) (title, right string, lines []s
 	switch overviewKind(r.key) {
 	case rowStatus:
 		o := m.peek(panelKey{m.selected, panelStatus})
-		line(append([]string{""}, m.state(o, "not read")...)...)
+		line(m.state(o, "not read")...)
 	case rowRelease:
 		if !ok {
 			// Its state files' word, until its status is read.
@@ -339,7 +344,7 @@ func (m *consoleModel) overviewDetail(width int) (title, right string, lines []s
 			if fmt.Sprintf("%d/%s", i, h.Name) != of {
 				continue
 			}
-			says := p.OK("passes")
+			says := p.Secondary("passes")
 			if !h.OK {
 				says = p.Fail("fails")
 			}
@@ -363,7 +368,7 @@ func (m *consoleModel) overviewDetail(width int) (title, right string, lines []s
 	case prefixProblem:
 		for i, problem := range s.Problems {
 			if fmt.Sprint(i) == of {
-				line("", p.Text(clean(problem)))
+				line(p.Warn(clean(oneLine(problem))))
 			}
 		}
 	case rowStopped:
@@ -418,6 +423,11 @@ func (m *consoleModel) fact(label, value string) string {
 func (m *consoleModel) releaseFacts(product string, s ops.Status) []string {
 	p := m.palette
 	lines := []string{""}
+	if st := s.StagedRelease; st != nil {
+		lines[0] = p.Accent(clean(st.Version.String()) + " is ready to install")
+	} else if v, ok := m.newestFound(product); ok {
+		lines[0] = p.Accent(clean(v.String()) + " is out, not downloaded yet")
+	}
 	if c := s.CurrentRelease; c != nil {
 		runs := p.Text(clean(c.Version.String()))
 		if !c.InstalledAt.IsZero() {

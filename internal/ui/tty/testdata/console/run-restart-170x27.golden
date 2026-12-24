@@ -1,20 +1,19 @@
                            │                                                                               │
-  ▬ ▬ morzer               │  Update morzer to 0.27.0                                       started 12:31  │ Updated morzer                                    succeeded
+  ▬ ▬ morzer      ↻ 0.26.0 │  Update morzer to 0.27.0                                       started 12:31  │ Updated morzer                                    succeeded
   web-1                    │                                                                               │ in <1 s
                            │  ✓  download the release            1 s  ▄▄▄                                  │
-  All installations      3 │  ✓  check the signed checksums      1 s  ▄▄▄                                  │ Installed 0.27.0
+  All installations      3 │  ✓  check the signed checksums      1 s  ▄▄▄                                  │ [› ↻ Restart into 0.27.0  enter]
     Overview             3 │  ✓  run it once                     1 s  ▄▄▄                                  │
-    Services               │  ✓  hold every installation's lock  1 s  ▄▄▄                                  │ this console runs 0.26.0 until it restarts
+    Services               │  ✓  hold every installation's lock  1 s  ▄▄▄                                  │ [  Later                    esc]
     Releases               │  ✓  put it in place                 1 s  ▄▄▄                                  │
-    Backups                │▌ ✓  record it on each installation  1 s  ▄▄▄                                  │
-    Activity               │                                                                               │ [› ↻ Restart into 0.27.0  enter]
-                           │                                                                               │
-  ✓ alpha                  │                                                                               │ [  Later                    esc]
+    Backups                │▌ ✓  record it on each installation  1 s  ▄▄▄                                  │ [  Read log                   l]
+    Activity               │                                                                               │
+                           │                                                                               │ [  Copy log                   y]
+  ✓ alpha                  │                                                                               │
   ? beta                   │                                                                               │
-  ? gamma                  │                                                                               │ [  Read log                   l]
+  ? gamma                  │                                                                               │ Installed 0.27.0
                            │                                                                               │
-  morzer          ↻ 0.26.0 │                                                                               │ [  Copy log                   y]
-                           │                                                                               │
+                           │                                                                               │ this console runs 0.26.0 until it restarts
 ▌ ✓ Self-update       done │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +23,5 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
+  Settings               ↻ │                                                                               │
                            │  ↑↓ ← → button   enter press   esc close   ctrl+p commands   ? keys                                                      r refresh   q quit

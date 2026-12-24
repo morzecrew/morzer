@@ -1,5 +1,5 @@
                            │
-  ▬ ▬ morzer               │  Services
+  ▬ ▬ morzer      ↑ 0.26.0 │  Services
   web-1                    │
                            │     Installation        Name            State             Status
   All installations      2 │› ●  alpha               web             running, healthy
@@ -12,7 +12,7 @@
   ! alpha                  │
   ✗ beta                   │
                            │
-  morzer          ↑ 0.26.0 │
+                           │
                            │
                            │
                            │
@@ -24,12 +24,10 @@
                            │  web
                            │  running, healthy
                            │
-                           │  Container app-web-1
-                           │
-                           │
                            │  [  Restart       R]  [  Read log      l]  [  Open          o]
                            │
                            │
+                           │  Container app-web-1
                            │
                            │
                            │
@@ -37,4 +35,6 @@
                            │
                            │
                            │
+                           │
+  Settings               ↑ │
                            │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

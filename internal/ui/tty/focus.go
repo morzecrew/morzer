@@ -30,7 +30,7 @@ const (
 	viewCount
 )
 
-var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet", "morzer", "setup", "run"}
+var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet", "Settings", "setup", "run"}
 
 // scopeTabs are the scope's tabs, on keys 1 up (row 4).
 func (m *consoleModel) scopeTabs() []viewKind { return tabsOf(m.selected) }
@@ -293,6 +293,10 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		return m.actKey(k)
 	}
 	km := m.keys()
+	if (matches(k, km.jump) || matches(k, km.filter)) && !m.placesFit() && m.focused() == paneRail {
+		// What is typed is drawn in the row the places are over: they close.
+		m.nav.focus = paneTable
+	}
 	switch {
 	case matches(k, km.quit):
 		return m.quit()
@@ -603,8 +607,12 @@ func (m *consoleModel) move(step int) tea.Cmd {
 	if step < 0 {
 		way = -1
 	}
-	for i > 0 && i < len(rows)-1 && rows[i].blank {
-		i += way
+	// Over the names of groups, and back from the end where one stands there.
+	for _, way := range []int{way, -way} {
+		for i >= 0 && i < len(rows) && rows[i].blank {
+			i += way
+		}
+		i = max(0, min(len(rows)-1, i))
 	}
 	return m.putCursor(id, rows, i, -1)
 }
@@ -619,7 +627,7 @@ func (m *consoleModel) putCursor(id int, rows []row, i, offset int) tea.Cmd {
 	moved := m.cursorAt(id, rows) != i
 	l.cursor, l.key, l.follow = i, rows[i].key, true
 	if offset < 0 {
-		offset = keepOnScreen(l.offset, i, m.paneRows(paneTable))
+		offset = rowOnScreen(l.offset, rows, i, m.paneRows(paneTable))
 	}
 	l.offset = offset
 	if !moved {
@@ -642,6 +650,16 @@ func keepOnScreen(offset, i, rows int) int {
 		return i - rows + 1
 	}
 	return offset
+}
+
+// rowOnScreen is keepOnScreen for a list's row, with the name of its group over it
+// where the row is the group's first.
+func rowOnScreen(offset int, rows []row, i, visible int) int {
+	first := i
+	for first > 0 && rows[first-1].blank {
+		first--
+	}
+	return keepOnScreen(keepOnScreen(offset, first, visible), i, visible)
 }
 
 func (m *consoleModel) scrollPreview(step int) {

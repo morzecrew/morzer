@@ -104,6 +104,9 @@ func (m *consoleModel) paletteRows() []paletteRow {
 			does: "shows " + viewNames[v] + ", as :" + jumpAliases[v] + " does",
 			run:  func() tea.Cmd { m.jumpTo(v); return m.readVisible(false) }})
 	}
+	rows = append(rows, paletteRow{group: goTo, kind: paletteView, label: "settings",
+		does: "shows morzer's own version, and this console's settings, as :settings does",
+		run:  func() tea.Cmd { m.jumpTo(viewMorzer); return m.readVisible(false) }})
 	if m.run != nil {
 		rows = append(rows, paletteRow{group: goTo, kind: paletteView, label: m.run.action.Label,
 			does: "shows the command in place, as :run does", run: m.openRun})

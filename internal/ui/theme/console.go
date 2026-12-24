@@ -30,7 +30,9 @@ type Console struct {
 	text, bold, secondary, faint, accent, brand lipgloss.Style
 	ok, warn, fail, border, rule, shade         lipgloss.Style
 	button, buttonMain, buttonOver, buttonFaint lipgloss.Style
+	buttonNeeded                                lipgloss.Style
 	ground, selected, textColor, places, detail color.Color
+	accentColor                                 color.Color
 	// shaded says shade has a colour and a block to draw with: not on 16
 	// colours or none, nor in ASCII.
 	shaded bool
@@ -101,7 +103,7 @@ var (
 		RoleGround: "#F7F7FB", RoleText: "#1E1D33", RoleSecondary: "#54588F", RoleFaint: "#767AA3",
 		RoleBorder: "#CFD0E3", RoleRule: "#E1E2EE", RoleSelected: "#E3E2F8", RoleAccent: "#5B57D6",
 		RoleOK: "#0A7A45", RoleWarn: "#8A5D00", RoleFail: "#C01D39",
-		RoleShade: "#DCDDE9", RoleButton: "#E4E4F0", RoleOver: "#CFCEF0",
+		RoleShade: "#DCDDE9", RoleButton: "#E7E7F2", RoleOver: "#CFCEF0",
 		RolePlaces: "#ECECF4", RoleDetail: "#FFFFFF",
 	}
 )
@@ -215,10 +217,12 @@ func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Conso
 	c.bold = c.text.Bold(true)
 	c.brand = c.accent.Bold(true)
 	c.ground, c.selected, c.textColor = pick(RoleGround), pick(RoleSelected), pick(RoleText)
+	c.accentColor = pick(RoleAccent)
 	c.places, c.detail = pick(RolePlaces), pick(RoleDetail)
-	c.button, c.buttonOver, c.buttonFaint = c.text, c.text, c.faint
+	c.button, c.buttonOver, c.buttonFaint, c.buttonNeeded = c.text, c.text, c.faint, c.brand
 	if bg := pick(RoleButton); bg != nil {
 		c.button, c.buttonFaint, c.grounded = c.text.Background(bg), c.faint.Background(bg), true
+		c.buttonNeeded = c.brand.Background(bg)
 		over := pick(RoleOver)
 		// On few colours the two grounds can be one: the label says it.
 		c.buttonOver = c.text.Background(over).Underline(over == bg)
@@ -226,6 +230,8 @@ func newConsole(colour, unicode, dark bool, profile colorprofile.Profile) *Conso
 			// The faint slot is the button's ground there: the label
 			// keeps the button's width, on no ground.
 			c.buttonFaint = c.faint
+			// The accent's slot does not read there: bold alone says it.
+			c.buttonNeeded = c.button.Bold(true)
 		}
 	}
 	// Reversed: the accent is the ground, the terminal's ground the text.
@@ -296,6 +302,15 @@ func (c *Console) Press(s string, main bool) string {
 	return c.button.Render(" " + s + " ")
 }
 
+// PressNeeded draws s as the button that settles what needs a look: its label on the
+// accent's colour, on the button ground.
+func (c *Console) PressNeeded(s string) string {
+	if !c.grounded {
+		return c.Press(s, false)
+	}
+	return c.buttonNeeded.Render(" " + s + " ")
+}
+
 // PressOver draws s as a button under the pointer.
 func (c *Console) PressOver(s string) string {
 	if !c.grounded {
@@ -312,6 +327,9 @@ func (c *Console) PressFaint(s string) string {
 	}
 	return c.buttonFaint.Render(" " + s + " ")
 }
+
+// AccentColor is the accent's, the cursor's too. Nil when colour is off.
+func (c *Console) AccentColor() color.Color { return c.accentColor }
 
 // TextColor is the text role's colour, the foreground a painted ground is
 // drawn with. Nil when colour is off.

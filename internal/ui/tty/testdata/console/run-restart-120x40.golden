@@ -1,5 +1,5 @@
                            │
-  ▬ ▬ morzer               │  Update morzer to 0.27.0                                                    started 12:31
+  ▬ ▬ morzer      ↻ 0.26.0 │  Update morzer to 0.27.0                                                    started 12:31
   web-1                    │
                            │  ✓  download the release            1 s  ▄▄▄
   All installations      3 │  ✓  check the signed checksums      1 s  ▄▄▄
@@ -13,9 +13,9 @@
   ? beta                   │
   ? gamma                  │
                            │
-  morzer          ↻ 0.26.0 │
                            │
 ▌ ✓ Self-update       done │
+                           │
                            │
                            │
                            │
@@ -24,17 +24,17 @@
                            │  Updated morzer                                                                 succeeded
                            │  in <1 s
                            │
-                           │  Installed 0.27.0
-                           │
-                           │  this console runs 0.26.0 until it restarts
-                           │
-                           │
                            │  [› ↻ Restart into 0.27.0  enter]  [  Later                    esc]
                            │
                            │  [  Read log                   l]  [  Copy log                   y]
                            │
                            │
+                           │  Installed 0.27.0
+                           │
+                           │  this console runs 0.26.0 until it restarts
                            │
                            │
                            │
+                           │
+  Settings               ↻ │
                            │  ↑↓ ← → button   enter press   esc close   ctrl+p commands   ? keys    r refresh   q quit

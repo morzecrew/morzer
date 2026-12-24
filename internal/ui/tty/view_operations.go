@@ -369,7 +369,7 @@ func (m *consoleModel) stepMark(s domain.StepStatus) string {
 	p, sym := m.palette, m.palette.Symbols
 	switch s {
 	case domain.StepSucceeded:
-		return p.OK(sym.OK)
+		return p.Secondary(sym.OK)
 	case domain.StepRunning:
 		return p.Accent(sym.Active)
 	case domain.StepSkipped:

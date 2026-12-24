@@ -99,6 +99,19 @@ func machine[T any](m *consoleModel, kind panelKind, values map[string]T, errs m
 
 func shown(m *consoleModel) string { return ansi.Strip(m.View().Content) }
 
+// typing is the screen with the terminal's cursor as ▏ before the cell it is on, and
+// "" where it is hidden.
+func typing(m *consoleModel) string {
+	v := m.View()
+	if v.Cursor == nil {
+		return ""
+	}
+	lines := strings.Split(ansi.Strip(v.Content), "\n")
+	l := lines[v.Cursor.Y]
+	lines[v.Cursor.Y] = ansi.Cut(l, 0, v.Cursor.X) + "▏" + ansi.Cut(l, v.Cursor.X, ansi.StringWidth(l))
+	return strings.Join(lines, "\n")
+}
+
 // assertFits is the layout's own contract: every row exactly as wide as the
 // terminal, so a long name or a wide rune never wraps and scrolls the screen.
 func assertFits(t *testing.T, m *consoleModel) {
@@ -110,10 +123,11 @@ func assertFits(t *testing.T, m *consoleModel) {
 	}
 }
 
-// previewText is the preview's lines as one line of text, so what it wraps
+// previewText is the detail's state and its text as one line, so what it wraps
 // reads as it was written.
 func previewText(m *consoleModel) string {
-	return strings.Join(strings.Fields(ansi.Strip(strings.Join(m.detailText(m.textWidth()), " "))), " ")
+	_, _, state, text := m.detailParts(m.textWidth())
+	return strings.Join(strings.Fields(ansi.Strip(state+" "+strings.Join(text, " "))), " ")
 }
 
 // placeText is the places column's lines.

@@ -17,12 +17,12 @@ import (
 // glyphs are the shell's lines and marks, with an ASCII form of each, so a
 // screen under the ASCII theme holds no rune above U+007F (T11).
 type glyphs struct {
-	h, v, crumb, more, none, arrow, dot, input string
+	h, v, crumb, more, none, arrow, dot string
 }
 
 var (
-	unicodeGlyphs = glyphs{"─", "│", "›", "…", "—", "→", "·", "▏"}
-	asciiGlyphs   = glyphs{"-", "|", ">", "~", "-", "->", "-", "_"}
+	unicodeGlyphs = glyphs{"─", "│", "›", "…", "—", "→", "·"}
+	asciiGlyphs   = glyphs{"-", "|", ">", "~", "-", "->", "-"}
 )
 
 func (m *consoleModel) g() glyphs {
@@ -42,7 +42,9 @@ func (m *consoleModel) fits() bool { return m.width >= consoleMinW && m.height >
 // View is the console's frame, drawn on the alternate screen with the mouse on
 // (decision 13).
 func (m *consoleModel) View() tea.View {
-	v := tea.NewView(m.content())
+	content, cursor := m.typedAt(m.content())
+	v := tea.NewView(content)
+	v.Cursor = cursor
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	if m.scene().asks() {
@@ -61,6 +63,23 @@ func (m *consoleModel) View() tea.View {
 		v.ForegroundColor = m.palette.TextColor()
 	}
 	return v
+}
+
+// caret marks in a drawn line where what is typed goes: a sequence no terminal is
+// sent, of no width, which clean takes out of anything the console did not write.
+const caret = "\x1b_caret\x1b\\"
+
+// typedAt is content without its caret, and the terminal's own cursor there: a
+// blinking bar, none where nothing is typed (spec 0087 row 8).
+func (m *consoleModel) typedAt(content string) (string, *tea.Cursor) {
+	before, after, ok := strings.Cut(content, caret)
+	if !ok {
+		return content, nil
+	}
+	line := before[strings.LastIndexByte(before, '\n')+1:]
+	c := tea.NewCursor(ansi.StringWidth(line), strings.Count(before, "\n"))
+	c.Shape, c.Blink, c.Color = tea.CursorBar, true, m.palette.AccentColor()
+	return before + strings.ReplaceAll(after, caret, ""), c
 }
 
 func (m *consoleModel) content() string {

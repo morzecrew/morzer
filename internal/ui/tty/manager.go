@@ -131,19 +131,25 @@ func (m *consoleModel) managerNewer() string {
 	return m.manager.newer
 }
 
-// managerMark is morzer's version beside its place, with a mark where a newer
-// one is published, or is in place and waits for a restart (spec 0085 rows 34,
-// 36).
+// managerMark is morzer's version beside its name, with its mark (spec 0087 row 1).
 func (m *consoleModel) managerMark() string {
-	p := m.palette
-	out := p.Secondary(strings.TrimPrefix(clean(m.version), "v"))
-	switch {
-	case m.manager.installed != "":
-		return p.Accent(m.restartMark()) + " " + out
-	case m.managerNewer() != "":
-		return p.Accent(p.Symbols.Update) + " " + out
+	out := m.palette.Secondary(strings.TrimPrefix(clean(m.version), "v"))
+	if mark := m.newerMark(); mark != "" {
+		return mark + " " + out
 	}
 	return out
+}
+
+// newerMark says a newer morzer is published, or is in place and waits for a
+// restart (spec 0085 rows 34, 36), "" where neither.
+func (m *consoleModel) newerMark() string {
+	switch p := m.palette; {
+	case m.manager.installed != "":
+		return p.Accent(m.restartMark())
+	case m.managerNewer() != "":
+		return p.Accent(p.Symbols.Update)
+	}
+	return ""
 }
 
 func (m *consoleModel) restartMark() string {
@@ -153,7 +159,7 @@ func (m *consoleModel) restartMark() string {
 	return "@"
 }
 
-// managerRows are the morzer place's.
+// managerRows are the Settings place's, morzer's own and this console's.
 func (m *consoleModel) managerRows() []row {
 	p := m.palette
 	lvl, note := levelIdle, ""
@@ -177,17 +183,18 @@ func (m *consoleModel) managerRows() []row {
 		held = "needs 256 colours"
 	}
 	out := []row{
-		{key: managerKey, label: "morzer", level: lvl, cells: []string{p.Text("Version"), p.Text(clean(m.version)), note}},
-		{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(held)}},
+		{blank: true, head: "morzer"},
+		{key: managerKey, label: "Version", level: lvl, cells: []string{p.Text("Version"), p.Text(clean(m.version)), note}},
 	}
 	if m.reads.Manager != nil {
 		says, by := m.checksFor()
-		out = append(out, row{key: checksKey, label: "Checks for updates", level: levelIdle, cells: []string{p.Text("Checks for updates"), p.Text(says), p.Secondary(by)}})
+		out = append(out, row{key: checksKey, label: "Automatic checks", level: levelIdle, cells: []string{p.Text("Automatic checks"), p.Text(says), p.Secondary(by)}})
 	}
 	if m.path != "" {
 		out = append(out, row{key: pathKey, label: "Runs from", level: levelIdle, cells: []string{p.Text("Runs from"), p.Text(clean(m.path)), ""}})
 	}
-	return out
+	out = append(out, m.gap("This console")...)
+	return append(out, row{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(held)}})
 }
 
 // checksFor says whether this console checks for a newer morzer as it opens, and for
@@ -257,7 +264,7 @@ func (m *consoleModel) managerDetail(r row) (title, right string, lines []string
 	if m.managerNewer() != "" && m.manager.installed == "" {
 		lines = append(lines, m.fact("Services", p.Text("keep running")), m.fact("Then", p.Text("this console starts again where it is")))
 	}
-	return "morzer", "", lines
+	return r.label, "", lines
 }
 
 // managerButtons are the buttons of a row of the morzer place.
@@ -373,6 +380,10 @@ func (m *consoleModel) resume(at string) {
 	// Every installation ("" before the slash) is a choice too, kept over
 	// --product's.
 	m.selected = product
+	if tab == "morzer" {
+		// As a console before 0.30 names it, restarting into this one.
+		tab = jumpAliases[viewMorzer]
+	}
 	for v, alias := range jumpAliases {
 		if alias == tab && viewKind(v) != viewRun && viewKind(v) != viewSetup {
 			m.setView(viewKind(v))

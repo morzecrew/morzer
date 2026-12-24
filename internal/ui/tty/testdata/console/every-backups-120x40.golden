@@ -1,5 +1,5 @@
                            │
-  ▬ ▬ morzer               │  Backups
+  ▬ ▬ morzer      ↑ 0.26.0 │  Backups
   web-1                    │
                            │     Name                Age             Newest backup                                Size
   All installations      2 │› !  alpha               3 d             bkp_old                                     4 MiB
@@ -12,7 +12,7 @@
   ! alpha                  │
   ✗ beta                   │
                            │
-  morzer          ↑ 0.26.0 │
+                           │
                            │
                            │
                            │
@@ -24,17 +24,17 @@
                            │  alpha
                            │  older than its policy allows
                            │
+                           │  [  Back up now      b]  [  Verify           v]  [  Restore          e]
+                           │
+                           │  [  Copy ID          y]  [  Open             o]
+                           │
+                           │
                            │  Newest    Nov 30 12:31, 3 d ago
                            │  Size      4 MiB
                            │
                            │  bkp_old
                            │
                            │
-                           │  [  Back up now      b]  [  Verify           v]  [  Restore          e]
                            │
-                           │  [  Copy ID          y]  [  Open             o]
-                           │
-                           │
-                           │
-                           │
+  Settings               ↑ │
                            │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

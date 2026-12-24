@@ -341,19 +341,24 @@ func (m *consoleModel) reviewFacts(r ConsoleReview) []string {
 	return out
 }
 
-// fieldLine is a field with text in it, and the cursor before its rune at, none at
-// -1: the end of a text too long for it, or what is around the cursor.
+// fieldLine is a field with text in it, and the cursor on its rune at, none at -1:
+// the end of a text too long for it, or what is around the cursor.
 func (m *consoleModel) fieldLine(text string, at, width int) string {
 	room := max(1, min(width, 58)-4)
 	line, end := clean(text), 0
 	if r := []rune(text); at >= 0 {
-		before := clean(string(r[:min(at, len(r))]))
-		line = before + m.g().input + clean(string(r[min(at, len(r)):]))
-		end = ui.Width(before) + ui.Width(m.g().input)
+		// With the cell the next letter goes in.
+		end = ui.Width(clean(string(r[:min(at, len(r))]))) + 1
 	}
 	from := max(0, end-room)
 	line = ansi.Cut(line, from, from+room)
-	return m.palette.Press(line+strings.Repeat(" ", max(0, room-ui.Width(line))), false)
+	field := m.palette.Press(line+strings.Repeat(" ", max(0, room-ui.Width(line))), false)
+	if at < 0 {
+		return field
+	}
+	// Past the cell the field opens with.
+	x := end - from
+	return ansi.Cut(field, 0, x) + caret + ansi.Cut(field, x, ui.Width(field))
 }
 
 // fieldDetail asks for the installation's id before a restore over it is reviewed

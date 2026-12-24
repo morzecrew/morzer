@@ -3,10 +3,10 @@
   worker
   exited (0)
 
-  Container app-worker-1
-
-
   [› Restart   enter]  [  Read log      l]
+
+
+  Container app-worker-1
 
 
 

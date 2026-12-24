@@ -57,13 +57,17 @@ directory. `morzer doctor` runs all of them.
 
 The console is three columns:
 
-- **Places**, on the left: the installation's Overview, Services, Releases,
-  Backups, Activity and Fleet; every other installation; setting up another; and
-  `morzer` itself. A place shows how many it holds, and a mark where something in
-  it needs a look.
+- **Places**, on the left: morzer's version on top; the installation's Overview,
+  Services, Releases, Backups, Activity and Fleet; every other installation;
+  setting up another; and `Settings` at the bottom. A place shows how many it holds,
+  and a mark where something in it needs a look.
 - **A list**, in the middle: what the place holds.
-- **The detail**, on the right: the row the list is on, and the buttons that act
-  on it.
+- **The detail**, on the right: the row the list is on, its state, the buttons that
+  act on it, always in the same spot, and what there is to know of it.
+
+What is fine is grey. A mark in colour is one to look at: `↑` something newer, `!` a
+warning, `✗` a failure. On a row that needs a look, the button that settles it is in
+colour too.
 
 `←` `→` move between the columns and `↑` `↓` within one, between the rows of
 buttons too. One thing on the screen
@@ -92,9 +96,10 @@ with `--product`. Moving onto an installation opens it, its places under its nam
 ### One installation's Overview
 
 It opens on the first thing that needs a look, or on the release when nothing
-does. Above the release stand a held operation, with what clears it, a stop, what
-`status` reports as a problem, and the secrets not set yet. The other rows each
-show in the detail what a command prints:
+does. `Needs you`, on top where there is any, has a held operation, with what clears
+it, a stop, what `status` reports as a problem, and the secrets not set yet. Then come
+the release, `Services`, `Checks` and `Upkeep`. Their rows each show in the detail what
+a command prints:
 
 | Row | The same as |
 | --- | --- |
@@ -323,23 +328,23 @@ installation could not be read again, the command is no longer offered, or the
 dry run did not start or finish. Anywhere else in a review it does nothing, so
 a stray key never throws a review away.
 
-## morzer itself
+## Settings
 
-The `morzer` place has four rows:
+`Settings`, at the bottom of the places, is about morzer itself and this console:
 
 | Row | What it says | Buttons |
 | --- | --- | --- |
 | Version | the version that runs, and what the console found published | `Update morzer u` where a newer one is, `Check for updates c`, `Copy version y` |
-| Theme | [the theme](#its-theme) in use | one for each theme |
-| Checks for updates | `on`, and for which installations, `off`, or `not read` where this user cannot read an installation's settings | `Check for updates c` |
+| Automatic checks | `on`, and for which installations, `off`, or `not read` where this user cannot read an installation's settings | `Check for updates c` |
 | Runs from | the path of the `morzer` that runs, which also runs the console's commands | `Copy path y` |
+| Theme | [the theme](#its-theme) in use | one for each theme |
 
 The console asks GitHub for a newer morzer once, as it opens, and only where an
 installation on the machine has `manager.check` on, as `doctor` does (see
 [upgrading the manager](upgrading-the-manager.md)). With it on nowhere, Version says
 "not checked", and `c`, or "Check for a newer morzer" among the commands, asks once.
 A check that fails at start shows nothing; one you asked for says why. A newer
-morzer marks the place with `↑`.
+morzer marks the version on top of the places, and `Settings`, with `↑`.
 
 `Update morzer` on the row, or among the commands, reviews `self-update
 --to=<version>`, naming the release the check found, and runs it in place like
@@ -353,7 +358,7 @@ not hold. When it is done, it
 offers `↻ Restart into 0.27.0`, which starts the console again from
 the same path, the same arguments, on the same installation and place, and
 `Later` (`Esc`), which keeps this console on the version it started as, with `↻`
-on the `morzer` place until you restart it there. Activity's `Updates` lists it.
+beside its version and on `Settings` until you restart it there. Activity's `Updates` lists it.
 
 ## Setting up an installation
 
@@ -406,7 +411,7 @@ setup.
 ## Keys
 
 `:` jumps to a place by name or by alias (`:over`, `:svc`, `:rel`, `:bak`,
-`:act`, `:fleet`, `:morzer`, `:setup`, and `:run` for a command in place), to the
+`:act`, `:fleet`, `:settings`, `:setup`, and `:run` for a command in place), to the
 Overview's Doctor and Config with `:doc` and `:cfg`, to every installation with
 `:all`, or to an installation by its name. `Tab` completes the name. A name typed whole wins; otherwise what you typed must
 begin only one of them. An installation with the name of a place or an alias is
@@ -445,7 +450,7 @@ text with `Shift` held, as in other full-screen programs.
 ## Its theme
 
 The console paints a background of its own, whatever the terminal's: `dark`, the
-default, or `light`. Pick one on the `morzer` place.
+default, or `light`. Pick one in `Settings`.
 
 The console changes at once, and keeps the theme for every later run in a file
 beside the installations it lists: `/etc/morzer-console.yaml` as root,

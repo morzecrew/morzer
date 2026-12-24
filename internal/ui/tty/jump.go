@@ -15,7 +15,7 @@ import (
 // installation, or one, by name or alias, with tab completion.
 
 // jumpAliases are each tab's alias, in view order.
-var jumpAliases = [viewCount]string{"over", "svc", "rel", "bak", "act", "fleet", "morzer", "setup", "run"}
+var jumpAliases = [viewCount]string{"over", "svc", "rel", "bak", "act", "fleet", "settings", "setup", "run"}
 
 // jumpName is a name the bar takes and where it goes.
 type jumpName struct{ name, to string }
@@ -44,7 +44,8 @@ func (m *consoleModel) jumpNames() []jumpName {
 	for _, v := range views {
 		out = append(out, jumpName{strings.ToLower(viewNames[v]), viewNames[v]})
 	}
-	out = append(out, jumpName{"doctor", "doctor"}, jumpName{"config", "config"})
+	// Its name before 0.30.
+	out = append(out, jumpName{"doctor", "doctor"}, jumpName{"config", "config"}, jumpName{"morzer", viewNames[viewMorzer]})
 	for _, e := range m.entries {
 		out = append(out, jumpName{strings.ToLower(e.Product), "installation " + e.Product})
 	}

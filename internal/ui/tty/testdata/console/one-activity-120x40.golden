@@ -1,5 +1,5 @@
                            │
-  ▬ ▬ morzer               │  Activity   [All]  Running   Updates   Backups   Failed
+  ▬ ▬ morzer        0.26.0 │  Activity   [All]  Running   Updates   Backups   Failed
   web-1                    │
                            │› ✓  backup                                                                    today 09:31
   All installations      1 │  ✓  update              1.1.0 → 1.2.0                                     yesterday 10:31
@@ -12,7 +12,7 @@
 ▌   Activity               │
     Fleet                  │
                            │
-  morzer            0.26.0 │
+                           │
                            │
                            │
                            │
@@ -24,17 +24,17 @@
                            │  Backup                                                                         succeeded
                            │  today 09:31
                            │
+                           │  [  Copy ID      y]
+                           │
                            │
                            │  op_2
                            │
                            │
-                           │  [  Copy ID      y]
                            │
                            │
                            │
                            │
                            │
                            │
-                           │
-                           │
+  Settings                 │
                            │  ← → column  ↑↓ row  enter buttons  [ ] filter  / find  ctrl+p commands  ? keys    q quit

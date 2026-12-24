@@ -1,5 +1,5 @@
                            │
-  ▬ ▬ morzer               │  web's log                                                               read at 12:31:08
+  ▬ ▬ morzer        0.26.0 │  web's log                                                               read at 12:31:08
   web-1                    │
                            │  starting
   All installations      1 │  ready
@@ -12,7 +12,6 @@
     Activity               │
     Fleet                  │
                            │
-  morzer            0.26.0 │
                            │
                            │
                            │
@@ -37,4 +36,5 @@
                            │
                            │
                            │
+  Settings                 │
                            │  ↑↓ scroll   / find   y copy it   r read it again   esc back

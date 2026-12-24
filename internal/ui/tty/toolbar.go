@@ -23,8 +23,10 @@ type button struct {
 	label, key        string
 	unlit             string
 	main, faint, over bool
-	press             func() tea.Cmd
-	want              func(ConsoleAction) bool
+	// needed is the one that settles what its row needs a look for.
+	needed bool
+	press  func() tea.Cmd
+	want   func(ConsoleAction) bool
 	// command is the one it reviews, with what it acts on: 'restore bkp_1'.
 	command string
 }
@@ -374,6 +376,9 @@ func (m *consoleModel) press(b button) string {
 	}
 	if b.over && !b.main {
 		return m.palette.PressOver(label)
+	}
+	if b.needed && !b.main {
+		return m.palette.PressNeeded(label)
 	}
 	return m.palette.Press(label, b.main)
 }

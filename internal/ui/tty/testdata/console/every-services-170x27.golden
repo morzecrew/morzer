@@ -1,18 +1,17 @@
                            │                                                                               │
-  ▬ ▬ morzer               │  Services                                                                     │ web
+  ▬ ▬ morzer      ↑ 0.26.0 │  Services                                                                     │ web
   web-1                    │                                                                               │ running, healthy
                            │     Installation        Name            State             Status              │
-  All installations      2 │› ●  alpha               web             running, healthy                      │ Container app-web-1
+  All installations      2 │› ●  alpha               web             running, healthy                      │ [  Restart       R]  [  Read log      l]
     Overview         ✗ ! 2 │  ●  beta                web             running, healthy                      │
-▌   Services           ✗ 3 │  ✗  beta                worker          exited (0)                            │
-    Releases             ↑ │                                                                               │ [  Restart       R]  [  Read log      l]
+▌   Services           ✗ 3 │  ✗  beta                worker          exited (0)                            │ [  Open          o]
+    Releases             ↑ │                                                                               │
     Backups              ! │                                                                               │
-    Activity               │                                                                               │ [  Open          o]
+    Activity               │                                                                               │ Container app-web-1
                            │                                                                               │
   ! alpha                  │                                                                               │
   ✗ beta                   │                                                                               │
                            │                                                                               │
-  morzer          ↑ 0.26.0 │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +23,5 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
+  Settings               ↑ │                                                                               │
                            │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

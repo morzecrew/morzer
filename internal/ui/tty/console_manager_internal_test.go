@@ -101,12 +101,12 @@ func TestMorzersPlaceSaysWhatItChecksAndWhereItRuns(t *testing.T) {
 		row    string
 		detail string
 	}{
-		"on":             {&fakeManager{consent: true}, "Checks for updates on for beta", "on for beta"},
-		"not looked for": {&fakeManager{partial: true}, "Checks for updates not read for every installation, as this user", "not read for every installation"},
-		"on for one":     {&fakeManager{consent: true, partial: true}, "Checks for updates on for beta", "on for beta"},
-		"not read":       {&fakeManager{unread: []string{"alpha"}}, "Checks for updates not read for alpha", "not read for alpha"},
-		"on, and failed": {&fakeManager{consent: true, err: errors.New("no network")}, "Checks for updates on for beta", "on for beta"},
-		"off":            {&fakeManager{}, "Checks for updates off", "off Asks GitHub"},
+		"on":             {&fakeManager{consent: true}, "Automatic checks on for beta", "on for beta"},
+		"not looked for": {&fakeManager{partial: true}, "Automatic checks not read for every installation, as this user", "not read for every installation"},
+		"on for one":     {&fakeManager{consent: true, partial: true}, "Automatic checks on for beta", "on for beta"},
+		"not read":       {&fakeManager{unread: []string{"alpha"}}, "Automatic checks not read for alpha", "not read for alpha"},
+		"on, and failed": {&fakeManager{consent: true, err: errors.New("no network")}, "Automatic checks on for beta", "on for beta"},
+		"off":            {&fakeManager{}, "Automatic checks off", "off Asks GitHub"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := managerConsole(t, nil, tc.check)
@@ -140,7 +140,7 @@ func TestMorzersPlaceSaysWhatItChecksAndWhereItRuns(t *testing.T) {
 
 	m = newTestConsole(t, 170, 27, nil)
 	m.reads.Manager = (&fakeManager{}).read
-	assert.Equal(t, "Checks for updates reading…", row(m, checksKey), "before the check at start answers")
+	assert.Equal(t, "Automatic checks reading…", row(m, checksKey), "before the check at start answers")
 	m.reads.Manager = nil
 	assert.Empty(t, row(m, checksKey), "a console that cannot check says nothing of it")
 }
@@ -154,14 +154,16 @@ func managerNote(t *testing.T, m *consoleModel) string {
 	return tableLine(t, m, "Version")
 }
 
-// morzerPlace is morzer's line in the places.
+// morzerPlace is where the places tell of morzer: its version beside its name, and the
+// line of Settings, where its update is.
 func morzerPlace(m *consoleModel) string {
+	var out []string
 	for _, l := range placeText(m) {
-		if s := stripped(l); strings.Contains(s, "morzer") && !strings.Contains(s, "▬") {
-			return s
+		if s := stripped(l); strings.Contains(s, "morzer") || strings.Contains(s, "Settings") {
+			out = append(out, strings.TrimSpace(s))
 		}
 	}
-	return ""
+	return strings.Join(out, "\n")
 }
 
 // check lands what c, or the palette's row, asked.
@@ -185,7 +187,7 @@ func TestMorzerIsCheckedAtStartOnlyWithConsent(t *testing.T) {
 
 		check(t, m, m.key("c"))
 		assert.Equal(t, []bool{false, true}, c.asked, "c asks, the asking being the consent")
-		assert.Contains(t, morzerPlace(m), "↑ 0.26.0", "the place is marked")
+		assert.Regexp(t, `(?s)↑ 0\.26\.0\n▌ Settings +↑$`, morzerPlace(m), "the version and the place are marked")
 		assert.Contains(t, managerNote(t, m), "0.27.0 is out")
 		assert.NotContains(t, buttonsOf(m), "Update morzer  u", "a console that only observes offers no update")
 	})
@@ -257,7 +259,7 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		m, _ := updated(t)
 		press(m, "esc")
 		require.Nil(t, m.run)
-		assert.Contains(t, morzerPlace(m), "↻ 0.26.0", "the place says a restart waits")
+		assert.Regexp(t, `(?s)↻ 0\.26\.0\n.*Settings +↻$`, morzerPlace(m), "and that a restart waits")
 		assert.Contains(t, managerNote(t, m), "restart for 0.27.0")
 		assert.Equal(t, "Restart into 0.27.0", buttonsOf(m)[0])
 		assert.NotContains(t, strings.Join(buttonsOf(m), "\n"), "Update morzer", "it is in place")
@@ -277,7 +279,7 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		cmd := m.key("enter")
 		require.NotNil(t, cmd)
 		assert.IsType(t, tea.QuitMsg{}, cmd(), "the console ends, for the CLI to start the new one")
-		assert.Equal(t, "/morzer", m.restartInto, "the place it was on")
+		assert.Equal(t, "/settings", m.restartInto, "the place it was on")
 	})
 	// ran ends the update with what the child that ran it said.
 	ran := func(t *testing.T, data string) *consoleModel {
@@ -406,7 +408,8 @@ func TestARestartedConsoleOpensWhereItWas(t *testing.T) {
 	}{
 		{"/rel", "", "", viewReleases},
 		{"/rel", "demo", "", viewReleases},
-		{"demo/morzer", "", "demo", viewMorzer},
+		{"demo/settings", "", "demo", viewMorzer},
+		{"demo/morzer", "", "demo", viewMorzer}, // as a console before 0.30 names it
 		{"demo/bak", "", "demo", viewBackups},
 		{"nonsense", "", "", viewOverview},
 	} {
@@ -482,7 +485,7 @@ func TestTheVersionIsMarkedOnANarrowTerminal(t *testing.T) {
 // The theme is chosen on morzer's place too.
 func TestTheThemeIsChosenOnMorzersPlace(t *testing.T) {
 	m := managerConsole(t, nil, &fakeManager{})
-	press(m, "down")
+	press(m, "G")
 	assert.Equal(t, []string{"Dark, in use", "Light"}, buttonsOf(m))
 	presses(m, "enter", "right", "enter")
 	assert.Equal(t, theme.ThemeLight, m.choice)

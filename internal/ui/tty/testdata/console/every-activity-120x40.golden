@@ -1,5 +1,5 @@
                            │
-  ▬ ▬ morzer               │  Activity   [All]  Running   Updates   Backups   Failed
+  ▬ ▬ morzer      ↑ 0.26.0 │  Activity   [All]  Running   Updates   Backups   Failed
   web-1                    │
                            │› ✓  manager-update      beta                                                  today 07:31
   All installations      2 │  ✓  backup              alpha                                                Nov 30 12:31
@@ -12,7 +12,7 @@
   ! alpha                  │
   ✗ beta                   │
                            │
-  morzer          ↑ 0.26.0 │
+                           │
                            │
                            │
                            │
@@ -24,17 +24,17 @@
                            │  Manager-update                                                                 succeeded
                            │  today 07:31
                            │
+                           │  [  Copy ID      y]
+                           │
+                           │
                            │  Of        beta
                            │
                            │
                            │  op_b
                            │
                            │
-                           │  [  Copy ID      y]
                            │
                            │
                            │
-                           │
-                           │
-                           │
+  Settings               ↑ │
                            │  ← → column  ↑↓ row  enter buttons  [ ] filter  / find  ctrl+p commands  ? keys    q quit
