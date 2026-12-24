@@ -199,6 +199,12 @@ type acting struct {
 	onActions bool
 	// names is the names in Config still to be read, for typing to find.
 	names bool
+	// unseen is one with nothing to draw yet (hidden), and from and on are the place
+	// and the row it was asked in. goesOn is a download of a release a check found,
+	// after which its update is reviewed (spec 0088 rows 2, 4, 9).
+	unseen, goesOn bool
+	from           place
+	on             string
 	// setup is the setup screen's command, for no installation yet.
 	setup bool
 	// field is what was typed into a restore's field, for actions[fieldAt].
@@ -270,6 +276,7 @@ func (m *consoleModel) openActOf(product string) tea.Cmd {
 	m.actGen++
 	ctx, stop := context.WithTimeout(m.ctx, consoleTimeout)
 	a := &acting{product: product, gen: m.actGen, stop: stop}
+	a.from, a.on = m.here()
 	m.acting = a
 	offer, product, gen := m.act.Offer, a.product, a.gen
 	return func() tea.Msg {
@@ -298,10 +305,10 @@ func (m *consoleModel) closeAct() {
 	m.acting = nil
 }
 
-// held is what the operator has open: a check of every installation's, which starts
-// where nothing shows it, holds neither the screen nor the keys.
+// held is what the operator has open: one that is hidden holds neither the screen nor
+// the keys.
 func (m *consoleModel) held() *acting {
-	if a := m.acting; a != nil && !a.queued {
+	if a := m.acting; a != nil && !a.hidden() {
 		return a
 	}
 	return nil
@@ -323,6 +330,9 @@ func (m *consoleModel) startReview(i int) tea.Cmd {
 		a.review = ConsoleReview{Action: a.actions[i]}
 		return nil
 	}
+	if isStage(a.actions[i]) {
+		_, a.goesOn = m.newestFound(a.product)
+	}
 	return m.reviewAction(a.actions[i])
 }
 
@@ -337,7 +347,7 @@ func (m *consoleModel) reviewAction(action ConsoleAction) tea.Cmd {
 		a.product = ""
 	}
 	if action.Direct {
-		a.stage, a.review = actReview, ConsoleReview{Action: action, Passed: true}
+		a.stage, a.review, a.unseen = actReview, ConsoleReview{Action: action, Passed: true}, true
 		return m.confirm()
 	}
 	if action.SudoReview && !a.sudoed && m.act.Elevate != nil {
@@ -414,8 +424,10 @@ func (m *consoleModel) oneAtATime() bool {
 	return going
 }
 
-// reviewOf is R: the review of the one command offered that want names, or
-// the palette filtered to them where there are several, or none.
+// reviewOf is a button's: the review of the one command offered that want names, whose
+// label is filter, or the palette filtered to them where there are several, or none. The
+// review is drawn at once, and filled in as it is read; one with nothing to review, and a
+// restore's question, are not there until they are (spec 0088 §5.1).
 func (m *consoleModel) reviewOf(product, filter string, want func(ConsoleAction) bool) tea.Cmd {
 	if m.act.Offer == nil || product == "" && m.managerNewer() == "" {
 		return nil
@@ -424,7 +436,11 @@ func (m *consoleModel) reviewOf(product, filter string, want func(ConsoleAction)
 		return nil
 	}
 	cmd := m.openActOf(product)
-	m.acting.want, m.acting.wantFilter = want, filter
+	a := m.acting
+	a.want, a.wantFilter, a.review.Action = want, filter, actionOf(filter)
+	if a.unseen = a.review.Action.Direct || a.review.Action.Confirm != ""; !a.unseen {
+		a.stage = actReviewing
+	}
 	return cmd
 }
 
@@ -576,15 +592,24 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		}
 		a.actions, a.err, a.read = msg.actions, msg.err, true
 		if a.want != nil {
+			a.stage = actMenu
 			var found []int
 			for i, action := range a.actions {
 				if !action.CopyOnly && a.want(action) {
 					found = append(found, i)
 				}
 			}
-			if len(found) == 1 {
+			moved := a.unseen && a.from != place{product: m.selected, view: m.nav.view}
+			if len(found) == 1 && (!moved || a.actions[found[0]].Direct) {
 				return m.startReview(found[0])
 			}
+			if moved && !a.queued {
+				// Its question is not asked over another place, nor why there is none.
+				m.acting = nil
+				a.stop()
+				return nil
+			}
+			a.unseen = false
 			if a.queued {
 				// Not offered to check after all: its row says why, and
 				// the rest wait for c.

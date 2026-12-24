@@ -97,9 +97,14 @@ type running struct {
 	// until freed by the arrows.
 	scroll int
 	freed  bool
-	// from is where the console was when it started, and goes back to once it
-	// is closed.
+	// from is where the console was when it was asked for, on the row on, and goes
+	// back to once it is closed.
 	from place
+	on   string
+	// quiet is one that opens no place (spec 0088 §5.2). staged is the release a
+	// download put here, and goesOn says its update is reviewed next.
+	quiet, goesOn bool
+	staged        string
 }
 
 // logLines keeps the last runLogLines lines written to it.
@@ -139,6 +144,9 @@ type elevatedMsg struct {
 type startedMsg struct {
 	gen     int
 	queued  bool
+	goesOn  bool
+	from    place
+	on      string
 	product string
 	review  ConsoleReview
 	run     ConsoleRun
@@ -162,14 +170,16 @@ type runExitedMsg struct {
 // startRun reads the installation again and starts the reviewed command.
 func (m *consoleModel) startRun(ctx context.Context) tea.Cmd {
 	a := m.acting
-	run, product, review, gen, queued := m.act.Run, a.product, a.review, a.gen, a.queued
+	run, product, review := m.act.Run, a.product, a.review
+	msg := startedMsg{gen: a.gen, queued: a.queued, goesOn: a.goesOn, from: a.from, on: a.on, review: review}
 	if isSelfUpdate(review.Action) {
 		// morzer's, wherever it was asked from: no installation's run.
 		product = ""
 	}
 	return func() tea.Msg {
-		started, err := run(ctx, product, review)
-		return startedMsg{gen: gen, queued: queued, product: product, review: review, run: started, err: err}
+		msg.product = product
+		msg.run, msg.err = run(ctx, product, review)
+		return msg
 	}
 }
 
@@ -222,14 +232,15 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		// Taken whatever was closed since: the child is running.
 		r := &running{product: msg.product, action: msg.review.Action, plan: msg.review.Steps,
 			steps: New(m.theme, nil), started: m.now(), files: msg.run, queued: msg.queued, id: m.ids[msg.product],
-			from: place{product: m.selected, view: m.nav.view}}
+			from: msg.from, on: msg.on, quiet: !msg.queued && msg.review.Action.quiet(), goesOn: msg.goesOn}
+		m.aside = aside{}
 		r.print = plain.New(&r.log, true)
-		if m.nav.view == viewRun && m.run != nil {
-			// Started from the one before, whose place it takes.
-			r.from = m.run.from
-		}
 		m.run = r
-		if !r.queued || m.nav.view == viewRun && m.scene() == sceneNone {
+		switch {
+		case r.quiet:
+			// The value it sets was open in its row.
+			m.nav.edit = nil
+		case !r.queued || m.nav.view == viewRun && m.scene() == sceneNone:
 			// A check of every installation's stays where it was asked:
 			// their rows say what each found.
 			m.jumpTo(viewRun)
@@ -392,10 +403,15 @@ func (m *consoleModel) finish() tea.Cmd {
 		// One that failed does not stop the rest: its row says so.
 		return tea.Batch(m.readAgain(r.product), m.checkNext())
 	}
-	if c := r.action.Change; c != nil && r.ok && c.Name == managerCheck {
-		return tea.Batch(m.readAgain(r.product), m.rereadConsent())
+	var next []tea.Cmd
+	if r.quiet {
+		next = append(next, m.quietEnd(r))
 	}
-	return m.readAgain(r.product)
+	if c := r.action.Change; c != nil && r.ok && c.Name == managerCheck {
+		// Who asks for it is read by the check itself.
+		next = append(next, m.rereadConsent())
+	}
+	return tea.Batch(append(next, m.readAgain(r.product))...)
 }
 
 // resultOf is how a run ended: its exit, and its envelope's ok and error.
@@ -673,16 +689,18 @@ func (r *running) where() string {
 	return r.product
 }
 
-func (r *running) words() [3]string {
-	if w, ok := runWords[domain.OperationType(runKind(r.action.Args))]; ok {
-		if c := r.action.Change; c != nil {
+func (r *running) words() [3]string { return r.action.words() }
+
+func (a ConsoleAction) words() [3]string {
+	if w, ok := runWords[domain.OperationType(runKind(a.Args))]; ok {
+		if c := a.Change; c != nil {
 			for i := range w {
 				w[i] += " " + clean(c.Name)
 			}
 		}
 		return w
 	}
-	return [3]string{"Running " + r.action.Label, capital(r.action.Label) + " finished", capital(r.action.Label) + " failed"}
+	return [3]string{"Running " + a.Label, capital(a.Label) + " finished", capital(a.Label) + " failed"}
 }
 
 func capital(s string) string {

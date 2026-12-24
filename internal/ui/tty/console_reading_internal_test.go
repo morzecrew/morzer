@@ -32,7 +32,7 @@ func TestWhatIsFineIsQuiet(t *testing.T) {
 			cols, _, _ := m.viewColumns()
 			rows := m.listRows(m.listID())
 			for i, l := range m.tableRows(cols, rows, 90) {
-				if rows[i].level < levelOK {
+				if rows[i].level < levelOK || m.busy(rows[i]) {
 					continue
 				}
 				if b, ok := m.block(rows, 90); ok && rows[i].key == b.key {

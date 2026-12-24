@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Overview                                  ✓ 1.3.0 is out
+
+› ↑  Release             1.2.0             1.3.0 is out
+     Services
+  ●  web                 running, healthy
+     Upkeep
+  ✓  Backup              today 12:31
+  ·  Config                                open it to compare
+  ·  Doctor              not run
+  ✓  Channel             stable            checked just now
+  ·  Sync                off
+  ·  Installation
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Release   1.3.0 is out, not downloaded yet
+
+  [  Update to 1.3.0         u]  [  Roll back to 1.1.0      z]
+
+  [  Check for updates       c]  [  Back up now             b]
+
+  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    q quit

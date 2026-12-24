@@ -547,14 +547,15 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 		}
 	}
 
-	// Spec 0085 row 32: a check and a verify change nothing and run
-	// without a review; a download and a restore are reviewed.
+	// Spec 0085 rows 1 and 32: a check, a verify and a download change nothing that
+	// runs and are not reviewed; a restore is.
 	add("check for updates", "update", "--check")
 	out[len(out)-1].Direct, out[len(out)-1].Does = true, "asks the release source for a newer release; installs nothing"
 	if f := status.Following; f != nil && f.Channel != "" {
 		// Row 38: by the channel's name, since a stage fetches what the
 		// channel points at, which may not be what a check found.
 		add("download "+domain.ChannelName(f.Channel), "update", "--stage")
+		out[len(out)-1].Direct = true
 		out[len(out)-1].Does = "fetches and verifies what " + f.Channel + " points at, without installing it"
 	}
 	var old []string

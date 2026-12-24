@@ -308,7 +308,7 @@ func TestARunsEndLeavesTheArrowsInThePlaces(t *testing.T) {
 	ended(t, m, `{"ok":true}`, nil)
 	assert.Equal(t, paneRail, m.nav.focus)
 	press(m, "esc")
-	assert.NotNil(t, m.run, "Esc in the places is theirs")
+	assert.Empty(t, m.selected, "Esc in the places is theirs: all installations")
 }
 
 // A command started from an ended run's place takes it, and closing goes back to

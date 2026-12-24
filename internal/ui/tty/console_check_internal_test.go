@@ -22,7 +22,7 @@ var (
 	checkAct = ConsoleAction{Label: "check for updates", Args: []string{"update", "--check"},
 		Line: "morzer --product=demo update --check", Direct: true}
 	stageAct = ConsoleAction{Label: "download stable", Args: []string{"update", "--stage"},
-		Line: "morzer --product=demo update --stage"}
+		Line: "morzer --product=demo update --stage", Direct: true}
 	verifyAct = ConsoleAction{Label: "verify bkp_1", Args: []string{"backup", "verify", "--", "bkp_1"},
 		Line: "morzer --product=demo backup verify -- bkp_1", Direct: true, Backup: "bkp_1"}
 	restoreAct = ConsoleAction{Label: "restore bkp_1", Args: []string{"restore", "--backup=bkp_1", "--force"},
@@ -78,22 +78,25 @@ func TestACheckRunsWithNoReviewAndItsFindIsListed(t *testing.T) {
 	require.NotNil(t, m.run)
 
 	ended(t, m, `{"ok":true,"data":{"installed":"1.2.0","latest":"1.4.0","available":true,"considered":3}}`, nil)
-	assert.Contains(t, shown(m), "Newest found: 1.4.0", "row 33: what it found ends its run")
-	press(m, "enter")
-	require.Nil(t, m.run)
+	require.Nil(t, m.run, "there is nothing to close")
+	assert.Equal(t, viewReleases, m.nav.view)
+	assert.Contains(t, columnText(m, paneTable), "✓ 1.4.0 is out")
 
 	out := shown(m)
 	assert.Contains(t, out, "newest found")
 	assert.Contains(t, out, "not on this machine")
-	assert.Contains(t, out, "checked just now")
 	row, ok := m.currentRow(int(viewReleases))
 	require.True(t, ok)
 	assert.Equal(t, foundKey("demo"), row.key, "newest first (§5.7)")
-	assert.Contains(t, buttonsOf(m), "Download stable  u", "row 38: by the channel's name")
+	assert.Contains(t, buttonsOf(m), "Update to 1.4.0  u")
+	press(m, "1")
+	press(m, "3")
+	assert.Contains(t, shown(m), "checked just now", "once another place was shown")
 
-	drain(m, m.key("u"))
-	require.Len(t, f.reviewed, 1, "a download is reviewed")
-	assert.Equal(t, stageAct.Args, f.reviewed[0].Args)
+	landRun(m, m.key("u"))
+	assert.Empty(t, f.reviewed, "a download is not reviewed")
+	require.Len(t, f.handed, 2)
+	assert.Equal(t, stageAct.Args, f.handed[1].Action.Args)
 }
 
 // A check that found nothing newer says so, and one that failed lists no
@@ -107,7 +110,7 @@ func TestACheckThatFoundNothingOrFailedListsNoNewestFound(t *testing.T) {
 		{"failed", `{"ok":false,"error":{"message":"no release source recorded"}}`, "no release source recorded",
 			"cannot check: no release source recorded", errors.New("exit status 1")},
 		{"unreadable", `{"ok":true,"data":"not an object"}`, "", "cannot check: its result could not be read", nil},
-		{"newer, kept here", `{"ok":true,"data":{"installed":"1.2.0","latest":"1.3.0","available":true}}`, "Newest found: 1.3.0",
+		{"newer, kept here", `{"ok":true,"data":{"installed":"1.2.0","latest":"1.3.0","available":true}}`, "✓ 1.3.0 is out",
 			"newest found: 1.3.0", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -129,27 +132,25 @@ func TestACheckThatFoundNothingOrFailedListsNoNewestFound(t *testing.T) {
 	}
 }
 
-// Row 33: a download's panel ends with what it staged, or that the channel
-// had nothing new.
+// A download says what it put here, or that the channel had nothing new, where it was
+// asked for; one refused opens its place, which says why.
 func TestADownloadSaysWhatItStaged(t *testing.T) {
 	for _, tc := range []struct{ name, data, says string }{
-		{"staged", `{"ref":"stable","moved":true,"candidate":{"version":"1.4.0","root":"/var/lib/morzer/releases/1.4.0"}}`, "Staged 1.4.0"},
-		{"unchanged", `{"ref":"stable","moved":false}`, "Up to date"},
-		{"refused", `{"ref":"stable","moved":true,"candidate":{"refused":"1.4.0 is not newer"}}`, "Refused: 1.4.0 is not newer"},
+		{"staged", `{"ref":"stable","moved":true,"candidate":{"version":"1.4.0","root":"/var/lib/morzer/releases/1.4.0"}}`, "✓ 1.4.0 is ready"},
+		{"unchanged", `{"ref":"stable","moved":false}`, "✓ Up to date"},
+		{"refused", `{"ref":"stable","moved":true,"candidate":{"refused":"1.4.0 is not newer"}}`, "refused: 1.4.0 is not newer"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := &fakeAct{actions: []ConsoleAction{stageAct}, review: ConsoleReview{Plan: "would stage", Passed: true}}
+			f := &fakeAct{actions: []ConsoleAction{stageAct}}
 			m := demoReleases(t, f)
 			drain(m, m.openAct())
-			i := 0
-			drain(m, m.startReview(i))
-			require.Equal(t, actReview, m.acting.stage)
-			landRun(m, m.key("y"))
+			landRun(m, m.startReview(0))
 			require.NotNil(t, m.run)
-			assert.Contains(t, shown(m), "Downloading", "no update: it installs nothing")
+			assert.Empty(t, f.reviewed)
+			assert.Contains(t, columnText(m, paneTable), "Downloading", "no update: it installs nothing")
 			ended(t, m, `{"ok":true,"data":`+tc.data+`}`, nil)
 			assert.Contains(t, shown(m), tc.says)
-			assert.Contains(t, shown(m), "Downloaded")
+			assert.Equal(t, tc.name == "refused", m.nav.view == viewRun)
 		})
 	}
 }
@@ -306,7 +307,7 @@ func TestARunIsNamedForWhatItDoes(t *testing.T) {
 	assert.False(t, m.inChip(opTypeOf(verifyAct.Args), levelRunning), "a verify is no backup")
 	ended(t, m, `{"ok":true,"data":{}}`, nil)
 	out := shown(m)
-	assert.Contains(t, out, "Verified bkp_1", "row 41: one step, then its result")
+	assert.Contains(t, out, "✓ Verified in", "row 41: one step, then its result")
 	assert.NotContains(t, out, "Backed up")
 }
 
@@ -421,14 +422,12 @@ func TestCheckingEveryInstallationWaitsForOneToCheck(t *testing.T) {
 
 // What a download says it was refused for is cleaned as every line is.
 func TestARefusalIsCleaned(t *testing.T) {
-	f := &fakeAct{actions: []ConsoleAction{stageAct}, review: ConsoleReview{Plan: "would stage", Passed: true}}
-	m := demoReleases(t, f)
+	m := demoReleases(t, &fakeAct{actions: []ConsoleAction{stageAct}})
 	drain(m, m.openAct())
-	drain(m, m.startReview(0))
-	landRun(m, m.key("y"))
+	landRun(m, m.startReview(0))
 	ended(t, m, `{"ok":true,"data":{"ref":"stable","moved":true,"candidate":{"refused":"no\u001b]0;owned\u0007\u001b[2J"}}}`, nil)
 	out := m.View().Content
-	assert.Contains(t, out, "Refused: no")
+	assert.Contains(t, stripped(out), "refused: no")
 	assert.NotContains(t, out, "\x1b]0;owned")
 	assert.NotContains(t, out, "\x1b[2J")
 }
@@ -477,6 +476,7 @@ func TestACheckBelongsToTheInstallationItChecked(t *testing.T) {
 		assert.Equal(t, m.none(), m.foundCell("alpha"))
 		_, found := m.newestFound("alpha")
 		assert.False(t, found)
+		m.closeAct()
 		assert.Contains(t, shown(m), "not checked")
 	})
 	t.Run("replaced while it runs", func(t *testing.T) {

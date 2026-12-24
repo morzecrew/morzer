@@ -35,13 +35,16 @@ func (m *consoleModel) checkOf(product string) (checked, bool) {
 	return c, ok
 }
 
+// newestIs begins what a check that found a release says.
+const newestIs = "newest found: "
+
 // said is the check's finding as the panel and the lists say it.
 func (c checked) said() string {
 	switch {
 	case c.err != "":
 		return "cannot check: " + c.err
 	case c.available:
-		return "newest found: " + c.latest.String()
+		return newestIs + c.latest.String()
 	}
 	return "up to date"
 }
@@ -96,9 +99,9 @@ func (m *consoleModel) found(r *running, data json.RawMessage) {
 		case !res.Moved:
 			r.found = "up to date"
 		case c.IsStaged():
-			r.found = "staged " + c.Version.String()
+			r.found, r.staged = "staged "+c.Version.String(), c.Version.String()
 		case c.Refused != "":
-			r.found = "refused: " + oneLine(c.Refused)
+			r.ok, r.failure = false, &domain.Error{Message: "refused: " + oneLine(c.Refused)}
 		}
 	}
 }
@@ -139,7 +142,7 @@ func (m *consoleModel) checkNext() tea.Cmd {
 	m.toCheck = m.toCheck[1:]
 	cmd := m.reviewOf(product, "check for updates", argsAre("update", "--check"))
 	if a := m.acting; a != nil && a.product == product {
-		a.queued = true
+		a.queued, a.on = true, product
 	}
 	return cmd
 }

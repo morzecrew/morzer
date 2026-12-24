@@ -327,6 +327,9 @@ func (m *consoleModel) rowText(r row, line func([]string) string) string {
 	if mark == "" {
 		mark = m.symbol(r.level)
 	}
+	if m.busy(r) {
+		mark = m.symbol(levelRunning)
+	}
 	cells := r.cells
 	if r.level >= levelOK && r.mark != noMark {
 		// Nothing to look at: what it says is as quiet as its mark.

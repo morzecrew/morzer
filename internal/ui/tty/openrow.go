@@ -361,6 +361,7 @@ func (m *consoleModel) reviewChange(product string, c ConfigChange) tea.Cmd {
 	m.closeAct()
 	m.actGen++
 	m.acting = &acting{product: product, gen: m.actGen, read: true, stop: func() {}}
+	m.acting.from, m.acting.on = m.here()
 	return m.reviewAction(ConsoleAction{Label: label, Change: &c})
 }
 

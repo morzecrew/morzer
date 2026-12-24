@@ -188,7 +188,7 @@ a percentage: no step records how far along it is.
 | Row | Buttons |
 | --- | --- |
 | A release | `Update to <v> u` where a newer one is ready, `Roll back to <v> z`, `Check for updates c`, `Back up now b`; in Releases `u` updates or rolls back to the row's |
-| A newer release not here yet | `Download <channel> u` |
+| A newer release not here yet | `Update to <v> u`, which downloads it first |
 | In Releases, where any is `old` | `Remove <n> old releases x` |
 | A service | `Restart R`, `Read log l`, `Copy image y` |
 | A backup | `Verify v`, `Restore e`, `Back up now b`, `Copy ID y` |
@@ -297,13 +297,18 @@ release the installation already holds, a rollback to an older one it kept, a
 check for updates, a download of what the followed channel points at
 (`update --stage`), a verify or a restore of a backup it lists, `release prune`, and
 `config set` or `config unset` of one value in [Config](#config).
-Their buttons review them: `u` an update, a rollback or a download, `b` a
+Their buttons review them: `u` an update or a rollback, `b` a
 backup, `z` a rollback to the release before, `e` a restore of the backup
 under the cursor in Backups, and `R` the restart of the service under
-the cursor in Services. The download names
-the channel, not a version: it fetches what the channel points at now, which
-may be older than what a check found. A check (`c`) and a verify (`v`) change
-nothing, so they run with no review; a verify is a button of its backup alone. A restore first asks you, in the detail, to
+the cursor in Services. A check (`c`), a verify (`v`) and a download change nothing
+that runs, so they run with no review; a verify is a button of its backup alone.
+
+Where a check found a release that is not here, `u` is `Update to <v>`: it downloads the
+release, then opens the update's review for you to confirm. If you went elsewhere
+meanwhile, nothing opens: the title says `<v> is ready`, and `u` reviews it. It fetches
+what the channel points at now, and the review names the version that came.
+
+A restore first asks you, in the detail, to
 type the installation's id, which it shows; its review and its run carry what you
 typed as `--confirm`, with `--force`, and `restore` compares it, not the console. Nothing that stops more than one service has a key. The commands
 have restarting every service, `stop` and `start` under `Stop, start ...`, but only
@@ -352,11 +357,20 @@ binary that anyone but root and you could replace, or one in a directory they
 could write: it says who could, and runs nothing. The command takes the lock,
 journals and refuses as it does typed.
 
-Once it starts, the command is a place, after `morzer`, and the console opens on it:
-`⠹ Update  8 of 9`, then `✓ Update  done` or `✗ Update  failed`. You can go anywhere
-else while it runs, and come back to it like to any place, from its row in Activity,
-or with `:run`. A check of every installation (`c` in Releases, with all of them
-chosen) stays where you asked for it: the rows say what each one found.
+Once it starts, the command is a place, after `morzer`: `⠹ Update  8 of 9`, then
+`✓ Update  done` or `✗ Update  failed`. You can go anywhere else while it runs, and come
+back to it like to any place, from its row in Activity, or with `:run`.
+
+- **A command that stops a service** opens its place: an update, a rollback, a restore,
+  a restart, and a value in Config that re-creates one.
+- **Any other command leaves you where you are**: a check, a download, a backup, a verify,
+  the removal of old releases, and any other value. Its row turns `⠹`, and the right of
+  the list's title says what goes and for how long, then what came of it, as `✓ Backed up
+  in 16 s`. Its place goes with it, unless it warned of something. If it fails, its place
+  opens, or, if you went elsewhere, waits for you marked `✗`.
+
+A check of every installation (`c` in Releases, with all of them chosen) says on each
+row what it found.
 
 Its list is the plan you reviewed, each step on the row it had, with `✓` and the
 time it took once it is done. A step the plan did not list is added at the end of
@@ -370,7 +384,7 @@ to, with `Roll back to <v>` (`z`) after a command that did what it was asked.
 
 `l` reads its log, as the command prints it plain, and `y` copies the log, or the
 error. `Close`, or `Esc`, takes its place away once it has ended, and goes back to
-where you started it. One command runs at a time; while one does, the buttons that
+where you started it; so does going anywhere else, after a command that ended well. One command runs at a time; while one does, the buttons that
 would start another are drawn faint. When it ends, the console reads everything it
 shows again.
 
@@ -501,7 +515,7 @@ reached as `:installation <name>`.
 | `r` | Read everything on screen again now; on the logs, doctor and fleet, the key that reads them |
 | `l` | The log: the service's under the cursor, or every service's |
 | `d` | Run `doctor` |
-| `u` `b` `z` `R` `e` | Review an update, a rollback or a download, a backup, a rollback to the release before, a restart, a restore: the buttons' keys |
+| `u` `b` `z` `R` `e` | Review an update, downloaded first where it is not here, or a rollback, a backup, a rollback to the release before, a restart, a restore: the buttons' keys |
 | `c`, `v` | Check for updates; verify the backup under the cursor: they change nothing, so they run with no review |
 | `y` | Copy the row's id, image or line |
 | `f` | Read the fleet's rows again |

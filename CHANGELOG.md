@@ -65,9 +65,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it.
 - Sync has its own row in an installation's Overview, on or off and when it last
   fetched. It was in the detail of `Channel`.
+- What the console does takes fewer keys. To see that a release is out and install it
+  took ten, and takes four: `c`, `u`, `Enter`, `Enter`. Operators may notice:
+  - A command that stops no service, as a check, a download, a backup or a verify, no
+    longer opens a screen to close. Its row and the title say that it runs, and then what
+    came of it.
+  - `Update to <v>` on a release that is not here downloads it, with no question, and then
+    opens the update's review.
+  - Going elsewhere closes the screen of a command that ended well.
 
 ### Fixed
 
+- A button of the console that runs a command drew the commands of `Ctrl+P` for a moment
+  before its review.
+- What the console's check for updates found was said in `Releases` alone, until that
+  was opened once. An installation's Overview says it too.
 - `All installations` left the console's places as soon as the machine's only
   installation was opened, and could be reached only by its name.
 

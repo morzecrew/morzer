@@ -1,0 +1,95 @@
+# telltale: the log of phase 1 of spec 0088: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 88
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-24T22:01:29Z"
+  plan: |-
+    Files: internal/ui/tty/console_act.go (what a press opens, a review at once, row 1; a command with none waits unseen, row 2), scene.go, review.go, focus.go (keys and what is drawn meanwhile), quiet.go (new: which commands are quiet, what the title says of one, its end, rows 3 to 6), runpanel.go (a run's place, its end), columns.go and table.go (the title's right, the row's spinner, row 4), console.go (the releases read once a check found one, row 8), toolbar.go, palette.go, found.go, view_releases.go, overview.go (Update to <v>, row 9), internal/cli/tui_act.go (a download needs no review); tests with the keys counted (row 10), golden boards, pages/docs/operating/the-console.md, CHANGELOG.md.
+
+    Spec 0085's LOCKED row 1 was amended by the author on 2026-12-25: update --stage runs with no review. Every other command that changes something is still reviewed by its own dry run; a close-out with its test says so.
+
+    Not settled by the spec, to be logged as decided: a backup that stops services for its copy; what a check of every installation says in the title; what the first button of a review that opens is called before the command is known; how a self-update counts.
+- n: 2
+  decision: 4
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T22:11:55Z"
+  attempt: 1
+  claim: |-
+    on an installation's Overview b, c and u work from any row, so the row a command was asked on is often not the one it is of: a backup's spinner stood on Release
+  evidence: internal/ui/tty/quiet.go
+  action: departed
+  proposal: |-
+    ASSUMED: on an installation's Overview the spinner is on the row the command is of: Release for a check and a download, Backup for a backup and a verify; anywhere else on the row it was asked on
+  options:
+  - "always the row it was asked on: the wrong row spins"
+  lean: the row it is of
+- n: 3
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T22:11:55Z"
+  attempt: 1
+  claim: |-
+    a backup can stop services for its copy, where a release declares volumes that are copied with them down, and the row names backup among those that stop none
+  evidence: internal/ui/tty/quiet.go
+  action: departed
+  proposal: |-
+    ASSUMED: a backup opens no place whether or not it stops services for its copy: its review says so before it runs, and the title says it goes
+  options:
+  - |-
+    open its place where its plan stops services: the same key does one thing here and another there
+  lean: no place, as the author listed it
+- n: 4
+  decision: 5
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T22:11:55Z"
+  attempt: 1
+  claim: |-
+    what a check or a download came to is a fact of its own, and a title with filters has little room at its right
+  evidence: internal/ui/tty/columns.go
+  action: departed
+  proposal: |-
+    ASSUMED: the title says '<v> is out' or 'Up to date' of a check, '<v> is ready' or 'Up to date' of a download, and '<done> in <time>' of any other; where it does not fit beside the title it gives up its end, down to 16 cells, and is then left out
+  options:
+  - |-
+    leave it out where it does not fit, as anything else there: a change in Config would say nothing
+  lean: cut it
+- n: 5
+  decision: 3
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T22:11:55Z"
+  attempt: 1
+  claim: |-
+    a check of every installation runs one command after another and is not one quiet command
+  evidence: internal/ui/tty/found.go
+  action: departed
+  proposal: |-
+    ASSUMED: while every installation is checked the title says 'Checking for updates' and the row of the one being checked has the spinner; what each found stays on its row, and the title says nothing at the end
+  options:
+  - "a line at the end, '3 checked': the rows say it already"
+  lean: the rows
+- n: 6
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T22:11:55Z"
+  attempt: 1
+  claim: |-
+    among the commands the same download is offered as 'Download <channel>', and a download refused comes back as ended well
+  evidence: internal/ui/tty/found.go
+  action: departed
+  proposal: |-
+    ASSUMED: 'Download <channel>' chosen among the commands goes on to the update's review too where a check found a release, as its button does; a download whose release was refused counts as failed, so its place opens and says why
+  options:
+  - "stop at the download there: one command, two outcomes"
+  lean: the same as the button
+- n: 7
+  at: "2026-12-24T22:12:07Z"
+  note: |-
+    p1#6, as built: where a check found a release the command is named 'Update to <v>' among the commands, not 'Download <channel>'.

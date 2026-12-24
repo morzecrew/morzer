@@ -1,0 +1,416 @@
+package tty
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+)
+
+// Fewer keys to the same end (spec 0088).
+
+// updatable is demo, on 1.2.0, whose channel has 1.3.0: what is offered follows what is
+// on the machine, as the CLI's does.
+type updatable struct {
+	*fakeAct
+	staged bool
+}
+
+func updatableConsole(t *testing.T) (*consoleModel, *updatable) {
+	t.Helper()
+	u := &updatable{fakeAct: &fakeAct{review: ConsoleReview{Plan: "would run", Passed: true}}}
+	st := demoStatus()
+	st.Following = &ops.Following{Channel: "oci://registry.example/demo/bundle:stable"}
+	st.LastBackup = &ops.BackupSummary{ID: "bkp_1", At: at(0)}
+	st.Services = []ports.ServiceState{svcUp}
+	m := overviewWith(t, u.fakeAct, st)
+	m.act.Offer = func(context.Context, string) ([]ConsoleAction, error) {
+		acts := []ConsoleAction{backup, checkAct, stageAct, verifyAct, demoAct("rollback to 1.1.0", "rollback", "--to=1.1.0"),
+			{Label: "restart web", Service: "web", Args: []string{"restart", "--", "web"}, Line: "morzer restart -- web"}}
+		if u.staged {
+			acts = append(acts, demoAct("update to 1.3.0", "update", "--to=1.3.0"))
+		}
+		return acts, nil
+	}
+	m.reads.Releases = func(context.Context, string) ([]ops.ReleaseEntry, error) {
+		return []ops.ReleaseEntry{{Version: domain.MustParseVersion("1.2.0"), Current: true}, {Version: domain.MustParseVersion("1.1.0"), Previous: true}}, nil
+	}
+	m.reads.Status = func(context.Context, string) (ops.Status, error) { return st, nil }
+	answer(m, panelSync, ops.SyncStatusReport{}, nil)
+	onlyDemo(m)
+	m.goRow(overviewList, rowRelease)
+	return m, u
+}
+
+// onlyDemo has the machine's list read as demo alone, as often as it is asked.
+func onlyDemo(m *consoleModel) {
+	m.reads.Inventory = func(context.Context) ([]ops.InstallationEntry, error) { return entries("demo"), nil }
+}
+
+// ran ends the command that runs with data.
+func ran(t *testing.T, m *consoleModel, data string) {
+	t.Helper()
+	require.NotNil(t, m.run)
+	clear(m.slots)
+	landRead(m, ended(t, m, `{"ok":true,"data":`+data+`}`, nil))
+}
+
+// landRead lands what cmd asks for, a run's start among it, and no tick.
+func landRead(m *consoleModel, cmd tea.Cmd) { land(m, cmd) }
+
+const (
+	found13  = `{"installed":"1.2.0","latest":"1.3.0","available":true}`
+	staged13 = `{"ref":"stable","moved":true,"candidate":{"version":"1.3.0","root":"/opt/demo/releases/1.3.0"}}`
+)
+
+// Row 10: how many keys each operation takes, pressed here one by one: what each does
+// first is asserted, so a key that did nothing is not counted.
+func TestHowManyKeysAnOperationTakes(t *testing.T) {
+	count := 0
+	key := func(m *consoleModel, k string) { count++; landRun(m, m.key(k)) }
+	took := func(t *testing.T, want int) {
+		t.Helper()
+		assert.Equal(t, want, count)
+		count = 0
+	}
+
+	t.Run("see a release that is out, and install it", func(t *testing.T) {
+		m, u := updatableConsole(t)
+		key(m, "c")
+		ran(t, m, found13)
+		assert.Regexp(t, `↑  Release +1\.2\.0 +1\.3\.0 is out`, tableLine(t, m, "Release"))
+		assert.Equal(t, "Update to 1.3.0  u", buttonsOf(m)[0])
+		took(t, 1)
+
+		count = 1
+		key(m, "u")
+		assert.Equal(t, stageAct.Args, m.run.action.Args)
+		u.staged = true
+		ran(t, m, staged13)
+		require.Equal(t, sceneReview, m.scene(), "the update's review, by itself")
+		assert.Equal(t, []string{"update", "--to=1.3.0"}, m.acting.review.Action.Args)
+		assert.Len(t, u.reviewed, 1, "of the update alone")
+		key(m, "enter")
+		assert.Equal(t, viewRun, m.nav.view, "it stops services, so it has a place")
+		ran(t, m, `{}`)
+		key(m, "enter")
+		assert.Equal(t, viewOverview, m.nav.view)
+		assert.Nil(t, m.run)
+		took(t, 4)
+	})
+	for name, tc := range map[string]struct {
+		do, button string
+		args       string
+	}{
+		"roll back":                {"z", "Roll back to 1.1.0  z", "rollback --to=1.1.0"},
+		"restart the only service": {"R", "", "restart -- web"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := updatableConsole(t)
+			key(m, tc.do)
+			require.Equal(t, sceneReview, m.scene())
+			key(m, "enter")
+			assert.Equal(t, tc.args, strings.Join(m.run.action.Args, " "))
+			assert.Equal(t, viewRun, m.nav.view)
+			ran(t, m, `{}`)
+			key(m, "enter")
+			assert.Equal(t, viewOverview, m.nav.view)
+			took(t, 3)
+		})
+	}
+	t.Run("back up", func(t *testing.T) {
+		m, _ := updatableConsole(t)
+		key(m, "b")
+		require.Equal(t, sceneReview, m.scene())
+		key(m, "enter")
+		ran(t, m, `{}`)
+		assert.Contains(t, columnText(m, paneTable), "✓ Backed up in")
+		took(t, 2)
+	})
+	t.Run("verify the newest backup, on its row", func(t *testing.T) {
+		m, _ := updatableConsole(t)
+		m.goRow(overviewList, rowBackup)
+		key(m, "v")
+		ran(t, m, `{}`)
+		assert.Contains(t, columnText(m, paneTable), "✓ Verified in")
+		took(t, 1)
+	})
+	t.Run("remove the old releases", func(t *testing.T) {
+		m := goldenOld(t)
+		onlyDemo(m)
+		key(m, "x")
+		require.Equal(t, sceneReview, m.scene())
+		key(m, "enter")
+		assert.Regexp(t, `[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]  0\.9\.0`, tableLine(t, m, "0.9.0"), "the row it was asked on")
+		ran(t, m, `{"removed":["0.9.0"],"images":{}}`)
+		assert.Contains(t, columnText(m, paneTable), "✓ Removed old releases in")
+		took(t, 2)
+	})
+	t.Run("set a setting, its row open", func(t *testing.T) {
+		m := goldenChange(t, "update.check")
+		onlyDemo(m)
+		land(m, m.key("enter"))
+		count++
+		require.Equal(t, sceneReview, m.scene())
+		key(m, "enter")
+		ran(t, m, `{}`)
+		assert.Contains(t, columnText(m, paneTable), "✓ Changed update.check")
+		assert.Equal(t, viewConfig, m.nav.view)
+		assert.Equal(t, sceneNone, m.scene())
+		took(t, 2)
+	})
+}
+
+// Row 1: from a press to its review the commands are never drawn, the review's buttons
+// stay where they are as it fills in, and Enter presses nothing until it has.
+func TestAReviewOpensAtOnce(t *testing.T) {
+	m, u := updatableConsole(t)
+	cmd := m.key("z")
+	var titles []string
+	see := func() {
+		require.Equal(t, sceneReview, m.scene())
+		titles = append(titles, strings.TrimSpace(strings.Split(strings.TrimSpace(columnText(m, panePreview)), "\n")[0]))
+		assert.Equal(t, "Roll back to 1.1.0", m.buttons()[0].label)
+		assert.Equal(t, "Cancel", m.buttons()[1].label)
+	}
+	see()
+	assert.True(t, m.buttons()[0].faint)
+	assert.Contains(t, previewText(m), "running its dry run")
+	assertFits(t, m)
+	assert.Nil(t, m.key("enter"))
+	assert.Nil(t, m.run)
+	_, cmd = m.Update(cmd())
+	see()
+	assert.Nil(t, m.key("y"))
+	_, _ = m.Update(cmd())
+	see()
+	assert.False(t, m.buttons()[0].faint)
+	assert.Equal(t, []string{"Roll back demo to 1.1.0", "Roll back demo to 1.1.0", "Roll back demo to 1.1.0"}, titles)
+	require.Len(t, u.reviewed, 1)
+
+	press(m, "esc")
+	cmd = m.key("z")
+	press(m, "esc")
+	assert.Nil(t, m.acting, "Esc cancels it while it is read")
+	m.Update(cmd())
+	assert.Equal(t, sceneNone, m.scene(), "and what lands late opens nothing")
+
+	// Not offered after all, the commands are drawn, on what was asked for.
+	m.act.Offer = func(context.Context, string) ([]ConsoleAction, error) { return []ConsoleAction{backup}, nil }
+	drain(m, m.key("z"))
+	assert.Equal(t, sceneCommands, m.scene())
+	assert.Equal(t, "rollback to 1.1.0", m.acting.typed)
+}
+
+// Row 2: what has no review leaves the screen and the keys, and starts wherever the
+// operator went; a restore's question is asked in the place it was asked for in.
+func TestWhatHasNothingToDrawLeavesTheScreen(t *testing.T) {
+	m, _ := updatableConsole(t)
+	cmd := m.key("c")
+	assert.Equal(t, sceneNone, m.scene())
+	assert.Contains(t, columnText(m, paneTable), "Checking for updates")
+	assert.Regexp(t, `[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]  Release`, tableLine(t, m, "Release"))
+	press(m, "2")
+	assert.Equal(t, viewServices, m.nav.view, "the keys are the place's")
+	landRun(m, cmd)
+	require.NotNil(t, m.run, "it runs all the same")
+	assert.Equal(t, viewServices, m.nav.view)
+	assert.Equal(t, place{product: "demo", view: viewOverview}, m.run.from)
+
+	m = demoBackups(t, &fakeAct{actions: []ConsoleAction{restoreAct}})
+	cmd = m.key("e")
+	assert.Equal(t, sceneNone, m.scene())
+	press(m, "2")
+	drain(m, cmd)
+	assert.Nil(t, m.acting, "its question is not asked over another place")
+	press(m, "4")
+	drain(m, m.key("e"))
+	assert.Equal(t, sceneField, m.scene())
+}
+
+// Rows 4 to 6: a quiet command is told of in every place while it goes, says what came of
+// it, and its place goes with it; one that warned keeps its place, and one that failed
+// opens it where the operator still is.
+func TestAQuietCommandsEnd(t *testing.T) {
+	start := func(t *testing.T) *consoleModel {
+		m, _ := updatableConsole(t)
+		landRun(m, m.key("b"))
+		landRun(m, m.key("enter"))
+		require.NotNil(t, m.run)
+		require.True(t, m.run.quiet)
+		return m
+	}
+	m := start(t)
+	assert.Equal(t, viewOverview, m.nav.view)
+	assert.Regexp(t, `[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]  Backup`, tableLine(t, m, "Backup "), "the row it is of, whichever b was pressed on")
+	assert.Regexp(t, `✓  Release`, tableLine(t, m, "Release"))
+	assert.Contains(t, columnText(m, paneRail), "Backup", "its place is there for its log")
+	for _, k := range []string{"2", "4", "1"} {
+		press(m, k)
+		assert.Contains(t, columnText(m, paneTable), "Backing up")
+		assertFits(t, m)
+	}
+	press(m, "4")
+	ended(t, m, `{"ok":true}`, nil)
+	assert.Contains(t, columnText(m, paneTable), "✓ Backed up in")
+	assert.Nil(t, m.run)
+	press(m, "2")
+	assert.NotContains(t, columnText(m, paneTable), "Backed up", "until another place is shown")
+
+	m = start(t)
+	m.run.warned = []string{"a volume was skipped"}
+	ended(t, m, `{"ok":true}`, nil)
+	assert.Contains(t, columnText(m, paneTable), "✓ Backed up in")
+	assert.Regexp(t, `✓ Backup +done`, columnText(m, paneRail), "there to be read")
+
+	m = start(t)
+	ended(t, m, `{"ok":false,"error":{"message":"the disk is full"}}`, errors.New("exit status 1"))
+	assert.Equal(t, viewRun, m.nav.view)
+	assert.Contains(t, columnText(m, panePreview), "the disk is full")
+	press(m, "esc")
+	assert.Equal(t, viewOverview, m.nav.view)
+
+	for name, away := range map[string]func(*consoleModel){
+		"another place":  func(m *consoleModel) { press(m, "2") },
+		"the commands":   func(m *consoleModel) { drain(m, m.key("ctrl+p")) },
+		"a filter typed": func(m *consoleModel) { press(m, "/") },
+		"the keys":       func(m *consoleModel) { press(m, "?") },
+	} {
+		m = start(t)
+		away(m)
+		view := m.nav.view
+		ended(t, m, `{"ok":false,"error":{"message":"the disk is full"}}`, errors.New("exit status 1"))
+		assert.Equal(t, view, m.nav.view, name)
+		assert.Regexp(t, `✗ Backup +failed`, strings.Join(railText(m), "\n"), name)
+		presses(m, "esc", "esc")
+		if name == "another place" {
+			continue
+		}
+		assert.Contains(t, columnText(m, paneTable), "✗ Backup failed", name)
+	}
+}
+
+// railText is the places as they are, whatever is over them.
+func railText(m *consoleModel) []string {
+	var out []string
+	for _, l := range placeText(m) {
+		out = append(out, stripped(l))
+	}
+	return out
+}
+
+// Row 9: the review a download goes on to never opens over another place, or over what
+// is open; there the title says the release is ready, and u reviews it.
+func TestAnUpdatesReviewDoesNotPopUp(t *testing.T) {
+	downloading := func(t *testing.T) *consoleModel {
+		m, u := updatableConsole(t)
+		landRun(m, m.key("c"))
+		ran(t, m, found13)
+		landRun(m, m.key("u"))
+		require.True(t, m.run.goesOn)
+		u.staged = true
+		return m
+	}
+	for name, away := range map[string]func(*consoleModel){
+		"another place": func(m *consoleModel) { press(m, "2") },
+		"the commands":  func(m *consoleModel) { drain(m, m.key("ctrl+p")) },
+		"the keys":      func(m *consoleModel) { press(m, "?") },
+		"a log":         func(m *consoleModel) { press(m, "l") },
+		"a filter":      func(m *consoleModel) { press(m, "/") },
+	} {
+		m := downloading(t)
+		away(m)
+		scene, view := m.scene(), m.nav.view
+		ran(t, m, staged13)
+		assert.Equal(t, scene, m.scene(), name)
+		assert.Equal(t, view, m.nav.view, name)
+		assert.Equal(t, "1.3.0 is ready", m.aside.text, name)
+		assert.Nil(t, m.run, name)
+	}
+
+	// Among the commands it is the same, and with no check it is the download alone,
+	// which stops there.
+	pick := func(m *consoleModel, name string) {
+		drain(m, m.openAct())
+		typed(m, strings.ToLower(name))
+		rows := m.paletteShown()
+		require.Equal(t, name, rows[0].name)
+		landRun(m, m.key("enter"))
+	}
+	m, _ := updatableConsole(t)
+	pick(m, "Download stable")
+	ran(t, m, staged13)
+	assert.Equal(t, sceneNone, m.scene())
+	assert.Contains(t, columnText(m, paneTable), "✓ 1.3.0 is ready")
+
+	m, u := updatableConsole(t)
+	landRun(m, m.key("c"))
+	ran(t, m, found13)
+	pick(m, "Update to 1.3.0")
+	u.staged = true
+	ran(t, m, staged13)
+	assert.Equal(t, sceneReview, m.scene())
+}
+
+// Row 7: a command with a place that ended well is closed by going elsewhere; one that
+// failed, warned, or still goes is not.
+func TestGoingElsewhereClosesWhatEndedWell(t *testing.T) {
+	for name, tc := range map[string]struct {
+		envelope string
+		exit     error
+		warned   []string
+		kept     bool
+	}{
+		"well":   {`{"ok":true}`, nil, nil, false},
+		"warned": {`{"ok":true}`, nil, []string{"a check was slow"}, true},
+		"failed": {`{"ok":false}`, errors.New("exit status 1"), nil, true},
+	} {
+		m, _ := runningConsole(t, backupPlan)
+		press(m, "2")
+		assert.NotNil(t, m.run, "it goes on")
+		m.openRun()
+		m.run.warned = tc.warned
+		ended(t, m, tc.envelope, tc.exit)
+		press(m, "2")
+		assert.Equal(t, tc.kept, m.run != nil, name)
+		assert.Equal(t, viewServices, m.nav.view)
+	}
+	// By the arrows too: the place under it is the next one, not one past it.
+	m, _ := runningConsole(t, backupPlan)
+	ended(t, m, `{"ok":true}`, nil)
+	m.nav.focus = paneRail
+	drain(m, m.key("down"))
+	assert.Equal(t, viewMorzer, m.nav.view)
+	assert.Nil(t, m.run)
+}
+
+// Row 3: which commands have no place: a change that re-creates a service has one.
+func TestWhichCommandsAreQuiet(t *testing.T) {
+	for want, acts := range map[bool][]ConsoleAction{
+		true: {backup, checkAct, stageAct, verifyAct, demoAct("remove 1 old release", "release", "prune"),
+			{Args: []string{"config", "set", "--", "a=b"}, Change: &ConfigChange{Name: "a"}}},
+		false: {restoreAct, selfAct, demoAct("update to 1.3.0", "update", "--to=1.3.0"), demoAct("rollback to 1.1.0", "rollback", "--to=1.1.0"),
+			demoAct("restart web", "restart", "--", "web"),
+			{Args: []string{"config", "set", "--", "a=b"}, Change: &ConfigChange{Name: "a", Services: []string{"web"}}},
+			{Args: []string{"init"}, Setup: true}},
+	} {
+		for _, a := range acts {
+			assert.Equal(t, want, a.quiet(), "%v", a.Args)
+		}
+	}
+	// What is drawn before a command is known is drawn of its label.
+	for _, a := range []ConsoleAction{backup, checkAct, stageAct, verifyAct, restoreAct, demoAct("remove 1 old release", "release", "prune")} {
+		g := actionOf(a.Label)
+		assert.Equal(t, a.Direct, g.Direct, a.Label)
+		assert.Equal(t, a.Confirm != "", g.Confirm != "", a.Label)
+		assert.Equal(t, a.words(), g.words(), a.Label)
+	}
+}

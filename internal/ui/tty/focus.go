@@ -407,9 +407,12 @@ func (m *consoleModel) inputKey(k string) tea.Cmd {
 
 // setView shows v, its list focused.
 func (m *consoleModel) setView(v viewKind) {
+	if m.nav.view == viewRun && v != viewRun {
+		m.leaveRun()
+	}
 	m.nav.view, m.nav.focus, m.nav.preview, m.nav.button, m.nav.log, m.nav.edit = v, paneTable, 0, 0, nil, nil
 	// What was typed there, and what the last thing pressed did, are not its.
-	m.nav.input, m.nav.typed, m.outcome = inputNone, "", ""
+	m.nav.input, m.nav.typed, m.outcome, m.aside = inputNone, "", "", aside{}
 }
 
 // scopeless says a view is of no installation: morzer's own, the setup's, or the
