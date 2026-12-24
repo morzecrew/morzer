@@ -12,3 +12,124 @@ entries:
     Spec 0085's LOCKED rows 1 and 2 govern tui_act.go and console_act.go. Row 1 holds: config set and unset are allowlisted commands, run after a passed review of their own --dry-run, and the console writes nothing itself. Row 2 holds: the two settings that decide whom to trust are only copied, and no parameter is a secret (domain.ParameterSpec). Each gets a close-out with its test.
 
     Not settled by the spec, to be logged as decided: the field opens with the value there is; a refused dry run keeps the row open and says why in it; a value of many lines, until the editor of the last phase, names config edit; what Reset says; a value changed since the review voids it; where the question's own words stand between the row and the detail; what the run's place is called.
+- n: 2
+  decision: 20
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T20:14:08Z"
+  attempt: 1
+  claim: |-
+    the light theme's places ground is all but its selected one, so a field and an unlit button on it did not show
+  evidence: internal/ui/theme/console.go
+  action: departed
+  proposal: |-
+    ASSUMED: in an open row the field, and in the light theme the unlit buttons too, are on the ground that stands out on the selected one: the places' in the dark theme, the detail's in the light one.
+  options:
+  - "the places' ground in both: 1.07:1 against the row in the light theme"
+  lean: the one that shows
+- n: 3
+  decision: 20
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:14:08Z"
+  attempt: 1
+  claim: |-
+    row 20 says neither what the field opens with nor what a refused value does
+  evidence: internal/ui/tty/openrow.go
+  action: departed
+  proposal: |-
+    ASSUMED: the field opens with the value there is, the cursor at its end, and Enter on it unchanged, where it is set here, closes the row. Its dry run is read with the row still open. A value it refuses stays in its row with why under it, until it is typed over; a review cancelled goes back to the open row.
+  options:
+  - "the refusal as a review: the value is typed again from the start"
+  lean: mended in its row
+- n: 4
+  decision: 20
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T20:14:08Z"
+  attempt: 1
+  claim: |-
+    config set names no value it refuses, since its error can leave the machine, so a refused port said only 'parameter "http_port"'
+  evidence: internal/domain/parameter.go:409-425
+  action: departed
+  proposal: |-
+    ASSUMED: where the command refuses a parameter without saying why, its row says '<typed> is not <what it takes>', as '80800 is not a port, 1 to 65535'.
+  options:
+  - |-
+    the command's words: its hint names the type and the default, and not what is wrong
+  lean: "the console's words"
+- n: 5
+  decision: 21
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:14:08Z"
+  attempt: 1
+  claim: |-
+    row 21 does not say what the buttons are called where a set is on and off, nor what the one in use does
+  evidence: internal/ui/tty/openrow.go
+  action: departed
+  proposal: |-
+    ASSUMED: the choices of a yes or no value are 'Off' and 'On', and any other's its own words. The one in use closes the row. A row's buttons stand one under another where they do not fit side by side.
+  options:
+  - "a Cancel beside them: Esc is it"
+  lean: no Cancel
+- n: 6
+  decision: 22
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:14:08Z"
+  attempt: 1
+  claim: |-
+    a question open in its row leaves its detail nothing to press, and one not open had its buttons there
+  evidence: internal/ui/tty/setup.go
+  action: departed
+  proposal: |-
+    ASSUMED: a question of the setup's opens on Enter or a click on its row; its detail never has a button. Under its field stands what it takes in a few words, or what the choice lit is, or what is wrong; the detail says more. A question typed has Back on shift+tab. The places are not barred: the setup is one of them. Supersedes row 34.
+  options:
+  - "buttons beside a question that is not open: the same two in two spots"
+  lean: in its row alone
+- n: 7
+  decision: 24
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:14:08Z"
+  attempt: 1
+  claim: |-
+    row 24 leaves open how a value of many lines, a stale one, and one changed meanwhile are kept out
+  evidence: internal/cli/tui_act.go
+  action: departed
+  proposal: |-
+    ASSUMED: the CLI makes the command from what the installation declares now, one name and one value: a parameter of type text and a value with a line break are refused, and the detail names morzer config edit until the editor's phase; a value recorded that the release no longer declares is not reset from the console. A value that changed since its review voids it: 'not run: <name> changed since the review'.
+  options:
+  - |-
+    Remove for a stale value: config unset takes it, and row 24 names declared ones alone
+  lean: its command named
+- n: 8
+  decision: 26
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:14:08Z"
+  attempt: 1
+  claim: |-
+    row 26 names no buttons, and a change's place would be called Config beside the place Config
+  evidence: internal/ui/tty/runpanel.go
+  action: departed
+  proposal: |-
+    ASSUMED: a change's review has 'Change now' or 'Reset now', its title 'Change <name>'. Its place while it runs is 'Change', and once it has ended offers no rollback of the release. Reset is on x, 'Reset to <default>', 'Reset to default' where that is long, and 'Unset' where it is not known.
+  options:
+  - "the command's name, 'Config': two places of one name"
+  lean: Change
+- n: 9
+  decision: 32
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:14:08Z"
+  attempt: 1
+  claim: whether a setting decides whom to trust is in the table of settings
+  evidence: internal/lifecycle/ops/settings.go
+  action: departed
+  proposal: |-
+    ASSUMED: ops.SettingEntry has Trust, in no JSON output, on for sync.authority and release.require_signature; the CLI refuses to make a change of one, and the console copies 'config set <name>=<keys>', or the other of true and false, with sudo and the installation in it.
+  options:
+  - "the two names in the console: a third such setting would be typed there"
+  lean: in the table

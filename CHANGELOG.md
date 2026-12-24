@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   shown whole. It says which files on disk, and which services, have drifted from the
   release, and shows the values while Docker is down. Typing in `Ctrl+P` finds a value
   by its name.
+- A parameter or a setting can be changed in the console: `Enter` on it opens it in its
+  row, and `x` resets it. You see what it changes from and to, what it restarts and how
+  to undo it before anything runs. `sync.authority` and `release.require_signature`,
+  which decide whom the machine trusts, are still set in a shell.
 
 ### Changed
 
@@ -49,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The console compares an installation's files with its release as you open `Config`, and
   when you press `r`. It did every ten seconds while the Overview's `Config` row was
   chosen.
+- The console's setup asks each question in its row of the list, where it asked beside
+  it.
 - Sync has its own row in an installation's Overview, on or off and when it last
   fetched. It was in the detail of `Channel`.
 

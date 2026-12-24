@@ -34,7 +34,7 @@ On a machine with no installation yet, the console opens on
 ## What it does not do
 
 It changes nothing itself: its reads take no lock and write nothing. The one
-way it changes an installation is by running a command for you, from
+way it changes an installation is by running a command for you, from a button or
 `Ctrl+P` ([below](#running-a-command-from-it)), and the command takes the deployment
 lock and is journaled as it is when typed. Leave the console open while an
 update runs in another terminal; it shows the lock holder and the operation as
@@ -132,9 +132,21 @@ for an update is under `Waiting for <v>`. `[` and `]` move between
 
 The detail says what the value is for, its default, what it takes, and which services
 restart when it changes. A value of many lines is there whole, its lines numbered; `J`
-`K` scroll it, and `y` copies the value of any row. The values are read from files, so they are
-there while Docker is down. To change one, type
-[`morzer config set`](changing-configuration.md).
+`K` scroll it, and `y` copies the value of any row. The values are read from files, so
+they are there while Docker is down.
+
+`Enter`, or `e`, opens a value where it stands. Type the new one, or press the button of
+one where there is a fixed set, and `Esc` closes it with nothing changed. The change is
+reviewed as [every command is](#running-a-command-from-it): `config set` says what it
+goes from and to, how to undo it, and which services it re-creates. A value the release
+refuses stays in its row, with why, for you to mend. `x` resets a value set here,
+`config unset`. One value goes at a time; [`morzer config
+apply`](changing-configuration.md) changes several.
+
+Two kinds of value are not changed here. `sync.authority` and
+`release.require_signature` decide whom this machine trusts, so their rows give you the
+command to run in a shell. A parameter of type `text` can have many lines, and `morzer
+config edit <name>` opens it in your editor.
 
 ### All installations
 
@@ -178,7 +190,7 @@ a percentage: no step records how far along it is.
 | A backup | `Verify v`, `Restore e`, `Back up now b`, `Copy ID y` |
 | An operation | `Copy ID y` |
 | Fleet | `Read rows f`, `Copy row y` |
-| A value in Config | `Copy value y` |
+| A value in Config | `Change e`, `Reset to <default> x` where it is set here, `Copy value y` |
 
 On an installation's Overview `u`, `z`, `c` and `b` work from any row, and `R`
 restarts the service where there is only one.
@@ -271,7 +283,8 @@ Where all of that does not fit, `Ctrl+D` and `Ctrl+U`, or the wheel over it, scr
 The console runs a backup, a restart of one service, an update to a newer
 release the installation already holds, a rollback to an older one it kept, a
 check for updates, a download of what the followed channel points at
-(`update --stage`), and a verify or a restore of a backup it lists.
+(`update --stage`), a verify or a restore of a backup it lists, and `config set` or
+`config unset` of one value in [Config](#config).
 Their buttons review them: `u` an update, a rollback or a download, `b` a
 backup, `z` a rollback to the release before, `e` a restore of the backup
 under the cursor in Backups, and `R` the restart of the service under
@@ -404,7 +417,8 @@ On a machine with no installation the console opens on `Set up an installation`.
 Elsewhere it is the place `Set up another`, among the commands too.
 
 Its list is what it asks, each with your answer beside it, `✓` once it is given. The
-detail is the question the list is on. The first, `How`, chooses what the rest are:
+question at hand is open in its row, with its field or its choices, and the detail says
+more of it. The first, `How`, chooses what the rest are:
 
 | How | Runs | Asks for |
 | --- | --- | --- |

@@ -575,7 +575,8 @@ installation shown first. See [The console](../operating/the-console.md).
 
 Its reads take no lock and write nothing. From its `Ctrl+P` palette it runs a
 backup, a restart of one service, an update to a release the installation holds
-or a rollback to one it kept, after showing the plan of the command's own
+or a rollback to one it kept, and from Config `config set` or `config unset` of one
+value, after showing the plan of the command's own
 `--dry-run --json --verbose`: the command as typed, with the console's `--root`
 and `--config` or `--product` and no override flag, and `sudo` in front where
 the installation's state needs root the console does not have. Any other
