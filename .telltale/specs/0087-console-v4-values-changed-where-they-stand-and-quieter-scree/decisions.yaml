@@ -94,9 +94,17 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    the commands, before anything is typed, are in the groups 'Needs you' (what needs the scope a look, as its rows' buttons have it), the installation's name, and 'morzer'. The places, the other installations and the names in Config are found by typing alone, which a line under the rows says: 'Places and installations come up as you type.'
+    the commands, before anything is typed, are in the groups 'Needs you' (what needs the scope a look, as its rows' buttons have it), the installation's name, and 'morzer', which has 'Check for updates', morzer's own update once one is found, 'Set up another' and 'Settings'. The other places, the other installations and the names in Config are found by typing alone, which a line under the rows says: 'Places and installations come up as you type.'
   paths:
   - internal/ui/tty/palette.go
+  history:
+  - at: "2026-12-24T18:49:42Z"
+    field: text
+    was: |-
+      the commands, before anything is typed, are in the groups 'Needs you' (what needs the scope a look, as its rows' buttons have it), the installation's name, and 'morzer'. The places, the other installations and the names in Config are found by typing alone, which a line under the rows says: 'Places and installations come up as you type.'
+    why: |-
+      the owner, 2026-12-24: the group morzer has Set up another and Settings, as on the approved board
+    from: p2#9
 - id: 10
   grade: ASSUMED
   text: |-
@@ -269,3 +277,68 @@ decisions:
   text: |-
     the light theme's button ground is #E7E7F2, on which the accent is 4.5:1 or more.
   from: p1#10
+- id: 38
+  grade: ASSUMED
+  text: |-
+    a target that needs a look stands in 'Needs you' and in its command's list too, and a command all of whose targets stand there has no row. 'Start' and the unset secrets, which are only copied, are in 'Needs you' as well, two secrets or more as 'Set the secret ...' with 'N not set', and a held operation as 'Show the held <operation>', which opens it in Activity.
+  from: p2#3
+- id: 39
+  grade: ASSUMED
+  text: |-
+    with every installation chosen 'Needs you' has what needs a look in each, the installation's name beside it, and its review is asked for there; a group 'All installations' has 'Check all for updates'.
+  from: p2#4
+- id: 40
+  grade: ASSUMED
+  text: |-
+    'Needs you' among the commands has what a command settles, and no row for a problem, a check, Config or Doctor, which the Overview has. With every installation chosen an operation held in one is 'Open <installation>' with what is held beside it, and the rows of the installations are not folded by command.
+  from: p2#10
+- id: 41
+  grade: ASSUMED
+  text: |-
+    the backups under 'Restore ...' have the columns of Backups: Taken, Age, Backup and Size. The targets of any other command have their name, and a service what its last restart cost.
+  from: p2#5
+- id: 42
+  grade: ASSUMED
+  text: |-
+    with no release installed, 'Install a release' and 'Restore the data' are rows of their own, not under 'Stop, start ...'. The detail of a row that opens says how many targets it has, names them or the newest backup, and what comes next.
+  from: p2#11
+- id: 43
+  grade: ASSUMED
+  text: |-
+    what typing finds has no groups: beside each row stand what it costs or opens, else where it is from (the installation, 'a place', 'an installation', 'of morzer'), and at the title's right how many were found. A row is found by its name, its command's words and a place's alias, not by its group. Opened from there, a command keeps what was typed after its own name.
+  from: p2#6
+- id: 44
+  grade: ASSUMED
+  text: |-
+    what begins with the words typed stands before what has them inside, a command before a place.
+  from: p2#12
+- id: 45
+  grade: ASSUMED
+  text: |-
+    until Config is a place (P3) its names are not found among the commands, and the line typed in says 'type a command or a place'.
+  from: p2#2
+- id: 46
+  grade: ASSUMED
+  text: |-
+    text typed in the first row is drawn from its end once it is longer than half the list, or a third of the bar where the places are not drawn, where it goes before the installation's name; the cursor after it is always on the screen.
+  from: p0#2
+- id: 47
+  grade: ASSUMED
+  text: |-
+    where the detail cannot hold the symbols and the mouse whole they stand under the keys, which take its room. The keys in no group (j k g G and the pages, J K, n N, :, ?) are on one line under the groups, and typing finds them too. A key a button has is named by the button alone, and s and [ ] stand with the installation's where they work.
+  from: p2#7
+- id: 48
+  grade: ASSUMED
+  text: |-
+    the keys list the row's buttons that have a key; where none has, the group is not drawn. With every installation chosen the second group is 'In all installations'.
+  from: p2#13
+- id: 49
+  grade: ASSUMED
+  text: |-
+    among the commands the last row says esc right after enter, before ctrl+d and tab, since what does not fit goes from its end.
+  from: p2#8
+- id: 50
+  grade: ASSUMED
+  text: |-
+    a detail of fewer than 7 rows has no row for its state: the state is the first line of its text, under the buttons. Refines row 6.
+  from: p0#1
