@@ -4,8 +4,9 @@
   console. The left column (option A of two), the Config screen, typing in the row
   (option A of two) and the reading pass were chosen and approved on the design
   canvas the same day. P1 (quieter screens, rows 1 to 8) is built in #918, P2 (the
-  commands and the keys, rows 9 to 13) in #919, and P3 (Config to read, and Sync's own
-  row, rows 14 to 19) in #920. P4 (values changed in their rows, and the setup) is next.
+  commands and the keys, rows 9 to 13) in #919, P3 (Config to read, and Sync's own row,
+  rows 14 to 19) in #920, and P4 (values changed in their rows, and the setup, rows 20
+  to 26) in #922. P5 (the editor, the switches and old releases) is next.
 - **Scope:** Makes an installation's configuration readable and changeable in the
   console, and makes every screen quieter to read. Config becomes a place; a value
   is changed in the row it stands in; `morzer` becomes `Settings`; the commands are
