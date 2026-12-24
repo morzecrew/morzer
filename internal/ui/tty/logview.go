@@ -122,7 +122,7 @@ func (m *consoleModel) logText(width int) (title, right string, lines []string) 
 		right = m.freshness(o, "")
 		lines = m.state(o, "not run yet")
 		if d, ok := o.value.(ops.DoctorReport); ok {
-			lines = append(lines, m.doctorLines(d, width)...)
+			lines = append(lines, m.doctorLines(d, width, true)...)
 		}
 	default:
 		title = "Every service's log"

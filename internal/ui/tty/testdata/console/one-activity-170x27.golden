@@ -2,11 +2,13 @@
   ▬ ▬ morzer               │  Activity   [All]  Running   Updates   Backups   Failed                       │ Backup                                            succeeded
   web-1                    │                                                                               │ today 09:31
                            │› ✓  backup                                                       today 09:31  │
-  demo                   ✗ │  ✓  update              1.1.0 → 1.2.0                        yesterday 10:31  │
-    Overview               │                                                                               │ op_2
-    Services           ✗ 2 │                                                                               │
+  All installations      1 │  ✓  update              1.1.0 → 1.2.0                        yesterday 10:31  │
+                           │                                                                               │ op_2
+  demo                   ✗ │                                                                               │
+    Overview               │                                                                               │
+    Services           ✗ 2 │                                                                               │ [  Copy ID      y]
     Releases               │                                                                               │
-    Backups              2 │                                                                               │ [  Copy its id      y]
+    Backups              2 │                                                                               │
 ▌   Activity               │                                                                               │
     Fleet                  │                                                                               │
                            │                                                                               │
@@ -22,6 +24,4 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
-                           │  ← → column   ↑↓ row   enter buttons   [ ] filter   / find   ctrl+p commands   ? keys
+                           │  ← → column   ↑↓ row   enter buttons   [ ] filter   / find   ctrl+p commands   ? keys                                    r refresh   q quit

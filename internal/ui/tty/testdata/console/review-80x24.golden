@@ -15,10 +15,10 @@
   Nothing has run yet. The command checks all of this again when it starts.
   2 more lines
 
-  [› Update to 1.3.0   enter]  [  Cancel              esc]
+  [› Update to 1.3.0  enter]  [  Cancel             esc]
 
-  [  Show the dry run      s]  [  Copy the command      c]
+  [  Show dry run         s]  [  Copy command         c]
 
-  [  Show the plan         p]
+  [  Show plan            p]
 
-  ← → button   enter press   ↑↓ scroll   esc cancel
+  ↑↓ ← → button   enter press   PgDn scroll   esc cancel

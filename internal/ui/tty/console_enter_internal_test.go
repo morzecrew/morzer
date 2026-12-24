@@ -94,7 +94,7 @@ func TestTheRowWhoseButtonsAreInUseStays(t *testing.T) {
 		{"enter", func(m *consoleModel) { m.key("enter") }},
 		{"a click", func(m *consoleModel) {
 			d := m.drawDetail(m.layout().detail)
-			at := len(d.spans) - 1 // Copy its id
+			at := len(d.spans) - 1 // Copy ID
 			m.click(tea.Mouse{X: d.spans[at][1] + 1, Y: d.spans[at][0], Button: tea.MouseLeft})
 		}},
 	} {
@@ -107,7 +107,7 @@ func TestTheRowWhoseButtonsAreInUseStays(t *testing.T) {
 			st.Services = []ports.ServiceState{svcDown}
 			answer(m, panelStatus, st, nil)
 			assert.Equal(t, rowBackup, m.overviewRow())
-			assert.Contains(t, buttonsOf(m), "Copy its id  y")
+			assert.Contains(t, buttonsOf(m), "Copy ID  y")
 		})
 	}
 }
@@ -151,9 +151,9 @@ func TestAOneOffRunIsNotItsService(t *testing.T) {
 		m := open(t)
 		m.key("2")
 		m.nav.list(int(viewServices)).key = serviceKey(regular)
-		require.Contains(t, buttonsOf(m), "Restart app  R")
+		require.Contains(t, buttonsOf(m), "Restart  R")
 		m.nav.list(int(viewServices)).key = serviceKey(oneOff)
-		assert.NotContains(t, buttonsOf(m), "Restart app  R")
+		assert.NotContains(t, buttonsOf(m), "Restart  R")
 		drain(m, m.key("R"))
 		assert.Nil(t, m.acting)
 		m.key("l")
@@ -228,7 +228,7 @@ func TestAReadDoesNotMoveTheLightToAnotherButton(t *testing.T) {
 			answer(m, panelStatus, nil, errors.New("cannot connect to the Docker daemon"))
 			require.Equal(t, rowStatus, m.overviewRow())
 			presses(m, "enter", "right")
-			require.Contains(t, litOff(m)[0].text, "Read it again")
+			require.Contains(t, litOff(m)[0].text, "Read again")
 			answer(m, panelStatus, staged, nil)
 			assert.Equal(t, paneTable, m.focused())
 			assert.Equal(t, rowRelease, m.overviewRow(), "a row, not the blank line in its place")
@@ -256,11 +256,11 @@ func TestAReadDoesNotMoveTheLightToAnotherButton(t *testing.T) {
 		both.Services = []ports.ServiceState{svcUp, {Name: "worker", Container: "app-worker-1", State: "running", Health: ports.HealthHealthy}}
 		m := overviewWith(t, acts, both)
 		presses(m, "2", "enter")
-		require.Contains(t, litOff(m)[0].text, "Restart web")
+		require.Contains(t, litOff(m)[0].text, "Restart")
 		one := running
 		one.Services = both.Services[1:]
 		answer(m, panelStatus, one, nil)
-		require.Contains(t, buttonsOf(m), "Restart worker  R")
+		require.Contains(t, buttonsOf(m), "Restart  R")
 		assert.Equal(t, paneTable, m.focused(), "worker was not chosen")
 	})
 	t.Run("buttons with no key", func(t *testing.T) {
@@ -289,11 +289,11 @@ func TestAReadDoesNotMoveTheLightToAnotherButton(t *testing.T) {
 		}
 		newest("bkp_1")
 		presses(m, "4", "enter", "right", "right")
-		require.Contains(t, litOff(m)[0].text, "Restore it")
+		require.Contains(t, litOff(m)[0].text, "Restore")
 		newest("bkp_1")
-		require.Contains(t, litOff(m)[0].text, "Restore it", "the same backup")
+		require.Contains(t, litOff(m)[0].text, "Restore", "the same backup")
 		newest("bkp_2")
-		require.Contains(t, buttonsOf(m), "Restore it  e")
+		require.Contains(t, buttonsOf(m), "Restore  e")
 		assert.Equal(t, paneTable, m.focused(), "bkp_2 was not chosen")
 	})
 	t.Run("what an installation needs is of another release", func(t *testing.T) {
@@ -327,6 +327,6 @@ func TestAReadDoesNotMoveTheLightToAnotherButton(t *testing.T) {
 		m.key("enter")
 		require.Contains(t, litOff(m)[0].text, "Run doctor")
 		answer(m, panelDoctor, ops.DoctorReport{}, nil)
-		assert.Contains(t, litOff(m)[0].text, "Run it again")
+		assert.Contains(t, litOff(m)[0].text, "Run again")
 	})
 }

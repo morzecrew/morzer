@@ -194,7 +194,7 @@ func TestAClickPressesTheButtonUnderIt(t *testing.T) {
 			}
 			last := d.spans[len(d.spans)-1]
 			click(m, last[1]+2, last[0])
-			assert.Equal(t, "demo", m.selected, "Open it")
+			assert.Equal(t, "demo", m.selected, "Open")
 		})
 	}
 }

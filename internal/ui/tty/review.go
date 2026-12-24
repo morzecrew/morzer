@@ -145,13 +145,13 @@ func (m *consoleModel) reviewButtons() []button {
 	}
 	if a.stage == actReview && a.review.Plan != "" && (m.planned() || !m.placesFit()) {
 		// Where the list does not show it already.
-		out = append(out, button{label: "Show the dry run", key: "s", press: func() tea.Cmd { return m.openLog(logView{kind: logDryRun}) }})
+		out = append(out, button{label: "Show dry run", key: "s", press: func() tea.Cmd { return m.openLog(logView{kind: logDryRun}) }})
 	}
-	out = append(out, button{label: "Copy the command", key: "c", press: func() tea.Cmd { return m.copyLine(a.review.Action.Line) }})
+	out = append(out, button{label: "Copy command", key: "c", press: func() tea.Cmd { return m.copyLine(a.review.Action.Line) }})
 	if a.stage == actReview && !m.placesFit() && m.planned() {
-		label := "Show the plan"
+		label := "Show plan"
 		if a.plan {
-			label = "Show the facts"
+			label = "Show facts"
 		}
 		out = append(out, button{label: label, key: "p", press: func() tea.Cmd { a.plan = !a.plan; return nil }})
 	}
@@ -162,7 +162,7 @@ func (m *consoleModel) reviewButtons() []button {
 // reviewed, not run.
 func (m *consoleModel) fieldButtons() []button {
 	return []button{
-		{label: "Review it", key: "enter", press: m.typedReview, faint: m.acting.field == ""},
+		{label: "Review", key: "enter", press: m.typedReview, faint: m.acting.field == ""},
 		{label: "Cancel", key: "esc", press: m.cancelAct},
 	}
 }

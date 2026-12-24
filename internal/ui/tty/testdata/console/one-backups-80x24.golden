@@ -17,8 +17,8 @@
 ────────────────────────────────────────────────────────────────────────────────
   Today 09:31   3 h ago
 
-  [  Verify it        v]  [  Restore it       e]  [  Back up now      b]
+  [  Verify           v]  [  Restore          e]  [  Back up now      b]
 
-  [  Copy its id      y]
+  [  Copy ID          y]
 
-  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    q quit

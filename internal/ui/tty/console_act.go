@@ -406,9 +406,15 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 	case "q", "ctrl+c":
 		return m.quit()
 	case "up", "k":
+		if m.scene() == sceneReview && m.buttonRow(-1) {
+			return nil
+		}
 		m.scrollReview(-1)
 		return nil
 	case "down", "j":
+		if m.scene() == sceneReview && m.buttonRow(1) {
+			return nil
+		}
 		m.scrollReview(1)
 		return nil
 	case "pgup":
@@ -482,7 +488,7 @@ func (m *consoleModel) fieldKey(k string) tea.Cmd {
 		return m.quit()
 	case "esc":
 		return m.cancelAct()
-	case "tab", "shift+tab", "left", "right", "enter":
+	case "tab", "shift+tab", "left", "right", "up", "down", "enter":
 		cmd, _ := m.askKey(k)
 		return cmd
 	}

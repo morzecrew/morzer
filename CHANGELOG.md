@@ -14,6 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   columns beside it. Operators may notice:
   - On a light terminal the console is dark now, until `light` is picked.
   - A 16-colour terminal, or one with colour off, still shows its own background.
+- The console opens on `All installations` on a machine with one installation too.
+  `--product` still opens the one it names.
+- `↑` `↓` on the console's buttons go to the row of buttons above or below. Past the
+  last row they scroll the detail, as they did from any button.
+- The console's buttons say less: `Restart`, `Verify`, `Restore`, `Read log`,
+  `Copy ID`, `Open`. Their keys are the same.
+- `Doctor` in the console names what failed or needs a look and counts what passed.
+  `Read in full` still lists every check.
+- The console's last row says how to refresh and to quit, and `+` marks
+  `Set up another`.
+
+### Fixed
+
+- `All installations` left the console's places as soon as the machine's only
+  installation was opened, and could be reached only by its name.
 
 ### Removed
 

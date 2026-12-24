@@ -32,7 +32,7 @@
                            │  $ morzer --product=demo restore --backup=bkp_1 --force --confirm=<installation id>
                            │
                            │
-                           │  [› Review it  enter]  [  Cancel       esc]
+                           │  [› Review  enter]  [  Cancel    esc]
                            │
                            │
                            │

@@ -2,17 +2,17 @@
   ▬ ▬ morzer               │  Set up another                                                               6 of 8 left
   web-1                    │
                            │  ✓  How                 A new installation
-  alpha                    │  ✓  Release             ./bundle
-    Overview               │▌ ·  Name                wiki
+  All installations      1 │  ✓  Release             ./bundle
+    Overview             1 │▌ ·  Name                wiki
     Services               │  ·  Profile
     Releases               │  ·  Runs with
     Backups                │  ·  Domains
     Activity               │  ·  Recovery key
-    Fleet                  │  ·  Public key
-                           │
-▌ Set up another           │  What it will run
-  morzer            0.26.0 │  $ morzer init --product=wiki --release=./bundle
-                           │
+                           │  ·  Public key
+  ✓ alpha                  │
+                           │  What it will run
+▌ + Set up another         │  $ morzer init --product=wiki --release=./bundle
+  morzer            0.26.0 │
                            │  What init checks first
                            │  ✗  tool.sops  sops is not installed
                            │  ✓  tool.docker  docker 29.7.2

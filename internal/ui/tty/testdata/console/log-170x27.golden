@@ -2,7 +2,9 @@
   ▬ ▬ morzer               │  web's log                                                                                                                 read at 12:31:08
   web-1                    │
                            │  starting
-  demo                   ✗ │  ready
+  All installations      1 │  ready
+                           │
+  demo                   ✗ │
     Overview               │
 ▌   Services           ✗ 2 │
     Releases               │
@@ -11,8 +13,6 @@
     Fleet                  │
                            │
   morzer            0.26.0 │
-                           │
-                           │
                            │
                            │
                            │

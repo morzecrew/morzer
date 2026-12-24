@@ -17,8 +17,8 @@
 ────────────────────────────────────────────────────────────────────────────────
   alpha   older than its policy allows
 
-  [  Back up now      b]  [  Verify it        v]  [  Restore it       e]
+  [  Back up now      b]  [  Verify           v]  [  Restore          e]
 
-  [  Copy its id      y]  [  Open it          o]
+  [  Copy ID          y]  [  Open             o]
 
-  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    q quit

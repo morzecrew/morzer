@@ -272,7 +272,7 @@ func TestExactlyOneThingIsLit(t *testing.T) {
 			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {
 				m := board(t)
 				m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
-				off := litOff(m)
+				off, across := litOff(m), m.buttonsAcross()
 				if none[name] {
 					assert.Empty(t, off, shown(m))
 				} else {
@@ -291,7 +291,10 @@ func TestExactlyOneThingIsLit(t *testing.T) {
 					}
 					require.Len(t, on, len(off), "with colour on, dark %t", dark)
 					for i := range on {
-						assert.Equal(t, off[i].row, on[i].row)
+						if m.buttonsAcross() == across {
+							// With colour off a button is wider, and its row can hold fewer.
+							assert.Equal(t, off[i].row, on[i].row)
+						}
 						assert.NotEmpty(t, on[i].text)
 						assert.True(t, strings.HasPrefix(off[i].text, on[i].text) || strings.HasPrefix(on[i].text, off[i].text),
 							"marked %q, on the accent ground %q", off[i].text, on[i].text)

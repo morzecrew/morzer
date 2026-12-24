@@ -32,9 +32,9 @@
                            │  $ morzer update --to=1.3.0
                            │
                            │
-                           │  [› Update to 1.3.0   enter]  [  Cancel              esc]  [  Show the dry run      s]
+                           │  [› Update to 1.3.0  enter]  [  Cancel             esc]  [  Show dry run         s]
                            │
-                           │  [  Copy the command      c]
+                           │  [  Copy command         c]
                            │
                            │
-                           │  ← → button   enter press   ↑↓ scroll the plan   esc cancel
+                           │  ↑↓ ← → button   enter press   esc cancel

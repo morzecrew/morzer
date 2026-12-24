@@ -183,9 +183,15 @@ func (m *consoleModel) hints() string {
 	var out []string
 	say := func(keys, what string) { out = append(out, m.keyHint(keys, what)) }
 	bind := func(b binding, what string) { say(b.hint(), what) }
+	// With buttons in more than one row up and down go between them.
+	rows := m.buttonsAcross() < len(m.buttons())
 	question := func(esc string) {
 		if m.litButton() >= 0 {
-			say(km.focus.hint(), "button")
+			keys := km.focus.hint()
+			if rows {
+				keys = km.move.hint() + " " + keys
+			}
+			say(keys, "button")
 			say("enter", "press")
 		}
 		if esc != "" {
@@ -245,11 +251,16 @@ func (m *consoleModel) hints() string {
 			// Too short for its buttons beside the plan.
 			say("p", "the facts")
 		}
-		what := "scroll the plan"
+		keys, what, more := km.move.hint(), "scroll the plan", m.planLonger()
 		if m.layout().list.w == 0 {
-			what = "scroll"
+			what, more = "scroll", m.drawDetail(m.layout().detail).last > 0
 		}
-		say(km.move.hint(), what)
+		if rows {
+			keys = "PgDn"
+		}
+		if more {
+			say(keys, what)
+		}
 		say("esc", "cancel")
 		if m.layout().list.w > 0 && m.detailLonger() {
 			bind(km.scroll, "scroll the detail")
@@ -269,7 +280,7 @@ func (m *consoleModel) hints() string {
 	case m.focused() == paneRail:
 		bind(km.move, "place")
 		say("enter", "open")
-		if m.selected != "" && m.severalScopes() {
+		if m.selected != "" {
 			say("esc", "all installations")
 		} else if !m.placesFit() {
 			say("esc", "close")
@@ -281,7 +292,13 @@ func (m *consoleModel) hints() string {
 		bind(km.help, "keys")
 	case m.focused() == panePreview:
 		question("")
-		bind(km.move, "scroll")
+		if m.drawDetail(m.layout().detail).last > 0 {
+			if rows {
+				bind(km.scroll, "scroll")
+			} else {
+				bind(km.move, "scroll")
+			}
+		}
 		if m.nav.view == viewRun && m.run.ended {
 			say("esc", "close")
 		} else {
@@ -322,6 +339,21 @@ func (m *consoleModel) hints() string {
 	width := m.layout().keys.w
 	if m.focused() == paneRail && !m.placesFit() {
 		width = placesW
+	}
+	if a := m.held(); a == nil && m.scene() == sceneNone && m.nav.input == inputNone && !m.typing() && !m.empty() {
+		// What works everywhere, in the corner where there is room for it.
+		quit := m.keyHint(km.quit.hint(), "quit")
+		ends := []string{m.keyHint(km.refresh.hint(), "refresh") + "   " + quit, quit}
+		if m.failure() != "" {
+			ends = ends[1:] // hintsNow says r
+		}
+		for _, end := range ends {
+			for _, gap := range []string{"   ", "  "} {
+				if l := "  " + strings.Join(out, gap); ui.Width(l)+ui.Width(end)+4 <= width {
+					return m.sides(l, end, width)
+				}
+			}
+		}
 	}
 	line := "  " + strings.Join(out, "   ")
 	for len(out) > 1 && ui.Width(line) > width-1 {

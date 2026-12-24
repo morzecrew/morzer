@@ -17,8 +17,8 @@
 ────────────────────────────────────────────────────────────────────────────────
   morzer   0.27.0 is published
 
-  [  Update morzer              u]  [  Check for a newer one      c]
+  [  Update morzer          u]  [  Check for updates      c]
 
-  [  Copy the version           y]
+  [  Copy version           y]
 
-  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    q quit

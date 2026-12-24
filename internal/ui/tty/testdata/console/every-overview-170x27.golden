@@ -12,7 +12,7 @@
   ! alpha                  │                                                                               │
   ✗ beta                   │                                                                               │ [  Read worker's log      l]  [  Restart worker         R]
                            │                                                                               │
-  morzer          ↑ 0.26.0 │                                                                               │ [  Update to 2.1.0        u]  [  Open it                o]
+  morzer          ↑ 0.26.0 │                                                                               │ [  Update to 2.1.0        u]  [  Open                   o]
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +24,4 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

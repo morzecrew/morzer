@@ -2,7 +2,7 @@
 
   Move                                  Anywhere
   ← → tab       places, list, buttons   ctrl+p        commands
-  ↑ ↓ j k       a row, or scroll        /             find
+  ↑ ↓ j k       a row, in a list or o…  /             find
   enter         the buttons, or press   n N           next, previous match
   esc           back                    :             go somewhere by name
   1 to 6        a place                 s             change the order

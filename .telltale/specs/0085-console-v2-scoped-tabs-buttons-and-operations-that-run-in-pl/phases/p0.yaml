@@ -320,3 +320,40 @@ entries:
   evidence: |-
     `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestTheSetupFormAsksForNoSecret"` 4 passed
   action: decided
+- n: 33
+  decision: 45
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T05:48:14Z"
+  attempt: 1
+  claim: |-
+    opening on the only installation made one machine start elsewhere than another, and hid the list it came from
+  evidence: internal/ui/tty/console.go:802
+  action: departed
+  proposal: |-
+    ASSUMED: the console opens on the installation --product or --config named, otherwise on All installations, with one installation too.
+  options:
+  - "open on the only one: a press less where there is one"
+  lean: All installations
+- n: 34
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T05:50:21Z"
+  attempt: 1
+  claim: |-
+    touched the review's and the restore field's keys: up and down move the light to the row of buttons above or below and press nothing; what runs, its allowlist and the passed review before it are as decided
+  evidence: |-
+    `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestAnActionIsReviewedThenConfirmedBeforeItIsHandedOver|TestARefusedOrVoidedReviewRunsNothing|TestAReviewThatFailedOffersNothingToRun|TestTheConsolesArgvComesFromTheAllowlistAlone|TestAnActionTheAllowlistDoesNotNameIsRefused|TestTheReviewIsTheCommandsOwnDryRun|TestSetupRunsOnlyInitAndImport|TestAMachineWithNoInstallationOpensSetup"` 8 passed
+  action: decided
+- n: 35
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T05:50:22Z"
+  attempt: 1
+  claim: |-
+    touched the restore field's keys: up and down are the buttons' there and type nothing; the change adds no field, and sudo still asks on the terminal handed to sudo -v. No test looks over every field, the diff was read for that
+  evidence: |-
+    `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestTheSetupFormAsksForNoSecret"` 4 passed
+  action: decided

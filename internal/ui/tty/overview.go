@@ -396,7 +396,7 @@ func (m *consoleModel) overviewDetail(width int) (title, right string, lines []s
 	case rowConfig:
 		read(tabConfig, "not read", func(v any) []string { c, _ := v.(ConsoleConfig); return m.configLines(c) })
 	case rowDoctor:
-		read(tabDoctor, "not run yet", func(v any) []string { d, _ := v.(ops.DoctorReport); return m.doctorLines(d, width) })
+		read(tabDoctor, "not run yet", func(v any) []string { d, _ := v.(ops.DoctorReport); return m.doctorLines(d, width, false) })
 	case rowChannel:
 		if s.Following != nil {
 			line("", m.fact("Follows", p.Text(clean(s.Following.Channel))))

@@ -223,7 +223,7 @@ func (m *consoleModel) keys() keyMap {
 		tabLeft: newBinding("["), tabRight: newBinding("]"),
 		nextMatch: newBinding("n"), prevMatch: newBinding("N"),
 	}
-	km.move = pair(km.up, km.down, arrows, "a row, or scroll", short)
+	km.move = pair(km.up, km.down, arrows, "a row, in a list or of buttons", short)
 	km.page = pair(km.pageDown, km.pageUp, "PgDn PgUp", "a page", "")
 	km.half = pair(km.halfDown, km.halfUp, "ctrl+d ctrl+u", "half a page", "")
 	km.ends = pair(km.top, km.bottom, "g G", "top and bottom", "")
@@ -312,10 +312,15 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		m.moveColumn(1)
 	case matches(k, km.prevPane):
 		m.moveColumn(-1)
-	case matches(k, km.up):
-		return m.move(-1)
-	case matches(k, km.down):
-		return m.move(1)
+	case matches(k, km.up), matches(k, km.down):
+		step := 1
+		if matches(k, km.up) {
+			step = -1
+		}
+		if m.focused() == panePreview && m.buttonRow(step) {
+			return nil
+		}
+		return m.move(step)
 	case matches(k, km.pageDown):
 		return m.move(m.paneRows(m.focused()))
 	case matches(k, km.pageUp):
@@ -573,7 +578,8 @@ func (m *consoleModel) textWidth() int {
 }
 
 // move moves what has focus by step lines: the cursor of a list, over the blank
-// lines between groups, the place, or the detail's scroll.
+// lines between groups, the place, or the detail's scroll. Up and down in the
+// detail go to its next row of buttons first, where it has one.
 func (m *consoleModel) move(step int) tea.Cmd {
 	switch m.focused() {
 	case panePreview:
@@ -711,7 +717,7 @@ func (m *consoleModel) back() tea.Cmd {
 		n.focus = paneTable
 	case n.focus == paneTable:
 		n.focus = paneRail
-	case m.selected != "" && m.severalScopes():
+	case m.selected != "":
 		return m.goScope("")
 	case !m.placesFit():
 		n.focus = paneTable

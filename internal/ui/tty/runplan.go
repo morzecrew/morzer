@@ -427,6 +427,19 @@ func (m *consoleModel) reviewColumn(r rect) []string {
 	return append(out, scrolled(lines, &a.scroll, max(0, r.h-len(out)))...)
 }
 
+// planLonger says a review's plan has more than the list has room for.
+func (m *consoleModel) planLonger() bool {
+	r, a := m.layout().list, m.acting
+	if r.w == 0 {
+		return false
+	}
+	at := a.scroll
+	defer func() { a.scroll = at }()
+	a.scroll = 1 << 20
+	m.reviewColumn(r) // holds it to the last row there is
+	return a.scroll > 0
+}
+
 // planSummary is the plan as one line a phase, where there is no room beside the
 // facts for its steps: how long each takes, and a bar of it.
 func (m *consoleModel) planSummary(pl planList, width int) []string {

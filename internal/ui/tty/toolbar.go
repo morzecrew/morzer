@@ -121,7 +121,7 @@ func (m *consoleModel) copyButton(label, line string) []button {
 }
 
 func (m *consoleModel) restartButton(svc string) []button {
-	return m.commandButton(m.selected, "Restart "+svc, "R", "restart "+svc, func(a ConsoleAction) bool { return a.Service == svc })
+	return m.commandButton(m.selected, "Restart", "R", "restart "+svc, func(a ConsoleAction) bool { return a.Service == svc })
 }
 
 func (m *consoleModel) checkButton() []button {
@@ -175,7 +175,7 @@ func (m *consoleModel) overviewButtons(r row) []button {
 	other := func(label, key string, press func() tea.Cmd) []button {
 		return []button{{label: label, key: key, press: press}}
 	}
-	logs := other("Read the logs", "l", func() tea.Cmd { return m.readServiceLog(m.selected, "") })
+	logs := other("Read logs", "l", func() tea.Cmd { return m.readServiceLog(m.selected, "") })
 	doctor := other("Run doctor", "d", m.openDoctor)
 	st, _ := m.status()
 	_, of, _ := strings.Cut(r.key, "/")
@@ -195,7 +195,7 @@ func (m *consoleModel) overviewButtons(r row) []button {
 	case prefixCheck:
 		return append(logs, doctor...)
 	case rowStatus:
-		return append(doctor, button{label: "Read it again", key: "r", press: m.refresh})
+		return append(doctor, button{label: "Read again", key: "r", press: m.refresh})
 	case prefixHeld:
 		for _, rec := range st.NeedsAttention {
 			if rec.ID == of && rec.Remedy != "" {
@@ -221,8 +221,8 @@ func (m *consoleModel) overviewButtons(r row) []button {
 		return other("Compare again", "", m.refresh)
 	case rowDoctor:
 		if _, ok := m.peek(panelKey{m.selected, panelDoctor}).value.(ops.DoctorReport); ok {
-			return append(other("Run it again", "d", m.openDoctor),
-				button{label: "Read it in full", press: func() tea.Cmd { return m.openLog(logView{kind: logDoctor, product: m.selected}) }})
+			return append(other("Run again", "d", m.openDoctor),
+				button{label: "Read in full", press: func() tea.Cmd { return m.openLog(logView{kind: logDoctor, product: m.selected}) }})
 		}
 		return doctor
 	case rowChannel:
@@ -232,9 +232,9 @@ func (m *consoleModel) overviewButtons(r row) []button {
 		return m.commandsButton()
 	case rowAbout:
 		if st.InstallationID == "" {
-			return m.copyButton("Copy its name", m.selected)
+			return m.copyButton("Copy name", m.selected)
 		}
-		return m.copyButton("Copy its id", st.InstallationID)
+		return m.copyButton("Copy ID", st.InstallationID)
 	}
 	return nil
 }
@@ -249,14 +249,14 @@ func (m *consoleModel) serviceButtons(product string, svc ports.ServiceState) []
 	var out []button
 	if !svc.OneOff {
 		name := svc.Name
-		out = m.commandButton(product, "Restart "+name, "R", "restart "+name, func(a ConsoleAction) bool { return a.Service == name })
-		out = append(out, button{label: "Read its log", key: "l", press: func() tea.Cmd { return m.readServiceLog(product, name) }})
+		out = m.commandButton(product, "Restart", "R", "restart "+name, func(a ConsoleAction) bool { return a.Service == name })
+		out = append(out, button{label: "Read log", key: "l", press: func() tea.Cmd { return m.readServiceLog(product, name) }})
 	}
 	if svc.Image != "" {
-		out = append(out, m.copyButton("Copy its image", svc.Image)...)
+		out = append(out, m.copyButton("Copy image", svc.Image)...)
 	}
 	if len(out) == 0 {
-		out = m.copyButton("Copy its name", svc.Name)
+		out = m.copyButton("Copy name", svc.Name)
 	}
 	return out
 }
@@ -264,14 +264,14 @@ func (m *consoleModel) serviceButtons(product string, svc ports.ServiceState) []
 // backupButtons are a backup's of the installation chosen: verify it, with no
 // review (spec 0085 row 32), and restore it, once its field is typed (row 37).
 func (m *consoleModel) backupButtons(id string) []button {
-	out := m.commandButton(m.selected, "Verify it", "v", "verify "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Direct })
-	out = append(out, m.commandButton(m.selected, "Restore it", "e", "restore "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Confirm != "" })...)
-	return append(out, m.copyButton("Copy its id", id)...)
+	out := m.commandButton(m.selected, "Verify", "v", "verify "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Direct })
+	out = append(out, m.commandButton(m.selected, "Restore", "e", "restore "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Confirm != "" })...)
+	return append(out, m.copyButton("Copy ID", id)...)
 }
 
 // openButton opens a row of every installation's in its installation.
 func (m *consoleModel) openButton() []button {
-	return []button{{label: "Open it", key: "o", press: m.openRow}}
+	return []button{{label: "Open", key: "o", press: m.openRow}}
 }
 
 // viewButtons are the buttons of a row of Services, Releases, Backups, Activity
@@ -298,7 +298,7 @@ func (m *consoleModel) viewButtons() []button {
 			}
 			if m.act.Offer != nil && len(m.checkable()) > 0 {
 				_, going := m.going()
-				out = append(out, button{label: "Check every one", key: "c", press: m.checkEvery, faint: going})
+				out = append(out, button{label: "Check all", key: "c", press: m.checkEvery, faint: going})
 			}
 			if chosen {
 				out = append(out, m.openButton()...)
@@ -319,7 +319,7 @@ func (m *consoleModel) viewButtons() []button {
 		}
 		out = append(out, m.checkButton()...)
 		if chosen {
-			out = append(out, m.copyButton("Copy its version", clean(strings.TrimPrefix(row.label, row.product+" ")))...)
+			out = append(out, m.copyButton("Copy version", clean(strings.TrimPrefix(row.label, row.product+" ")))...)
 		}
 		return out
 	case viewBackups:
@@ -331,9 +331,9 @@ func (m *consoleModel) viewButtons() []button {
 			out := m.backupButton(row.product)
 			if s, ok := m.statusOf(row.product); ok && s.LastBackup != nil {
 				id := s.LastBackup.ID
-				out = append(out, m.commandButton(row.product, "Verify it", "v", "verify "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Direct })...)
-				out = append(out, m.commandButton(row.product, "Restore it", "e", "restore "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Confirm != "" })...)
-				out = append(out, m.copyButton("Copy its id", id)...)
+				out = append(out, m.commandButton(row.product, "Verify", "v", "verify "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Direct })...)
+				out = append(out, m.commandButton(row.product, "Restore", "e", "restore "+id, func(a ConsoleAction) bool { return a.Backup == id && a.Confirm != "" })...)
+				out = append(out, m.copyButton("Copy ID", id)...)
 			}
 			return append(out, m.openButton()...)
 		}
@@ -348,14 +348,14 @@ func (m *consoleModel) viewButtons() []button {
 		case !chosen:
 			return nil
 		case row.key == runRowKey:
-			return []button{{label: "Open the run", press: m.openRun}}
+			return []button{{label: "Open", press: m.openRun}}
 		}
 		_, id, _ := strings.Cut(row.key, "/")
-		return m.copyButton("Copy its id", id)
+		return m.copyButton("Copy ID", id)
 	case viewFleet:
-		out := []button{{label: "Read the rows", key: "f", press: func() tea.Cmd { return m.request(panelFleet) }}}
+		out := []button{{label: "Read rows", key: "f", press: func() tea.Cmd { return m.request(panelFleet) }}}
 		if chosen {
-			out = append(out, m.copyButton("Copy the row", stripped(strings.Join(row.cells, "  ")))...)
+			out = append(out, m.copyButton("Copy row", stripped(strings.Join(row.cells, "  ")))...)
 		}
 		return out
 	}

@@ -65,8 +65,18 @@ func entries(products ...string) []ops.InstallationEntry {
 	return out
 }
 
-// listed starts the inventory read, as Init does, and lands its answer.
+// listed lands the machine's installations and, the first time, where there is one
+// alone, opens it: most tests are of one installation's own places.
 func listed(m *consoleModel, es []ops.InstallationEntry, err error) {
+	first := m.inventory.value == nil
+	inventoried(m, es, err)
+	if first && err == nil && len(es) == 1 && m.selected == "" {
+		m.selectProduct(es[0].Product)
+	}
+}
+
+// inventoried starts the inventory read, as Init does, and lands its answer.
+func inventoried(m *consoleModel, es []ops.InstallationEntry, err error) {
 	m.readInventory()
 	m.Update(inventoryMsg{slot: m.inventory.slot, entries: es, err: err, at: consoleClock})
 }

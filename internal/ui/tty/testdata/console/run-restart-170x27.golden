@@ -11,9 +11,9 @@
                            │                                                                               │
   ✓ alpha                  │                                                                               │ [  Later                    esc]
   ? beta                   │                                                                               │
-  ? gamma                  │                                                                               │ [  Read the log               l]
+  ? gamma                  │                                                                               │ [  Read log                   l]
                            │                                                                               │
-  morzer          ↻ 0.26.0 │                                                                               │ [  Copy the log               y]
+  morzer          ↻ 0.26.0 │                                                                               │ [  Copy log                   y]
                            │                                                                               │
 ▌ ✓ Self-update       done │                                                                               │
                            │                                                                               │
@@ -24,4 +24,4 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │  ← → button   enter press   ↑↓ scroll   esc close   ctrl+p commands   ? keys
+                           │  ↑↓ ← → button   enter press   esc close   ctrl+p commands   ? keys                                                      r refresh   q quit
