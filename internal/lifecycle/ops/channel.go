@@ -409,7 +409,7 @@ func (d *Deps) lastSeenUpstream(ctx context.Context, judged *domain.AcceptedInde
 		if err != nil {
 			return "", err
 		}
-		if outdated || indexRefusalOutdated(candidate, judged) {
+		if outdated || indexRefusalOutdated(candidate, judged) || refusedWhatRuns(candidate.Refused) {
 			// Unknown, so the channel is looked at again.
 			return "", nil
 		}

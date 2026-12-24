@@ -364,6 +364,30 @@ func TestARecordedRefusalOfWhatRunsIsNoProblem(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, shown, strings.Contains(strings.Join(st.Problems, "\n"), refused), refused)
 	}
+
+	// The next poll looks again, though the channel has not moved, and records it as it
+	// is, so nothing that reads the record finds a refusal.
+	h, registry, _, _ := followingHarness(t)
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "bundle.tar.zst")
+	writeTarZst(t, current.Root, path)
+	archive, err := os.ReadFile(path)
+	require.NoError(t, err)
+	registry.republish(archive)
+	inst, err := h.Deps.State.LoadInstallation(ctx)
+	require.NoError(t, err)
+	require.NoError(t, h.Deps.State.SetUpdateCandidate(ctx, domain.UpdateCandidate{
+		SchemaVersion: domain.UpdateCandidateSchemaVersion, SourceRef: inst.Update.Channel, UpstreamDigest: registry.manifestDig,
+		Refused: "the channel now points at 1.2.0, which is already installed"}))
+	_, err = ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+	require.NoError(t, err)
+	candidate, err := h.Deps.State.UpdateCandidate(ctx)
+	require.NoError(t, err)
+	assert.True(t, candidate.IsZero())
+	current, err = h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, registry.manifestDig, current.UpstreamDigest)
 }
 
 // TestAnUnpromptedPollNeedsPermission.
