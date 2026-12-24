@@ -7,7 +7,7 @@ decisions:
 - id: 1
   grade: LOCKED
   text: |-
-    The console acts only by running an allowlisted morzer command, and every command that changes something runs only after a passed review of its own --dry-run, never through a write path of the console's own; update --check and backup verify, which change nothing, run without one (row 32). Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v and to the setup commands, init and installation import (row 42).
+    The console acts only by running an allowlisted morzer command, and every command that changes something runs only after a passed review of its own --dry-run, never through a write path of the console's own; update --check and backup verify, which change nothing, run without one (row 32). Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v, to the setup commands, init and installation import (row 42), and to the operator's editor on a temporary copy of one parameter's value, which a reviewed config set then records (spec 0087 row 27).
   paths:
   - internal/cli/tui_act.go
   - internal/ui/tty/console_act.go
@@ -25,6 +25,12 @@ decisions:
     why: |-
       the owner, 2026-12-16: row 32's carve-out is said where the lock is; a command that changes nothing needs no review
     from: p4#11
+  - at: "2026-12-24T06:23:09Z"
+    field: text
+    was: |-
+      The console acts only by running an allowlisted morzer command, and every command that changes something runs only after a passed review of its own --dry-run, never through a write path of the console's own; update --check and backup verify, which change nothing, run without one (row 32). Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v and to the setup commands, init and installation import (row 42).
+    why: |-
+      the owner, 2026-12-24: yes, the console can open the editor for multi-line values
 - id: 2
   grade: LOCKED
   text: |-

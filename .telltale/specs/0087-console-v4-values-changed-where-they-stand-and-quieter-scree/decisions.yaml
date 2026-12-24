@@ -1,0 +1,215 @@
+# telltale: the graded decision rows of spec 0087. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 87
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    the first row of the places is the brand with morzer's version at its right, '↑ <version>' where a newer one is published and '↻ <version>' where one waits for a restart, and the host under it. Below 110 columns the first row has the version as before.
+  paths:
+  - internal/ui/tty/rail.go
+- id: 2
+  grade: ASSUMED
+  text: |-
+    the place 'morzer' is called 'Settings', in the places, its title and the commands; it stands on the last row of the places' column. ':settings' goes there, and ':morzer' still does.
+  paths:
+  - internal/ui/tty/rail.go
+  - internal/ui/tty/manager.go
+  - internal/ui/tty/jump.go
+- id: 3
+  grade: ASSUMED
+  text: |-
+    Settings has two groups: 'morzer' with Version, Automatic checks and Runs from, and 'This console' with Theme. 'Automatic checks' is the row called 'Checks for updates' before.
+  paths:
+  - internal/ui/tty/manager.go
+- id: 4
+  grade: ASSUMED
+  text: |-
+    a mark that says a thing is well, ✓ on a row or an installation and ● on a service that runs, is drawn in the secondary role, and so is that row's value; ↑ and a spinner stay accent, ! warning, ✗ and a service that is down failure. The end of a run and an outcome said above a list keep the OK colour.
+  paths:
+  - internal/ui/tty/table.go
+  - internal/ui/tty/overview.go
+  - internal/ui/tty/rail.go
+- id: 5
+  grade: ASSUMED
+  text: |-
+    an installation's Overview names its groups: 'Needs you' over held operations, a stop, problems and unset secrets where there are any, then the release with no name, 'Services', 'Checks' and 'Upkeep' (Backup, Config, Doctor, Channel, Installation). A name is in the secondary role at the names' cell, the arrows pass over it, and it takes the place of the blank row between groups where the terminal is shorter than 24 rows.
+  paths:
+  - internal/ui/tty/overview.go
+  - internal/ui/tty/table.go
+- id: 6
+  grade: ASSUMED
+  text: |-
+    a detail is its title, one line of its state or a blank one, a blank row, the buttons, a blank row, then its facts and text, which scroll under the buttons. The buttons then start on the same row for every row of a place. The 7-row strip under the list keeps its title with the first fact beside it, then the buttons. Supersedes the order of spec 0086 row 9.
+  paths:
+  - internal/ui/tty/columns.go
+  - internal/ui/tty/detail.go
+- id: 7
+  grade: ASSUMED
+  text: |-
+    a question's buttons, a review's, a restore's and quitting's, stay under what it asks.
+  paths:
+  - internal/ui/tty/columns.go
+- id: 8
+  grade: ASSUMED
+  text: |-
+    every typed line has the terminal's own cursor, a blinking bar on the accent, at the cell where the next letter goes, and none is drawn as text; nowhere typed, the cursor is hidden.
+  paths:
+  - internal/ui/tty/view.go
+  - internal/ui/tty/columns.go
+  - internal/ui/tty/setup.go
+- id: 9
+  grade: ASSUMED
+  text: |-
+    the commands, before anything is typed, are in the groups 'Needs you' (what needs the scope a look, as its rows' buttons have it), the installation's name, and 'morzer'. The places, the other installations and the names in Config are found by typing alone, which a line under the rows says: 'Places and installations come up as you type.'
+  paths:
+  - internal/ui/tty/palette.go
+- id: 10
+  grade: ASSUMED
+  text: |-
+    a command with more than one target is one row: 'Update ...', 'Roll back ...', 'Restore ...', 'Restart ...', with their number beside it, and 'Stop, start ...' for those that are only copied. Enter opens its targets as a list in the same column, 'Restore' before the filter line; Esc goes back to the commands. With one target the row names it: 'Restart web'.
+  paths:
+  - internal/ui/tty/palette.go
+- id: 11
+  grade: ASSUMED
+  text: |-
+    typing in the commands finds the targets inside the groups: at most three of one command, then '<command> ...' with how many more, which opens them filtered.
+  paths:
+  - internal/ui/tty/palette.go
+- id: 12
+  grade: ASSUMED
+  text: |-
+    verifying a backup is not among the commands; its button in Backups stays. Narrows spec 0085 row 98.
+  paths:
+  - internal/ui/tty/palette.go
+- id: 13
+  grade: ASSUMED
+  text: |-
+    the keys are in four groups: 'On this row' with its buttons by their own labels, 'In <installation>', 'Moving' and 'Anywhere'. A key is drawn on the button ground, right against its words, and the groups stand in two columns where both fit. The symbols, in their own colours, and the mouse are in the detail. The ASCII forms are shown only where they are drawn. Typing still finds a key by what it does. Supersedes spec 0086 rows 14 and 70.
+  paths:
+  - internal/ui/tty/scene.go
+  - internal/ui/tty/help.go
+- id: 14
+  grade: ASSUMED
+  text: |-
+    Config is a place of an installation, its seventh, on key 7. ':cfg' goes there. The Overview keeps its Config row, which says whether anything drifted, with the button 'Open config'.
+  paths:
+  - internal/ui/tty/focus.go
+  - internal/ui/tty/overview.go
+  - internal/ui/tty/jump.go
+- id: 15
+  grade: ASSUMED
+  text: |-
+    Config's list is 'Files on disk' with what drifted, then 'Release parameters', then the settings in groups by name: Installation (installation.*, secrets.*), Updates (update.*, manager.*, release.*, retention.releases), Backups (backup.*, retention.backups, retention.pre_update_backups), Sync (sync.*), Fleet (fleet.*), Checks (doctor.*, metrics.*) and Records (the other retention.*). A setting no group names goes in 'Other'.
+  paths:
+  - internal/ui/tty/view_config.go
+- id: 16
+  grade: ASSUMED
+  text: |-
+    a Config row is a name, its value on one line and 'set here' or 'default'. true and false are 'on' and 'off', an empty value is '—', and a value of more than one line is its first line, '...' and 'N lines'.
+  paths:
+  - internal/ui/tty/view_config.go
+- id: 17
+  grade: ASSUMED
+  text: "[ and ] move Config's filters: All, Set here, Parameters, Settings."
+  paths:
+  - internal/ui/tty/view_config.go
+- id: 18
+  grade: ASSUMED
+  text: |-
+    a value's detail is its description, then Now, Default, Takes and Restarts, as far as each is known. Takes is 'a port, 1 to 65535', 'on or off', 'one of <values>', 'a whole number', 'a duration, as 30m', 'a size, as 512MB' or 'text'. A value of more than one line is drawn whole with its lines numbered, on the places' ground, and scrolls.
+  paths:
+  - internal/ui/tty/view_config.go
+- id: 19
+  grade: ASSUMED
+  text: |-
+    Config's values are read apart from the comparison of the files and the services, every ten seconds while the place is shown; the comparison is read when the place opens and with r. Sync has a row in the Overview after Channel, whose detail loses it.
+  paths:
+  - internal/cli/tui.go
+  - internal/ui/tty/overview.go
+- id: 20
+  grade: ASSUMED
+  text: |-
+    Enter on a value opens it in its row: a block on the selected ground with the name, the field on the places' ground, the value now at the right, then what it takes, a blank row, the buttons and a blank row. The rows after it move down, the list stays readable, the places are bars, and the detail explains with no buttons. Esc closes it.
+  paths:
+  - internal/ui/tty/view_config.go
+  - internal/ui/tty/columns.go
+  - internal/ui/tty/scene.go
+- id: 21
+  grade: ASSUMED
+  text: |-
+    a value of a fixed set opens as a button for each, '<value>, in use' for the one there is, the light on the first that is not in use.
+  paths:
+  - internal/ui/tty/view_config.go
+- id: 22
+  grade: ASSUMED
+  text: |-
+    the setup's questions open in their rows the same way, Next and Back under the field. Supersedes spec 0086 rows 75, 78, 80 and 82 as far as they place the field and the buttons.
+  paths:
+  - internal/ui/tty/setup.go
+- id: 23
+  grade: ASSUMED
+  text: |-
+    a restore's id, a review and quitting are answered in the detail, as before: a question about a command stands beside it.
+  paths:
+  - internal/ui/tty/scene.go
+- id: 24
+  grade: ASSUMED
+  text: |-
+    the allowlist gains 'config set -- <name>=<value>' and 'config unset -- <name>' for one name at a time, a parameter the release declares or a setting, each run after a passed review of its own --dry-run. The value is typed or chosen in the console and is compared with the one reviewed before it runs. Amends spec 0083 row 11.
+  paths:
+  - internal/cli/tui_act.go
+- id: 25
+  grade: ASSUMED
+  text: |-
+    sync.authority and release.require_signature are never set from the console, since they decide whom this machine trusts (spec 0085 row 2): their rows say so and copy the command, 'config set sync.authority=<keys>'.
+  paths:
+  - internal/cli/tui_act.go
+  - internal/ui/tty/view_config.go
+- id: 26
+  grade: ASSUMED
+  text: |-
+    a change's review says '<old> → <new>' under its title, 'Undo: set it back to <old>', and the services it restarts. Where its dry run has steps they are the plan; where it has none, a setting's, the list says 'No service is touched.'
+  paths:
+  - internal/ui/tty/review.go
+- id: 27
+  grade: ASSUMED
+  text: |-
+    a value of many lines is edited in the operator's editor: the console writes it to a file of mode 0600 in a directory of its own under os.TempDir(), hands the terminal to the editor, and reviews 'config set --set-file=<name>=<path>'. Unchanged or emptied, nothing is reviewed and that is said. The directory is removed once the review is cancelled or the run has ended.
+  paths:
+  - internal/cli/tui_act.go
+  - internal/cli/tui_editor.go
+- id: 28
+  grade: ASSUMED
+  text: |-
+    Settings has 'Editor' under 'This console': what $VISUAL or $EDITOR says, which is the default, one button for each of nano, vim, vi, micro, hx and emacs found on PATH, and 'Other', typed. It is kept as 'editor:' in morzer-console.yaml beside 'theme:', each written with the other left as it is. 'morzer config edit' in a shell does not read it.
+  paths:
+  - internal/cli/tui_theme.go
+  - internal/ui/tty/manager.go
+- id: 29
+  grade: ASSUMED
+  text: |-
+    Automatic checks has 'Turn on', which reviews 'config set manager.check=true' on the installation the row names, and 'Turn off' for each installation that has it on. The row says it only tells of a newer morzer and installs nothing.
+  paths:
+  - internal/ui/tty/manager.go
+- id: 30
+  grade: ASSUMED
+  text: |-
+    Sync's row has 'Turn on' and 'Turn off', which review 'config set sync.enabled'. Without a target or an authority it says which is missing, with 'Set target', which opens sync.target in Config, and the command for the authority to copy.
+  paths:
+  - internal/ui/tty/overview.go
+- id: 31
+  grade: ASSUMED
+  text: |-
+    Releases marks a release past the retention policy 'old' and offers 'Remove N old releases' on x, which reviews 'release prune'. The review lists what it removes and what it keeps and why, from the dry run's data, and says that nothing stops and that a removed release is fetched again to go back to it.
+  paths:
+  - internal/cli/tui_act.go
+  - internal/ui/tty/view_releases.go
+- id: 32
+  grade: ASSUMED
+  text: |-
+    a setting says to the console whether it is set here, whether it takes on or off or one of a fixed set, and whether it decides whom to trust, by fields of ops.SettingEntry that no JSON output has.
+  paths:
+  - internal/lifecycle/ops/settings.go
