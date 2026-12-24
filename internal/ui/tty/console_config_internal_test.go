@@ -394,7 +394,8 @@ func TestSyncsRow(t *testing.T) {
 		report    ops.SyncStatusReport
 		row, says string
 	}{
-		{ops.SyncStatusReport{Target: "s3://acme"}, `·  Sync +off`, "off: this machine follows no authority Target s3://acme"},
+		{ops.SyncStatusReport{Target: "s3://acme", AuthorityKeyID: "A1B2", Interval: "15m0s"}, `·  Sync +off`,
+			"off: this machine follows no authority Target s3://acme Key A1B2 Every 15m0s"},
 		{ops.SyncStatusReport{Enabled: true}, `·  Sync +on +not fetched yet`, "follows what its authority signs"},
 		{ops.SyncStatusReport{Enabled: true, LastFetch: fetch(domain.SyncCurrent), Interval: "15m0s"}, `✓  Sync +on +fetched today 09:31`, "Every 15m0s"},
 		{ops.SyncStatusReport{Enabled: true, LastFetch: fetch(domain.SyncAbsent)}, `✓  Sync +on`, "follows what its authority signs"},
@@ -406,8 +407,6 @@ func TestSyncsRow(t *testing.T) {
 		assert.Contains(t, previewText(m), tc.says)
 	}
 	assert.Contains(t, previewText(m), "Refused serial 4: another key")
-	answer(m, panelSync, ops.SyncStatusReport{Interval: "15m0s", AllowRelease: "off"}, nil)
-	assert.Equal(t, "off: this machine follows no authority", previewText(m), "off, how often it would fetch is nothing to know")
 
 	m.goRow(overviewList, rowChannel)
 	assert.Equal(t, "it follows no channel, so nothing newer is found by itself", previewText(m))
@@ -419,13 +418,14 @@ func TestSyncsRow(t *testing.T) {
 	assert.NotContains(t, previewText(m), "no channel", "not known, it is not said")
 	answer(m, panelStatus, st, nil)
 	m.goRow(overviewList, rowSync)
-	presses(m, "right", "enter")
+	answer(m, panelSync, ops.SyncStatusReport{Enabled: true}, nil)
+	presses(m, "right", "right", "enter")
 	answer(m, panelConfig, settingsOf(ops.SettingEntry{Name: "sync.authority"}, ops.SettingEntry{Name: "sync.enabled"}), nil)
 	r, _ := m.currentRow(int(viewConfig))
 	assert.Equal(t, "sync.enabled", r.key)
 	answer(m, panelSync, nil, errors.New("no"))
 	press(m, "1")
-	assert.Regexp(t, `!  Sync +off +not current`, tableLine(t, m, "Sync"))
+	assert.Regexp(t, `!  Sync +on +not current`, tableLine(t, m, "Sync"))
 }
 
 // On Sync's row r reads it before what is not on the screen, whatever else is asked for.

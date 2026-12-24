@@ -327,3 +327,73 @@ func TestTheConsoleChangesAValueInItsRow(t *testing.T) {
 	require.Equal(t, "false", value("update.check"))
 	c.quit(t)
 }
+
+// A value of many lines edited at a terminal in the operator's editor (spec 0087 row
+// 27), which draws on the terminal the console gave it: what it saved is reviewed, runs
+// as reviewed and is recorded, and the file goes. An editor that changes nothing leaves
+// all as it was. The releases past what is kept go by their own review (row 31).
+func TestTheConsoleEditsAndPrunesInPlace(t *testing.T) {
+	r := clitest.New(t)
+	manifest := filepath.Join(r.Bundle, "manifest.yaml")
+	raw, err := os.ReadFile(manifest)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(manifest, []byte(strings.NewReplacer("\nparameters:\n", "\nparameters:\n  rules:\n    type: text\n    default: \"\"\n",
+		`min_manager_version: "0.0.0"`, `min_manager_version: "0.15.0"`).Replace(string(raw))), 0o644))
+	r.Run("init", "--release", r.Bundle, "--profile", "embedded", "--domain", "demo.example",
+		"--no-recovery-recipient", "--install-units=false").ExitCode(0)
+	r.FetchReleases("1.3.0", "1.4.0", "1.5.0")
+	r.Run("config", "set", "retention.releases=1").ExitCode(0)
+
+	bin, temp := t.TempDir(), t.TempDir()
+	editor := filepath.Join(bin, "lines")
+	require.NoError(t, os.WriteFile(editor, []byte("#!/bin/sh\ntest -t 0 && test -t 1 && echo EDITING\ntest -e "+bin+"/idle || printf 'first\\nsecond\\n' > \"$1\"\n"), 0o755))
+	t.Setenv("VISUAL", "")
+	t.Setenv("EDITOR", editor)
+	t.Setenv("TMPDIR", temp)
+	t.Setenv(asMorzer, "1")
+	value := func() string { return strings.TrimSpace(r.Run("config", "get", "rules").ExitCode(0).Stdout) }
+	left := func() []string {
+		dirs, err := filepath.Glob(filepath.Join(temp, "morzer-config-edit-*"))
+		require.NoError(t, err)
+		return dirs
+	}
+	c := openConsole(t, r.Root, "--product", "demo")
+	c.waitFor(t, "ctrl+p commands")
+	c.press(t, "7")
+	c.waitForNew(t, "Release parameters", "rules")
+	c.press(t, "/rules\r")
+	c.waitForNew(t, "Edit in lines")
+	c.press(t, "e")
+	c.waitForNew(t, "EDITING", "— → first ... 2 lines", "Change now")
+	assert.Empty(t, value(), "nothing is changed by its review")
+	require.Len(t, left(), 1)
+	c.press(t, "\x1b")
+	c.waitForNew(t, "Edit in lines")
+	assert.Empty(t, left(), "cancelled, the file goes")
+	c.press(t, "e")
+	c.waitForNew(t, "EDITING", "Change now")
+	c.press(t, "\r")
+	c.waitForNew(t, "succeeded", "Close")
+	assert.Equal(t, "first\nsecond", value())
+	assert.Empty(t, left())
+	c.press(t, "\r")
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "idle"), nil, 0o600))
+	c.waitForNew(t, "Edit in lines")
+	c.press(t, "e")
+	c.waitForNew(t, "EDITING", "rules is as it was: nothing was changed")
+	assert.Empty(t, left())
+
+	c.press(t, "3")
+	c.waitForNew(t, "1.4.0", "old")
+	c.press(t, "x")
+	c.waitForNew(t, "1.4.0 and 1.3.0", "retention.releases keeps 1 more", "Remove now")
+	stored := filepath.Join(r.Root, "opt", "demo", "releases")
+	assert.DirExists(t, filepath.Join(stored, "1.3.0"))
+	c.press(t, "\r")
+	c.waitForNew(t, "succeeded", "Close")
+	assert.NoDirExists(t, filepath.Join(stored, "1.3.0"))
+	assert.NoDirExists(t, filepath.Join(stored, "1.4.0"))
+	assert.DirExists(t, filepath.Join(stored, "1.5.0"))
+	c.press(t, "\r")
+	c.quit(t)
+}

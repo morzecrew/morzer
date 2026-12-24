@@ -171,18 +171,41 @@ func (m *consoleModel) syncLines(s ops.SyncStatusReport) []string {
 	default:
 		says = p.Secondary("this machine follows what its authority signs")
 	}
+	target, authority := m.syncMissing()
+	switch {
+	case target && authority:
+		says = p.Secondary("Two things are missing before it can be on.")
+	case target || authority:
+		says = p.Secondary("One thing is missing before it can be on.")
+	}
 	lines := []string{says, ""}
 	add := func(name, v string) {
 		if v != "" {
 			lines = append(lines, m.fact(name, p.Text(clean(oneLine(v)))))
 		}
 	}
+	missing := func(name, what string) {
+		lines = append(lines, m.fact(name, p.Fail(p.Symbols.Fail)+" "+p.Secondary(what)))
+	}
 	add("Target", s.Target)
+	if target {
+		missing("Target", "where the documents are")
+	}
 	add("Key", s.AuthorityKeyID)
-	if !s.Enabled {
+	if authority {
+		missing("Authority", "whose keys may change this machine")
+		lines = append(lines, "", p.Text("You type the authority's keys in a shell, never here: they decide who controls this machine."))
+		if v, ok := m.valueNamed("sync.authority"); ok {
+			lines = append(lines, "", p.Secondary("$ "+clean(m.trustLine(v))))
+		}
+	}
+	if target || authority {
 		return lines
 	}
 	add("Every", s.Interval)
+	if !s.Enabled {
+		return lines
+	}
 	if f := s.LastFetch; f != nil {
 		add("Fetched", fmt.Sprintf("%s, %s", m.when(f.At.Time), f.Result))
 	}

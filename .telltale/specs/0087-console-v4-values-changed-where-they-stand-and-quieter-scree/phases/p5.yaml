@@ -1,0 +1,146 @@
+# telltale: the log of phase 5 of spec 0087: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 87
+phase: 5
+entries:
+- n: 1
+  at: "2026-12-24T20:47:42Z"
+  plan: |-
+    Files: internal/ui/tty/editor.go (new: a value of many lines handed to the editor and reviewed, the Editor row and its choices, rows 27 and 28); view_config.go, openrow.go (Edit in <editor>, the editor typed in its row); manager.go (Turn on, Turn off, row 29); overview.go, detail.go, toolbar.go (Sync's switches and what is missing, row 30); view_releases.go, runplan.go, review.go, runpanel.go, found.go, palette.go (old releases and their review, row 31); console.go, console_act.go; internal/cli/tui_editor.go (new: the file, the editor, morzer-console.yaml's two keys), tui_act.go, tui.go, tui_theme.go; internal/lifecycle/ops/prune.go (which releases are old); tests, golden boards, pages/docs/operating/the-console.md, CHANGELOG.md.
+
+    Spec 0085's LOCKED rows 1 and 2: the editor on a temporary copy of one parameter's value is in row 1 as the owner amended it; what it saves is recorded only by a reviewed config set --set-file. release prune joins the allowlist, run after its own --dry-run. No secret and no trust decision is typed: a text parameter is no secret, and sync.authority is still only copied. Each gets a close-out with its test.
+
+    Not settled by the spec, to be logged as decided: what the console trusts of an editor another user could have written into morzer-console.yaml; the edited file and the old releases compared again before the run; what an editor that exits with an error does; where the installation of Automatic checks comes from; what Sync's detail says when something is missing; where x stands among a release's buttons.
+- n: 2
+  decision: 28
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:57:15Z"
+  attempt: 1
+  claim: |-
+    morzer-console.yaml is one file for every user of the machine, and a console run with sudo would start whatever command another user had put there as its editor
+  evidence: internal/infra/atomicfs/atomicfs.go:620-648
+  action: departed
+  proposal: |-
+    ASSUMED: an editor kept in morzer-console.yaml is used only where nobody but root and the console's own user can replace that file; otherwise the default is used, and the Editor row is marked ! and says who could
+  options:
+  - |-
+    use whatever is kept: a user who can write the file chooses what root's console runs
+  - |-
+    never use a kept editor as root: sudo morzer, the usual way on a Mac, would lose the setting
+  lean: check who can replace it
+- n: 3
+  decision: 27
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:57:15Z"
+  attempt: 1
+  claim: |-
+    the row does not say what stands between the review and the run while the value is in a file anyone running as this user can change
+  evidence: internal/cli/tui_act.go
+  action: departed
+  proposal: |-
+    ASSUMED: config set --set-file is offered only for a file this console made for that parameter, read again before its dry run and before its run; if what it holds is not what was reviewed, nothing runs and it says 'the edited file changed since the review'
+  options:
+  - "trust the path: what runs may not be what was reviewed"
+  - |-
+    pass the value in the argv: it is on the process list, and long values do not fit
+  lean: read it again
+- n: 4
+  decision: 27
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:57:15Z"
+  attempt: 1
+  claim: |-
+    the row names an editor that leaves the value unchanged or empty, not one that fails, cannot start, or takes the file away
+  evidence: internal/cli/tui_editor.go
+  action: departed
+  proposal: |-
+    ASSUMED: an editor that exits with an error, cannot be started, or leaves no file changes nothing: the console says which, and removes the directory; the button says 'Edit in <editor>' on e, or 'Choose an editor', which opens Settings, where there is none
+  options:
+  - |-
+    review what was saved though the editor failed: vim's :cq is how one says forget it
+  lean: change nothing
+- n: 5
+  decision: 27
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T20:57:15Z"
+  attempt: 1
+  claim: |-
+    a console that quits while config set runs cannot know that the command has read the file yet, so removing the directory then could fail the command
+  evidence: internal/cli/tui_editor.go
+  action: departed
+  proposal: |-
+    ASSUMED: a console that quits while the command runs leaves the edited file's directory, mode 0700, in the temporary directory; every other end removes it
+  options:
+  - |-
+    remove it at once: a command waiting for its turn may fail for want of the file
+  - |-
+    keep the console until the command has ended: spec 0085 row 18 lets it go
+  lean: leave it
+- n: 6
+  decision: 28
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:57:15Z"
+  attempt: 1
+  claim: |-
+    the row gives one button for each editor and Other, not where they stand nor how to go back to the default
+  evidence: internal/ui/tty/editor.go
+  action: departed
+  proposal: |-
+    ASSUMED: the Editor row opens in its place as a value of Config's does, on e or its Change button: a button for each editor, the one in use first where it is none of them, then Other, which turns the row into a field; a command typed is refused where this machine has no such command. 'Reset to $EDITOR', or to default, on x takes the choice back
+  options:
+  - |-
+    buttons in the detail, as Theme's: the approved board has them in the row
+  lean: in the row
+- n: 7
+  decision: 29
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:57:15Z"
+  attempt: 1
+  claim: |-
+    with nobody's check on, several installations could be the one the row names, and what the console shows of the check is read only as it opens
+  evidence: internal/cli/tui.go
+  action: departed
+  proposal: |-
+    ASSUMED: Turn on is for the first installation, by name, whose setting is read as off, named beside 'Sets manager.check'; with several on, each button says 'Turn off for <name>'; the review's title names the installation where it is not the one chosen; once such a change has run, the console asks again who has it on, and with it on checks at once, as when it opens
+  options:
+  - |-
+    a button for each installation that has it off: as many buttons as installations for a setting one is enough for
+  lean: the first
+- n: 8
+  decision: 30
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:57:15Z"
+  attempt: 1
+  claim: |-
+    the row does not say what else Sync's detail keeps while something is missing
+  evidence: internal/ui/tty/overview.go
+  action: departed
+  proposal: |-
+    ASSUMED: while the target or the authority is missing, Sync's detail says 'Two things are missing before it can be on.', or 'One thing is', marks each with its use, and has no Turn on and no Open config; with both there it has the interval, and Turn on first
+  options:
+  - "offer Turn on and let its dry run refuse: a button that never works"
+  lean: say what is missing
+- n: 9
+  decision: 31
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T20:57:15Z"
+  attempt: 1
+  claim: |-
+    the row does not say where the removal stands among a release's buttons, nor what is compared before it runs
+  evidence: internal/lifecycle/ops/prune.go
+  action: departed
+  proposal: |-
+    ASSUMED: 'Remove N old releases' is first on an old release's row and after 'Check for updates' on any other, and among the commands after 'Check for updates'; which releases are old is read again before the run, and if it changed nothing runs. What is kept, and as what, is from the releases last read; what goes, the images and how many more are kept, from the dry run
+  options:
+  - |-
+    on old rows only: x would work on some rows of the place and not on others
+  lean: every row

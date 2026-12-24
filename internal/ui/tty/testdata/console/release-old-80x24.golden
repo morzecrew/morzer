@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Releases                                     not checked
+
+     Version             State           Where
+  ↑  1.3.0               ready           /opt/demo/releases/1.3.0
+  ✓  1.2.0               runs now        /opt/demo/releases/1.2.0
+  ·  1.1.0               before it       /opt/demo/releases/1.1.0
+  ·  1.0.0               kept            /opt/demo/releases/1.0.0
+› ·  0.9.0               old             /opt/demo/releases/0.9.0
+  ·  0.8.1               old             /opt/demo/releases/0.8.1
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  0.9.0   old: nothing needs it
+
+  [  Remove 2 old releases      x]  [  Roll back to 0.9.0         u]
+
+  [  Check for updates          c]  [  Copy version               y]
+
+  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    q quit

@@ -1,0 +1,27 @@
+                           │                                                                               │
+  ▬ ▬ morzer        0.26.0 │  Overview                                                                     │ Sync
+  web-1                    │                                                                               │ off: this machine follows no authority
+                           │  ✓  Release             1.2.0                                                 │
+  All installations      1 │                                                                               │ [  Turn on           ]  [  Open config       ]
+                           │     Services                                                                  │
+  demo                   ✗ │  ●  web                 running, healthy                                      │
+▌   Overview               │  ✗  worker              exited (0)                                            │ Target    s3://acme-fleet/desired
+    Services           ✗ 2 │                                                                               │ Key       A1B2C3D4
+    Releases               │     Upkeep                                                                    │ Every     15m0s
+    Backups              2 │  ✓  Backup              today 09:31       12 MiB                              │
+    Activity               │  ✓  Config              no drift          2 files and services                │
+    Fleet                  │  ·  Doctor              not run                                               │
+    Config                 │  ·  Channel             none                                                  │
+                           │› ·  Sync                off                                                   │
+                           │  ·  Installation                                                              │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+  Settings                 │                                                                               │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

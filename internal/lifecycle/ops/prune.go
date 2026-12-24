@@ -32,6 +32,10 @@ type ReleaseEntry struct {
 	// Staged marks the candidate a channel poll fetched and nobody has
 	// installed yet.
 	Staged bool `json:"staged,omitempty"`
+
+	// Old marks one a `release prune` removes now, for the console alone, by
+	// MarkOld: no JSON output has it (RFC 0087 row 31).
+	Old bool `json:"-"`
 }
 
 // Exempt reports whether retention may not remove this release.
@@ -58,6 +62,35 @@ func releasesPastRetention(entries []ReleaseEntry, retain int) []ReleaseEntry {
 		pruned = append(pruned, e)
 	}
 	return pruned
+}
+
+// MarkOld marks the entries, newest first, that a `release prune` would remove now.
+// Of the current release only the manifest is read, for the retention it declares:
+// the console asks every few seconds, and a prune's own dry run is what it goes by.
+func MarkOld(ctx context.Context, d *Deps, entries []ReleaseEntry) error {
+	inst, err := d.loadInstallation(ctx)
+	if err != nil {
+		return err
+	}
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil {
+		return err
+	}
+	var manifest domain.Manifest
+	if !current.IsZero() {
+		// One that will not load declares none, as for a prune.
+		if loaded, err := release.LoadManifest(filepath.Join(current.Root, release.ManifestFileName)); err == nil {
+			manifest = loaded
+		}
+	}
+	old := map[string]bool{}
+	for _, e := range releasesPastRetention(entries, inst.RetentionReleases(manifest)) {
+		old[e.Root] = true
+	}
+	for i := range entries {
+		entries[i].Old = old[entries[i].Root]
+	}
+	return nil
 }
 
 // InstalledReleases lists the release store, newest first.

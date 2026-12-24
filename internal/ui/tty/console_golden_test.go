@@ -87,6 +87,21 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 			land(m, m.key("enter"))
 			return m
 		},
+		"release-old": func(t *testing.T) *consoleModel { return goldenOld(t) },
+		"prune-review": func(t *testing.T) *consoleModel {
+			m := goldenOld(t)
+			drain(m, m.key("x"))
+			return m
+		},
+		"sync-off": func(t *testing.T) *consoleModel {
+			return goldenSync(t, ops.SyncStatusReport{Target: "s3://acme-fleet/desired", AuthorityKeyID: "A1B2C3D4", Interval: "15m0s"})
+		},
+		"sync-missing": func(t *testing.T) *consoleModel { return goldenSync(t, ops.SyncStatusReport{Interval: "15m0s"}) },
+		"editor-choice": func(t *testing.T) *consoleModel {
+			m := goldenEditor(t, "")
+			press(m, "e")
+			return m
+		},
 		"config-drifted": func(t *testing.T) *consoleModel {
 			m := goldenConfig(t)
 			answer(m, panelDrift, ops.ConfigDiffReport{Release: "1.2.0", Targets: 2, Redacted: true, ServicesCompared: true,
@@ -290,6 +305,58 @@ func goldenChange(t *testing.T, key string) *consoleModel {
 	m.goRow(int(viewConfig), key)
 	m.key("enter")
 	require.Equal(t, sceneValue, m.scene())
+	return m
+}
+
+// goldenOld is goldenDemo's Releases on one that is old, of two.
+func goldenOld(t *testing.T) *consoleModel {
+	t.Helper()
+	m := goldenDemo(t)
+	entry := func(v string) ops.ReleaseEntry {
+		return ops.ReleaseEntry{Version: domain.MustParseVersion(v), Root: "/opt/demo/releases/" + v}
+	}
+	kept := []ops.ReleaseEntry{entry("1.3.0"), entry("1.2.0"), entry("1.1.0"), entry("1.0.0"), entry("0.9.0"), entry("0.8.1")}
+	kept[0].Staged, kept[1].Current, kept[2].Previous, kept[4].Old, kept[5].Old = true, true, true, true, true
+	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"demo": kept}, nil)
+	prune := demoAct("remove 2 old releases", "release", "prune")
+	prune.Removes, prune.Does = []string{"0.9.0", "0.8.1"}, "removes the releases past what retention.releases keeps, and the images only they use"
+	m.act = (&fakeAct{actions: []ConsoleAction{backup, prune}, review: ConsoleReview{Passed: true,
+		Plan: "would remove 2 release(s): [0.9.0 0.8.1]\n",
+		Prune: &ops.PruneResult{DryRun: true, Removed: []string{"0.9.0", "0.8.1"}, Retained: 1,
+			Images: ops.ImagesPrune{Removed: []string{"a", "b", "c"}}}}}).act(t)
+	press(m, "3")
+	m.goRow(int(viewReleases), "demo/0.9.0")
+	return m
+}
+
+// goldenSync is goldenDemo's Overview on Sync, as r has it.
+func goldenSync(t *testing.T, r ops.SyncStatusReport) *consoleModel {
+	t.Helper()
+	m := goldenConfig(t)
+	m.act = changing(t)
+	c := m.peek(panelKey{"demo", panelConfig}).value.(ConsoleConfig)
+	c.Command = "sudo morzer --product=demo config"
+	c.Settings.Settings = append(c.Settings.Settings,
+		ops.SettingEntry{Name: "sync.authority", Type: domain.ParamString, Trust: true},
+		ops.SettingEntry{Name: "sync.target", Type: domain.ParamString, Value: r.Target, Set: r.Target != ""})
+	answer(m, panelConfig, c, nil)
+	press(m, "1")
+	answer(m, panelSync, r, nil)
+	m.goRow(overviewList, rowSync)
+	return m
+}
+
+// goldenEditor is Settings on its Editor, on a machine with nano and vim, vim in
+// $EDITOR and kept the one chosen.
+func goldenEditor(t *testing.T, kept string) *consoleModel {
+	t.Helper()
+	m := goldenEvery(t)
+	m.act = changing(t)
+	m.startEditor(ConsoleEditor{Default: "vim", From: "$EDITOR", Found: []string{"nano", "vim"},
+		Load: func() (string, error) { return kept, nil },
+		Open: func(context.Context, string, string, string) (EditedFile, error) { return EditedFile{}, errors.New("no editor here") }})
+	m.jumpTo(viewMorzer)
+	m.goRow(int(viewMorzer), editorKey)
 	return m
 }
 

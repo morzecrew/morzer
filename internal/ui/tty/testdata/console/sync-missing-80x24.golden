@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Overview                                          0.26.0
+
+  ✓  Release             1.2.0
+     Services
+  ●  web                 running, healthy
+  ✗  worker              exited (0)
+     Upkeep
+  ✓  Backup              today 09:31       12 MiB
+  ✓  Config              no drift          2 files and services
+  ·  Doctor              not run
+  ·  Channel             none
+› ·  Sync                off
+  ·  Installation
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Sync   Two things are missing before it can be on.
+
+  [  Set target        e]  [  Copy command      y]
+
+
+
+  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    q quit

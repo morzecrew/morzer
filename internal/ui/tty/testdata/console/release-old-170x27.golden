@@ -1,0 +1,27 @@
+                           │                                                                               │
+  ▬ ▬ morzer        0.26.0 │  Releases                                                        not checked  │ 0.9.0
+  web-1                    │                                                                               │ old: nothing needs it
+                           │     Version             State           Where                                 │
+  All installations      1 │  ↑  1.3.0               ready           /opt/demo/releases/1.3.0              │ [  Remove 2 old releases      x]
+                           │  ✓  1.2.0               runs now        /opt/demo/releases/1.2.0              │
+  demo                   ✗ │  ·  1.1.0               before it       /opt/demo/releases/1.1.0              │ [  Roll back to 0.9.0         u]
+    Overview               │  ·  1.0.0               kept            /opt/demo/releases/1.0.0              │
+    Services           ✗ 2 │› ·  0.9.0               old             /opt/demo/releases/0.9.0              │ [  Check for updates          c]
+▌   Releases               │  ·  0.8.1               old             /opt/demo/releases/0.8.1              │
+    Backups              2 │                                                                               │ [  Copy version               y]
+    Activity               │                                                                               │
+    Fleet                  │                                                                               │
+    Config                 │                                                                               │ Kept      1.3.0, 1.2.0, 1.1.0  ready, runs now, before it
+                           │                                                                               │ And       1 more  retention.releases
+                           │                                                                               │ Old       0.9.0, 0.8.1
+                           │                                                                               │ Where     /opt/demo/releases/0.9.0
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+  Settings                 │                                                                               │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

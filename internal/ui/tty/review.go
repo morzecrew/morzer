@@ -118,6 +118,8 @@ func unjournaled(args []string) string {
 		return "download"
 	case len(args) >= 2 && args[0] == "backup" && args[1] == "verify":
 		return "verify"
+	case len(args) >= 2 && args[0] == "release" && args[1] == "prune":
+		return "removal"
 	}
 	return ""
 }
@@ -144,18 +146,21 @@ func (m *consoleModel) reviewButtons() []button {
 				label = "Reset now"
 			}
 		}
+		if isPrune(a.review.Action) {
+			label = "Remove now"
+		}
 		out = append(out, button{label: label, key: "enter", unlit: "y", press: m.confirm})
 	}
 	if !m.launching() {
 		// Starting, it can no longer be cancelled.
 		out = append(out, button{label: "Cancel", key: "esc", press: m.cancelAct})
 	}
-	if a.stage == actReview && a.review.Plan != "" && (m.planned() || !m.placesFit()) {
+	if a.stage == actReview && a.review.Plan != "" && (m.drawn() || !m.placesFit()) {
 		// Where the list does not show it already.
 		out = append(out, button{label: "Show dry run", key: "s", press: func() tea.Cmd { return m.openLog(logView{kind: logDryRun}) }})
 	}
 	out = append(out, button{label: "Copy command", key: "c", press: func() tea.Cmd { return m.copyLine(a.review.Action.Line) }})
-	if a.stage == actReview && !m.placesFit() && m.planned() {
+	if a.stage == actReview && !m.placesFit() && m.drawn() {
 		label := "Show plan"
 		if a.plan {
 			label = "Show facts"
@@ -193,8 +198,12 @@ func (m *consoleModel) reviewTitle() string {
 	if a.setup {
 		return "Review: " + clean(a.review.Action.Label)
 	}
-	if a.review.Action.Change != nil {
-		return capital(clean(a.review.Action.Label))
+	if c := a.review.Action.Change; c != nil || isPrune(a.review.Action) {
+		title := capital(clean(a.review.Action.Label))
+		if a.product != m.selected {
+			title += " in " + clean(a.product)
+		}
+		return title
 	}
 	verb, rest, _ := strings.Cut(clean(a.review.Action.Label), " ")
 	if verb == "restart" {
@@ -237,6 +246,9 @@ func (m *consoleModel) reviewDetail(width int) (title, right string, lines []str
 	}
 	if c := r.Action.Change; c != nil && r.Action.Line != "" {
 		say(p.Accent, m.changes(*c))
+	}
+	if gone := r.Action.Removes; len(gone) > 0 {
+		say(p.Accent, inWords(gone))
 	}
 	if r.Action.Does != "" {
 		say(p.Secondary, r.Action.Does)
@@ -348,6 +360,9 @@ func (m *consoleModel) reviewFacts(r ConsoleReview) []string {
 			break
 		}
 	}
+	if res := r.Prune; res != nil {
+		out = append(out, m.pruneFacts(*res)...)
+	}
 	if !ok {
 		return out
 	}
@@ -355,7 +370,14 @@ func (m *consoleModel) reviewFacts(r ConsoleReview) []string {
 		if len(c.Services) > 0 {
 			fact("Restarts", p.Text(clean(strings.Join(c.Services, ", "))))
 		}
-		fact("Undo", p.Text("set it back to "+stripped(m.shortValue(c.Old, c.Type))))
+		switch {
+		case c.Old == "":
+			fact("Undo", p.Text("unset it"))
+		case domain.LineCount(c.Old) > 1:
+			fact("Undo", p.Text("edit it again")+p.Secondary("  what it was is not kept"))
+		default:
+			fact("Undo", p.Text("set it back to "+stripped(m.shortValue(c.Old, c.Type))))
+		}
 	}
 	if c := st.CurrentRelease; c != nil && opTypeOf(r.Action.Args) == domain.OpTypeUpdate {
 		// Kept to return to, not a promise: rollback refuses past a

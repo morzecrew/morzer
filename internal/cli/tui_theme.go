@@ -13,7 +13,7 @@ import (
 	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
-// consoleThemeFile is where the console's theme is kept: a file in the
+// consoleThemeFile is where the console's theme and its editor are kept: a file in the
 // layout's etc, beside the installations' directories, so every console on
 // the machine, or under one --root, reads the same one. Discovery lists
 // directories only, and a name with a dot is no product's, so it is never
@@ -24,22 +24,49 @@ func consoleThemeFile(root string) string {
 
 // consoleSettings is what the file holds.
 type consoleSettings struct {
-	Theme string `yaml:"theme"`
+	Theme  string `yaml:"theme,omitempty"`
+	Editor string `yaml:"editor,omitempty"`
+}
+
+// readConsoleSettings is what is kept at path, nothing where no file is.
+func readConsoleSettings(path string) (consoleSettings, error) {
+	var s consoleSettings
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, nil
+	}
+	if err != nil {
+		return s, err
+	}
+	if err := yaml.Unmarshal(data, &s); err != nil {
+		return consoleSettings{}, fmt.Errorf("%s is not YAML", path)
+	}
+	return s, nil
+}
+
+// saveConsoleSettings changes what is kept at path and leaves the rest of it as it is
+// (spec 0087 row 28), readable by every user's console. What is there and cannot be
+// read as settings is replaced.
+func saveConsoleSettings(path string, change func(*consoleSettings)) error {
+	s, _ := readConsoleSettings(path)
+	change(&s)
+	data, err := yaml.Marshal(s)
+	if err != nil {
+		return err
+	}
+	err = atomicfs.WriteFile(path, data, 0o644)
+	if errors.Is(err, fs.ErrPermission) {
+		return fmt.Errorf("this user cannot write %s", path)
+	}
+	return err
 }
 
 // loadConsoleTheme is the theme kept at path: "" when none is, and when what is
 // there is not a theme, which is said.
 func loadConsoleTheme(path string) (theme.ConsoleTheme, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
+	s, err := readConsoleSettings(path)
 	if err != nil {
 		return "", err
-	}
-	var s consoleSettings
-	if err := yaml.Unmarshal(data, &s); err != nil {
-		return "", fmt.Errorf("%s is not YAML", path)
 	}
 	if s.Theme == "" || s.Theme == "system" {
 		// 0.29.0 and older kept system, the terminal's own background, which is
@@ -53,11 +80,7 @@ func loadConsoleTheme(path string) (theme.ConsoleTheme, error) {
 	return t, nil
 }
 
-// saveConsoleTheme keeps t at path, readable by every user's console.
+// saveConsoleTheme keeps t at path.
 func saveConsoleTheme(path string, t theme.ConsoleTheme) error {
-	err := atomicfs.WriteFile(path, []byte("theme: "+string(t)+"\n"), 0o644)
-	if errors.Is(err, fs.ErrPermission) {
-		return fmt.Errorf("this user cannot write %s", path)
-	}
-	return err
+	return saveConsoleSettings(path, func(s *consoleSettings) { s.Theme = string(t) })
 }

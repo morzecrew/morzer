@@ -1,0 +1,40 @@
+                           │
+  ▬ ▬ morzer        0.26.0 │  Overview
+  web-1                    │
+                           │  ✓  Release             1.2.0
+  All installations      1 │
+                           │     Services
+  demo                   ✗ │  ●  web                 running, healthy
+▌   Overview               │  ✗  worker              exited (0)
+    Services           ✗ 2 │
+    Releases               │     Upkeep
+    Backups              2 │  ✓  Backup              today 09:31       12 MiB
+    Activity               │  ✓  Config              no drift          2 files and services
+    Fleet                  │  ·  Doctor              not run
+    Config                 │  ·  Channel             none
+                           │› ·  Sync                off
+                           │  ·  Installation
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Sync
+                           │  off: this machine follows no authority
+                           │
+                           │  [  Turn on           ]  [  Open config       ]
+                           │
+                           │
+                           │  Target    s3://acme-fleet/desired
+                           │  Key       A1B2C3D4
+                           │  Every     15m0s
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+  Settings                 │
+                           │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

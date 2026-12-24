@@ -229,7 +229,7 @@ func (m *consoleModel) overviewButtons(r row) []button {
 		return append(other("Open config", "", func() tea.Cmd { return m.openConfig(rowFiles) }),
 			button{label: "Compare again", key: "r", press: m.refresh})
 	case rowSync:
-		return other("Open config", "", func() tea.Cmd { return m.openConfig("sync.enabled") })
+		return m.syncButtons()
 	case rowDoctor:
 		if _, ok := m.peek(panelKey{m.selected, panelDoctor}).value.(ops.DoctorReport); ok {
 			return append(other("Run again", "d", m.openDoctor),
@@ -328,7 +328,15 @@ func (m *consoleModel) viewButtons() []button {
 		} else if chosen && row.key == foundKey(m.selected) {
 			out = m.downloadButton(m.selected)
 		}
+		// First where it is what the row says, and on x from any other.
+		old, _ := m.chosenRelease()
+		if old.Old {
+			out = append(m.pruneButton(), out...)
+		}
 		out = append(out, m.checkButton()...)
+		if !old.Old {
+			out = append(out, m.pruneButton()...)
+		}
 		if chosen {
 			out = append(out, m.copyButton("Copy version", clean(strings.TrimPrefix(row.label, row.product+" ")))...)
 		}

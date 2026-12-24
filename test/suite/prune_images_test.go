@@ -103,6 +103,53 @@ func TestPruneRemovesOnlyTheImagesNoRemainingReleaseNames(t *testing.T) {
 	assert.Empty(t, res.Images.Skipped)
 }
 
+// What the console marks old is what a prune's own dry run would remove, by the
+// installation's retention or, where it sets none, the release's (RFC 0087 row 31).
+func TestWhatIsMarkedOldIsWhatAPruneRemoves(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	for _, v := range []string{"1.3.0", "1.4.0", "1.5.0", "1.6.0", "1.7.0"} {
+		storeRelease(t, h.Paths.ReleasesDir(), v, pulled(appRepo, 1), pulled(dbRepo, 2))
+	}
+	ctx := context.Background()
+	marked := func() []string {
+		entries, err := ops.InstalledReleases(ctx, h.Deps)
+		require.NoError(t, err)
+		require.NoError(t, ops.MarkOld(ctx, h.Deps, entries))
+		old := []string{}
+		for _, e := range entries {
+			if e.Old {
+				assert.False(t, e.Exempt(), e.Version)
+				old = append(old, e.Version.String())
+			}
+		}
+		return old
+	}
+	planned := func() []string {
+		res, err := ops.PruneReleases(ctx, h.Deps, 0, true)
+		require.NoError(t, err)
+		return append([]string{}, res.Removed...)
+	}
+	assert.Equal(t, planned(), marked())
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	manifest := filepath.Join(current.Root, release.ManifestFileName)
+	raw, err := os.ReadFile(manifest)
+	require.NoError(t, err)
+	declares := strings.Replace(string(raw), "retention:\n  releases: 3\n", "retention:\n  releases: 2\n", 1)
+	require.NotEqual(t, string(raw), declares)
+	require.NoError(t, os.WriteFile(manifest, []byte(declares), 0o644))
+	assert.Equal(t, []string{"1.5.0", "1.4.0", "1.3.0"}, marked(), "the release's own")
+	assert.Equal(t, planned(), marked())
+	require.NoError(t, os.WriteFile(manifest, raw, 0o644))
+	for _, keep := range []string{"4", "1"} {
+		_, err := ops.ConfigSet(ctx, h.Deps, ops.ConfigSetOptions{Set: map[string]string{"retention.releases": keep}})
+		require.NoError(t, err)
+		assert.Equal(t, planned(), marked(), keep)
+	}
+	assert.Equal(t, []string{"1.6.0", "1.5.0", "1.4.0", "1.3.0"}, marked())
+}
+
 // TestPruneNeverRemovesWhatAnotherInstallationNames is the row the design is
 // not "let the daemon refuse" for (RFC 0031 §4.8): the other installation's
 // release has no container, only a name, and no role either.

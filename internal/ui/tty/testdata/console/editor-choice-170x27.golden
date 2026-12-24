@@ -1,0 +1,27 @@
+                           │                                                                               │
+                           │  Settings                                                                     │ Editor
+                           │                                                                               │ What opens a value of many lines.
+                           │     morzer                                                                    │
+                           │  ↑  Version             0.26.0                 0.27.0 is out                  │ Now       vim  from $EDITOR
+                           │  ·  Automatic checks    on                     for beta                       │ Found     nano, vim  on this machine
+                           │  ·  Runs from           /usr/local/bin/morzer                                 │
+                           │                                                                               │ Kept for this console. `morzer config edit` in a shell
+                           │     This console                                                              │ still follows $VISUAL and $EDITOR.
+                           │  ·  Theme               dark                   needs 256 colours              │
+                           │▌    Editor              vim                                     from $EDITOR  │
+                           │▌                        opens values of many lines                            │
+                           │▌                                                                              │
+                           │▌                       [› nano         enter]  [  vim, in use       ]         │
+                           │▌                                                                              │
+                           │▌                       [  Other             ]                                 │
+                           │▌                                                                              │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ↑↓ ← → button   enter press   esc cancel

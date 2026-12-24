@@ -159,8 +159,8 @@ func TestAConfigChangeIsMadeOfWhatIsDeclared(t *testing.T) {
 	}{
 		"the authority's keys":       {tty.ConfigChange{Name: "sync.authority", Value: "RWQ"}, "decides whom this machine trusts"},
 		"whether a signature counts": {tty.ConfigChange{Name: "release.require_signature", Unset: true}, "decides whom this machine trusts"},
-		"many lines":                 {tty.ConfigChange{Name: "rules", Value: "a"}, "`morzer config edit`"},
-		"a line break":               {tty.ConfigChange{Name: "http_port", Value: "1\n2"}, "`morzer config edit`"},
+		"many lines":                 {tty.ConfigChange{Name: "rules", Value: "a"}, "so it is changed in an editor"},
+		"a line break":               {tty.ConfigChange{Name: "http_port", Value: "1\n2"}, "so it is changed in an editor"},
 		"a name not declared":        {tty.ConfigChange{Name: "nosuch", Value: "1"}, "nosuch"},
 		"a setting there is not":     {tty.ConfigChange{Name: "update.chanel", Value: "1"}, "update.chanel"},
 		"two at once":                {tty.ConfigChange{Name: "http_port=1 log_level", Value: "debug"}, "http_port=1 log_level"},

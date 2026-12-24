@@ -1,0 +1,40 @@
+                           │
+                           │  The plan
+                           │
+                           │  Removes
+                           │  ✗  0.9.0    old
+                           │  ✗  0.8.1    old
+                           │
+                           │  Keeps
+                           │  ✓  1.3.0    ready
+                           │  ✓  1.2.0    runs now
+                           │  ✓  1.1.0    before it
+                           │  ✓  1.0.0    retention.releases keeps 1 more
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Remove 2 old releases
+                           │  0.9.0 and 0.8.1
+                           │  removes the releases past what retention.releases keeps, and the images only they use
+                           │
+                           │  Down      nothing
+                           │  Images    3 removed too  no other release uses them
+                           │  Undo      none: fetch the release again to go back to it
+                           │  Now       worker is exited (0)
+                           │
+                           │  Nothing has run yet. The command checks all of this again when it starts.
+                           │  2 more lines
+                           │
+                           │  [› Remove now    enter]  [  Cancel          esc]  [  Show dry run      s]
+                           │
+                           │  [  Copy command      c]
+                           │
+                           │  ↑↓ ← → button   enter press   esc cancel   J/K scroll the detail

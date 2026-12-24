@@ -1,0 +1,40 @@
+                           │
+                           │  Settings
+                           │
+                           │     morzer
+                           │  ↑  Version             0.26.0                 0.27.0 is out
+                           │  ·  Automatic checks    on                     for beta
+                           │  ·  Runs from           /usr/local/bin/morzer
+                           │
+                           │     This console
+                           │  ·  Theme               dark                   needs 256 colours
+                           │▌    Editor              vim                                                  from $EDITOR
+                           │▌                        opens values of many lines
+                           │▌
+                           │▌                       [› nano         enter]  [  vim, in use       ]
+                           │▌
+                           │▌                       [  Other             ]
+                           │▌
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Editor
+                           │  What opens a value of many lines.
+                           │
+                           │  Now       vim  from $EDITOR
+                           │  Found     nano, vim  on this machine
+                           │
+                           │  Kept for this console. `morzer config edit` in a shell still follows $VISUAL and
+                           │  $EDITOR.
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ↑↓ ← → button   enter press   esc cancel

@@ -1,0 +1,40 @@
+                           │
+  ▬ ▬ morzer        0.26.0 │  Overview
+  web-1                    │
+                           │  ✓  Release             1.2.0
+  All installations      1 │
+                           │     Services
+  demo                   ✗ │  ●  web                 running, healthy
+▌   Overview               │  ✗  worker              exited (0)
+    Services           ✗ 2 │
+    Releases               │     Upkeep
+    Backups              2 │  ✓  Backup              today 09:31       12 MiB
+    Activity               │  ✓  Config              no drift          2 files and services
+    Fleet                  │  ·  Doctor              not run
+    Config                 │  ·  Channel             none
+                           │› ·  Sync                off
+                           │  ·  Installation
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Sync
+                           │  Two things are missing before it can be on.
+                           │
+                           │  [  Set target        e]  [  Copy command      y]
+                           │
+                           │
+                           │  Target    ✗ where the documents are
+                           │  Authority ✗ whose keys may change this machine
+                           │
+                           │  You type the authority's keys in a shell, never here: they decide who controls this
+                           │  machine.
+                           │
+                           │  $ sudo morzer --product=demo config set sync.authority=<keys>
+                           │
+                           │
+  Settings                 │
+                           │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

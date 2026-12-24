@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Review                                            0.26.0
+
+  Remove 2 old releases
+  0.9.0 and 0.8.1
+  removes the releases past what retention.releases keeps, and the images only
+  they use
+
+  Down      nothing
+  Images    3 removed too  no other release uses them
+  Undo      none: fetch the release again to go back to it
+  Now       worker is exited (0)
+
+
+  Nothing has run yet. The command checks all of this again when it starts.
+
+  $ morzer --product=demo release prune
+
+
+  [› Remove now    enter]  [  Cancel          esc]  [  Show dry run      s]
+
+  [  Copy command      c]  [  Show plan         p]
+
+
+  ↑↓ ← → button   enter press   esc cancel

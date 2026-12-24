@@ -148,6 +148,7 @@ func (a *App) runConsole(ctx context.Context, roster domain.FleetRoster, resume 
 			return loadConsoleTheme(themeFile)
 		},
 		SaveTheme: func(t theme.ConsoleTheme) error { return saveConsoleTheme(themeFile, t) },
+		Editor:    scopes.editor(themeFile),
 	})
 	return restartAt, err
 }
@@ -225,6 +226,11 @@ type consoleScopes struct {
 	// to it alone (spec 0085 row 34).
 	managerMu sync.Mutex
 	newer     string
+
+	// edited are the files an editor was given, each with its directory, until its
+	// review is cancelled or its run has ended (spec 0087 row 27).
+	editedMu sync.Mutex
+	edited   map[string]string
 }
 
 // checkManager asks whether a newer manager is published, as `version
@@ -253,7 +259,7 @@ func (c *consoleScopes) checkManager(ctx context.Context, asked bool) (tty.Manag
 
 // managerConsent is the installations on this machine with manager.check on, those
 // whose setting cannot be read, and whether there may be others; and with it on
-// nowhere, the command that turns it on, for one whose settings are read if any are.
+// nowhere, the one to turn it on for, whose settings are read if any are.
 func (c *consoleScopes) managerConsent(ctx context.Context) tty.ManagerFound {
 	var found tty.ManagerFound
 	if c.machine.StateFor == nil {
@@ -273,7 +279,7 @@ func (c *consoleScopes) managerConsent(ctx context.Context) tty.ManagerFound {
 		}
 	}
 	if off = append(off, found.Unread...); len(off) > 0 && len(found.AskedBy) == 0 {
-		found.TurnOn = commandLine(c.scopeArgs()(off[0]), []string{"config", "set", "manager.check=true"})
+		found.TurnOn = off[0]
 	}
 	return found
 }
@@ -285,6 +291,7 @@ func (c *consoleScopes) close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.closed = true
+	c.removeEdited("")
 }
 
 // consoleScope is one installation's wiring, and the installation and current
@@ -369,7 +376,11 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 			if err != nil {
 				return nil, err
 			}
-			return ops.InstalledReleases(ctx, s.deps)
+			entries, err := ops.InstalledReleases(ctx, s.deps)
+			if err != nil {
+				return nil, err
+			}
+			return entries, ops.MarkOld(ctx, s.deps, entries)
 		},
 		Backups: func(ctx context.Context, product string) ([]ports.BackupRef, error) {
 			s, err := c.scope(ctx, product, false)

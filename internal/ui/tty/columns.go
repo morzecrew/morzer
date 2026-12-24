@@ -257,7 +257,7 @@ func (m *consoleModel) titleLeft() string {
 	case sceneKeys:
 		return p.Bold(keysTitle) + "   " + typed(n.typed, "type what you want to do")
 	case sceneReview:
-		if a := m.acting; a.stage == actReview && !m.planned() {
+		if a := m.acting; a.stage == actReview && !m.drawn() {
 			return p.Bold("The dry run")
 		}
 		return p.Bold("The plan")
