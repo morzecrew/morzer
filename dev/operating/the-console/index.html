@@ -3066,13 +3066,23 @@ installation the roster names that published nothing is a row saying it is
 absent. A row shows what its machine last published, never whether the machine
 answers now: an old row is marked stale, not offline.</p>
 <h2 id="running-a-command-from-it">Running a command from it<a class="headerlink" href="#running-a-command-from-it" title="Permanent link">&para;</a></h2>
-<p><code>Ctrl+P</code> puts the commands in the list: those of the installation chosen, with the
-reads the console runs when you ask (<code>doctor</code>, the logs, the fleet); "Go to", with
-all installations, each of the others, the places and the command running, if one
-is; and setting up another installation. With all of them chosen, the
-installation's group is "Every installation", which checks each of them for
-updates. A "morzer" group checks for a newer morzer and, once one is found, updates
-morzer itself. Type to narrow them, <code>↑</code> <code>↓</code> move, and <code>Esc</code> goes back.</p>
+<p><code>Ctrl+P</code> puts the commands in the list, one row for each thing you can do:</p>
+<ul>
+<li><code>Needs you</code>, where there is any: what settles what needs a look, as an update that
+  is ready or a service that failed, and an operation held, to look at. With all
+  installations chosen it has those of each;</li>
+<li>the installation's name: its commands, and the reads the console runs when you ask
+  (<code>doctor</code>, the logs, the fleet). With all installations chosen, <code>All installations</code>
+  checks each of them for updates;</li>
+<li><code>morzer</code>: checking for a newer one, updating it once one is found, setting up
+  another installation, and <code>Settings</code>.</li>
+</ul>
+<p>A command with several targets is one row with their number, as <code>Restore ...  10
+backups</code>. <code>Enter</code> on it lists them in its place, and <code>Esc</code> goes back. With one target
+the row names it.</p>
+<p>Type to find a command, a target inside one, a place or another installation: the last
+two are found by typing alone. At most three targets of one command are listed, then
+how many more, which <code>Enter</code> opens. <code>↑</code> <code>↓</code> move, and <code>Esc</code> goes back.</p>
 <p>The detail says what the row under the cursor does, what it costs where the
 journal says (a restart's downtime from its last run, a restore's data age from
 the newest backup), and the command it runs, whole, starting with the console's own
@@ -3090,11 +3100,11 @@ under the cursor in Backups, and <code>R</code> the restart of the service under
 the cursor in Services. The download names
 the channel, not a version: it fetches what the channel points at now, which
 may be older than what a check found. A check (<code>c</code>) and a verify (<code>v</code>) change
-nothing, so they run with no review. A restore first asks you, in the detail, to
+nothing, so they run with no review; a verify is a button of its backup alone. A restore first asks you, in the detail, to
 type the installation's id, which it shows; its review and its run carry what you
-typed as <code>--confirm</code>, with <code>--force</code>, and <code>restore</code> compares it, not the console. Nothing that stops more than one service has a key. The commands also
-list restarting every service, <code>stop</code> and <code>start</code>, but only as their
-command, to copy and type: the console does not run them. Removal, secrets
+typed as <code>--confirm</code>, with <code>--force</code>, and <code>restore</code> compares it, not the console. Nothing that stops more than one service has a key. The commands
+have restarting every service, <code>stop</code> and <code>start</code> under <code>Stop, start ...</code>, but only
+as their command, to copy and type: the console does not run them. Removal, secrets
 and sync are not in it; type those. Two
 exceptions are copied, not run. For each secret the release requires and the
 installation has no value for, there is <code>secret set -- &lt;name&gt;</code>, which asks for
@@ -3206,7 +3216,7 @@ a stray key never throws a review away.</p>
 <p>The console asks GitHub for a newer morzer once, as it opens, and only where an
 installation on the machine has <code>manager.check</code> on, as <code>doctor</code> does (see
 <a href="../upgrading-the-manager/">upgrading the manager</a>). With it on nowhere, Version says
-"not checked", and <code>c</code>, or "Check for a newer morzer" among the commands, asks once.
+"not checked", and <code>c</code>, or <code>Check for updates</code> under <code>morzer</code> among the commands, asks once.
 A check that fails at start shows nothing; one you asked for says why. A newer
 morzer marks the version on top of the places, and <code>Settings</code>, with <code>↑</code>.</p>
 <p><code>Update morzer</code> on the row, or among the commands, reviews <code>self-update
@@ -3224,8 +3234,7 @@ the same path, the same arguments, on the same installation and place, and
 beside its version and on <code>Settings</code> until you restart it there. Activity's <code>Updates</code> lists it.</p>
 <h2 id="setting-up-an-installation">Setting up an installation<a class="headerlink" href="#setting-up-an-installation" title="Permanent link">&para;</a></h2>
 <p>On a machine with no installation the console opens on <code>Set up an installation</code>.
-Elsewhere it is the place <code>Set up another</code>, or "Set up another installation" among the
-commands.</p>
+Elsewhere it is the place <code>Set up another</code>, among the commands too.</p>
 <p>Its list is what it asks, each with your answer beside it, <code>✓</code> once it is given. The
 detail is the question the list is on. The first, <code>How</code>, chooses what the rest are:</p>
 <table>
@@ -3343,7 +3352,7 @@ reached as <code>:installation &lt;name&gt;</code>.</p>
 </tr>
 <tr>
 <td><code>Ctrl+P</code></td>
-<td>The commands: every place, read and command, each with what it does and runs</td>
+<td>The <a href="#running-a-command-from-it">commands</a>, each with what it does and runs</td>
 </tr>
 <tr>
 <td><code>s</code></td>
@@ -3387,7 +3396,7 @@ reached as <code>:installation &lt;name&gt;</code>.</p>
 </tr>
 <tr>
 <td><code>?</code></td>
-<td>Every key, and what each symbol means; type to find one by what it does</td>
+<td>The keys that work where you are: the row's buttons, the installation's, and those that work anywhere, with what each symbol means; type to find one by what it does</td>
 </tr>
 <tr>
 <td><code>q</code>, <code>Ctrl+C</code></td>
