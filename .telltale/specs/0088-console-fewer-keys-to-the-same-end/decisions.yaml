@@ -1,0 +1,69 @@
+# telltale: the graded decision rows of spec 0088. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 88
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    a button that reviews a command draws its review at once, titled as the command, its first button faint and 'running its dry run…' in its detail, while what is offered and then the dry run are read; the commands are drawn only where what was asked for is not offered. Enter presses nothing until the dry run is read.
+  paths:
+  - internal/ui/tty/console_act.go
+  - internal/ui/tty/scene.go
+- id: 2
+  grade: ASSUMED
+  text: |-
+    a button whose command needs no review, and a restore's, leave the screen and the keys as they are until the command starts or the restore's question is there to draw; that question does not open over another place than the one it was asked in.
+  paths:
+  - internal/ui/tty/console_act.go
+- id: 3
+  grade: ASSUMED
+  text: |-
+    a command that stops no service opens no place: update --check, update --stage, backup, backup verify, release prune, and a config set or unset that re-creates no service. Every other command opens its place, as spec 0086 row 18 has it. The author's choice; amends that row and row 61.
+  paths:
+  - internal/ui/tty/runpanel.go
+- id: 4
+  grade: ASSUMED
+  text: |-
+    while such a command goes, the row it was asked on has the spinner for its mark, and the right of the list's title says '⠹ <what goes>  <how long>' in every place; it is a place in the left column too, which can be opened
+  paths:
+  - internal/ui/tty/runpanel.go
+  - internal/ui/tty/table.go
+- id: 5
+  grade: ASSUMED
+  text: |-
+    done, the right of the title says '✓ <what came of it>' until another command starts or another place is shown, and its place in the left column goes; where it warned of something, its place stays
+  paths:
+  - internal/ui/tty/runpanel.go
+- id: 6
+  grade: ASSUMED
+  text: |-
+    failed, its place opens where the operator is still in the place it was asked in, with nothing open or typed; elsewhere the right of the title says '✗ <what failed>' and its place stays, marked ✗
+  paths:
+  - internal/ui/tty/runpanel.go
+- id: 7
+  grade: ASSUMED
+  text: |-
+    going to another place closes the place of a command that ended well and warned of nothing, as Close does
+  paths:
+  - internal/ui/tty/runpanel.go
+- id: 8
+  grade: ASSUMED
+  text: |-
+    the releases on the machine are read on an Overview once a check found a release, so its Release row says '<v> is out' when the check has ended, with no other place opened
+  paths:
+  - internal/ui/tty/console.go
+- id: 9
+  grade: ASSUMED
+  text: |-
+    on a release a check found and that is not here, the button is 'Update to <v>' on u: it runs update --stage with no review, then opens the review of update --to=<the version staged> where the operator is still in the place it was pressed in with nothing open or typed; elsewhere the title says '<v> is ready'. Supersedes spec 0085 row 38's button; 'Download <channel>' stays where no check found one, and stops at the download. The author's choice.
+  paths:
+  - internal/ui/tty/toolbar.go
+  - internal/cli/tui_act.go
+- id: 10
+  grade: ASSUMED
+  text: |-
+    the number of keys each operation of the design's §2 takes is held by a test that presses them: see a release that is out 1, install it 4, install one downloaded 3, roll back 3, restart the only service 3, back up 2, verify the chosen backup 1, remove old releases 2 in Releases, set a setting 2 from its open row
+  paths:
+  - "internal/ui/tty/**"
