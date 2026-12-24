@@ -159,7 +159,8 @@ type acting struct {
 	// command is the one whose targets are listed, "" for every command; outer and
 	// outerOn are what was typed and the row chosen when it was opened (spec 0087 row
 	// 10).
-	command, outer, outerOn string
+	command, outer string
+	outerOn        paletteRow
 	// want is the command a key asked for (R): its review opens as
 	// soon as the commands are read, if exactly one is offered; otherwise
 	// the palette opens filtered by wantFilter.

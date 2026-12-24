@@ -279,6 +279,29 @@ func TestTheCursorStaysOnItsCommandAsReadsLand(t *testing.T) {
 		m.key("esc")
 		assert.Equal(t, "Restore ...", on(m))
 	})
+	t.Run("its command, once no row opens it", func(t *testing.T) {
+		restarts := func(m *consoleModel) int {
+			return slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.command == "Restart" })
+		}
+		both := demoStatus()
+		both.Services = []ports.ServiceState{{Name: "web", State: "exited", ExitCode: 1}, {Name: "worker", State: "exited", ExitCode: 1}}
+		both.StagedRelease = &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")}
+		for _, opened := range []bool{false, true} {
+			m := open(t)
+			m.acting.cursor = restarts(m)
+			require.Equal(t, "Restart ...", on(m))
+			if opened {
+				m.key("enter")
+			}
+			answer(m, panelStatus, both, nil)
+			if opened {
+				m.key("esc")
+			}
+			require.NotContains(t, strings.Join(rowsOf(m), "\n"), "Restart ...")
+			require.Positive(t, restarts(m), "something else needs a look before it")
+			assert.Equal(t, "Restart web", on(m), "opened %t", opened)
+		}
+	})
 	t.Run("the same command of another installation", func(t *testing.T) {
 		m := everyConsole(t, &fakeAct{actions: []ConsoleAction{selfAct}})
 		m.manager.newer = "0.99.0"

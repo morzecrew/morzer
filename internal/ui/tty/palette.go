@@ -290,21 +290,21 @@ func (m *consoleModel) settling() func(ConsoleAction) bool {
 
 // underCursor is the row the commands' cursor is on, by what it is: none while they are
 // read and the cursor was not moved, as they land over what is there.
-func (m *consoleModel) underCursor() (*acting, string) {
+func (m *consoleModel) underCursor() (*acting, paletteRow) {
 	a := m.acting
 	if m.scene() != sceneCommands || a.cursor == 0 && !a.read {
-		return nil, ""
+		return nil, paletteRow{}
 	}
 	if rows := m.paletteShown(); a.cursor < len(rows) {
-		return a, rows[a.cursor].id()
+		return a, rows[a.cursor]
 	}
-	return nil, ""
+	return nil, paletteRow{}
 }
 
 // holdCursor keeps the commands' cursor on the row on, wherever a read moved it: what
 // needs a look goes first, and Enter does the row chosen, not the one that took its
 // place.
-func (m *consoleModel) holdCursor(a *acting, on string) {
+func (m *consoleModel) holdCursor(a *acting, on paletteRow) {
 	if a == nil || m.acting != a || m.scene() != sceneCommands {
 		return
 	}
@@ -321,8 +321,13 @@ func (r paletteRow) id() string {
 	return fmt.Sprint(int(r.kind), "/", r.name, "/", r.where, "/", r.also)
 }
 
-func indexOfRow(rows []paletteRow, id string) int {
-	return slices.IndexFunc(rows, func(r paletteRow) bool { return r.id() == id })
+// indexOfRow is where row on stands among rows, or, where it is gone, the first of its
+// command's: once each of a command's targets needs a look, no row opens them.
+func indexOfRow(rows []paletteRow, on paletteRow) int {
+	if i := slices.IndexFunc(rows, func(r paletteRow) bool { return r.id() == on.id() }); i >= 0 || on.command == "" {
+		return i
+	}
+	return slices.IndexFunc(rows, func(r paletteRow) bool { return r.command == on.command })
 }
 
 // neededRows are what settles what needs a look in any installation, with every
@@ -474,7 +479,7 @@ func (m *consoleModel) paletteFound() ([]paletteRow, int) {
 // openCommand lists the targets of the command r opens in the commands' place, found by
 // what was typed.
 func (a *acting) openCommand(r paletteRow) {
-	a.outer, a.outerOn, a.typed = a.typed, r.id(), typedOf(a.typed, r.command)
+	a.outer, a.outerOn, a.typed = a.typed, r, typedOf(a.typed, r.command)
 	a.command, a.cursor, a.text, a.note = r.command, 0, 0, ""
 }
 
