@@ -41,6 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `status`, and the console with it, warned that "the update channel offered something
+  that was refused" where the channel points at the release that is installed, as after
+  installing from a file. `update --stage` failed on it, and so did the first scheduled
+  check. Both now say there is nothing to stage.
 - `All installations` left the console's places as soon as the machine's only
   installation was opened, and could be reached only by its name.
 
