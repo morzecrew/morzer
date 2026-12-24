@@ -1,5 +1,5 @@
                            │
-  ▬ ▬ morzer               │  Releases                                                                     not checked
+  ▬ ▬ morzer      ↑ 0.26.0 │  Releases                                                                     not checked
   web-1                    │
                            │     Name                Runs   Ready  Newest found                                   Kept
   All installations      2 │› ✓  alpha               1.0.0  —      —                                                 —
@@ -12,7 +12,7 @@
   ! alpha                  │
   ✗ beta                   │
                            │
-  morzer          ↑ 0.26.0 │
+                           │
                            │
                            │
                            │
@@ -23,12 +23,11 @@
                            │────────────────────────────────────────────────────────────────────────────────────────────
                            │  alpha
                            │
-                           │  1.0.0     runs now
-                           │
                            │
                            │  [  Check all      c]  [  Open           o]
                            │
                            │
+                           │  1.0.0     runs now
                            │
                            │
                            │
@@ -37,4 +36,5 @@
                            │
                            │
                            │
+  Settings               ↑ │
                            │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

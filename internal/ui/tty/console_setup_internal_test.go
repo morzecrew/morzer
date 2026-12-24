@@ -457,14 +457,14 @@ func TestAQuestionIsEditedAsALineIs(t *testing.T) {
 	send(m, tea.KeyPressMsg{Code: tea.KeyHome})
 	typed(m, "./")
 	assert.Equal(t, "./bundle", m.settingUp.fields.release)
-	assert.Contains(t, shown(m), "./▏bundle", "the cursor where it is")
+	assert.Contains(t, typing(m), "./▏bundle", "the cursor where it is")
 	send(m, tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
 	assert.Equal(t, "./", m.settingUp.fields.release)
 
 	typed(m, strings.Repeat("a", 80)+"END")
-	assert.Contains(t, shown(m), "aEND▏", "its end, where the cursor is")
+	assert.Contains(t, typing(m), "aEND▏", "its end, where the cursor is")
 	send(m, tea.KeyPressMsg{Code: tea.KeyHome})
-	assert.Contains(t, shown(m), "▏./aaa")
+	assert.Contains(t, typing(m), "▏./aaa")
 	assertFits(t, m)
 	type other struct{} // as what ctrl+v read comes back
 	m.settingUp.inputFor = ""
@@ -476,7 +476,7 @@ func TestAQuestionIsEditedAsALineIs(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 140, Height: 40})
 
 	send(m, esc)
-	assert.NotContains(t, columnText(m, panePreview), "▏", "nothing is typed there now")
+	assert.Empty(t, typing(m), "nothing is typed there now")
 	d := m.layout().detail
 	pressAt(m, d.x+4, d.y+3)
 	assert.True(t, m.typing(), "a click on the question is there again")
@@ -808,7 +808,7 @@ func TestMorzersPlaceOpensWithNoInstallation(t *testing.T) {
 // one, a filter narrows its questions, and one that keeps none says so.
 func TestTheSetupIsAPlaceLikeAnyOther(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{runtimes: []ops.RuntimeFound{{Name: "docker", Found: true}}}, nil, "wiki")
-	hit(m, ":", "s", "e", "t")
+	hit(m, ":", "s", "e", "t", "u")
 	assert.Contains(t, shown(m), "morzer setup all doc cfg")
 	send(m, enter)
 	require.Equal(t, viewSetup, m.nav.view)
@@ -822,7 +822,7 @@ func TestTheSetupIsAPlaceLikeAnyOther(t *testing.T) {
 
 	m = newTestConsole(t, 140, 40, nil)
 	listed(m, entries("wiki"), nil)
-	hit(m, ":", "s", "e", "t")
+	hit(m, ":", "s", "e", "t", "u")
 	assert.NotContains(t, shown(m), "morzer setup")
 	hit(m, "enter")
 	assert.Contains(t, shown(m), "nothing is called that")
@@ -843,7 +843,7 @@ func TestTheSetupOnASmallTerminal(t *testing.T) {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 			m.toQuestion("product")
-			assert.Contains(t, shown(m), "▏", "the field shows")
+			assert.Contains(t, typing(m), "▏", "the field shows")
 			assertFits(t, m)
 			m.nav.focus = paneTable
 			assert.Contains(t, shown(m), "›", "the row shows")

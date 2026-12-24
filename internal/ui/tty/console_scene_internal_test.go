@@ -126,7 +126,7 @@ func TestARestoresFieldIsAlwaysDrawn(t *testing.T) {
 			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 			presses(m, "i", "n", "s", "t")
 			screen := shown(m)
-			assert.Contains(t, screen, "[inst"+m.g().input, "%v", size)
+			assert.Contains(t, typing(m), "[inst▏", "%v", size)
 			assert.Contains(t, screen, "inst_demo", "%v", size)
 			assert.NotContains(t, screen, "more line", "%v: no key scrolls a question", size)
 
@@ -678,7 +678,7 @@ func TestARestoresQuestionStartsAtItsStart(t *testing.T) {
 	drain(m, m.key("enter"))
 	require.Equal(t, sceneField, m.scene())
 	assert.Contains(t, shown(m), "Type the installation's id")
-	assert.Contains(t, shown(m), m.g().input)
+	assert.Contains(t, typing(m), "[▏")
 }
 
 // What a service's log could not be read for is said of that log alone.

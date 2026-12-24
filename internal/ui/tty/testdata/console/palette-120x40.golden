@@ -1,5 +1,5 @@
                            │
-                           │  / ▏ type a command
+                           │  / type a command
                            │
                            │  demo
                            │›    Back up
@@ -23,10 +23,10 @@
                            │────────────────────────────────────────────────────────────────────────────────────────────
                            │  Back up
                            │
+                           │
                            │  You see the plan before anything runs.
                            │
                            │  $ morzer --product=demo backup
-                           │
                            │
                            │
                            │

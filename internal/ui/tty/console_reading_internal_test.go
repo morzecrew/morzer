@@ -1,0 +1,183 @@
+package tty
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui/theme"
+)
+
+// Spec 0087 row 4, as a property of every board: a row that needs no look has no
+// colour but its names' and the quiet one, so that a coloured one is one to look at.
+func TestWhatIsFineIsQuiet(t *testing.T) {
+	for name, board := range goldenBoards(t) {
+		m := board(t)
+		if m.scene() != sceneNone || m.nav.view == viewRun {
+			continue
+		}
+		m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+		m.Update(tea.WindowSizeMsg{Width: 170, Height: 40})
+		p := m.palette
+		cols, _, _ := m.viewColumns()
+		rows := m.listRows(m.listID())
+		for i, l := range m.tableRows(cols, rows, 90) {
+			if rows[i].level < levelOK {
+				continue
+			}
+			for role, open := range map[string]string{"ok": p.OK("x"), "warn": p.Warn("x"), "fail": p.Fail("x"), "accent": p.Accent("x")} {
+				open, _, _ = strings.Cut(open, "x")
+				assert.NotContains(t, l, open, "%s: %q is drawn in the %s colour", name, stripped(l), role)
+			}
+		}
+	}
+	m := newTestConsole(t, 170, 30, nil)
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+	p := m.palette
+	line := m.rowText(row{level: levelOK, cells: []string{p.Text("Backup"), p.Text("today"), p.Accent("2.0.0")}}, func(c []string) string { return strings.Join(c, " ") })
+	assert.Contains(t, line, p.Text("Backup")+" "+p.Secondary("today")+" "+p.Accent("2.0.0"), "its value is quiet, what is coloured stays")
+	line = m.rowText(row{level: levelWarn, cells: []string{p.Text("Backup"), p.Text("old")}}, func(c []string) string { return strings.Join(c, " ") })
+	assert.Contains(t, line, p.Text("old"), "one to look at is not quiet")
+}
+
+// Spec 0087 row 6, as a property: on one terminal a place's buttons start on the same
+// row whatever row the list is on.
+func TestTheButtonsStandStill(t *testing.T) {
+	for name, board := range goldenBoards(t) {
+		for _, size := range append(goldenSizes, [2]int{110, 16}, [2]int{150, 20}) {
+			m := board(t)
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			if m.scene() != sceneNone || m.nav.view == viewSetup || m.layout().detail.w == 0 {
+				continue
+			}
+			at := map[int][]string{}
+			for range m.listRows(m.listID()) {
+				if d := m.drawDetail(m.layout().detail); len(d.spans) > 0 {
+					at[d.spans[0][0]] = append(at[d.spans[0][0]], m.overviewRow())
+				}
+				m.key("down")
+			}
+			assert.LessOrEqual(t, len(at), 1, "%s at %v: %v", name, size, at)
+		}
+	}
+}
+
+// A state that does not fit its line is cut there and whole in the text under the
+// buttons; one that does is not said twice.
+func TestAStateTooLongIsWholeUnderTheButtons(t *testing.T) {
+	m := newTestConsole(t, 150, 30, nil)
+	listed(m, entries("demo"), nil)
+	long := "the runtime did not answer " + strings.Repeat("and did not answer ", 8) + "at all"
+	answer(m, panelStatus, nil, fmt.Errorf("%s", long))
+	for m.overviewRow() != rowStatus {
+		m.key("down")
+	}
+	_, _, state, _ := m.detailParts(40)
+	assert.LessOrEqual(t, len([]rune(stripped(state))), 40)
+	assert.Contains(t, previewText(m), "at all", "its end is there")
+
+	answer(m, panelStatus, ops.Status{Product: "demo", CurrentRelease: release("1.2.0"), StagedRelease: &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")}}, nil)
+	m.goRow(overviewList, rowRelease)
+	assert.Equal(t, 1, strings.Count(previewText(m), "is ready to install"))
+}
+
+// Spec 0087 row 5: the groups have names, which the arrows pass over and no row needs.
+func TestTheOverviewsGroupsHaveNames(t *testing.T) {
+	st := ops.Status{Product: "demo", CurrentRelease: release("1.2.0"), Problems: []string{"the port is taken"},
+		Services: []ports.ServiceState{svcUp}, Health: []ports.HealthResult{{Name: "answers", OK: true}}}
+	m := overviewWith(t, &fakeAct{}, st)
+	names := func() (out []string) {
+		for _, r := range m.listRows(overviewList) {
+			if r.head != "" {
+				out = append(out, r.head)
+			}
+		}
+		return out
+	}
+	assert.Equal(t, []string{"Needs you", "Services", "Checks", "Upkeep"}, names())
+	m.key("g")
+	assert.Equal(t, prefixProblem, overviewKind(m.overviewRow()), "the first row is under the first name")
+	seen := 0
+	for at := ""; at != m.overviewRow(); seen++ {
+		at = m.overviewRow()
+		require.NotEmpty(t, at)
+		m.key("down")
+	}
+	assert.Equal(t, len(st.Services)+len(st.Health)+7, seen, "every row is stopped on, and no name")
+	m.key("k")
+	assert.Equal(t, rowChannel, m.overviewRow())
+
+	st.Problems, st.Services, st.Health = nil, nil, nil
+	answer(m, panelStatus, st, nil)
+	assert.Equal(t, []string{"Upkeep"}, names(), "no name over nothing")
+
+	m.jumpTo(viewMorzer)
+	m.key("g")
+	r, ok := m.currentRow(m.listID())
+	require.True(t, ok, "Settings opens with a name")
+	assert.Equal(t, managerKey, r.key)
+}
+
+// The button that settles what a row needs a look for is coloured while it is not lit,
+// and none where the row is fine or its buttons run nothing.
+func TestTheButtonThatSettlesItIsColoured(t *testing.T) {
+	update := ConsoleAction{Label: "update to 1.3.0", Args: []string{"update", "--to=1.3.0"}}
+	st := ops.Status{Product: "demo", CurrentRelease: release("1.2.0"), Problems: []string{"the port is taken"},
+		StagedRelease: &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")}, Services: []ports.ServiceState{svcUp}}
+	m := overviewWith(t, &fakeAct{actions: []ConsoleAction{backup, update}}, st)
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+	coloured := func() (out []string) {
+		open, _, _ := strings.Cut(m.palette.PressNeeded("x"), "x")
+		for _, l := range m.drawDetail(m.layout().detail).lines {
+			for _, part := range strings.Split(l, open)[1:] {
+				out = append(out, strings.Join(strings.Fields(strings.Split(stripped(part), "  ")[0]), " "))
+			}
+		}
+		return out
+	}
+	m.goRow(overviewList, rowRelease)
+	assert.Equal(t, []string{"Update to 1.3.0"}, coloured())
+	m.key("enter")
+	assert.Empty(t, coloured(), "lit, it is on the accent")
+	m.key("right")
+	assert.Equal(t, []string{"Update to 1.3.0"}, coloured())
+	m.key("esc")
+	m.goRow(overviewList, prefixService+serviceKey(svcUp))
+	assert.Empty(t, coloured(), "a service that is well")
+	m.goRow(overviewList, prefixProblem+"0")
+	require.NotEmpty(t, m.buttons())
+	assert.Empty(t, coloured(), "its buttons settle nothing")
+}
+
+// Spec 0087 row 8: what is typed has the terminal's own cursor, blinking, where the
+// next letter goes, and nothing else has one.
+func TestWhatIsTypedHasTheTerminalsCursor(t *testing.T) {
+	m := newTestConsole(t, 170, 30, nil)
+	m.act = (&fakeAct{actions: []ConsoleAction{backup}}).act(t)
+	listed(m, entries("demo"), nil)
+	assert.Empty(t, typing(m), "nothing is typed on a place")
+
+	for name, open := range map[string]string{"a filter": "/", "the : bar": ":", "the keys": "?", "the commands": "ctrl+p"} {
+		drain(m, m.key(open))
+		require.NotEmpty(t, typing(m), name)
+		presses(m, "b", "a")
+		assert.Contains(t, typing(m), " ba▏", name)
+		c := m.View().Cursor
+		assert.True(t, c.Blink, name)
+		assert.Equal(t, tea.CursorBar, c.Shape, name)
+		m.key("esc")
+		assert.Empty(t, typing(m), "%s closed", name)
+	}
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+	m.key("/")
+	assert.Equal(t, m.palette.AccentColor(), m.View().Cursor.Color)
+	assert.NotContains(t, m.View().Content, caret, "the mark is not sent")
+}

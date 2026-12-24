@@ -30,7 +30,7 @@ const (
 	viewCount
 )
 
-var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet", "morzer", "setup", "run"}
+var viewNames = [viewCount]string{"Overview", "Services", "Releases", "Backups", "Activity", "Fleet", "Settings", "setup", "run"}
 
 // scopeTabs are the scope's tabs, on keys 1 up (row 4).
 func (m *consoleModel) scopeTabs() []viewKind { return tabsOf(m.selected) }
@@ -604,6 +604,13 @@ func (m *consoleModel) move(step int) tea.Cmd {
 		way = -1
 	}
 	for i > 0 && i < len(rows)-1 && rows[i].blank {
+		i += way
+	}
+	for i > 0 && rows[i].blank || i == 0 && len(rows) > 1 && rows[i].blank {
+		// Past the end: a group's name stands first, and is no row.
+		if way = 1; i > 0 {
+			way = -1
+		}
 		i += way
 	}
 	return m.putCursor(id, rows, i, -1)

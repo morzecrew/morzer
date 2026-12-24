@@ -3,14 +3,14 @@
   Updated                                                            succeeded
   in <1 s, web down for 3 s
 
-  Runs      1.2.0
-  Services  0 of 1 up
-  Undo      1.1.0 is kept
-
-
   [› Close               enter]  [  Roll back to 1.1.0      z]
 
   [  Read log                l]  [  Copy log                y]
+
+
+  Runs      1.2.0
+  Services  0 of 1 up
+  Undo      1.1.0 is kept
 
 
 

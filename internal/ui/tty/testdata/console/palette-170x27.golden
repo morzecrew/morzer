@@ -1,10 +1,10 @@
                            │                                                                               │
-                           │  / ▏ type a command                                                           │ Back up
+                           │  / type a command                                                             │ Back up
                            │                                                                               │
-                           │  demo                                                                         │ You see the plan before anything runs.
-                           │›    Back up                                                                   │
-                           │     Run doctor                                                             d  │ $ morzer --product=demo backup
-                           │     Read the logs                                                          l  │
+                           │  demo                                                                         │
+                           │›    Back up                                                                   │ You see the plan before anything runs.
+                           │     Run doctor                                                             d  │
+                           │     Read the logs                                                          l  │ $ morzer --product=demo backup
                            │     Read the fleet's rows                                                     │
                            │                                                                               │
                            │  Go to                                                                        │

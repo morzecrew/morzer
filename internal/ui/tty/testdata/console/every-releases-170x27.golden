@@ -1,18 +1,17 @@
                            │                                                                               │
-  ▬ ▬ morzer               │  Releases                                                        not checked  │ alpha
+  ▬ ▬ morzer      ↑ 0.26.0 │  Releases                                                        not checked  │ alpha
   web-1                    │                                                                               │
-                           │     Name                Runs   Ready  Newest found                      Kept  │ 1.0.0     runs now
-  All installations      2 │› ✓  alpha               1.0.0  —      —                                    —  │
+                           │     Name                Runs   Ready  Newest found                      Kept  │
+  All installations      2 │› ✓  alpha               1.0.0  —      —                                    —  │ [  Check all      c]  [  Open           o]
     Overview         ✗ ! 2 │  ↑  beta                2.0.0  2.1.0  —                                    —  │
-    Services           ✗ 3 │                                                                               │ [  Check all      c]  [  Open           o]
-▌   Releases             ↑ │                                                                               │
+    Services           ✗ 3 │                                                                               │
+▌   Releases             ↑ │                                                                               │ 1.0.0     runs now
     Backups              ! │                                                                               │
     Activity               │                                                                               │
                            │                                                                               │
   ! alpha                  │                                                                               │
   ✗ beta                   │                                                                               │
                            │                                                                               │
-  morzer          ↑ 0.26.0 │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +23,5 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
+  Settings               ↑ │                                                                               │
                            │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

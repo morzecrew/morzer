@@ -190,7 +190,7 @@ func TestARestoreAsksForTheInstallationIdFirst(t *testing.T) {
 	require.NotNil(t, m.acting, "q is a letter here, not quit")
 	assert.Equal(t, "q c", m.acting.field)
 	assert.Equal(t, "Review enter", litOff(m)[0].text)
-	assert.Contains(t, previewText(m), "[q c▏", "what is typed")
+	assert.Contains(t, typing(m), "[q c▏", "what is typed")
 	press(m, "esc")
 	assert.Nil(t, m.acting, "esc cancels")
 

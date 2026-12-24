@@ -280,8 +280,10 @@ func TestTheRunIsAPlace(t *testing.T) {
 		},
 		"the arrows": func() {
 			m.nav.focus = paneRail
-			for range m.places() {
+			for m.nav.view != viewRun {
+				at := m.placeAt(m.places())
 				drain(m, m.key("down"))
+				require.NotEqual(t, at, m.placeAt(m.places()), "no line for it")
 			}
 		},
 	} {

@@ -1,5 +1,5 @@
                            │                                                                               │
-  ▬ ▬ morzer               │  Set up another                                                  6 of 8 left  │ Runs with
+  ▬ ▬ morzer        0.26.0 │  Set up another                                                  6 of 8 left  │ Runs with
   web-1                    │                                                                               │ Where the services run. Found: this machine has every tool
                            │  ✓  How                 A new installation                                    │ it needs.
   All installations      1 │  ✓  Release             ./bundle                                              │
@@ -12,7 +12,7 @@
   ✓ alpha                  │                                                                               │
                            │  What it will run                                                             │
 ▌ + Set up another         │  $ morzer init --product= --release=./bundle                                  │
-  morzer            0.26.0 │                                                                               │
+                           │                                                                               │
                            │  What init checks first                                                       │
                            │  ✗  tool.sops  sops is not installed                                          │
                            │  ✓  tool.docker  docker 29.7.2                                                │
@@ -23,5 +23,5 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │                                                                               │
+  Settings                 │                                                                               │
                            │  ← → button   enter press   esc back to the list   / find   ctrl+p commands   ? keys                                     r refresh   q quit

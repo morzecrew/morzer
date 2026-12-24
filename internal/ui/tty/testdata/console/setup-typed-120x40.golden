@@ -1,5 +1,5 @@
                            │
-  ▬ ▬ morzer               │  Set up another                                                               6 of 8 left
+  ▬ ▬ morzer        0.26.0 │  Set up another                                                               6 of 8 left
   web-1                    │
                            │  ✓  How                 A new installation
   All installations      1 │  ✓  Release             ./bundle
@@ -12,7 +12,7 @@
   ✓ alpha                  │
                            │  What it will run
 ▌ + Set up another         │  $ morzer init --product=wiki --release=./bundle
-  morzer            0.26.0 │
+                           │
                            │  What init checks first
                            │  ✗  tool.sops  sops is not installed
                            │  ✓  tool.docker  docker 29.7.2
@@ -23,7 +23,7 @@
                            │────────────────────────────────────────────────────────────────────────────────────────────
                            │  Name
                            │
-                           │  [wiki▏                                                 ]
+                           │  [wiki                                                  ]
                            │
                            │  The installation's name on this machine.
                            │
@@ -36,5 +36,5 @@
                            │
                            │
                            │
-                           │
+  Settings                 │
                            │  enter next   shift+tab the one before   esc the questions   ctrl+p commands   ctrl+c quit

@@ -1,9 +1,9 @@
                            │
-  ▬ ▬ morzer               │  Set up an installation                                                       8 of 8 left
+  ▬ ▬ morzer        0.26.0 │  Set up an installation                                                       8 of 8 left
   web-1                    │
                            │  no installation on this machine yet
 ▌ + Set up an installation │
-  morzer            0.26.0 │▌ ·  How
+                           │▌ ·  How
                            │  ·  Release
                            │  ·  Name
                            │  ·  Profile
@@ -36,5 +36,5 @@
                            │  [› A new installation      enter]  [  Rebuild from an export       ]
                            │
                            │  [  Rebuild from a backup        ]  [  Join a fleet                 ]
-                           │
+  Settings                 │
                            │  ↑↓ ← → button   enter press   esc back to the list   / find   ctrl+p commands   ? keys

@@ -1,5 +1,5 @@
                            │
-  ▬ ▬ morzer               │  All installations                                                        2 of 2 need you
+  ▬ ▬ morzer      ↑ 0.26.0 │  All installations                                                        2 of 2 need you
   web-1                    │
                            │     Name                Runs   Services   Checks                                   Backup
   All installations      2 │› ✗  beta                2.0.0  1 of 2 up  —                                             —
@@ -12,7 +12,7 @@
   ! alpha                  │
   ✗ beta                   │
                            │
-  morzer          ↑ 0.26.0 │
+                           │
                            │
                            │
                            │
@@ -24,6 +24,11 @@
                            │  beta
                            │  worker down
                            │
+                           │  [  Read worker's log      l]  [  Restart worker         R]  [  Update to 2.1.0        u]
+                           │
+                           │  [  Open                   o]
+                           │
+                           │
                            │  ↑  2.1.0 is ready to install
                            │
                            │  Runs      2.0.0  since Dec 1
@@ -31,10 +36,5 @@
                            │  Services  1 of 2 up
                            │  Backup    —
                            │
-                           │
-                           │  [  Read worker's log      l]  [  Restart worker         R]  [  Update to 2.1.0        u]
-                           │
-                           │  [  Open                   o]
-                           │
-                           │
+  Settings               ↑ │
                            │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

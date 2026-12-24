@@ -28,7 +28,8 @@ const (
 	levelIdle
 )
 
-// symbol is a level's mark, in its colour.
+// symbol is a level's mark, in its colour: none for what is well, so that a
+// coloured one is one to look at (spec 0087 row 4).
 func (m *consoleModel) symbol(l level) string {
 	p, sym := m.palette, m.palette.Symbols
 	switch l {
@@ -41,7 +42,7 @@ func (m *consoleModel) symbol(l level) string {
 	case levelRunning:
 		return p.Accent(m.spinner())
 	case levelOK:
-		return p.OK(sym.OK)
+		return p.Secondary(sym.OK)
 	case levelIdle:
 		return p.Secondary(sym.Pending)
 	}
@@ -78,8 +79,23 @@ type row struct {
 	cells               []string
 	// mark is drawn in place of the level's symbol, where a row has its own.
 	mark string
-	// blank is an empty line between groups, which the cursor steps over.
+	// blank is a line between groups, which the cursor steps over: empty, or
+	// the name of the group under it.
 	blank bool
+	head  string
+}
+
+// gap is what stands between two groups of a list, the second called name: a blank
+// line and its name, or its name alone where rows are few.
+func (m *consoleModel) gap(name string) []row {
+	if name == "" {
+		return []row{{blank: true}}
+	}
+	named := row{blank: true, head: name}
+	if m.placesFit() && m.roomy() {
+		return []row{{blank: true}, named}
+	}
+	return []row{named}
 }
 
 // column is a table's column. A flexible one gives up its width first; one at
@@ -105,6 +121,9 @@ func rowIndex(rows []row, key string, fallback int) int {
 	at := max(0, min(fallback, len(rows)-1))
 	for at > 0 && rows[at].blank {
 		at--
+	}
+	for at < len(rows)-1 && rows[at].blank {
+		at++ // the first row is a group's name
 	}
 	return at
 }
@@ -272,14 +291,28 @@ func (m *consoleModel) tableRows(cols []column, rows []row, width int) []string 
 }
 
 func (m *consoleModel) rowText(r row, line func([]string) string) string {
-	if r.blank {
+	p := m.palette
+	switch {
+	case r.head != "":
+		return "     " + p.Secondary(r.head)
+	case r.blank:
 		return ""
 	}
 	mark := r.mark
 	if mark == "" {
 		mark = m.symbol(r.level)
 	}
-	return "  " + mark + "  " + line(r.cells)
+	cells := r.cells
+	if r.level >= levelOK {
+		// Nothing to look at: what it says is as quiet as its mark.
+		cells = slices.Clone(cells)
+		for i := 1; i < len(cells); i++ {
+			if s := stripped(cells[i]); s != "" && cells[i] == p.Text(s) {
+				cells[i] = p.Secondary(s)
+			}
+		}
+	}
+	return "  " + mark + "  " + line(cells)
 }
 
 // tableLine lays cells out in a table's columns, two cells apart; what width is

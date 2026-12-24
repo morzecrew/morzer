@@ -216,7 +216,7 @@ func (m *consoleModel) pip(c ui.Condition) string {
 	p, sym := m.palette, m.palette.Symbols
 	switch c {
 	case ui.ConditionUp:
-		return p.OK(sym.Up)
+		return p.Secondary(sym.Up)
 	case ui.ConditionFailed:
 		return p.Fail(sym.Fail)
 	case ui.ConditionDown:

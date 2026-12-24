@@ -1,10 +1,10 @@
   ▬ ▬ morzer   demo › Overview                                          0.26.0
 
   ✓  Release             1.2.0
-
+     Services
   ●  web                 running, healthy
 › ✗  worker              exited (0)
-
+     Upkeep
   ✓  Backup              today 09:31       12 MiB
   ·  Config                                open it to compare
   ·  Doctor              not run

@@ -1,18 +1,17 @@
                            │                                                                               │
-  ▬ ▬ morzer               │  Services                                                                     │ web
+  ▬ ▬ morzer        0.26.0 │  Services                                                                     │ web
   web-1                    │                                                                               │ running, healthy
                            │     Name                State             Status                              │
-  All installations      1 │› ●  web                 running, healthy                                      │ Container app-web-1
+  All installations      1 │› ●  web                 running, healthy                                      │ [  Restart       R]  [  Read log      l]
                            │  ✗  worker              exited (0)                                            │
   demo                   ✗ │                                                                               │
-    Overview               │                                                                               │ [  Restart       R]  [  Read log      l]
+    Overview               │                                                                               │ Container app-web-1
 ▌   Services           ✗ 2 │                                                                               │
     Releases               │                                                                               │
     Backups              2 │                                                                               │
     Activity               │                                                                               │
     Fleet                  │                                                                               │
                            │                                                                               │
-  morzer            0.26.0 │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +23,5 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
+  Settings                 │                                                                               │
                            │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

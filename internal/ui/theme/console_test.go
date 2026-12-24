@@ -211,6 +211,9 @@ func TestTheColumnsAreToldApartAndRead(t *testing.T) {
 			}
 			button := drawnIn(t, c.Press("x", false), "48")
 			assert.GreaterOrEqual(t, contrast(t, button, hexOf(t, c.Detail())), 1.12, "%v dark=%v: a button on the detail", p, dark)
+			needed := drawnIn(t, c.PressNeeded("x"), "38")
+			assert.GreaterOrEqual(t, contrast(t, needed, button), 4.5, "%v dark=%v: the button that settles it", p, dark)
+			assert.NotEqual(t, drawnIn(t, c.Press("x", false), "38"), needed, "%v dark=%v", p, dark)
 			assert.NotContains(t, grounds, drawnIn(t, c.Shade("x"), "38"), "%v dark=%v: a bar", p, dark)
 		}
 		assert.GreaterOrEqual(t, contrast(t, values[RoleText], values[RoleSelected]), 4.5)

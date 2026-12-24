@@ -98,7 +98,7 @@ func (m *consoleModel) configLines(c ConsoleConfig) []string {
 	switch {
 	case len(d.Drift) > 0 || len(d.Unreadable) > 0 || len(d.Services) > 0:
 	case d.ServicesCompared:
-		lines = append(lines, p.OK(sym.OK)+" "+p.Text("no drift"))
+		lines = append(lines, p.Secondary(sym.OK)+" "+p.Text("no drift"))
 	default:
 		// The files only: the summary below says why the services were not.
 		lines = append(lines, p.Warn(sym.Warn)+" "+p.Text("no drift in the files; the services were not compared"))
@@ -146,7 +146,7 @@ func (m *consoleModel) checkCounts(fail, warn, ok int) string {
 		n    int
 		what string
 		tone func(string) string
-	}{{fail, "failed", p.Fail}, {warn, "to look at", p.Warn}, {ok, "passed", p.OK}} {
+	}{{fail, "failed", p.Fail}, {warn, "to look at", p.Warn}, {ok, "passed", p.Secondary}} {
 		if c.n > 0 {
 			parts = append(parts, c.tone(fmt.Sprintf("%d %s", c.n, c.what)))
 		}
@@ -176,7 +176,7 @@ func (m *consoleModel) doctorLines(d ops.DoctorReport, width int, every bool) []
 			}
 			if want == events.CheckOK {
 				// A pass is its name, and what it states of this machine.
-				line := p.OK(sym.OK) + "  " + p.Text(clean(r.ID))
+				line := p.Secondary(sym.OK) + "  " + p.Text(clean(r.ID))
 				if r.Stated {
 					line += "  " + p.Secondary(clean(oneLine(r.Message)))
 				}

@@ -1,0 +1,71 @@
+# telltale: the log of phase 1 of spec 0087: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 87
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-24T06:24:24Z"
+  plan: |-
+    Files: internal/ui/tty/rail.go (brand line, Settings on its own row, places in the order drawn: rows 1, 2), focus.go (the view's name, the arrows over names of groups), manager.go (two groups, Automatic checks: row 3), table.go (quiet marks and values, named gaps: rows 4, 5), overview.go (group names: row 5), view_installations.go, view_operations.go, detail.go, setup.go (other healthy marks: row 4), columns.go (the detail's order: rows 6, 7; typed lines), review.go (the field), shell.go (the cursor: row 8), toolbar.go and internal/ui/theme/console.go (the coloured button), the tests and golden screens, pages/docs/operating/the-console.md, CHANGELOG.md. Not settled by the spec, to log as decided: the button that settles what needs a look is coloured (on the approved board, missed in the rows); Settings stands on the last row but one, as on the board, since on the last it reads as one line with the keys; the setup keeps its buttons under its field until P4 moves both.
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T06:30:21Z"
+  attempt: 1
+  claim: |-
+    the approved board colours the button that settles what a row needs a look for, and no row says so
+  evidence: internal/ui/tty/columns.go
+  action: decided
+  proposal: |-
+    ASSUMED: the first button of a row marked ↑, ! or ✗ that runs a command has its label in the accent, bold, on the button ground, while it is not lit; on 16 colours it is bold alone. A row whose buttons run nothing, as a warning of doctor's, colours none.
+  options:
+  - |-
+    the first button whatever it does: 'Run again' would be coloured under a warning it does not settle
+  lean: the first that runs a command
+- n: 3
+  decision: 2
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T06:30:21Z"
+  attempt: 1
+  claim: |-
+    on the last row of the places Settings reads as one line with the keys beside it
+  evidence: internal/ui/tty/rail.go
+  action: departed
+  proposal: |-
+    ASSUMED: Settings stands on the last row but one of the places' column, as on its board; the last is empty, level with the keys, and where the places are over the screen has the keys. A mark ↑ or ↻ is at its right too, where the update is.
+  options:
+  - "the last row, as row 2 has it: 'Settings  ← → column'"
+  lean: the last but one
+- n: 4
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T06:30:21Z"
+  attempt: 1
+  claim: |-
+    the setup's field is in its detail until P4 moves it, and buttons over it would come before what they act on
+  evidence: internal/ui/tty/columns.go
+  action: departed
+  proposal: |-
+    ASSUMED: until its questions open in their rows (row 22) the setup keeps its buttons under its field and what it asks.
+  options:
+  - "buttons over the field: Next above what is typed"
+  lean: under it
+- n: 5
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T06:30:21Z"
+  attempt: 1
+  claim: |-
+    below 110 columns the Overview's list has 13 rows at 80x24, and a blank row and a name between groups leave a third of it to neither
+  evidence: internal/ui/tty/table.go
+  action: departed
+  proposal: |-
+    ASSUMED: a group's name takes the place of the blank row over it where the terminal is shorter than 24 rows or narrower than 110 columns. Refines row 5.
+  options:
+  - by height alone, as row 5 has it
+  lean: by both

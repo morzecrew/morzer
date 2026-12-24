@@ -1,20 +1,18 @@
                            │                                                                               │
-  ▬ ▬ morzer               │  All installations                                           2 of 2 need you  │ beta
+  ▬ ▬ morzer      ↑ 0.26.0 │  All installations                                           2 of 2 need you  │ beta
   web-1                    │                                                                               │ worker down
                            │     Name                Runs   Services   Checks                      Backup  │
-  All installations      2 │› ✗  beta                2.0.0  1 of 2 up  —                                —  │ ↑  2.1.0 is ready to install
+  All installations      2 │› ✗  beta                2.0.0  1 of 2 up  —                                —  │ [  Read worker's log      l]  [  Restart worker         R]
 ▌   Overview         ✗ ! 2 │  !  alpha               1.0.0  1 of 1 up  —                      3 d · 4 MiB  │
-    Services           ✗ 3 │                                                                               │ Runs      2.0.0  since Dec 1
-    Releases             ↑ │  Lately                                                                       │ Service   worker  exited (0)
-    Backups              ! │  ✓  manager-update      beta                                     today 07:31  │ Services  1 of 2 up
-    Activity               │  ✓  backup              alpha                                   Nov 30 12:31  │ Backup    —
+    Services           ✗ 3 │                                                                               │ [  Update to 2.1.0        u]  [  Open                   o]
+    Releases             ↑ │  Lately                                                                       │
+    Backups              ! │  ✓  manager-update      beta                                     today 07:31  │
+    Activity               │  ✓  backup              alpha                                   Nov 30 12:31  │ ↑  2.1.0 is ready to install
                            │                                                                               │
-  ! alpha                  │                                                                               │
-  ✗ beta                   │                                                                               │ [  Read worker's log      l]  [  Restart worker         R]
-                           │                                                                               │
-  morzer          ↑ 0.26.0 │                                                                               │ [  Update to 2.1.0        u]  [  Open                   o]
-                           │                                                                               │
-                           │                                                                               │
+  ! alpha                  │                                                                               │ Runs      2.0.0  since Dec 1
+  ✗ beta                   │                                                                               │ Service   worker  exited (0)
+                           │                                                                               │ Services  1 of 2 up
+                           │                                                                               │ Backup    —
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +22,6 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
+                           │                                                                               │
+  Settings               ↑ │                                                                               │
                            │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

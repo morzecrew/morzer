@@ -1,20 +1,18 @@
                            │                                                                               │
-  ▬ ▬ morzer               │  Backups                                                                      │ alpha
+  ▬ ▬ morzer      ↑ 0.26.0 │  Backups                                                                      │ alpha
   web-1                    │                                                                               │ older than its policy allows
                            │     Name                Age             Newest backup                   Size  │
-  All installations      2 │› !  alpha               3 d             bkp_old                        4 MiB  │ Newest    Nov 30 12:31, 3 d ago
-    Overview         ✗ ! 2 │  ·  beta                —               none listed                        —  │ Size      4 MiB
-    Services           ✗ 3 │                                                                               │
-    Releases             ↑ │                                                                               │ bkp_old
-▌   Backups              ! │                                                                               │
+  All installations      2 │› !  alpha               3 d             bkp_old                        4 MiB  │ [  Back up now      b]  [  Verify           v]
+    Overview         ✗ ! 2 │  ·  beta                —               none listed                        —  │
+    Services           ✗ 3 │                                                                               │ [  Restore          e]  [  Copy ID          y]
+    Releases             ↑ │                                                                               │
+▌   Backups              ! │                                                                               │ [  Open             o]
     Activity               │                                                                               │
-                           │                                                                               │ [  Back up now      b]  [  Verify           v]
-  ! alpha                  │                                                                               │
-  ✗ beta                   │                                                                               │ [  Restore          e]  [  Copy ID          y]
                            │                                                                               │
-  morzer          ↑ 0.26.0 │                                                                               │ [  Open             o]
+  ! alpha                  │                                                                               │ Newest    Nov 30 12:31, 3 d ago
+  ✗ beta                   │                                                                               │ Size      4 MiB
                            │                                                                               │
-                           │                                                                               │
+                           │                                                                               │ bkp_old
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +22,6 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
+                           │                                                                               │
+  Settings               ↑ │                                                                               │
                            │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

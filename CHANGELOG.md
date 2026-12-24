@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The console paints a dark background until you pick `light` on the `morzer` place.
+- The console paints a dark background until you pick `light` in `Settings`.
   It drew on the terminal's own, which showed through its list and not through the
   columns beside it. Operators may notice:
   - On a light terminal the console is dark now, until `light` is picked.
@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Read in full` still lists every check.
 - The console's last row says how to refresh and to quit, and `+` marks
   `Set up another`.
+- The console's `morzer` place is `Settings`, at the bottom of the places, and morzer's
+  version is on top of them. `:morzer` still goes there.
+- What is fine is grey in the console, so a mark in colour is one to look at. The
+  groups of an installation's Overview have names, a detail's buttons are always in the
+  same spot, right under its title, and the one that settles what needs a look is in
+  colour.
+- What you type in the console has a blinking cursor everywhere.
 
 ### Fixed
 

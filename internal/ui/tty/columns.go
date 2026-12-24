@@ -211,16 +211,16 @@ func (m *consoleModel) barLine(width int) string {
 func (m *consoleModel) titleLeft() string {
 	p, g, n := m.palette, m.g(), &m.nav
 	typed := func(text, empty string) string {
-		if text == "" {
-			return p.Accent("/ "+g.input) + p.Secondary(empty)
+		if text != "" {
+			empty = ""
 		}
-		return p.Accent("/ ") + p.Text(clean(text)) + p.Accent(g.input)
+		return p.Accent("/ ") + p.Text(clean(text)) + caret + p.Secondary(empty)
 	}
 	switch m.scene() {
 	case sceneCommands:
-		return typed(m.acting.typed, " type a command")
+		return typed(m.acting.typed, "type a command")
 	case sceneKeys:
-		return p.Bold("Keys") + "   " + typed(n.typed, " type to find one")
+		return p.Bold("Keys") + "   " + typed(n.typed, "type to find one")
 	case sceneReview:
 		if a := m.acting; a.stage == actReview && !m.planned() {
 			return p.Bold("The dry run")
@@ -237,11 +237,11 @@ func (m *consoleModel) titleLeft() string {
 	}
 	switch n.input {
 	case inputFilter:
-		return p.Accent("/ ") + p.Text(clean(n.typed)) + p.Accent(g.input)
+		return p.Accent("/ ") + p.Text(clean(n.typed)) + caret
 	case inputSearch:
-		return p.Accent("/ ") + p.Text(clean(n.typed)) + p.Accent(g.input)
+		return p.Accent("/ ") + p.Text(clean(n.typed)) + caret
 	case inputJump:
-		out := p.Accent(": ") + p.Text(clean(n.typed)) + p.Accent(g.input)
+		out := p.Accent(": ") + p.Text(clean(n.typed)) + caret
 		if n.jumpMiss != "" {
 			return out + p.Warn("  "+clean(n.jumpMiss))
 		}
@@ -434,20 +434,48 @@ type drawnDetail struct {
 	across int
 }
 
-// detailText is the detail's text under its title, each line wrapped to width:
-// a line cut off would hide the end of an error or a hint.
+// detailText is the detail's text that scrolls, each line wrapped to width: a line
+// cut off would hide the end of an error or a hint.
 func (m *consoleModel) detailText(width int) []string {
-	_, _, lines := m.detail(width)
-	return wrapped(lines, width)
+	_, _, _, text := m.detailParts(width)
+	return text
 }
 
-// drawDetail is the detail in r: its title, as much of its text as fits, from
-// where it is scrolled to, and its buttons, which always show.
+// asked says the detail is read before it is answered: a question, or the setup's,
+// whose buttons stand under what it asks (spec 0087 row 7).
+func (m *consoleModel) asked() bool {
+	return m.scene().asks() || m.nav.view == viewSetup && m.scene() == sceneNone
+}
+
+// detailParts are the detail's title, what is at its right, the one line of its
+// state, and the text under them. A state too long for its line is in the text too.
+func (m *consoleModel) detailParts(width int) (title, right, state string, text []string) {
+	title, right, lines := m.detail(width)
+	if len(lines) == 0 || m.asked() {
+		return title, right, "", wrapped(lines, width)
+	}
+	state = ui.Truncate(lines[0], width, m.g().more)
+	if first := wrapped(lines[:1], width); len(first) == 1 {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && strings.TrimSpace(stripped(lines[0])) == "" {
+		lines = lines[1:]
+	}
+	return title, right, state, wrapped(lines, width)
+}
+
+// tightH is the height under which a detail gives up the blank rows around its
+// buttons.
+const tightH = 12
+
+// drawDetail is the detail in r: its title and its state, its buttons, always on the
+// same rows, then as much of its text as fits, from where it is scrolled to (spec
+// 0087 row 6). A question's buttons are under its text.
 func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	p, g := m.palette, m.g()
 	inner := max(1, r.w-4)
-	title, right, _ := m.detail(inner)
-	text := m.detailText(inner)
+	title, right, state, text := m.detailParts(inner)
+	asked := m.asked()
 	under := m.layout().list.w > 0 && r.x == m.layout().list.x
 	strip := under && !m.placesFit()
 
@@ -455,7 +483,7 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	if m.roomy() || under {
 		lines = append(lines, "")
 	}
-	bs := m.lit(m.buttons(), m.litButton())
+	bs := m.lit(m.needed(m.buttons()), m.litButton())
 	grid, spans := m.buttonGrid(bs, inner, true)
 	room := max(0, r.h-len(lines)-1)
 	if m.roomy() && !strip {
@@ -463,9 +491,12 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 		room = max(0, room-1)
 	}
 	if strip {
-		text = slices.DeleteFunc(text, func(l string) bool { return strings.TrimSpace(stripped(l)) == "" })
+		text = slices.DeleteFunc(append([]string{state}, text...), func(l string) bool { return strings.TrimSpace(stripped(l)) == "" })
 	}
-	if strip && len(grid) > 0 {
+	// between is the blank rows between the buttons and the text.
+	between := 1
+	switch {
+	case strip && len(grid) > 0:
 		// Its title with its first line beside it, then its buttons.
 		first := ""
 		if len(text) > 0 {
@@ -474,8 +505,17 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 		lines = append(lines, "  "+p.Bold(title)+"   "+p.Secondary(ui.Truncate(first, max(0, inner-ui.Width(title)-3), g.more)), "")
 		room--
 		text = nil
-	} else {
+	case strip || asked:
 		lines = append(lines, m.sides("  "+p.Bold(title), right, r.w))
+	default:
+		lines = append(lines, m.sides("  "+p.Bold(title), right, r.w), "  "+state)
+		room = max(0, room-1)
+		if r.h >= tightH {
+			lines, room = append(lines, ""), max(0, room-1)
+			if len(grid) > 0 {
+				between = 2
+			}
+		}
 	}
 	// The buttons, then as much text as is left.
 	apart, from := true, 0
@@ -495,8 +535,8 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	}
 	gap := 0
 	if len(text) > 0 && len(grid) > 0 {
-		gap = 1
-		if len(text)+2+len(grid) <= room {
+		gap = between
+		if asked && len(text)+2+len(grid) <= room {
 			gap = 2
 		}
 	}
@@ -516,13 +556,23 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 			shown[rows] = p.Secondary("the end")
 		}
 	}
-	for _, l := range shown {
-		lines = append(lines, "  "+l)
+	said := func() {
+		for _, l := range shown {
+			lines = append(lines, "  "+l)
+		}
 	}
-	lines = append(lines, slices.Repeat([]string{""}, gap)...)
+	blank := func() { lines = append(lines, slices.Repeat([]string{""}, gap)...) }
+	if asked {
+		said()
+		blank()
+	}
 	top := len(lines)
 	for _, l := range grid {
 		lines = append(lines, "  "+l)
+	}
+	if !asked {
+		blank()
+		said()
 	}
 	if m.scene().asks() {
 		// A question's buttons answer the pointer over them.
@@ -551,6 +601,23 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 		}
 	}
 	return out
+}
+
+// needed is bs with the first that runs a command marked, where the row they are of
+// needs a look: it is what settles it.
+func (m *consoleModel) needed(bs []button) []button {
+	if m.scene() != sceneNone || m.nav.view == viewRun {
+		return bs
+	}
+	r, ok := m.currentRow(m.listID())
+	if !ok || r.level > levelUpdate {
+		return bs
+	}
+	if i := slices.IndexFunc(bs, func(b button) bool { return b.want != nil }); i >= 0 {
+		bs = slices.Clone(bs)
+		bs[i].needed = true
+	}
+	return bs
 }
 
 // buttonGrid is buttons as wide as the widest of them, two cells apart, as many

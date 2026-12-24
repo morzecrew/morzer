@@ -1,11 +1,11 @@
-  ▬ ▬ morzer   morzer                                                 ↑ 0.26.0
+  ▬ ▬ morzer   Settings                                               ↑ 0.26.0
 
+     morzer
 › ↑  Version             0.26.0                 0.27.0 is out
-  ·  Theme               dark                   needs 256 colours
-  ·  Checks for updates  on                     for beta
+  ·  Automatic checks    on                     for beta
   ·  Runs from           /usr/local/bin/morzer
-
-
+     This console
+  ·  Theme               dark                   needs 256 colours
 
 
 
@@ -15,7 +15,7 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────
-  morzer   0.27.0 is published
+  Version   0.27.0 is published
 
   [  Update morzer          u]  [  Check for updates      c]
 

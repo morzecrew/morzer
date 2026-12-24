@@ -2,6 +2,10 @@
 
   Update failed                                                         failed
   at Start services, after <1 s
+
+  [› Read log    enter]  [  Copy error      y]  [  Close         esc]
+
+
   web did not start
 
   the update failed and was put back
@@ -11,10 +15,6 @@
   Runs      1.2.0
   Services  0 of 1 up
   Undo      1.1.0 is kept
-
-
-  [› Read log    enter]  [  Copy error      y]  [  Close         esc]
-
 
 
 

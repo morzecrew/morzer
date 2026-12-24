@@ -1,18 +1,17 @@
                            │                                                                               │
-  ▬ ▬ morzer               │  morzer                                                                       │ morzer
+  ▬ ▬ morzer      ↑ 0.26.0 │  Settings                                                                     │ Version
   web-1                    │                                                                               │ 0.27.0 is published
-                           │› ↑  Version             0.26.0                 0.27.0 is out                  │
-  All installations      2 │  ·  Theme               dark                   needs 256 colours              │ Runs      0.26.0
-    Overview         ✗ ! 2 │  ·  Checks for updates  on                     for beta                       │ Services  keep running
-    Services           ✗ 3 │  ·  Runs from           /usr/local/bin/morzer                                 │ Then      this console starts again where it is
+                           │     morzer                                                                    │
+  All installations      2 │› ↑  Version             0.26.0                 0.27.0 is out                  │ [  Update morzer          u]  [  Check for updates      c]
+    Overview         ✗ ! 2 │  ·  Automatic checks    on                     for beta                       │
+    Services           ✗ 3 │  ·  Runs from           /usr/local/bin/morzer                                 │ [  Copy version           y]
     Releases             ↑ │                                                                               │
-    Backups              ! │                                                                               │
-    Activity               │                                                                               │ [  Update morzer          u]  [  Check for updates      c]
-                           │                                                                               │
-  ! alpha                  │                                                                               │ [  Copy version           y]
+    Backups              ! │     This console                                                              │
+    Activity               │  ·  Theme               dark                   needs 256 colours              │ Runs      0.26.0
+                           │                                                                               │ Services  keep running
+  ! alpha                  │                                                                               │ Then      this console starts again where it is
   ✗ beta                   │                                                                               │
                            │                                                                               │
-▌ morzer          ↑ 0.26.0 │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +23,5 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
+▌ Settings               ↑ │                                                                               │
                            │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

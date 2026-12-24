@@ -318,9 +318,10 @@ func TestThePlacesOpenWithTheBrandAndTheHost(t *testing.T) {
 	m.version = "0.26.0"
 	listed(m, entries("alpha", "beta"), nil)
 	places := strings.Split(columnText(m, paneRail), "\n")
-	assert.Equal(t, "  ▬ ▬ morzer", strings.TrimRight(places[1], " "))
+	assert.Equal(t, "  ▬ ▬ morzer        0.26.0", strings.TrimRight(places[1], " "))
 	assert.Equal(t, "  s3604", strings.TrimRight(places[2], " "))
-	assert.Regexp(t, `(?m)^  morzer +0\.26\.0`, columnText(m, paneRail), "and its version is its own place's")
+	assert.Equal(t, "  Settings", strings.TrimRight(places[len(places)-2], " "), "apart from the installations")
+	assert.Empty(t, strings.TrimSpace(places[len(places)-1]), "level with the keys")
 }
 
 // Row 25: the keys in their groups.

@@ -55,7 +55,7 @@ morzer config set manager.check=true
 
 From then on `doctor` runs `manager.version`. It warns while a newer manager is
 published, and the scheduled run notifies any target that takes warnings. The
-[console](the-console.md#morzer-itself) checks once as it starts where
+[console](the-console.md#settings) checks once as it starts where
 any installation on the machine has the setting. Without it, the check reports
 "not checked" and asks nobody.
 
@@ -109,7 +109,7 @@ each installation's catch-up, as the start at boot does: a backup, update,
 fleet publish or `doctor` that came due meanwhile starts once, and the command
 waits for it to end.
 
-The [console](the-console.md#morzer-itself) runs the same command:
+The [console](the-console.md#settings) runs the same command:
 once a check found a newer morzer, `Update morzer` on its `morzer` place reviews
 `self-update --to <version>`, runs it, and offers to restart the console into
 the new binary.

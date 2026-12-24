@@ -753,7 +753,7 @@ func (m *consoleModel) setupUnder(width, height int) []string {
 			if c.Status != want {
 				continue
 			}
-			mark := map[events.CheckStatus]string{events.CheckFail: p.Fail(p.Symbols.Fail), events.CheckWarn: p.Warn(p.Symbols.Warn), events.CheckOK: p.OK(p.Symbols.OK)}[want]
+			mark := map[events.CheckStatus]string{events.CheckFail: p.Fail(p.Symbols.Fail), events.CheckWarn: p.Warn(p.Symbols.Warn), events.CheckOK: p.Secondary(p.Symbols.OK)}[want]
 			lines = append(lines, ui.Truncate(mark+"  "+p.Text(clean(c.ID))+"  "+p.Secondary(clean(oneLine(c.Message))), width, m.g().more))
 		}
 	}

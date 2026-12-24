@@ -1,27 +1,27 @@
                            │                                                                               │
-  ▬ ▬ morzer               │  Update to 1.3.0                                               started 12:31  │ Update failed                                        failed
+  ▬ ▬ morzer        0.26.0 │  Update to 1.3.0                                               started 12:31  │ Update failed                                        failed
   web-1                    │                                                                               │ at Start services, after <1 s
-                           │  Prepare                                 services stay up                     │ web did not start
-  All installations      1 │  ✓  Check this host                 3 s  ▄▄▄▄▄▄▄▄▄                            │
-                           │  ↺  Stage the release            undone                                       │ the update failed and was put back
-  demo                     │                                                                               │ see morzer logs web
+                           │  Prepare                                 services stay up                     │
+  All installations      1 │  ✓  Check this host                 3 s  ▄▄▄▄▄▄▄▄▄                            │ [› Read log    enter]  [  Copy error      y]
+                           │  ↺  Stage the release            undone                                       │
+  demo                     │                                                                               │ [  Close         esc]
     Overview               │  Switch                                  services down                        │
-    Services             1 │▌ ✗  Start services                  4 s  ▄▄▄▄▄▄▄▄▄▄▄▄                         │ Put back  what 1 step had changed
-    Releases               │                                                                               │ Runs      1.2.0
-    Backups                │  Check                                                                        │ Services  0 of 1 up
-    Activity               │  ·  Wait for health checks  not reached                                       │ Undo      1.1.0 is kept
-    Fleet                  │                                                                               │
+    Services             1 │▌ ✗  Start services                  4 s  ▄▄▄▄▄▄▄▄▄▄▄▄                         │
+    Releases               │                                                                               │ web did not start
+    Backups                │  Check                                                                        │
+    Activity               │  ·  Wait for health checks  not reached                                       │ the update failed and was put back
+    Fleet                  │                                                                               │ see morzer logs web
                            │     1 more has nothing to do                                                  │
-  morzer            0.26.0 │                                                                               │ [› Read log    enter]  [  Copy error      y]
-                           │                                                                               │
-▌ ✗ Update          failed │                                                                               │ [  Close         esc]
-                           │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
+                           │                                                                               │ Put back  what 1 step had changed
+▌ ✗ Update          failed │                                                                               │ Runs      1.2.0
+                           │                                                                               │ Services  0 of 1 up
+                           │                                                                               │ Undo      1.1.0 is kept
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
+                           │                                                                               │
+  Settings                 │                                                                               │
                            │  ↑↓ ← → button   enter press   esc close   ctrl+p commands   ? keys                                                      r refresh   q quit

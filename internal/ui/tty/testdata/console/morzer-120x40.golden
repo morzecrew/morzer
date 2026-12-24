@@ -1,18 +1,18 @@
                            │
-  ▬ ▬ morzer               │  morzer
+  ▬ ▬ morzer      ↑ 0.26.0 │  Settings
   web-1                    │
-                           │› ↑  Version             0.26.0                 0.27.0 is out
-  All installations      2 │  ·  Theme               dark                   needs 256 colours
-    Overview         ✗ ! 2 │  ·  Checks for updates  on                     for beta
+                           │     morzer
+  All installations      2 │› ↑  Version             0.26.0                 0.27.0 is out
+    Overview         ✗ ! 2 │  ·  Automatic checks    on                     for beta
     Services           ✗ 3 │  ·  Runs from           /usr/local/bin/morzer
     Releases             ↑ │
-    Backups              ! │
-    Activity               │
+    Backups              ! │     This console
+    Activity               │  ·  Theme               dark                   needs 256 colours
                            │
   ! alpha                  │
   ✗ beta                   │
                            │
-▌ morzer          ↑ 0.26.0 │
+                           │
                            │
                            │
                            │
@@ -21,20 +21,20 @@
                            │
                            │
                            │────────────────────────────────────────────────────────────────────────────────────────────
-                           │  morzer
+                           │  Version
                            │  0.27.0 is published
+                           │
+                           │  [  Update morzer          u]  [  Check for updates      c]  [  Copy version           y]
+                           │
                            │
                            │  Runs      0.26.0
                            │  Services  keep running
                            │  Then      this console starts again where it is
                            │
                            │
-                           │  [  Update morzer          u]  [  Check for updates      c]  [  Copy version           y]
                            │
                            │
                            │
                            │
-                           │
-                           │
-                           │
+▌ Settings               ↑ │
                            │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

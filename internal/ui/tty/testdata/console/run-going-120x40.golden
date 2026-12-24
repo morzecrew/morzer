@@ -1,5 +1,5 @@
                            │
-  ▬ ▬ morzer               │  Update to 1.3.0                                                            started 12:31
+  ▬ ▬ morzer        0.26.0 │  Update to 1.3.0                                                            started 12:31
   web-1                    │
                            │  Prepare                                 services stay up
   All installations      1 │  ✓  Check this host                 3 s  ▄▄▄▄▄▄▄▄▄
@@ -12,9 +12,9 @@
     Activity               │  ·  Wait for health checks        ~10 s
     Fleet                  │
                            │     1 more has nothing to do
-  morzer            0.26.0 │
                            │
 ▌ ⠼ Update          4 of 5 │
+                           │
                            │
                            │
                            │
@@ -23,6 +23,8 @@
                            │────────────────────────────────────────────────────────────────────────────────────────────
                            │  Updating                                                                            <1 s
                            │  step 4 of 5 · about 14 s left
+                           │
+                           │  [  Read log      l]  [  Copy log      y]
                            │
                            │
                            │  Start services
@@ -34,7 +36,5 @@
                            │  ok (3s)
                            │  [4/5] Start services
                            │  2 more lines
-                           │
-                           │  [  Read log      l]  [  Copy log      y]
-                           │
+  Settings                 │
                            │  ← → column   ↑↓ scroll   enter buttons   J/K scroll the detail   ctrl+p commands   ? keys

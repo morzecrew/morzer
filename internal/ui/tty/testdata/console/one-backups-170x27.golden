@@ -1,18 +1,17 @@
                            │                                                                               │
-  ▬ ▬ morzer               │  Backups                                                                      │ Today 09:31
+  ▬ ▬ morzer        0.26.0 │  Backups                                                                      │ Today 09:31
   web-1                    │                                                                               │ 3 h ago
                            │     Taken               Age             Backup                          Size  │
-  All installations      1 │› ✓  today 09:31         3 h             bkp_2                         12 MiB  │ Size      12 MiB
+  All installations      1 │› ✓  today 09:31         3 h             bkp_2                         12 MiB  │ [  Verify           v]  [  Restore          e]
                            │  ✓  yesterday 09:31     27 h            bkp_1                         11 MiB  │
-  demo                   ✗ │                                                                               │ bkp_2
+  demo                   ✗ │                                                                               │ [  Back up now      b]  [  Copy ID          y]
     Overview               │                                                                               │
     Services           ✗ 2 │                                                                               │
-    Releases               │                                                                               │ [  Verify           v]  [  Restore          e]
+    Releases               │                                                                               │ Size      12 MiB
 ▌   Backups              2 │                                                                               │
-    Activity               │                                                                               │ [  Back up now      b]  [  Copy ID          y]
+    Activity               │                                                                               │ bkp_2
     Fleet                  │                                                                               │
                            │                                                                               │
-  morzer            0.26.0 │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +23,5 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
+  Settings                 │                                                                               │
                            │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit
