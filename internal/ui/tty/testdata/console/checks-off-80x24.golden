@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   Settings                                               ↑ 0.26.0
+
+     morzer
+  ↑  Version             0.26.0                 0.27.0 is out
+› ·  Automatic checks    off
+  ·  Runs from           /usr/local/bin/morzer
+     This console
+  ·  Theme               dark                   needs 256 colours
+  ·  Editor              vim                    from $EDITOR
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Automatic checks   off
+
+  [  Turn on                 ]  [  Check for updates      c]
+
+
+
+  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    q quit

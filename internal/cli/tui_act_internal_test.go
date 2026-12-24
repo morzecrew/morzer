@@ -135,6 +135,11 @@ func TestTheRemovalTheConsoleOffers(t *testing.T) {
 	assert.Equal(t, "morzer --product=demo release prune", got[0].Line)
 	assert.Equal(t, []string{"1.0.0", "0.9.0"}, got[0].Removes)
 	assert.False(t, got[0].Direct, "it is reviewed")
+	var kept []string
+	for _, e := range got[0].Keeps {
+		kept = append(kept, e.Version.String())
+	}
+	assert.Equal(t, []string{"1.2.0", "1.1.0"}, kept)
 	one := removal(releases[:3])
 	assert.Equal(t, "remove 1 old release", one[0].Label)
 	assert.Empty(t, removal(releases[:2]))

@@ -406,9 +406,10 @@ a stray key never throws a review away.
 The console asks GitHub for a newer morzer once, as it opens, and only where an
 installation on the machine has `manager.check` on, as `doctor` does (see
 [upgrading the manager](upgrading-the-manager.md)). `Turn on` reviews `config set
-manager.check=true` for the installation the row's detail names. It only tells you: a
-newer morzer is installed when you ask. With it on nowhere, Version says
-"not checked", and `c`, or `Check for updates` under `morzer` among the commands, asks once.
+manager.check=true` for the installation the row's detail names, and once that has run
+the console asks at once. It only tells you: a newer morzer is installed when you ask.
+With the check on nowhere, Version says "not checked", and `c`, or `Check for updates`
+under `morzer` among the commands, asks once.
 A check that fails at start shows nothing; one you asked for says why. A newer
 morzer marks the version on top of the places, and `Settings`, with `↑`.
 

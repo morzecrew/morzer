@@ -27,11 +27,11 @@
                            │
                            │  Down      nothing
                            │  Images    3 removed too  no other release uses them
+                           │            1 kept  a container uses it
                            │  Undo      none: fetch the release again to go back to it
                            │  Now       worker is exited (0)
                            │
-                           │  Nothing has run yet. The command checks all of this again when it starts.
-                           │  2 more lines
+                           │  3 more lines
                            │
                            │  [› Remove now    enter]  [  Cancel          esc]  [  Show dry run      s]
                            │

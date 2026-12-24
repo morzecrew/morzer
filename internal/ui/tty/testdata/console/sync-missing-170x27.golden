@@ -1,6 +1,6 @@
                            │                                                                               │
   ▬ ▬ morzer        0.26.0 │  Overview                                                                     │ Sync
-  web-1                    │                                                                               │ Two things are missing before it can be on.
+  web-1                    │                                                                               │ It needs a target and an authority before it can be on.
                            │  ✓  Release             1.2.0                                                 │
   All installations      1 │                                                                               │ [  Set target        e]  [  Copy command      y]
                            │     Services                                                                  │

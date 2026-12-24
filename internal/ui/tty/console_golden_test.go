@@ -66,6 +66,7 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 		"config":       func(t *testing.T) *consoleModel { return goldenConfig(t) },
 		"config-text": func(t *testing.T) *consoleModel {
 			m := goldenConfig(t)
+			m.startEditor((&edits{}).editor())
 			m.goRow(int(viewConfig), "routing_rules")
 			return m
 		},
@@ -97,6 +98,17 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 			return goldenSync(t, ops.SyncStatusReport{Target: "s3://acme-fleet/desired", AuthorityKeyID: "A1B2C3D4", Interval: "15m0s"})
 		},
 		"sync-missing": func(t *testing.T) *consoleModel { return goldenSync(t, ops.SyncStatusReport{Interval: "15m0s"}) },
+		"edit-review": func(t *testing.T) *consoleModel {
+			m, opened := (&edits{saves: "# home\nproxy\n*  direct"}).editing(t)
+			land(m, func() tea.Msg { return opened.closed(nil) })
+			return m
+		},
+		"checks-off": func(t *testing.T) *consoleModel {
+			m := goldenEditor(t, "")
+			m.manager.asked = ManagerFound{TurnOn: "alpha"}
+			m.goRow(int(viewMorzer), checksKey)
+			return m
+		},
 		"editor-choice": func(t *testing.T) *consoleModel {
 			m := goldenEditor(t, "")
 			press(m, "e")
@@ -319,11 +331,12 @@ func goldenOld(t *testing.T) *consoleModel {
 	kept[0].Staged, kept[1].Current, kept[2].Previous, kept[4].Old, kept[5].Old = true, true, true, true, true
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"demo": kept}, nil)
 	prune := demoAct("remove 2 old releases", "release", "prune")
+	prune.Keeps = kept[:4]
 	prune.Removes, prune.Does = []string{"0.9.0", "0.8.1"}, "removes the releases past what retention.releases keeps, and the images only they use"
 	m.act = (&fakeAct{actions: []ConsoleAction{backup, prune}, review: ConsoleReview{Passed: true,
 		Plan: "would remove 2 release(s): [0.9.0 0.8.1]\n",
 		Prune: &ops.PruneResult{DryRun: true, Removed: []string{"0.9.0", "0.8.1"}, Retained: 1,
-			Images: ops.ImagesPrune{Removed: []string{"a", "b", "c"}}}}}).act(t)
+			Images: ops.ImagesPrune{Removed: []string{"a", "b", "c"}, Kept: []ops.KeptImage{{Ref: "d", Why: "a container uses it"}}}}}}).act(t)
 	press(m, "3")
 	m.goRow(int(viewReleases), "demo/0.9.0")
 	return m
@@ -371,6 +384,9 @@ func changing(t *testing.T) ConsoleAct {
 		a.Args, a.Does = []string{"config", "set", "--", c.Name + "=" + c.Value}, "records it"
 		if c.Unset {
 			a.Args = []string{"config", "unset", "--", c.Name}
+		}
+		if c.File != "" {
+			a.Args = []string{"config", "set", "--set-file=" + c.Name + "=" + c.File}
 		}
 		a.Line = "morzer --product=demo " + strings.Join(a.Args, " ")
 		if c.Type == domain.ParamPort && !c.Unset && c.Value != "8443" {

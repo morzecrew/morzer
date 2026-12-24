@@ -432,7 +432,7 @@ func (m *consoleModel) reviewColumn(r rect) []string {
 		return append(out, "  "+m.palette.Text("No service is touched."))
 	}
 	if res := a.review.Prune; a.review.Passed && res != nil {
-		return append(out, scrolled(m.pruneLines(*res, a.product), &a.scroll, max(0, r.h-len(out)))...)
+		return append(out, scrolled(m.pruneLines(*res, a.review.Action.Keeps), &a.scroll, max(0, r.h-len(out)))...)
 	}
 	for _, l := range wrapped(strings.Split(strings.TrimRight(clean(a.review.Plan), "\n"), "\n"), r.w-4) {
 		lines = append(lines, "  "+m.palette.Text(l))

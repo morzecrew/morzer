@@ -3,6 +3,7 @@ package tty
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -117,7 +118,14 @@ func TestAnEditorThatChangedNothing(t *testing.T) {
 			assert.NotNil(t, m.key("e"), "it is opened again")
 		})
 	}
-	m, _ := (&edits{}).editing(t)
+	m, opened := (&edits{}).editing(t)
+	root, end := context.WithCancel(t.Context())
+	m.root = root
+	end()
+	m.Update(opened.closed(nil))
+	assert.True(t, m.signalled.Load(), "a console told to end while its editor ran ends")
+
+	m, _ = (&edits{}).editing(t)
 	m.Update(openedMsg{err: errors.New("cannot write rules to edit")})
 	assert.Contains(t, m.outcome, "cannot write rules")
 	assert.NotNil(t, m.key("e"))
@@ -134,6 +142,10 @@ func TestWhereAnEditorIsNotOpened(t *testing.T) {
 	require.Equal(t, "Edit in vi  e", buttonsOf(m)[0])
 	assert.Nil(t, m.key("e"))
 	assert.Contains(t, m.outcome, oneAtATime)
+
+	answer(m, panelConfig, settingsOf(ops.SettingEntry{Name: "sync.authority", Type: domain.ParamText}), nil)
+	m.goRow(int(viewConfig), "sync.authority")
+	assert.Equal(t, []string{"Copy name  y"}, buttonsOf(m), "a parameter alone")
 
 	m = goldenConfig(t)
 	m.act = changing(t)
@@ -162,8 +174,9 @@ func TestTheEditorIsChosenInItsRow(t *testing.T) {
 	}
 	assert.Regexp(t, `Editor +vim +from \$EDITOR`, tableLine(t, m, "Editor"))
 	assert.Equal(t, []string{"Change  e"}, buttonsOf(m))
-	press(m, "e")
-	assert.Equal(t, []string{"nano", "vim, in use", "Other"}, buttonsOf(m))
+	assert.Contains(t, stripped(m.hints()), "enter change it")
+	press(m, "enter")
+	assert.Equal(t, []string{"nano", "vim, in use", "Other"}, buttonsOf(m), "as a value of Config's opens")
 	assert.Equal(t, "nano enter", litOff(m)[0].text)
 	land(m, m.key("enter"))
 	assert.Equal(t, []string{"nano"}, saved)
@@ -175,7 +188,11 @@ func TestTheEditorIsChosenInItsRow(t *testing.T) {
 	assert.Equal(t, []string{"nano, in use", "vim", "Other"}, buttonsOf(m))
 	presses(m, "right", "enter")
 	require.True(t, m.typing(), "Other is typed")
+	assert.Contains(t, rowWords(m), "[nano ]", "over the one in use")
 	assert.Contains(t, rowWords(m), "a command, as code --wait")
+	for range 4 {
+		send(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
+	}
 	send(m, enter)
 	assert.Contains(t, rowWords(m), "✗ type its command first")
 	typed(m, "nanoo")
@@ -195,6 +212,32 @@ func TestTheEditorIsChosenInItsRow(t *testing.T) {
 	land(m, m.key("x"))
 	assert.Equal(t, []string{"nano", "code --wait", ""}, saved)
 	assert.Regexp(t, `Editor +vim +from \$EDITOR`, tableLine(t, m, "Editor"))
+}
+
+// The one $EDITOR names is there to go back to, whichever it is, and with one editor in
+// use the light is on Other.
+func TestTheDefaultEditorIsAlwaysThere(t *testing.T) {
+	m := goldenEditor(t, "nano")
+	m.editor.Default = "/opt/acme/bin/ed -s"
+	press(m, "e")
+	assert.Equal(t, []string{"/opt/acme/bin/ed -s", "nano, in use", "vim", "Other"}, buttonsOf(m))
+	assert.Contains(t, litOff(m)[0].text, "/opt/acme/bin/ed -s")
+	press(m, "enter")
+	assert.Equal(t, "ed", m.editorName())
+	m.editor.kept, m.editor.Default, m.editor.Found = "", "vi", []string{"vi"}
+	press(m, "e")
+	assert.Equal(t, []string{"vi, in use", "Other"}, buttonsOf(m))
+	assert.Equal(t, "Other enter", litOff(m)[0].text)
+}
+
+// What came of keeping a choice is not said over what was done since.
+func TestALateSaveOfTheEditorSaysNothing(t *testing.T) {
+	m := goldenEditor(t, "")
+	m.editor.Save = func(string) error { return nil }
+	save := m.useEditor("nano")
+	m.outcome = "copied nano"
+	m.Update(save())
+	assert.Equal(t, "copied nano", m.outcome)
 }
 
 // Not kept, the choice holds for this session, and what is kept and not used is said.
@@ -300,9 +343,9 @@ func TestSyncIsSwitchedOrSaysWhatIsMissing(t *testing.T) {
 		says    string
 		buttons []string
 	}{
-		{ops.SyncStatusReport{}, "Two things are missing before it can be on. Target ✗ where the documents are", []string{"Set target  e", "Copy command  y"}},
-		{ops.SyncStatusReport{AuthorityKeyID: "A1"}, "One thing is missing before it can be on. Target ✗", []string{"Set target  e"}},
-		{ops.SyncStatusReport{Target: "s3://acme"}, "One thing is missing before it can be on. Target s3://acme Authority ✗", []string{"Copy command  y"}},
+		{ops.SyncStatusReport{}, "It needs a target and an authority before it can be on. Target ✗ where the documents are", []string{"Set target  e", "Copy command  y"}},
+		{ops.SyncStatusReport{AuthorityKeyID: "A1"}, "It needs a target before it can be on. Target ✗", []string{"Set target  e"}},
+		{ops.SyncStatusReport{Target: "s3://acme"}, "It needs an authority before it can be on. Target s3://acme Authority ✗", []string{"Copy command  y"}},
 	} {
 		m = goldenSync(t, tc.r)
 		assert.Contains(t, previewText(m), tc.says)
@@ -339,7 +382,7 @@ func TestOldReleasesAreRemovedByAReview(t *testing.T) {
 	drain(m, m.key("x"))
 	require.Equal(t, sceneReview, m.scene())
 	assert.Regexp(t, `Remove 2 old releases\s+0\.9\.0 and 0\.8\.1`, columnText(m, panePreview))
-	assert.Contains(t, previewText(m), "Down nothing Images 3 removed too no other release uses them Undo none")
+	assert.Contains(t, previewText(m), "Down nothing Images 3 removed too no other release uses them 1 kept a container uses it Undo none")
 	assert.Regexp(t, `(?s)The plan.*Removes.*0\.9\.0 +old.*0\.8\.1 +old.*Keeps.*1\.3\.0 +ready.*1\.2\.0 +runs now.*1\.1\.0 +before it.*1\.0\.0 +retention\.releases keeps 1 more`,
 		columnText(m, paneTable))
 	assert.Equal(t, []string{"Remove now  enter", "Cancel  esc", "Show dry run  s", "Copy command  c"}, buttonsOf(m))
@@ -365,8 +408,10 @@ func TestOldReleasesAreRemovedByAReview(t *testing.T) {
 func TestAPrunesImages(t *testing.T) {
 	m := goldenOld(t)
 	for says, images := range map[string]ops.ImagesPrune{
+		"Images 1 removed too no other release uses them 2 kept a container uses it 1 kept it pins no digest Undo": {Removed: []string{"r"},
+			Kept: []ops.KeptImage{{Ref: "a", Why: "a container uses it"}, {Ref: "b", Why: "it pins no digest"}, {Ref: "c", Why: "a container uses it"}}},
 		"Images none removed: cannot read the manifest of /opt/x": {Skipped: "cannot read the manifest of /opt/x"},
-		"Images none removed a container uses it":                 {Kept: []ops.KeptImage{{Ref: "a", Why: "a container uses it"}}},
+		"Down nothing Images 1 kept a container uses it":          {Kept: []ops.KeptImage{{Ref: "a", Why: "a container uses it"}}},
 		"Down nothing Undo none":                                  {},
 	} {
 		var out string
@@ -382,14 +427,42 @@ func TestAPrunesImages(t *testing.T) {
 	assert.Equal(t, "a, b and c", inWords([]string{"a", "b", "c"}))
 }
 
+// Reviewed from the commands, with Releases never shown, what is kept is there too: it
+// is what was read to offer the removal.
+func TestARemovalSaysWhatItKeepsFromAnywhere(t *testing.T) {
+	m := goldenOld(t)
+	press(m, "1")
+	delete(m.panels, panelKey{"", panelAllReleases})
+	drain(m, m.reviewOf("demo", "remove", argsAre("release", "prune")))
+	require.Equal(t, sceneReview, m.scene())
+	assert.Regexp(t, `(?s)Keeps.*1\.3\.0 +ready.*1\.0\.0 +retention`, columnText(m, paneTable))
+}
+
 // The commands offer it once, after the check.
 func TestTheCommandsOfferTheRemoval(t *testing.T) {
 	m := goldenOld(t)
+	prune := m.act.Offer
+	m.act.Offer = func(ctx context.Context, product string) ([]ConsoleAction, error) {
+		acts, err := prune(ctx, product)
+		return append(acts, demoAct("check for updates", "update", "--check"), demoAct("restart web", "restart", "--", "web")), err
+	}
 	drain(m, m.key("ctrl+p"))
 	var names []string
 	for _, r := range m.paletteShown() {
 		names = append(names, r.name)
 	}
-	assert.Contains(t, names, "Remove 2 old releases")
+	assert.Equal(t, 1, slices.Index(names, "Remove 2 old releases")-slices.Index(names, "Check for updates"), "%v", names)
 	assert.Contains(t, columnText(m, paneTable), "Remove 2 old releases")
+}
+
+// How a change is undone is said of what the value was.
+func TestHowAChangeIsUndone(t *testing.T) {
+	m := goldenConfig(t)
+	m.act = changing(t)
+	for was, says := range map[string]string{"": "Undo unset it", "b": "Undo set it back to b", "a\nb": "Undo edit it again what it was is not kept"} {
+		land(m, m.reviewChange("demo", ConfigChange{Name: "motto", Value: "c", Old: was, Type: domain.ParamString}))
+		require.Equal(t, sceneReview, m.scene())
+		assert.Contains(t, previewText(m), says)
+		press(m, "esc")
+	}
 }

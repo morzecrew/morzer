@@ -93,9 +93,10 @@ type ConsoleAction struct {
 	// Change is the one value a config set or unset is of (spec 0087 row 24),
 	// nil for any other.
 	Change *ConfigChange
-	// Removes are the versions a prune takes, as they were when it was offered (spec
-	// 0087 row 31).
+	// Removes are the versions a prune takes, and Keeps the releases that stay, as they
+	// were when it was offered (spec 0087 row 31).
 	Removes []string
+	Keeps   []ops.ReleaseEntry
 	// SudoReview is a dry run that needs root too: self-update's, where the
 	// console's user cannot write the binary's directory, which its dry run
 	// checks (spec 0085 row 39). sudo -v asks before the review.

@@ -234,10 +234,23 @@ func (m *consoleModel) editorValue() configValue {
 		v.typ = domain.ParamString
 		return v
 	}
-	if v.values = slices.Clone(m.editor.Found); now != "" && !slices.Contains(v.values, now) {
-		v.values = append([]string{now}, v.values...)
+	v.values = slices.Clone(m.editor.Found)
+	for _, one := range []string{m.editor.Default, now} {
+		if one != "" && !slices.Contains(v.values, one) {
+			// The default, or one typed, that is none of those offered.
+			v.values = append([]string{one}, v.values...)
+		}
 	}
 	return v
+}
+
+// onEditor says the Editor's row is the one chosen.
+func (m *consoleModel) onEditor() bool {
+	if m.nav.view != viewMorzer {
+		return false
+	}
+	r, ok := m.currentRow(int(viewMorzer))
+	return ok && r.key == editorKey
 }
 
 // openEditor opens the Editor's row: a button for each there is, or a field where there
@@ -251,12 +264,17 @@ func (m *consoleModel) openEditor() {
 		m.typeEditor()
 		return
 	}
-	e.button = max(0, slices.IndexFunc(v.values, func(s string) bool { return s != v.value }))
+	if e.button = slices.IndexFunc(v.values, func(s string) bool { return s != v.value }); e.button < 0 {
+		e.button = len(v.values) // Other
+	}
 }
 
-// typeEditor turns the open row to a field.
+// typeEditor turns the open row to a field, with the editor there is.
 func (m *consoleModel) typeEditor() {
+	now, _ := m.editorNow()
 	in := textinput.New()
+	in.SetValue(now)
+	in.CursorEnd()
 	in.Focus()
 	m.nav.edit = &editing{key: editorKey, other: true, input: in}
 }

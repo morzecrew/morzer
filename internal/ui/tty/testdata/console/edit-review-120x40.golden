@@ -1,0 +1,40 @@
+                           │
+                           │  The plan
+                           │
+                           │  Prepare                 services stay up
+                           │  ·  record parameters
+                           │
+                           │  Switch                  services down
+                           │  ·  re-create web
+                           │
+                           │     1 more has nothing to do
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Change routing_rules
+                           │  # home ...  2 lines → # home ...  3 lines
+                           │  records it
+                           │
+                           │  Restarts  web
+                           │  Undo      edit it again  what it was is not kept
+                           │  Now       worker is exited (0)
+                           │
+                           │  Nothing has run yet. The command checks all of this again when it starts.
+                           │
+                           │  $ morzer --product=demo config set --set-file=routing_rules=/tmp/edit/routing_rules
+                           │
+                           │  [› Change now    enter]  [  Cancel          esc]  [  Show dry run      s]
+                           │
+                           │  [  Copy command      c]
+                           │
+                           │  ↑↓ ← → button   enter press   esc cancel

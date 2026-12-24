@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Review                                            0.26.0
+
+  Change routing_rules
+  # home ...  2 lines → # home ...  3 lines
+  records it
+
+  Restarts  web
+  Undo      edit it again  what it was is not kept
+  Now       worker is exited (0)
+
+  Prepare
+  Switch            services down
+
+  2 steps run. 1 more has nothing to do.
+
+  Nothing has run yet. The command checks all of this again when it starts.
+
+  2 more lines
+
+  [› Change now    enter]  [  Cancel          esc]  [  Show dry run      s]
+
+  [  Copy command      c]  [  Show plan         p]
+
+  ↑↓ ← → button   enter press   PgDn scroll   esc cancel

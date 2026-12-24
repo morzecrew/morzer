@@ -35,7 +35,7 @@ func editorScopes(t *testing.T) *consoleScopes {
 	manifest, err := os.ReadFile(filepath.Join(bundle, "manifest.yaml"))
 	require.NoError(t, err)
 	require.NoError(t, os.WriteFile(filepath.Join(bundle, "manifest.yaml"),
-		[]byte(strings.NewReplacer("\nparameters:\n", "\nparameters:\n  rules:\n    type: text\n    default: \"\"\n",
+		[]byte(strings.NewReplacer("\nparameters:\n", "\nparameters:\n  rules:\n    type: text\n    default: \"\"\n  notes:\n    type: text\n    default: \"\"\n",
 			`min_manager_version: "0.0.0"`, `min_manager_version: "0.15.0"`).Replace(string(manifest))), 0o600))
 	rel, err := release.Load(bundle)
 	require.NoError(t, err)
@@ -93,6 +93,7 @@ func TestAnEditedValueIsSetFromItsFile(t *testing.T) {
 		"another's file":     {tty.ConfigChange{Name: "rules", Value: now, File: filepath.Join(t.TempDir(), "rules")}, "is not a file the console edits rules in"},
 		"another parameter":  {tty.ConfigChange{Name: "http_port", Value: now, File: f.Path}, "is changed in its row, not in an editor"},
 		"a setting":          {tty.ConfigChange{Name: "update.channel", Value: now, File: f.Path}, "is changed in its row, not in an editor"},
+		"another's text":     {tty.ConfigChange{Name: "notes", Value: now, File: f.Path}, "is not a file the console edits notes in"},
 		"in the argv":        {tty.ConfigChange{Name: "rules", Value: now}, "so it is changed in an editor"},
 		"not what is in it":  {tty.ConfigChange{Name: "rules", Value: "one", File: f.Path}, "the edited file changed since the review"},
 		"a name nobody made": {tty.ConfigChange{Name: "nosuch", Value: now, File: f.Path}, "nosuch"},
@@ -220,4 +221,26 @@ func TestAnEditorAnotherUserCouldHaveWrittenIsNotUsed(t *testing.T) {
 	th, err := loadConsoleTheme(path)
 	require.NoError(t, err)
 	assert.Equal(t, theme.ThemeLight, th, "a theme runs nothing")
+}
+
+// What is there and is not settings is replaced by a choice; what cannot be read is not,
+// since the other choice may be in it.
+func TestAChoiceDoesNotDropWhatItCannotRead(t *testing.T) {
+	path := consoleThemeFile(t.TempDir())
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("theme: [dark\n"), 0o644))
+	require.NoError(t, saveConsoleTheme(path, theme.ThemeLight))
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "theme: light\n", string(data))
+	if os.Geteuid() == 0 {
+		t.Skip("root reads past the mode")
+	}
+	require.NoError(t, saveConsoleSettings(path, func(s *consoleSettings) { s.Editor = "nano" }))
+	require.NoError(t, os.Chmod(path, 0o000))
+	require.ErrorContains(t, saveConsoleTheme(path, theme.ThemeDark), "permission denied")
+	require.NoError(t, os.Chmod(path, 0o644))
+	kept, err := readConsoleSettings(path)
+	require.NoError(t, err)
+	assert.Equal(t, consoleSettings{Theme: "light", Editor: "nano"}, kept)
 }

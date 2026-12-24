@@ -172,11 +172,14 @@ func (m *consoleModel) syncLines(s ops.SyncStatusReport) []string {
 		says = p.Secondary("this machine follows what its authority signs")
 	}
 	target, authority := m.syncMissing()
+	// A narrow terminal has this line alone, so it says what is missing.
 	switch {
 	case target && authority:
-		says = p.Secondary("Two things are missing before it can be on.")
-	case target || authority:
-		says = p.Secondary("One thing is missing before it can be on.")
+		says = p.Secondary("It needs a target and an authority before it can be on.")
+	case target:
+		says = p.Secondary("It needs a target before it can be on.")
+	case authority:
+		says = p.Secondary("It needs an authority before it can be on.")
 	}
 	lines := []string{says, ""}
 	add := func(name, v string) {

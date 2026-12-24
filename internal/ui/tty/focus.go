@@ -666,6 +666,10 @@ func (m *consoleModel) enter() tea.Cmd {
 	if v, ok := m.chosenValue(); ok && m.canChange(v) {
 		return m.openValue(v)
 	}
+	if m.onEditor() {
+		m.openEditor()
+		return nil
+	}
 	m.enterDetail()
 	return nil
 }

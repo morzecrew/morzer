@@ -558,9 +558,12 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 		out[len(out)-1].Does = "fetches and verifies what " + f.Channel + " points at, without installing it"
 	}
 	var old []string
+	var kept []ops.ReleaseEntry
 	for _, r := range retained {
 		if r.Old {
 			old = append(old, r.Version.String())
+		} else {
+			kept = append(kept, r)
 		}
 	}
 	if len(old) > 0 {
@@ -569,7 +572,7 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 			label = fmt.Sprintf("remove %d old releases", len(old))
 		}
 		add(label, "release", "prune")
-		out[len(out)-1].Removes = old
+		out[len(out)-1].Removes, out[len(out)-1].Keeps = old, kept
 		out[len(out)-1].Does = "removes the releases past what retention.releases keeps, and the images only they use"
 	}
 	listed := slices.Clone(backups)

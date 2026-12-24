@@ -7,6 +7,7 @@
 
   Down      nothing
   Images    3 removed too  no other release uses them
+            1 kept  a container uses it
   Undo      none: fetch the release again to go back to it
   Now       worker is exited (0)
 
@@ -19,6 +20,5 @@
   [› Remove now    enter]  [  Cancel          esc]  [  Show dry run      s]
 
   [  Copy command      c]  [  Show plan         p]
-
 
   ↑↓ ← → button   enter press   esc cancel

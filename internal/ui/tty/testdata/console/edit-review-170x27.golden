@@ -1,0 +1,27 @@
+                           │                                                                               │
+                           │  The plan                                                                     │ Change routing_rules
+                           │                                                                               │ # home ...  2 lines → # home ...  3 lines
+                           │  Prepare                 services stay up                                     │ records it
+                           │  ·  record parameters                                                         │
+                           │                                                                               │ Restarts  web
+                           │  Switch                  services down                                        │ Undo      edit it again  what it was is not kept
+                           │  ·  re-create web                                                             │ Now       worker is exited (0)
+                           │                                                                               │
+                           │     1 more has nothing to do                                                  │ Nothing has run yet. The command checks all of this again
+                           │                                                                               │ when it starts.
+                           │                                                                               │
+                           │                                                                               │ $ morzer --product=demo config set --set-
+                           │                                                                               │ file=routing_rules=/tmp/edit/routing_rules
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │ [› Change now    enter]  [  Cancel          esc]
+                           │                                                                               │
+                           │                                                                               │ [  Show dry run      s]  [  Copy command      c]
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │  ↑↓ ← → button   enter press   esc cancel

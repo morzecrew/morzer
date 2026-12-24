@@ -1,0 +1,27 @@
+                           │                                                                               │
+  ▬ ▬ morzer      ↑ 0.26.0 │  Settings                                                                     │ Automatic checks
+  web-1                    │                                                                               │ off
+                           │     morzer                                                                    │
+  All installations      2 │  ↑  Version             0.26.0                 0.27.0 is out                  │ [  Turn on                 ]  [  Check for updates      c]
+    Overview         ✗ ! 2 │› ·  Automatic checks    off                                                   │
+    Services           ✗ 3 │  ·  Runs from           /usr/local/bin/morzer                                 │
+    Releases             ↑ │                                                                               │ Asks GitHub for a newer morzer as this console opens. It
+    Backups              ! │     This console                                                              │ only tells you: installing it stays your click.
+    Activity               │  ·  Theme               dark                   needs 256 colours              │
+                           │  ·  Editor              vim                    from $EDITOR                   │ Sets      manager.check  on alpha
+  ! alpha                  │                                                                               │
+  ✗ beta                   │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+▌ Settings               ↑ │                                                                               │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

@@ -39,16 +39,24 @@ func readConsoleSettings(path string) (consoleSettings, error) {
 		return s, err
 	}
 	if err := yaml.Unmarshal(data, &s); err != nil {
-		return consoleSettings{}, fmt.Errorf("%s is not YAML", path)
+		return consoleSettings{}, notSettingsError(path + " is not YAML")
 	}
 	return s, nil
 }
 
+// notSettingsError is a file that holds no settings, whatever it holds.
+type notSettingsError string
+
+func (e notSettingsError) Error() string { return string(e) }
+
 // saveConsoleSettings changes what is kept at path and leaves the rest of it as it is
-// (spec 0087 row 28), readable by every user's console. What is there and cannot be
-// read as settings is replaced.
+// (spec 0087 row 28), readable by every user's console. What is there and is not
+// settings is replaced; what this user cannot read is left alone.
 func saveConsoleSettings(path string, change func(*consoleSettings)) error {
-	s, _ := readConsoleSettings(path)
+	s, err := readConsoleSettings(path)
+	if other := notSettingsError(""); err != nil && !errors.As(err, &other) {
+		return err
+	}
 	change(&s)
 	data, err := yaml.Marshal(s)
 	if err != nil {

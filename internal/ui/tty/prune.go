@@ -71,17 +71,15 @@ func (m *consoleModel) oldLines(product string) []string {
 	return append(out, m.fact("Old", p.Text(strings.Join(old, ", "))))
 }
 
-// pruneLines are what a prune removes and what it keeps, each with why, as its dry run
-// has them.
-func (m *consoleModel) pruneLines(res ops.PruneResult, product string) []string {
+// pruneLines are what a prune removes, as its dry run has it, and what of the releases
+// read for that review stays, each with why.
+func (m *consoleModel) pruneLines(res ops.PruneResult, kept []ops.ReleaseEntry) []string {
 	p, sym := m.palette, m.palette.Symbols
-	entries, _ := m.installationReleases(product)
-	gone, wide := map[string]bool{}, 0
+	wide := 0
 	for _, v := range res.Removed {
-		gone[v] = true
 		wide = max(wide, ui.Width(clean(v)))
 	}
-	for _, e := range entries {
+	for _, e := range kept {
 		wide = max(wide, ui.Width(clean(e.Version.String())))
 	}
 	line := func(mark, v, why string) string {
@@ -95,16 +93,12 @@ func (m *consoleModel) pruneLines(res ops.PruneResult, product string) []string 
 		out = append(out, "")
 	}
 	out = append(out, "  "+p.Secondary("Keeps"))
-	for _, e := range entries {
-		v := e.Version.String()
-		if gone[v] {
-			continue
-		}
+	for _, e := range kept {
 		_, why := releaseState(e)
 		if !e.Exempt() {
 			why = fmt.Sprintf("retention.releases keeps %d more", res.Retained)
 		}
-		out = append(out, line(p.Secondary(sym.OK), v, why))
+		out = append(out, line(p.Secondary(sym.OK), e.Version.String(), why))
 	}
 	return out
 }
@@ -114,13 +108,27 @@ func (m *consoleModel) pruneLines(res ops.PruneResult, product string) []string 
 func (m *consoleModel) pruneFacts(res ops.PruneResult) []string {
 	p := m.palette
 	out := []string{m.fact("Down", p.Text("nothing"))}
-	switch i := res.Images; {
-	case i.Skipped != "":
-		out = append(out, m.fact("Images", p.Warn("none removed: "+clean(oneLine(i.Skipped)))))
-	case len(i.Removed) > 0:
-		out = append(out, m.fact("Images", p.Text(fmt.Sprintf("%d removed too", len(i.Removed)))+p.Secondary("  no other release uses them")))
-	case len(i.Kept) > 0:
-		out = append(out, m.fact("Images", p.Text("none removed")+p.Secondary("  "+clean(oneLine(i.Kept[0].Why)))))
+	name := "Images"
+	add := func(value string) {
+		out = append(out, m.fact(name, value))
+		name = ""
+	}
+	i := res.Images
+	if i.Skipped != "" {
+		add(p.Warn("none removed: " + clean(oneLine(i.Skipped))))
+	}
+	if n := len(i.Removed); n > 0 {
+		add(p.Text(fmt.Sprintf("%d removed too", n)) + p.Secondary("  no other release uses them"))
+	}
+	var whys []string
+	count := map[string]int{}
+	for _, k := range i.Kept {
+		if count[k.Why]++; count[k.Why] == 1 {
+			whys = append(whys, k.Why)
+		}
+	}
+	for _, why := range whys {
+		add(p.Text(fmt.Sprintf("%d kept", count[why])) + p.Secondary("  "+clean(oneLine(why))))
 	}
 	return append(out, m.fact("Undo", p.Text("none: fetch the release again to go back to it")))
 }
