@@ -227,6 +227,25 @@ func TestAReviewOpensAtOnce(t *testing.T) {
 	assert.Equal(t, "rollback to 1.1.0", m.acting.typed)
 }
 
+// A dry run that needs root reads the same while sudo is asked: its button faint, and
+// nothing of the check a start makes.
+func TestADryRunThatNeedsRootReadsTheSame(t *testing.T) {
+	act := selfAct
+	act.Sudo, act.SudoReview = true, true
+	f := &fakeAct{actions: []ConsoleAction{act}, review: ConsoleReview{Passed: true}}
+	m := managerConsole(t, f, &fakeManager{consent: true, newer: "0.27.0"})
+	m.act.Elevate = func(context.Context) (HandOverCommand, error) { return nil, nil }
+	cmd := m.key("u")
+	for range 2 {
+		require.Equal(t, sceneReview, m.scene())
+		assert.Contains(t, previewText(m), "running its dry run")
+		assert.Equal(t, "Update morzer to 0.27.0", m.buttons()[0].label)
+		assert.True(t, m.buttons()[0].faint)
+		_, cmd = m.Update(cmd())
+	}
+	require.True(t, cmd != nil)
+}
+
 // Row 2: what has no review leaves the screen and the keys, and starts wherever the
 // operator went; a restore's question is asked in the place it was asked for in.
 func TestWhatHasNothingToDrawLeavesTheScreen(t *testing.T) {
@@ -349,8 +368,26 @@ func TestAReleaseNewerThanTheOneDownloadedIsGoneOnTo(t *testing.T) {
 	assert.Regexp(t, `1\.4\.0 is out`, tableLine(t, m, "Release"))
 	assert.Equal(t, "Update to 1.4.0  u", buttonsOf(m)[0])
 	assert.Contains(t, previewText(m), "Ready 1.3.0 Newest 1.4.0 not downloaded")
+	m.goScope("")
+	press(m, "3")
+	machine(m, panelSummaries, map[string]ops.Summary{"demo": {Product: "demo", InstallationID: "inst_demo", Current: release("1.2.0"),
+		Staged: st.StagedRelease}}, nil)
+	clear(m.slots)
+	m.readMachine(panelAllStatus)
+	machine(m, panelAllStatus, map[string]ops.Status{"demo": st}, nil)
+	clear(m.slots)
+	m.readMachine(panelAllReleases)
+	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"demo": {{Version: domain.MustParseVersion("1.3.0"), Staged: true},
+		{Version: domain.MustParseVersion("1.2.0"), Current: true}}}, nil)
+	assert.Equal(t, "Update to 1.4.0  u", buttonsOf(m)[0], "with every installation chosen too")
+
+	m.selectProduct("demo")
+	press(m, "1")
 	st.Following = nil
+	clear(m.slots)
+	m.readPanel(panelStatus)
 	answer(m, panelStatus, st, nil)
+	m.goRow(overviewList, rowRelease)
 	assert.Equal(t, "Update to 1.3.0  u", buttonsOf(m)[0], "with no channel to fetch it from, the one that is here")
 }
 
@@ -371,6 +408,12 @@ func TestAQuietCommandsEnd(t *testing.T) {
 	assert.Regexp(t, `[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]  Backup`, tableLine(t, m, "Backup "), "the row it is of, whichever b was pressed on")
 	assert.Regexp(t, `✓  Release`, tableLine(t, m, "Release"))
 	assert.Contains(t, columnText(m, paneRail), "Backup", "its place is there for its log")
+	m.jumpTo(viewConfig)
+	answer(m, panelConfig, settingsOf(ops.SettingEntry{Name: "update.channel", Type: domain.ParamString, Value: "x"}), nil)
+	m.nav.edit = &editing{key: "update.channel"}
+	require.Equal(t, sceneValue, m.scene())
+	assert.Contains(t, columnText(m, paneTable), "Backing up", "over a value open in its row too")
+	m.nav.edit = nil
 	for _, k := range []string{"2", "4", "1"} {
 		press(m, k)
 		assert.Contains(t, columnText(m, paneTable), "Backing up")
