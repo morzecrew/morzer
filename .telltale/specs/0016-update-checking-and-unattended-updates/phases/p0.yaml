@@ -1,0 +1,24 @@
+# telltale: the log of spec 0016 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 16
+phase: 0
+entries:
+- n: 1
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T21:43:29Z"
+  attempt: 1
+  claim: |-
+    a channel that points at the release that runs, as on every machine installed from a file, was recorded as a refusal: status warned of it until the channel moved, update --stage failed, and so did the first scheduled poll
+  evidence: |-
+    `go test ./test/suite -run TestAChannelThatPointsAtWhatRunsIsNoProblem` before the fix: the channel now points at 1.2.0, which is already installed: validation failed
+  action: decided
+  proposal: |-
+    ASSUMED: a poll that finds the channel at the very release that runs refuses nothing and exits 0: it records the channel's digest on that release, so the next poll fetches nothing, drops a release staged before, and says '<channel> points at <version>, which is installed; nothing to stage'; a refusal 0.29.0 and older recorded for it is no problem of status's
+  options:
+  - |-
+    keep the refusal and leave it out of status: update --stage and the first scheduled poll still fail
+  lean: refuse nothing

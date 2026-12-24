@@ -247,7 +247,7 @@ func GetStatus(ctx context.Context, d *Deps) (Status, error) {
 					"until the channel moves, and `morzer update --to %s` tries again",
 				candidate.Version, candidate.Failed, candidate.Version))
 		}
-	case !candidate.IsZero():
+	case candidate.Refused != "" && !refusedWhatRuns(candidate.Refused):
 		// A refused candidate is a problem rather than a section: the
 		// operator needs to know their channel produced something
 		// unusable, and giving it the same line as a staged release
