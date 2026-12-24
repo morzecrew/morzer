@@ -143,9 +143,7 @@ func TestAConsoleOpenedOnAConfigShowsThatInstallationAlone(t *testing.T) {
 // the last backup as `status` does.
 func TestABackupsPanelWithNoReleaseSaysSo(t *testing.T) {
 	r := withoutARelease(t)
-	console := openConsole(t, r.Root)
-	// The installation's own tabs: until the listing names it, the console
-	// shows every installation, which has no fourth tab.
+	console := openConsole(t, r.Root, "--product", "demo")
 	console.waitFor(t, "Backups")
 	console.press(t, "4")
 	console.waitFor(t, "could not read: no release is installed")
@@ -172,6 +170,8 @@ func TestAStateThatWouldNotLoadIsWiredAgainWhenItDoes(t *testing.T) {
 	require.NoError(t, os.Rename(file, file+".away"))
 
 	console := openConsole(t, r.Root)
+	console.waitFor(t, "demo")
+	console.press(t, ":demo\r")
 	console.waitFor(t, "can't read")
 	require.NoError(t, os.Rename(file+".away", file))
 	console.press(t, "/Backup")
