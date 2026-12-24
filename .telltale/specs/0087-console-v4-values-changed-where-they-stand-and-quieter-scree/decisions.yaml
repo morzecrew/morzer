@@ -13,11 +13,19 @@ decisions:
 - id: 2
   grade: ASSUMED
   text: |-
-    the place 'morzer' is called 'Settings', in the places, its title and the commands; it stands on the last row of the places' column. ':settings' goes there, and ':morzer' still does.
+    the place 'morzer' is called 'Settings', in the places, its title and the commands. It stands on the last row but one of the places' column; the last is empty, level with the keys, and where the places are over the screen has the keys. A mark ↑ or ↻ is at its right too, where the update is. ':settings' goes there, and ':morzer' still does.
   paths:
   - internal/ui/tty/rail.go
   - internal/ui/tty/manager.go
   - internal/ui/tty/jump.go
+  history:
+  - at: "2026-12-24T12:10:48Z"
+    field: text
+    was: |-
+      the place 'morzer' is called 'Settings', in the places, its title and the commands; it stands on the last row of the places' column. ':settings' goes there, and ':morzer' still does.
+    why: |-
+      the owner, 2026-12-24: as on the approved board; on the last row it reads as one line with the keys
+    from: p1#3
 - id: 3
   grade: ASSUMED
   text: |-
@@ -27,25 +35,48 @@ decisions:
 - id: 4
   grade: ASSUMED
   text: |-
-    a mark that says a thing is well, ✓ on a row or an installation and ● on a service that runs, is drawn in the secondary role, and so is that row's value; ↑ and a spinner stay accent, ! warning, ✗ and a service that is down failure. The end of a run and an outcome said above a list keep the OK colour.
+    a mark that says a thing is well, ✓ on a row or an installation and ● on a service that runs, is drawn in the secondary role, and so is that row's value and the value of a row marked '·' or '?'; ↑ and a spinner stay accent, ! warning, ✗ failure. ✗ is a service that failed; one that is down because its installation was stopped, or that ran once and ended, is '○' in the secondary role. A step that is done, in a run and in Activity, has a quiet ✓. The end of a run and an outcome said above a list keep the OK colour.
   paths:
   - internal/ui/tty/table.go
   - internal/ui/tty/overview.go
   - internal/ui/tty/rail.go
+  history:
+  - at: "2026-12-24T12:10:48Z"
+    field: text
+    was: |-
+      a mark that says a thing is well, ✓ on a row or an installation and ● on a service that runs, is drawn in the secondary role, and so is that row's value; ↑ and a spinner stay accent, ! warning, ✗ and a service that is down failure. The end of a run and an outcome said above a list keep the OK colour.
+    why: |-
+      the owner, 2026-12-24: what is idle is as quiet as what is well, and a failure is only what failed
+    from: p1#8
 - id: 5
   grade: ASSUMED
   text: |-
-    an installation's Overview names its groups: 'Needs you' over held operations, a stop, problems and unset secrets where there are any, then the release with no name, 'Services', 'Checks' and 'Upkeep' (Backup, Config, Doctor, Channel, Installation). A name is in the secondary role at the names' cell, the arrows pass over it, and it takes the place of the blank row between groups where the terminal is shorter than 24 rows.
+    an installation's Overview names its groups: 'Needs you' over held operations, a stop, problems and unset secrets where there are any, then the release with no name, 'Services', 'Checks' and 'Upkeep' (Backup, Config, Doctor, Channel, Installation). A name is in the secondary role at the names' cell, the arrows pass over it, and it takes the place of the blank row between groups where the terminal is shorter than 24 rows or narrower than 110 columns.
   paths:
   - internal/ui/tty/overview.go
   - internal/ui/tty/table.go
+  history:
+  - at: "2026-12-24T12:10:48Z"
+    field: text
+    was: |-
+      an installation's Overview names its groups: 'Needs you' over held operations, a stop, problems and unset secrets where there are any, then the release with no name, 'Services', 'Checks' and 'Upkeep' (Backup, Config, Doctor, Channel, Installation). A name is in the secondary role at the names' cell, the arrows pass over it, and it takes the place of the blank row between groups where the terminal is shorter than 24 rows.
+    why: "the owner, 2026-12-24: a small terminal needs the rows for its list"
+    from: p1#5
 - id: 6
   grade: ASSUMED
   text: |-
-    a detail is its title, one line of its state or a blank one, a blank row, the buttons, a blank row, then its facts and text, which scroll under the buttons. The buttons then start on the same row for every row of a place. The 7-row strip under the list keeps its title with the first fact beside it, then the buttons. Supersedes the order of spec 0086 row 9.
+    a detail is its title, one line of its state or a blank one, a blank row, the buttons, two blank rows, then its facts and text, which scroll under the buttons. A detail of fewer than 12 rows has one blank row under its buttons and none between its state and them. What a command does, among the commands, has no state: its text starts under its title. The buttons then start on the same row for every row of a place. The 7-row strip under the list keeps its title with the first fact beside it, then the buttons. Supersedes the order of spec 0086 row 9.
   paths:
   - internal/ui/tty/columns.go
   - internal/ui/tty/detail.go
+  history:
+  - at: "2026-12-24T12:10:48Z"
+    field: text
+    was: |-
+      a detail is its title, one line of its state or a blank one, a blank row, the buttons, a blank row, then its facts and text, which scroll under the buttons. The buttons then start on the same row for every row of a place. The 7-row strip under the list keeps its title with the first fact beside it, then the buttons. Supersedes the order of spec 0086 row 9.
+    why: |-
+      the owner, 2026-12-24: with one blank row the buttons and the facts read as one block
+    from: p1#6
 - id: 7
   grade: ASSUMED
   text: |-
@@ -213,3 +244,28 @@ decisions:
     a setting says to the console whether it is set here, whether it takes on or off or one of a fixed set, and whether it decides whom to trust, by fields of ops.SettingEntry that no JSON output has.
   paths:
   - internal/lifecycle/ops/settings.go
+- id: 33
+  grade: ASSUMED
+  text: |-
+    the first button of a row marked ↑, ! or ✗ that runs a command has its label in the accent, bold, on the button ground, while it is not lit; on 16 colours it is bold alone. A row whose buttons run nothing, as a warning of doctor's, colours none.
+  from: p1#2
+- id: 34
+  grade: ASSUMED
+  text: |-
+    until its questions open in their rows (row 22) the setup keeps its buttons under its field and what it asks.
+  from: p1#4
+- id: 35
+  grade: ASSUMED
+  text: |-
+    the state of the Release row is '<v> is ready to install' or '<v> is out, not downloaded yet', in the accent, that of a problem is the problem and that of a status not read is why, each cut to its line and whole under the buttons where it does not fit.
+  from: p1#7
+- id: 36
+  grade: ASSUMED
+  text: |-
+    with no service there is no name over the row that says so, 'Services  none running'.
+  from: p1#9
+- id: 37
+  grade: ASSUMED
+  text: |-
+    the light theme's button ground is #E7E7F2, on which the accent is 4.5:1 or more.
+  from: p1#10

@@ -3,7 +3,8 @@
 - **Status:** 🚧 In progress. Proposed 2026-12-24, after the author used the 0.29.0
   console. The left column (option A of two), the Config screen, typing in the row
   (option A of two) and the reading pass were chosen and approved on the design
-  canvas the same day. No phase is built yet.
+  canvas the same day. P1 (quieter screens, rows 1 to 8) is built in #918. P2 (the
+  commands and the keys) is next.
 - **Scope:** Makes an installation's configuration readable and changeable in the
   console, and makes every screen quieter to read. Config becomes a place; a value
   is changed in the row it stands in; `morzer` becomes `Settings`; the commands are
