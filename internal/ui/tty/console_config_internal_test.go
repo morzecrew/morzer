@@ -146,7 +146,7 @@ func TestAValuesDetail(t *testing.T) {
 	assert.Equal(t, "The port the web server answers on Now 8080 set here Default 80 Takes a port, 1 to 65535 Restarts web when it changes", on("http_port"))
 	assert.Contains(t, on("exit_country"), "Takes one of de, nl, se")
 	assert.Equal(t, "What the first page says Now — not set Takes text Restarts nothing: a change waits for the next `morzer apply`", on("motto"), "no default is known")
-	assert.Contains(t, on("backup.scheduled"), "Now on default Default on Takes on or off")
+	assert.Contains(t, on("backup.scheduled"), "Now on default Default on Takes on or off true or false in a shell")
 	assert.Equal(t, "How many of the newest backups retention keeps Now 10 set here Takes a whole number", on("retention.backups"),
 		"unset it follows the release, which is no default to say")
 	assert.Equal(t, "Now — default Takes a whole number", on("retention.operations"))
@@ -380,6 +380,29 @@ func TestTheNamesInConfigAreReadForTheCommands(t *testing.T) {
 	m := overviewWith(t, &fakeAct{}, demoStatus())
 	drain(m, m.key("ctrl+p"))
 	assert.True(t, m.observation(panelKey{"demo", panelConfig}).pending)
+
+	// With all four places taken it waits for one, while the commands are open.
+	m = overviewWith(t, &fakeAct{}, demoStatus())
+	taken(m)
+	drain(m, m.key("ctrl+p"))
+	names := m.observation(panelKey{"demo", panelConfig})
+	require.False(t, names.pending)
+	m.readVisible(false)
+	assert.False(t, names.pending)
+	clear(m.slots)
+	m.readVisible(false)
+	assert.True(t, names.pending)
+	answer(m, panelConfig, ConsoleConfig{}, nil)
+	names.tried = time.Time{}
+	m.readVisible(false)
+	assert.False(t, names.pending, "once")
+}
+
+// taken is every place for a read taken.
+func taken(m *consoleModel) {
+	for i := range consoleMaxRead {
+		m.slots[-1-i] = true
+	}
 }
 
 // Row 19: Sync is a row of its own, marked where the last fetch found something wrong.
@@ -450,4 +473,17 @@ func TestAReplacedInstallationIsComparedAgain(t *testing.T) {
 	answer(m, panelStatus, st, nil)
 	assert.True(t, m.observation(panelKey{"demo", panelDrift}).pending)
 	assert.Nil(t, m.observation(panelKey{"demo", panelDrift}).value)
+
+	// With no place for it then, it is compared once there is one.
+	m = configConsole(t, ConsoleConfig{})
+	answer(m, panelDrift, ops.ConfigDiffReport{Targets: 1, ServicesCompared: true}, nil)
+	clear(m.slots)
+	m.readPanel(panelStatus)
+	taken(m)
+	answer(m, panelStatus, st, nil)
+	require.False(t, m.observation(panelKey{"demo", panelDrift}).pending)
+	clear(m.slots)
+	m.readVisible(false)
+	assert.True(t, m.observation(panelKey{"demo", panelDrift}).pending)
+	assert.NoError(t, m.observation(panelKey{"demo", panelDrift}).err)
 }
