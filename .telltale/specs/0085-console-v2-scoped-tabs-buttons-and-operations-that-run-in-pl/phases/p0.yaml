@@ -401,3 +401,25 @@ entries:
   evidence: |-
     `go test ./internal/cli ./internal/ui/tty -run "TestAConfigChangeIsMadeOfWhatIsDeclared|TestWhatDecidesTrustIsOnlyCopied|TestTheSetupFormAsksForNoSecret"` ok, ok
   action: decided
+- n: 40
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T21:23:21Z"
+  attempt: 1
+  claim: |-
+    phase 5 of spec 0087 gives the terminal to the operator's editor on a temporary copy of one parameter's value and adds release prune to the commands: what the editor saved is set only by a reviewed config set --set-file of that file, and a prune runs only as its own dry run was reviewed; the console writes no installation state itself
+  evidence: |-
+    `go test ./test/clitest -run TestTheConsoleEditsAndPrunesInPlace` 1 passed: nothing set before the review, set and pruned after it
+  action: decided
+- n: 41
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T21:23:21Z"
+  attempt: 1
+  claim: |-
+    phase 5 of spec 0087 types an editor's command and a sync target, and no password, secret or trust decision: Sync's missing authority is a command to copy, and the CLI refuses to make a change of sync.authority or release.require_signature, from a file too
+  evidence: |-
+    `go test ./internal/ui/tty -run "TestSyncIsSwitchedOrSaysWhatIsMissing|TestWhatDecidesTrustIsOnlyCopied"` 2 passed
+  action: decided
