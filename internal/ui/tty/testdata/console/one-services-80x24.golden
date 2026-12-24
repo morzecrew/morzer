@@ -17,8 +17,8 @@
 ────────────────────────────────────────────────────────────────────────────────
   web   running, healthy
 
-  [  Restart web       R]  [  Read its log      l]
+  [  Restart       R]  [  Read log      l]
 
 
 
-  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    q quit

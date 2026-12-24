@@ -2,10 +2,12 @@
   ▬ ▬ morzer               │  Services                                                                     │ web
   web-1                    │                                                                               │ running, healthy
                            │     Name                State             Status                              │
-  demo                   ✗ │› ●  web                 running, healthy                                      │ Container app-web-1
-    Overview               │  ✗  worker              exited (0)                                            │
+  All installations      1 │› ●  web                 running, healthy                                      │ Container app-web-1
+                           │  ✗  worker              exited (0)                                            │
+  demo                   ✗ │                                                                               │
+    Overview               │                                                                               │ [  Restart       R]  [  Read log      l]
 ▌   Services           ✗ 2 │                                                                               │
-    Releases               │                                                                               │ [  Restart web       R]  [  Read its log      l]
+    Releases               │                                                                               │
     Backups              2 │                                                                               │
     Activity               │                                                                               │
     Fleet                  │                                                                               │
@@ -22,6 +24,4 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

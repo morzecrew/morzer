@@ -117,7 +117,7 @@ func TestMorzersPlaceSaysWhatItChecksAndWhereItRuns(t *testing.T) {
 			} else {
 				assert.Contains(t, previewText(m), "morzer --product=alpha config set manager.check=true")
 			}
-			assert.Equal(t, []string{"Check for a newer one  c"}, buttonsOf(m))
+			assert.Equal(t, []string{"Check for updates  c"}, buttonsOf(m))
 			if name == "not read" {
 				m.goRow(int(viewMorzer), managerKey)
 				assert.Contains(t, previewText(m), "not checked: manager.check was not read for alpha", "which is not that it is off")
@@ -135,7 +135,7 @@ func TestMorzersPlaceSaysWhatItChecksAndWhereItRuns(t *testing.T) {
 	assert.Empty(t, row(m, pathKey), "not told, not shown")
 	m.path = "/usr/local/bin/morzer"
 	assert.Equal(t, "Runs from /usr/local/bin/morzer", row(m, pathKey))
-	assert.Equal(t, []string{"Copy the path  y"}, buttonsOf(m))
+	assert.Equal(t, []string{"Copy path  y"}, buttonsOf(m))
 	assert.Contains(t, fmt.Sprint(m.key("y")()), "/usr/local/bin/morzer")
 
 	m = newTestConsole(t, 170, 27, nil)
@@ -181,7 +181,7 @@ func TestMorzerIsCheckedAtStartOnlyWithConsent(t *testing.T) {
 		assert.Contains(t, managerNote(t, m), "not checked", "not asked is not up to date")
 		assert.Contains(t, previewText(m), "not checked: no installation here has manager.check on")
 		assert.NotContains(t, morzerPlace(m), "↑", "nothing was asked")
-		assert.Contains(t, buttonsOf(m), "Check for a newer one  c")
+		assert.Contains(t, buttonsOf(m), "Check for updates  c")
 
 		check(t, m, m.key("c"))
 		assert.Equal(t, []bool{false, true}, c.asked, "c asks, the asking being the consent")
@@ -224,7 +224,7 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		t.Helper()
 		f := &fakeAct{actions: []ConsoleAction{selfAct}, review: ConsoleReview{Plan: "would replace", Passed: true}}
 		m := managerConsole(t, f, &fakeManager{consent: true, newer: "0.27.0"})
-		assert.Equal(t, []string{"Update morzer  u", "Check for a newer one  c", "Copy the version  y"}, buttonsOf(m))
+		assert.Equal(t, []string{"Update morzer  u", "Check for updates  c", "Copy version  y"}, buttonsOf(m))
 
 		drain(m, m.key("u"))
 		require.Len(t, f.reviewed, 1)
@@ -246,7 +246,7 @@ func TestUpdatingMorzerEndsOnARestart(t *testing.T) {
 		assert.Contains(t, out, "Installed 0.27.0")
 		assert.Contains(t, out, "this console runs 0.26.0")
 		assert.Equal(t, "↻ Restart into 0.27.0 enter", litOff(m)[0].text)
-		assert.Equal(t, []string{"↻ Restart into 0.27.0", "Later  esc", "Read the log  l", "Copy the log  y"}, buttonsOf(m), "morzer keeps no release to roll back to")
+		assert.Equal(t, []string{"↻ Restart into 0.27.0", "Later  esc", "Read log  l", "Copy log  y"}, buttonsOf(m), "morzer keeps no release to roll back to")
 		m.selected = "alpha"
 		assert.Nil(t, m.readHeld(), "morzer's run has no installation to read again")
 		m.selected = ""
@@ -408,13 +408,13 @@ func TestARestartedConsoleOpensWhereItWas(t *testing.T) {
 		{"/rel", "demo", "", viewReleases},
 		{"demo/morzer", "", "demo", viewMorzer},
 		{"demo/bak", "", "demo", viewBackups},
-		{"nonsense", "", "demo", viewOverview},
+		{"nonsense", "", "", viewOverview},
 	} {
 		t.Run(tc.at+" "+tc.selectArg, func(t *testing.T) {
 			m := newConsoleModel(context.Background(), ConsoleOptions{Reads: fakeReads(), Resume: tc.at, Select: tc.selectArg})
 			t.Cleanup(m.cancel)
 			m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-			listed(m, entries("demo"), nil)
+			inventoried(m, entries("demo"), nil)
 			assert.Equal(t, tc.product, m.selected)
 			assert.Equal(t, tc.view, m.nav.view)
 		})

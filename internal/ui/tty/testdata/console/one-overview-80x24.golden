@@ -17,8 +17,8 @@
 ────────────────────────────────────────────────────────────────────────────────
   worker   exited (0)
 
-  [  Restart worker      R]  [  Read its log        l]
+  [  Restart       R]  [  Read log      l]
 
 
 
-  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    q quit

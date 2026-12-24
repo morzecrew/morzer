@@ -2,7 +2,9 @@
   ▬ ▬ morzer               │  Activity   [All]  Running   Updates   Backups   Failed
   web-1                    │
                            │› ✓  backup                                                                    today 09:31
-  demo                   ✗ │  ✓  update              1.1.0 → 1.2.0                                     yesterday 10:31
+  All installations      1 │  ✓  update              1.1.0 → 1.2.0                                     yesterday 10:31
+                           │
+  demo                   ✗ │
     Overview               │
     Services           ✗ 2 │
     Releases               │
@@ -18,8 +20,6 @@
                            │
                            │
                            │
-                           │
-                           │
                            │────────────────────────────────────────────────────────────────────────────────────────────
                            │  Backup                                                                         succeeded
                            │  today 09:31
@@ -28,7 +28,7 @@
                            │  op_2
                            │
                            │
-                           │  [  Copy its id      y]
+                           │  [  Copy ID      y]
                            │
                            │
                            │
@@ -37,4 +37,4 @@
                            │
                            │
                            │
-                           │  ← → column   ↑↓ row   enter buttons   [ ] filter   / find   ctrl+p commands   ? keys
+                           │  ← → column  ↑↓ row  enter buttons  [ ] filter  / find  ctrl+p commands  ? keys    q quit

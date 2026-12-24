@@ -2,8 +2,10 @@
   ▬ ▬ morzer               │  Backups
   web-1                    │
                            │     Taken               Age             Backup                                       Size
-  demo                   ✗ │› ✓  today 09:31         3 h             bkp_2                                      12 MiB
-    Overview               │  ✓  yesterday 09:31     27 h            bkp_1                                      11 MiB
+  All installations      1 │› ✓  today 09:31         3 h             bkp_2                                      12 MiB
+                           │  ✓  yesterday 09:31     27 h            bkp_1                                      11 MiB
+  demo                   ✗ │
+    Overview               │
     Services           ✗ 2 │
     Releases               │
 ▌   Backups              2 │
@@ -11,8 +13,6 @@
     Fleet                  │
                            │
   morzer            0.26.0 │
-                           │
-                           │
                            │
                            │
                            │
@@ -29,12 +29,12 @@
                            │  bkp_2
                            │
                            │
-                           │  [  Verify it        v]  [  Restore it       e]  [  Back up now      b]
+                           │  [  Verify           v]  [  Restore          e]  [  Back up now      b]
                            │
-                           │  [  Copy its id      y]
-                           │
-                           │
+                           │  [  Copy ID          y]
                            │
                            │
                            │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │
+                           │
+                           │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

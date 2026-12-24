@@ -582,8 +582,8 @@ func (m *consoleModel) closeRun() tea.Cmd {
 // presses once the arrows are there. No button stops a run.
 func (m *consoleModel) runButtons() []button {
 	r := m.run
-	read := button{label: "Read the log", key: "l", press: func() tea.Cmd { return m.openLog(logView{kind: logRun, run: r}) }}
-	copyLog := button{label: "Copy the log", key: "y", press: m.copyLog}
+	read := button{label: "Read log", key: "l", press: func() tea.Cmd { return m.openLog(logView{kind: logRun, run: r}) }}
+	copyLog := button{label: "Copy log", key: "y", press: m.copyLog}
 	closer := button{label: "Close", key: "esc", press: m.closeRun}
 	switch {
 	case !r.ended:
@@ -597,7 +597,7 @@ func (m *consoleModel) runButtons() []button {
 		}
 		return append(out, read, copyLog)
 	}
-	return []button{read, {label: "Copy the error", key: "y", press: func() tea.Cmd { return m.copyAs("copied the error", m.runError()) }}, closer}
+	return []button{read, {label: "Copy error", key: "y", press: func() tea.Cmd { return m.copyAs("copied the error", m.runError()) }}, closer}
 }
 
 func (m *consoleModel) copyLog() tea.Cmd {

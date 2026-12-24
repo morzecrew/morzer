@@ -29,12 +29,12 @@
                            │  Then      this console starts again where it is
                            │
                            │
-                           │  [  Update morzer              u]  [  Check for a newer one      c]
-                           │
-                           │  [  Copy the version           y]
+                           │  [  Update morzer          u]  [  Check for updates      c]  [  Copy version           y]
                            │
                            │
                            │
                            │
                            │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │
+                           │
+                           │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

@@ -171,7 +171,7 @@ func TestAButtonIsPressedByItsKeyOrAClick(t *testing.T) {
 	press(m, "esc")
 	press(m, "j")
 	require.Equal(t, prefixService+"web", m.overviewRow())
-	assert.Equal(t, []string{"Restart web  R", "Read its log  l"}, buttonsOf(m))
+	assert.Equal(t, []string{"Restart  R", "Read log  l"}, buttonsOf(m))
 	drain(m, m.key("u"))
 	require.Len(t, f.reviewed, 3)
 	assert.Equal(t, update.Args, f.reviewed[2].Args, "u updates from any row")
@@ -850,7 +850,7 @@ func TestEnterOnAnEmptyListPressesItsButton(t *testing.T) {
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.0.0")}, nil)
 	m.key("6")
 	require.Empty(t, m.listRows(m.listID()))
-	assert.Contains(t, shown(m), "[› Read the rows  enter]")
+	assert.Contains(t, shown(m), "[› Read rows  enter]")
 	assert.Contains(t, m.hints(), "enter press")
 	m.key("enter")
 	assert.True(t, m.peek(panelKey{"demo", panelFleet}).pending, "it read the rows")
@@ -862,10 +862,10 @@ func TestEnterOnAnEmptyListPressesItsButton(t *testing.T) {
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.0.0")}, nil)
 	m.key("6")
-	assert.NotContains(t, shown(m), "Read the rows")
+	assert.NotContains(t, shown(m), "Read rows")
 	m.key("enter")
 	assert.True(t, m.peek(panelKey{"demo", panelFleet}).tried.IsZero(), "nothing off the screen is pressed")
-	assert.Contains(t, shown(m), "[› Read the rows  enter]")
+	assert.Contains(t, shown(m), "[› Read rows  enter]")
 }
 
 // A row asked for by name is shown, though the list's filter leaves it out.
@@ -924,7 +924,7 @@ func TestEveryButtonTheLightReachesIsDrawn(t *testing.T) {
 				on := litOff(m)
 				require.Len(t, on, 1, "%v: %s is not drawn:\n%s", size, b.label, shown(m))
 				assert.True(t, strings.HasSuffix(on[0].text, " enter"), "%v: %q lost its key", size, on[0].text)
-				assert.Contains(t, on[0].text, clean(b.label)[:11])
+				assert.Contains(t, on[0].text, clean(b.label)[:min(11, len(b.label))])
 			}
 			assertFits(t, m)
 		}
@@ -948,14 +948,15 @@ func TestTheButtonsFollowTheLightWhereTheyDoNotFit(t *testing.T) {
 	for range bs {
 		on := litOff(m)
 		require.Len(t, on, 1, shown(m))
-		assert.Contains(t, on[0].text, clean(bs[m.buttonAt()].label)[:7])
+		label := clean(bs[m.buttonAt()].label)
+		assert.Contains(t, on[0].text, label[:min(7, len(label))])
 		m.key("right")
 	}
 
 	// The first scrolled off, a click lights the button it pressed.
 	d := m.drawDetail(m.layout().detail)
 	require.NotEqual(t, clean(bs[0].label), clean(strings.TrimSpace(d.buttons[0].label)))
-	for i, s := range d.spans[:len(d.spans)-1] { // the last, Open it, leaves the row
+	for i, s := range d.spans[:len(d.spans)-1] { // the last, Open, leaves the row
 		m.nav.button = len(bs) - 1
 		m.click(tea.Mouse{X: s[1] + 1, Y: s[0], Button: tea.MouseLeft})
 		m.closeAct()

@@ -2,19 +2,19 @@
   ▬ ▬ morzer               │  Update to 1.3.0                                                            started 12:31
   web-1                    │
                            │  Prepare                                 services stay up
-  demo                     │  ✓  Check this host                 3 s  ▄▄▄▄▄▄▄▄▄
-    Overview               │  ✓  Stage the release               3 s  ▄▄▄▄▄▄▄▄▄
-    Services             1 │
-    Releases               │  Switch                                  services down
-    Backups                │› ⠼  Start services          <1 s of 4 s
-    Activity               │
-    Fleet                  │  Check
-                           │  ·  Wait for health checks        ~10 s
-  morzer            0.26.0 │
+  All installations      1 │  ✓  Check this host                 3 s  ▄▄▄▄▄▄▄▄▄
+                           │  ✓  Stage the release               3 s  ▄▄▄▄▄▄▄▄▄
+  demo                     │
+    Overview               │  Switch                                  services down
+    Services             1 │› ⠼  Start services          <1 s of 4 s
+    Releases               │
+    Backups                │  Check
+    Activity               │  ·  Wait for health checks        ~10 s
+    Fleet                  │
                            │     1 more has nothing to do
+  morzer            0.26.0 │
+                           │
 ▌ ⠼ Update          4 of 5 │
-                           │
-                           │
                            │
                            │
                            │
@@ -35,6 +35,6 @@
                            │  [4/5] Start services
                            │  2 more lines
                            │
-                           │  [  Read the log      l]  [  Copy the log      y]
+                           │  [  Read log      l]  [  Copy log      y]
                            │
                            │  ← → column   ↑↓ scroll   enter buttons   J/K scroll the detail   ctrl+p commands   ? keys

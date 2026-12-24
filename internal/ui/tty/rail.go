@@ -22,9 +22,6 @@ type place struct {
 	view    viewKind
 }
 
-// severalScopes says there is more to choose from than one installation.
-func (m *consoleModel) severalScopes() bool { return len(m.entries) != 1 || m.selected == "" }
-
 // products are the installations the places list: the inventory's, and the
 // one chosen where the inventory has not answered yet.
 func (m *consoleModel) products() []string {
@@ -51,7 +48,7 @@ func (m *consoleModel) places() []place {
 			out = append(out, place{product: product, view: v})
 		}
 	}
-	if m.severalScopes() && !m.noInstallation() {
+	if !m.noInstallation() {
 		scope("")
 	}
 	for _, product := range m.products() {
@@ -124,10 +121,7 @@ func (m *consoleModel) goScope(product string) tea.Cmd {
 // where the new scope has it, and is the Overview where it has not.
 func (m *consoleModel) choose(product string) tea.Cmd {
 	if product == m.selected {
-		// The row chosen clicked again: what is open stays, and the
-		// choice is the operator's, so a later inventory of one
-		// installation does not take it back.
-		m.chosen = true
+		// The row chosen clicked again: what is open stays.
 		return nil
 	}
 	n := &m.nav
@@ -227,7 +221,7 @@ func (m *consoleModel) placeLines(height int) ([]string, []int) {
 			i++
 		}
 	}
-	if m.severalScopes() && !m.noInstallation() {
+	if !m.noInstallation() {
 		scope("", "All installations", p.Secondary(fmt.Sprint(len(m.entries))))
 		add(noPlace, "", "")
 	}
@@ -242,7 +236,7 @@ func (m *consoleModel) placeLines(height int) ([]string, []int) {
 		add(noPlace, "", "")
 	}
 	if m.canSetUp() {
-		add(i, "  "+p.Secondary(m.setupTitle()), "")
+		add(i, "  "+p.Accent("+")+" "+p.Text(m.setupTitle()), "")
 		i++
 	}
 	add(i, "  "+p.Secondary("morzer"), m.managerMark())

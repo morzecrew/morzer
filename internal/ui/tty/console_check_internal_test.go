@@ -169,8 +169,8 @@ func demoBackups(t *testing.T, f *fakeAct) *consoleModel {
 func TestARestoreAsksForTheInstallationIdFirst(t *testing.T) {
 	f := &fakeAct{actions: []ConsoleAction{backup, verifyAct, restoreAct}, review: ConsoleReview{Plan: "would restore", Passed: true}}
 	m := demoBackups(t, f)
-	assert.Contains(t, buttonsOf(m), "Restore it  e")
-	assert.Contains(t, buttonsOf(m), "Verify it  v")
+	assert.Contains(t, buttonsOf(m), "Restore  e")
+	assert.Contains(t, buttonsOf(m), "Verify  v")
 
 	drain(m, m.key("e"))
 	require.NotNil(t, m.acting)
@@ -189,7 +189,7 @@ func TestARestoreAsksForTheInstallationIdFirst(t *testing.T) {
 	}
 	require.NotNil(t, m.acting, "q is a letter here, not quit")
 	assert.Equal(t, "q c", m.acting.field)
-	assert.Equal(t, "Review it enter", litOff(m)[0].text)
+	assert.Equal(t, "Review enter", litOff(m)[0].text)
 	assert.Contains(t, previewText(m), "[q c▏", "what is typed")
 	press(m, "esc")
 	assert.Nil(t, m.acting, "esc cancels")
@@ -226,7 +226,7 @@ func TestCheckingEveryInstallationChecksEachInTurn(t *testing.T) {
 		"alpha": {{Version: domain.MustParseVersion("1.0.0"), Current: true}},
 		"beta":  {{Version: domain.MustParseVersion("2.0.0"), Current: true}},
 		"gamma": {}}, nil)
-	assert.Contains(t, buttonsOf(m), "Check every one  c")
+	assert.Contains(t, buttonsOf(m), "Check all  c")
 
 	landRun(m, m.key("c"))
 	require.NotNil(t, m.run)

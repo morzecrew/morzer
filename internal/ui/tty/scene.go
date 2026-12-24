@@ -126,6 +126,10 @@ func (m *consoleModel) askKey(k string) (tea.Cmd, bool) {
 		}
 		*m.lightAt() = (at + step) % len(bs)
 		return nil, true
+	case "up":
+		return nil, m.buttonRow(-1)
+	case "down":
+		return nil, m.buttonRow(1)
 	case "enter":
 		if at < 0 || !m.fits() {
 			return nil, true

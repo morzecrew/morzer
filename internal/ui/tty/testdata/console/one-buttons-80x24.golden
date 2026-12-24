@@ -6,7 +6,7 @@
   Container app-worker-1
 
 
-  [› Restart worker  enter]  [  Read its log        l]
+  [› Restart   enter]  [  Read log      l]
 
 
 
@@ -21,4 +21,4 @@
 
 
 
-  ← → button   enter press   ↑↓ scroll   esc back to the list   / find
+  ← → button   enter press   esc back to the list   / find   ctrl+p commands

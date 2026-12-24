@@ -308,7 +308,6 @@ type consoleModel struct {
 	// installations replaced under the selected name, so a read for the
 	// previous one is discarded when it lands (RFC 0073 decision 5).
 	selected string
-	chosen   bool
 	gen      int
 	// handovers counts commands handed the terminal: a read asked for
 	// before one is dropped when it lands, and read again. handing is set
@@ -413,7 +412,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 	}
 	m.startTheme(opts.LoadTheme)
 	if opts.Select != "" {
-		m.selected, m.chosen = opts.Select, true
+		m.selected = opts.Select
 	}
 	if opts.Resume != "" {
 		m.resume(opts.Resume)
@@ -694,7 +693,7 @@ func (m *consoleModel) selectProduct(product string) tea.Cmd {
 	}
 	m.selStop()
 	m.selCtx, m.selStop = context.WithCancel(m.ctx)
-	m.selected, m.chosen = product, true
+	m.selected = product
 	m.gen++
 	m.nav.preview = 0
 	m.outcome = ""
@@ -827,13 +826,6 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// scope, as the rail then marks, a tab only it had the
 			// Overview and what it had open closed (p1#31).
 			cmds = append(cmds, m.choose(""))
-		}
-		if !m.chosen && len(m.entries) == 1 {
-			// The only one is the scope; of several, every one is (p1#4).
-			// Nobody chose it: how the last command ended is still said.
-			outcome, ok := m.outcome, m.outcomeOK
-			cmds = append(cmds, m.selectProduct(m.entries[0].Product))
-			m.outcome, m.outcomeOK = outcome, ok
 		}
 		if l := m.nav.list(int(viewOverview)); l.key == "" {
 			// A list not yet moved starts on the installation previewed,

@@ -240,3 +240,111 @@ entries:
   - |-
     keep the row the light is on whatever the filter: a second rule for one list
   lean: take it away
+- n: 17
+  decision: 5
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T05:48:13Z"
+  attempt: 1
+  claim: |-
+    the author used 0.29.0 and could not reach a button in the row below with the down arrow, which scrolled the detail
+  evidence: internal/ui/tty/columns.go:641
+  action: departed
+  proposal: |-
+    ASSUMED: with the light on a button, up and down go to the row of buttons above or below, in its column, or to the end of a shorter last row; past the first and the last row they scroll the detail's text. The last row names all four arrows where there is more than one row.
+  options:
+  - "scroll only, as row 5 had it: a second row is reached with right alone"
+  - |-
+    wrap from the last row to the first: the detail then scrolls with J and K alone
+  lean: rows, then scroll
+- n: 18
+  decision: 52
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T05:48:14Z"
+  attempt: 1
+  claim: |-
+    a review's buttons stand in two rows, and up and down scrolled its plan past them
+  evidence: internal/ui/tty/console_act.go
+  action: departed
+  proposal: |-
+    ASSUMED: in a review too up and down go between the rows of buttons, and past them scroll the plan, as PgUp and PgDn do from any button; the last row names what scrolls the plan only where it does not fit.
+  options:
+  - |-
+    keep the arrows on the plan in a review alone: the same keys then do two things on two screens
+  lean: the same everywhere
+- n: 19
+  decision: 7
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T05:48:14Z"
+  attempt: 1
+  claim: |-
+    with one installation, All installations was listed only while it was open, so opening the installation took it off the places and only ':all' went back
+  evidence: internal/ui/tty/rail.go:51
+  action: departed
+  proposal: |-
+    ASSUMED: All installations is the first place on every machine with an installation, one or several, and Esc from an installation's places goes to it. 'Set up another' is '+ Set up another', the plus on the accent. Refines row 7.
+  options:
+  - |-
+    never list it with one installation: the machine's view is then gone there
+  lean: always list it
+- n: 20
+  decision: 10
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T05:48:14Z"
+  attempt: 1
+  claim: |-
+    nothing on the screen said how to quit or how to read it all again but the keys list
+  evidence: internal/ui/tty/shell.go:344
+  action: departed
+  proposal: |-
+    ASSUMED: the last row has 'r refresh' and 'q quit' at its right end wherever both keys work: its keys two spaces apart where that makes room for them, then 'q quit' alone, then neither. Refines row 10.
+  options:
+  - always keep q quit and drop another key for it at 80 columns
+  lean: as far as there is room
+- n: 21
+  decision: 26
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T05:48:14Z"
+  attempt: 1
+  claim: |-
+    doctor's detail listed every check that passed, seventeen lines under the one that needs a look
+  evidence: internal/ui/tty/detail.go:160
+  action: departed
+  proposal: |-
+    ASSUMED: doctor's detail names what failed, what to look at and what a pass states of this machine, and counts the rest as passed; 'Read in full' lists every check. An exception to row 26, refining row 69.
+  options:
+  - "list the passes after the rest, as before: a longer detail"
+  lean: count them
+- n: 22
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-24T05:48:14Z"
+  attempt: 1
+  claim: |-
+    the buttons' labels carried words their row already says: 'Copy its id', 'Restart web'
+  evidence: internal/ui/tty/toolbar.go:248
+  action: decided
+  proposal: |-
+    ASSUMED: a button's label is a verb and at most its noun: Restart, Verify, Restore, Open, Read log, Copy ID, Copy version, Check for updates, Show dry run, Review. It names what it acts on only where the row does not: 'Update to 1.3.0', and in All installations 'Restart web' of a service that failed.
+  options:
+  - "name it everywhere: the widest label sets the width of every button"
+  lean: verb and noun
+- n: 23
+  decision: 78
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T05:48:14Z"
+  attempt: 1
+  claim: "row 5's change reaches a typed question's buttons too"
+  evidence: internal/ui/tty/setup.go
+  action: departed
+  proposal: |-
+    ASSUMED: in a typed question of the setup up and down go between the rows of its buttons before they scroll, as anywhere.
+  options:
+  - scroll alone there
+  lean: as anywhere

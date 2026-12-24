@@ -2,6 +2,8 @@
   ▬ ▬ morzer               │
   web-1                    │
                            │
+  All installations      1 │
+                           │
   demo                   ✗ │
 ›   Overview               │
     Services           ✗ 2 │
@@ -11,8 +13,6 @@
     Fleet                  │
                            │
   morzer            0.26.0 │
-                           │
-                           │
                            │
                            │
                            │

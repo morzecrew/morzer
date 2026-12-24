@@ -204,7 +204,7 @@ func TestSetupOpensOnTheInstallationItMade(t *testing.T) {
 	assert.Contains(t, shown(m), "Set up another installation")
 	send(m, enter)
 	require.Equal(t, viewSetup, m.nav.view)
-	assert.Contains(t, columnText(m, paneRail), "▌ Set up another", "the places are on the setup")
+	assert.Contains(t, columnText(m, paneRail), "▌ + Set up another", "the places are on the setup")
 
 	send(m, right)
 	send(m, enter)
@@ -230,6 +230,7 @@ func TestSetupOpensOnTheInstallationItMade(t *testing.T) {
 func TestAnImportThatMadeOneOfTwoNewInstallationsGuessesNeither(t *testing.T) {
 	f := &fakeAct{review: ConsoleReview{Passed: true}}
 	m := setupConsole(t, f, &fakeSetup{}, nil, "wiki")
+	drain(m, m.goScope("wiki"))
 	land(m, m.openSetup())
 	send(m, right)
 	send(m, enter)
@@ -389,7 +390,7 @@ func TestNextGoesToWhatIsNotAnsweredYet(t *testing.T) {
 	press(m, "esc")
 	hitRow(t, m, "Name")
 	send(m, enter)
-	assert.Equal(t, []string{"Review it", "Back"}, buttonsOf(m), "the rest is answered")
+	assert.Equal(t, []string{"Review", "Back"}, buttonsOf(m), "the rest is answered")
 	assert.Contains(t, stripped(m.hints()), "enter review it")
 	send(m, enter)
 	assert.Len(t, f.reviewed, 2)
@@ -950,7 +951,7 @@ func TestTheSetupOutlivesTheInstallationsBesideIt(t *testing.T) {
 	m.outcome, m.outcomeOK = "set up demo did not run", false
 	m.readInventory()
 	m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries("demo"), at: consoleClock})
-	assert.Equal(t, "demo", m.selected, "the only one is the scope")
+	assert.Empty(t, m.selected)
 	assert.Contains(t, shown(m), "set up demo did not run")
 }
 
@@ -1010,7 +1011,7 @@ func TestWhatASetupMadeTakesNothingFromTheOperator(t *testing.T) {
 			typed(m, "2")
 		}, viewSetup, "./bundle2"},
 	} {
-		for selected, beside := range map[string][]string{"": {"wiki", "blog"}, "demo": nil} {
+		for _, beside := range [][]string{{"wiki", "blog"}, nil} {
 			t.Run(name+" beside "+strings.Join(beside, " and "), func(t *testing.T) {
 				m := setupConsole(t, &fakeAct{review: ConsoleReview{Passed: true}}, &fakeSetup{}, nil, beside...)
 				land(m, m.openSetup())
@@ -1038,7 +1039,7 @@ func TestWhatASetupMadeTakesNothingFromTheOperator(t *testing.T) {
 				m.Update(inventoryMsg{slot: m.inventory.slot, entries: entries(append([]string{"demo"}, beside...)...), at: consoleClock})
 
 				assert.Equal(t, tc.view, m.nav.view)
-				assert.Equal(t, selected, m.selected, "none of several is chosen for them")
+				assert.Empty(t, m.selected, "none is chosen for them")
 				assert.Equal(t, typing, m.typing())
 				assert.Same(t, acting, m.acting)
 				assert.Equal(t, input, m.nav.input)

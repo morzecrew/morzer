@@ -4,7 +4,7 @@
                            │     Name                Runs   Ready  Newest found                      Kept  │ 1.0.0     runs now
   All installations      2 │› ✓  alpha               1.0.0  —      —                                    —  │
     Overview         ✗ ! 2 │  ↑  beta                2.0.0  2.1.0  —                                    —  │
-    Services           ✗ 3 │                                                                               │ [  Check every one      c]  [  Open it              o]
+    Services           ✗ 3 │                                                                               │ [  Check all      c]  [  Open           o]
 ▌   Releases             ↑ │                                                                               │
     Backups              ! │                                                                               │
     Activity               │                                                                               │
@@ -24,4 +24,4 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

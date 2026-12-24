@@ -8,7 +8,7 @@
                            │                                                                               │ $ morzer --product=demo backup
                            │                                                                               │
                            │                                                                               │
-                           │                                                                               │ [› Cancel            enter]  [  Copy the command      c]
+                           │                                                                               │ [› Cancel        enter]  [  Copy command      c]
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +24,4 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │  ← → button   enter press   ↑↓ scroll the plan   esc cancel
+                           │  ← → button   enter press   esc cancel

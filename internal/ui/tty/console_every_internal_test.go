@@ -171,13 +171,13 @@ func TestAnInstallationsDetailSaysWhatNeedsYouAndActsOnIt(t *testing.T) {
 	assert.Contains(t, shown(m), "3 of 3 need you")
 
 	assert.Contains(t, previewText(m), "update held, needs you", "beta first, held")
-	assert.Equal(t, []string{"Open it  o"}, buttonsOf(m))
+	assert.Equal(t, []string{"Open  o"}, buttonsOf(m))
 	press(m, "j")
 	assert.Contains(t, previewText(m), "worker down")
-	assert.Equal(t, []string{"Read worker's log  l", "Restart worker  R", "Open it  o"}, buttonsOf(m))
+	assert.Equal(t, []string{"Read worker's log  l", "Restart worker  R", "Open  o"}, buttonsOf(m))
 	press(m, "j")
 	assert.Regexp(t, `its newest backup is 3 d old.*1.1.0 is ready to install`, previewText(m), "both of alpha's")
-	assert.Equal(t, []string{"Back up now  b", "Update to 1.1.0  u", "Open it  o"}, buttonsOf(m))
+	assert.Equal(t, []string{"Back up now  b", "Update to 1.1.0  u", "Open  o"}, buttonsOf(m))
 
 	presses(m, "enter", "right")
 	drain(m, m.key("enter"))
@@ -198,7 +198,7 @@ func TestAnInstallationsDetailSaysWhatNeedsYouAndActsOnIt(t *testing.T) {
 	quiet := everyConsole(t, nil)
 	machine(quiet, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "1.1.0")}, nil)
 	assert.Contains(t, previewText(quiet), "1.1.0 is ready to install")
-	assert.Equal(t, []string{"Open it  o"}, buttonsOf(quiet), "a console that only reads offers no review")
+	assert.Equal(t, []string{"Open  o"}, buttonsOf(quiet), "a console that only reads offers no review")
 	machine(quiet, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
 	assert.NotContains(t, shown(quiet), "need you")
 }
@@ -273,7 +273,7 @@ func TestEveryInstallationsListsOpenInTheirInstallation(t *testing.T) {
 	press(narrow, "enter")
 	assert.Zero(t, narrow.layout().list.w, "on a narrow terminal its detail is in the list's place")
 	assert.Empty(t, narrow.selected)
-	assert.Contains(t, shown(narrow), "Open it")
+	assert.Contains(t, shown(narrow), "Open")
 	press(narrow, "o")
 	assert.Equal(t, "alpha", narrow.selected, "then it opens in its installation")
 }
@@ -409,7 +409,7 @@ func TestEveryInstallationsRowsUpdateToAKeptReleaseAndCopyTheNewestBackup(t *tes
 
 	press(m, "4")
 	machine(m, panelAllStatus, map[string]ops.Status{"alpha": {Product: "alpha", LastBackup: stored}}, nil)
-	assert.Contains(t, buttonsOf(m), "Copy its id  y")
+	assert.Contains(t, buttonsOf(m), "Copy ID  y")
 	press(m, "y")
 	assert.Contains(t, m.outcome, "copied: bkp_old")
 }
@@ -468,7 +468,7 @@ func TestTheSmallestConsoleDrawsARowAndItsButtons(t *testing.T) {
 			assert.Contains(t, rowText(m, "beta"), "2.0.0")
 			assertFits(t, m)
 			press(m, "enter")
-			assert.Contains(t, shown(m), "[› Open it  enter]")
+			assert.Contains(t, shown(m), "[› Open  enter]")
 			assert.Contains(t, shown(m), "update held")
 			assertFits(t, m)
 		})

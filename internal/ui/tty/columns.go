@@ -430,6 +430,8 @@ type drawnDetail struct {
 	first int
 	// last is how far its text scrolls, 0 where all of it is drawn.
 	last int
+	// across is how many of its buttons stand in a row.
+	across int
 }
 
 // detailText is the detail's text under its title, each line wrapped to width:
@@ -534,7 +536,11 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 			}
 		}
 	}
-	out := drawnDetail{rows: rows, last: last, drawnBox: drawnBox{at: r, lines: m.fit(lines, r.w, r.h)}}
+	across := 0
+	for across < len(spans) && spans[across][0] == spans[0][0] {
+		across++
+	}
+	out := drawnDetail{rows: rows, last: last, across: across, drawnBox: drawnBox{at: r, lines: m.fit(lines, r.w, r.h)}}
 	for i, s := range spans {
 		if s[0] >= 0 && s[0] < len(grid) {
 			if len(out.buttons) == 0 {
@@ -628,6 +634,29 @@ func (m *consoleModel) litButton() int {
 		}
 	}
 	return -1
+}
+
+// buttonRow moves the light to the row of buttons above, at -1, or below, at 1,
+// and says whether there is one. The last row may be short: its last then.
+func (m *consoleModel) buttonRow(step int) bool {
+	if m.litButton() < 0 && m.scene() != sceneField {
+		return false // nothing is lit to move, but where nothing is typed yet
+	}
+	n, last, at := m.buttonsAcross(), len(m.buttons())-1, m.buttonAt()
+	if n == 0 || at/n+step < 0 || at/n+step > last/n {
+		return false
+	}
+	*m.lightAt() = min(last, at+step*n)
+	return true
+}
+
+// buttonsAcross is how many of the detail's buttons stand in a row, 0 where it is
+// not drawn or has none.
+func (m *consoleModel) buttonsAcross() int {
+	if lay := m.layout(); lay.detail.w > 0 {
+		return m.drawDetail(lay.detail).across
+	}
+	return 0
 }
 
 // buttonAt is the button of the detail the arrows are on.

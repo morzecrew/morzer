@@ -5,9 +5,9 @@
   All installations      2 │› ●  alpha               web             running, healthy                      │ Container app-web-1
     Overview         ✗ ! 2 │  ●  beta                web             running, healthy                      │
 ▌   Services           ✗ 3 │  ✗  beta                worker          exited (0)                            │
-    Releases             ↑ │                                                                               │ [  Restart web       R]  [  Read its log      l]
+    Releases             ↑ │                                                                               │ [  Restart       R]  [  Read log      l]
     Backups              ! │                                                                               │
-    Activity               │                                                                               │ [  Open it           o]
+    Activity               │                                                                               │ [  Open          o]
                            │                                                                               │
   ! alpha                  │                                                                               │
   ✗ beta                   │                                                                               │
@@ -24,4 +24,4 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

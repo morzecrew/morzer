@@ -8,7 +8,7 @@
     Releases             ↑ │                                                                               │ op_b
     Backups              ! │                                                                               │
 ▌   Activity               │                                                                               │
-                           │                                                                               │ [  Copy its id      y]
+                           │                                                                               │ [  Copy ID      y]
   ! alpha                  │                                                                               │
   ✗ beta                   │                                                                               │
                            │                                                                               │
@@ -24,4 +24,4 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │  ← → column   ↑↓ row   enter buttons   [ ] filter   / find   ctrl+p commands   ? keys
+                           │  ← → column   ↑↓ row   enter buttons   [ ] filter   / find   ctrl+p commands   ? keys                                    r refresh   q quit

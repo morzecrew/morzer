@@ -273,12 +273,12 @@ func (m *consoleModel) managerButtons(r row) []button {
 		}
 		return out
 	}
-	check := button{label: "Check for a newer one", key: "c", press: func() tea.Cmd { return m.checkManager(true) }}
+	check := button{label: "Check for updates", key: "c", press: func() tea.Cmd { return m.checkManager(true) }}
 	switch r.key {
 	case checksKey:
 		return []button{check}
 	case pathKey:
-		return m.copyButton("Copy the path", m.path)
+		return m.copyButton("Copy path", m.path)
 	}
 	if m.manager.installed != "" {
 		_, going := m.going()
@@ -298,7 +298,7 @@ func (m *consoleModel) managerButtons(r row) []button {
 	if m.reads.Manager != nil {
 		out = append(out, check)
 	}
-	return append(out, button{label: "Copy the version", key: "y", press: func() tea.Cmd { return m.copyLine(m.version) }})
+	return append(out, button{label: "Copy version", key: "y", press: func() tea.Cmd { return m.copyLine(m.version) }})
 }
 
 // updateMorzer is the review of self-update to the release found.
@@ -371,8 +371,8 @@ func (m *consoleModel) resume(at string) {
 		return
 	}
 	// Every installation ("" before the slash) is a choice too, kept over
-	// --product's and over an inventory of one.
-	m.selected, m.chosen = product, true
+	// --product's.
+	m.selected = product
 	for v, alias := range jumpAliases {
 		if alias == tab && viewKind(v) != viewRun && viewKind(v) != viewSetup {
 			m.setView(viewKind(v))

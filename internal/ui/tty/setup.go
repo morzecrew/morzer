@@ -690,7 +690,7 @@ func (m *consoleModel) setupButtons() []button {
 	if q.typed() {
 		next := "Next"
 		if m.unanswered(q.key) == "" {
-			next = "Review it"
+			next = "Review"
 		}
 		out = append(out, button{label: next, press: func() tea.Cmd { return m.answered(q) }})
 	}

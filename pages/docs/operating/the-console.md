@@ -65,20 +65,20 @@ The console is three columns:
 - **The detail**, on the right: the row the list is on, and the buttons that act
   on it.
 
-`←` `→` move between the columns and `↑` `↓` within one. One thing on the screen
+`←` `→` move between the columns and `↑` `↓` within one, between the rows of
+buttons too. One thing on the screen
 is lit, and `Enter` acts on it: on a place it goes to the list, on a row to the
 row's buttons, and on a button it presses it. `Esc` goes back a step at a time:
 from the buttons to the list, to the places, then to all the installations. The
-last row lists the keys that work now.
+last row lists the keys that work now, and in its corner how to refresh and quit.
 
 A button shows its key, which presses it from any column. The lit one says
 `enter` in its key's place. A button with nothing to act on is not drawn. Where a
 list is empty, its button is lit.
 
-With several installations, `All installations` is the first place and has places
-of its own. Moving onto an installation opens it, its places under its name. A
-machine with one installation opens on it, and one with several on all of them,
-unless you named one with `--product`.
+`All installations` is the first place, whether the machine has one or several, and
+has places of its own. The console opens on it, unless you named an installation
+with `--product`. Moving onto an installation opens it, its places under its name.
 
 | Key | Place | One installation | All installations | The same as |
 | --- | --- | --- | --- | --- |
@@ -100,7 +100,7 @@ show in the detail what a command prints:
 | --- | --- |
 | Release, a service, a health check, Backup, Installation | `morzer status` |
 | Config | `morzer config diff`, `config list` and `config settings`, read while the row is chosen |
-| Doctor | `morzer doctor`, less what reaches off the machine, when you press `d` |
+| Doctor | `morzer doctor`, less what reaches off the machine, when you press `d`: what failed or needs a look, and how many passed. `Read in full` lists every check |
 | Channel | `morzer sync status` |
 
 While the status cannot be read, as when Docker is down, the rows that do not
@@ -119,7 +119,7 @@ The detail says what needs you in the installation, with the buttons that act on
 it: a held operation, a service that failed (`Read <service>'s log`, `Restart
 <service>`), a backup older than its `stale_backup_after` allows (`Back up now`),
 and a release ready to install (`Update to <v>`). It says too why an installation
-could not be read. `Open it` (`o`) opens it. Opened with `--config`, the console
+could not be read. `Open` (`o`) opens it. Opened with `--config`, the console
 has that installation alone.
 
 `c` in Releases checks for updates: `morzer update --check` for the installation
@@ -144,10 +144,10 @@ a percentage: no step records how far along it is.
 | --- | --- |
 | A release | `Update to <v> u` where a newer one is ready, `Roll back to <v> z`, `Check for updates c`, `Back up now b`; in Releases `u` updates or rolls back to the row's |
 | A newer release not here yet | `Download <channel> u` |
-| A service | `Restart <service> R`, `Read its log l`, `Copy its image y` |
-| A backup | `Verify it v`, `Restore it e`, `Back up now b`, `Copy its id y` |
-| An operation | `Copy its id y` |
-| Fleet | `Read the rows f`, `Copy the row y` |
+| A service | `Restart R`, `Read log l`, `Copy image y` |
+| A backup | `Verify v`, `Restore e`, `Back up now b`, `Copy ID y` |
+| An operation | `Copy ID y` |
+| Fleet | `Read rows f`, `Copy row y` |
 
 On an installation's Overview `u`, `z`, `c` and `b` work from any row, and `R`
 restarts the service where there is only one.
@@ -162,7 +162,7 @@ A log has the list and the detail together, the places beside it. It opens at it
 end, and stays there as lines are added until you scroll it. `↑` `↓` scroll, `/`
 finds and `n` `N` go to the next and previous match, `y` copies it, `r` reads it
 again, and `Esc` goes back to where you opened it. What a command printed, a dry run
-as it was printed, and `doctor`'s report (`Read it in full`) open the same way.
+as it was printed, and `doctor`'s report (`Read in full`) open the same way.
 
 The status is read every two seconds; the lists every ten, and only those on
 screen. A read older than twice its interval says `as of 14:55:02` at its list's
@@ -263,8 +263,9 @@ review. The places are drawn as bars, out of reach until you answer.
 `s` shows the dry run as it was printed, as you would see it typed. The dry run runs
 as you, without `sudo`. If it refuses, the detail says why, the list shows what it
 printed, and there is nothing to run. Otherwise the first button runs the command:
-`Enter` on it, a click, or `y`. `Tab` and the left and right arrows move between the
-buttons, and `↑` `↓` scroll the plan. `c` copies the command, and `Esc` cancels.
+`Enter` on it, a click, or `y`. `Tab` and the arrows move between the buttons; past
+the last row of them `↑` `↓` scroll the plan, as `PgUp` and `PgDn` do from anywhere.
+`c` copies the command, and `Esc` cancels.
 Under 110 columns the detail has the screen, with a bar for each group, and `p` puts
 the plan in its place.
 
@@ -328,10 +329,10 @@ The `morzer` place has four rows:
 
 | Row | What it says | Buttons |
 | --- | --- | --- |
-| Version | the version that runs, and what the console found published | `Update morzer u` where a newer one is, `Check for a newer one c`, `Copy the version y` |
+| Version | the version that runs, and what the console found published | `Update morzer u` where a newer one is, `Check for updates c`, `Copy version y` |
 | Theme | [the theme](#its-theme) in use | one for each theme |
-| Checks for updates | `on`, and for which installations, `off`, or `not read` where this user cannot read an installation's settings | `Check for a newer one c` |
-| Runs from | the path of the `morzer` that runs, which also runs the console's commands | `Copy the path y` |
+| Checks for updates | `on`, and for which installations, `off`, or `not read` where this user cannot read an installation's settings | `Check for updates c` |
+| Runs from | the path of the `morzer` that runs, which also runs the console's commands | `Copy path y` |
 
 The console asks GitHub for a newer morzer once, as it opens, and only where an
 installation on the machine has `manager.check` on, as `doctor` does (see
@@ -414,7 +415,7 @@ reached as `:installation <name>`.
 | Key | Does |
 | --- | --- |
 | `←` `→`, `Shift+Tab` `Tab` | Move between the places, the list and the buttons, and along the buttons |
-| `↑` `↓`, `j` `k` | Move one place or one row; on the buttons, scroll the detail |
+| `↑` `↓`, `j` `k` | Move one place, one row or one row of buttons; past the last, scroll the detail |
 | `PgDn` `PgUp`, `Ctrl+D` `Ctrl+U` | Move a page, or half of one |
 | `g` `G` | Go to the top or the bottom |
 | `Enter` | Act on what is lit: go to a place's list, to a row's buttons, or press the button |

@@ -384,7 +384,7 @@ func TestAOneOffRunOffersNoLog(t *testing.T) {
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{
 		{Name: "migrate", Container: "demo-migrate-run-0a1b2c3d", State: "running", OneOff: true}}}, nil)
 	m.key("2")
-	assert.NotContains(t, strings.Join(buttonsOf(m), "\n"), "Read its log")
+	assert.NotContains(t, strings.Join(buttonsOf(m), "\n"), "Read log")
 	m.key("l")
 	assert.Nil(t, m.nav.log)
 }
@@ -562,7 +562,7 @@ const unreadShownBound = unreadShown + 1
 // opened.
 func TestTheListStartsOnTheInstallationOpened(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
-	m.selected, m.chosen = "sandbox", true
+	m.selected = "sandbox"
 	listed(m, entries("demo", "sandbox"), nil)
 	row, ok := m.currentRow(int(viewOverview))
 	require.True(t, ok)
@@ -633,7 +633,7 @@ func TestDoctorsReportIsReadInFull(t *testing.T) {
 	listed(m, entries("demo"), nil)
 	m.key("d")
 	answer(m, panelDoctor, ops.DoctorReport{Results: []events.CheckResult{{ID: "backup.offsite", Status: events.CheckWarn, Message: "kept on this machine only"}}}, nil)
-	assert.Equal(t, []string{"Run it again  d", "Read it in full"}, buttonsOf(m))
+	assert.Equal(t, []string{"Run again  d", "Read in full"}, buttonsOf(m))
 	m.key("enter")
 	m.key("right")
 	m.key("enter")
@@ -647,5 +647,5 @@ func TestDoctorsReportIsReadInFull(t *testing.T) {
 	m.key("r")
 	assert.True(t, m.peek(panelKey{"demo", panelDoctor}).pending)
 	m.key("esc")
-	assert.Equal(t, "Read it in full enter", litOff(m)[0].text, "back on the button it was opened from")
+	assert.Equal(t, "Read in full enter", litOff(m)[0].text, "back on the button it was opened from")
 }

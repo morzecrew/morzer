@@ -158,7 +158,7 @@ func TestRRestartsTheServiceUnderTheCursorThroughItsReview(t *testing.T) {
 	}
 	require.Equal(t, "web", m.cursorServiceName())
 	assert.Contains(t, previewText(m), "Restart down for about 12 s", "what it cost the last time")
-	assert.Contains(t, buttonsOf(m), "Restart web  R")
+	assert.Contains(t, buttonsOf(m), "Restart  R")
 	m.nav.help = true
 	assert.Contains(t, shown(m), "restart web · ~12 s down")
 	m.nav.help = false

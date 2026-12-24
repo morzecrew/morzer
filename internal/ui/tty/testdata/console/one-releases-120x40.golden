@@ -2,8 +2,10 @@
   ▬ ▬ morzer               │  Releases                                                                     not checked
   web-1                    │
                            │     Version             State           Where
-  demo                   ✗ │› ✓  1.2.0               runs now
-    Overview               │  ·  1.1.0               before it
+  All installations      1 │› ✓  1.2.0               runs now
+                           │  ·  1.1.0               before it
+  demo                   ✗ │
+    Overview               │
     Services           ✗ 2 │
 ▌   Releases               │
     Backups              2 │
@@ -18,8 +20,6 @@
                            │
                            │
                            │
-                           │
-                           │
                            │────────────────────────────────────────────────────────────────────────────────────────────
                            │  1.2.0
                            │  runs now
@@ -27,7 +27,7 @@
                            │  Where
                            │
                            │
-                           │  [  Check for updates      c]  [  Copy its version       y]
+                           │  [  Check for updates      c]  [  Copy version           y]
                            │
                            │
                            │
@@ -37,4 +37,4 @@
                            │
                            │
                            │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

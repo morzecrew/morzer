@@ -138,7 +138,7 @@ func (m *consoleModel) installationButtons(product string) []button {
 			}
 		}
 	}
-	return append(out, button{label: "Open it", key: "o", press: func() tea.Cmd { return m.openIn(product, viewOverview) }})
+	return append(out, button{label: "Open", key: "o", press: func() tea.Cmd { return m.openIn(product, viewOverview) }})
 }
 
 // lately are the last operations of every installation, under the list of them

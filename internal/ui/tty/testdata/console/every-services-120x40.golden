@@ -27,7 +27,7 @@
                            │  Container app-web-1
                            │
                            │
-                           │  [  Restart web       R]  [  Read its log      l]  [  Open it           o]
+                           │  [  Restart       R]  [  Read log      l]  [  Open          o]
                            │
                            │
                            │
@@ -37,4 +37,4 @@
                            │
                            │
                            │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

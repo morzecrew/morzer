@@ -99,7 +99,7 @@ func TestAFailedStatusReadKeepsTheLastOneAndSaysItIsNotCurrent(t *testing.T) {
 	assert.Contains(t, s, "could not read: cannot connect to the Docker daemon")
 	assert.Contains(t, s, "can't read demo  cannot connect to the Docker daemon   nothing was read before it")
 	assert.Equal(t, rowStatus, m.overviewRow(), "the Overview opens on it")
-	assert.Equal(t, []string{"Run doctor  d", "Read it again  r"}, buttonsOf(m), "what may say why is a key away")
+	assert.Equal(t, []string{"Run doctor  d", "Read again  r"}, buttonsOf(m), "what may say why is a key away")
 	assert.Contains(t, s, "Doctor", "and so is its row")
 
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", CurrentRelease: release("1.2.0")}, nil)
@@ -388,10 +388,8 @@ func TestEscComesBackOneStepAtATime(t *testing.T) {
 
 	one := newTestConsole(t, 160, 30, nil)
 	listed(one, entries("demo"), nil)
-	for range 4 {
-		one.key("esc")
-	}
-	assert.Equal(t, "demo", one.selected, "the only installation is not left")
+	presses(one, "esc", "esc")
+	assert.Empty(t, one.selected, "the only installation too")
 }
 
 // Spec 0086 row 5: the places are walked with the arrows, the open one's views
@@ -509,7 +507,7 @@ func TestWhatIsLitIsMarkedWithoutColour(t *testing.T) {
 	assert.Contains(t, columnText(m, paneRail), "▌   Overview", "the place shown")
 	m.key("right")
 	assert.Contains(t, tableLine(t, m, "demo"), "▌ ")
-	assert.Contains(t, columnText(m, panePreview), "[› Open it  enter]")
+	assert.Contains(t, columnText(m, panePreview), "[› Open  enter]")
 	m.key("left")
 	m.key("left")
 	assert.Contains(t, columnText(m, paneRail), "›   Overview")
@@ -765,9 +763,10 @@ func TestDAndLOpenAndRunWhatTheyName(t *testing.T) {
 
 func TestEveryPlaceIsOnScreenAtTheSmallestSize(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil, "demo")
+	m.goScope("demo")
 	m.Update(tea.WindowSizeMsg{Width: consoleMinW, Height: consoleMinH})
 	m.key("left")
-	for _, name := range append(viewNames[:viewSetup:viewSetup], "Set up another") {
+	for _, name := range append(viewNames[:viewSetup:viewSetup], "All installations", "+ Set up another") {
 		assert.Contains(t, columnText(m, paneRail), name)
 	}
 	assertFits(t, m)

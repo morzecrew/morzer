@@ -2,8 +2,10 @@
   ▬ ▬ morzer               │  Services
   web-1                    │
                            │     Name                State             Status
-  demo                   ✗ │› ●  web                 running, healthy
-    Overview               │  ✗  worker              exited (0)
+  All installations      1 │› ●  web                 running, healthy
+                           │  ✗  worker              exited (0)
+  demo                   ✗ │
+    Overview               │
 ▌   Services           ✗ 2 │
     Releases               │
     Backups              2 │
@@ -18,8 +20,6 @@
                            │
                            │
                            │
-                           │
-                           │
                            │────────────────────────────────────────────────────────────────────────────────────────────
                            │  web
                            │  running, healthy
@@ -27,7 +27,7 @@
                            │  Container app-web-1
                            │
                            │
-                           │  [  Restart web       R]  [  Read its log      l]
+                           │  [  Restart       R]  [  Read log      l]
                            │
                            │
                            │
@@ -37,4 +37,4 @@
                            │
                            │
                            │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

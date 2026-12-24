@@ -8,13 +8,11 @@
     Releases             ↑ │                                                                               │ bkp_old
 ▌   Backups              ! │                                                                               │
     Activity               │                                                                               │
-                           │                                                                               │ [  Back up now      b]  [  Verify it        v]
+                           │                                                                               │ [  Back up now      b]  [  Verify           v]
   ! alpha                  │                                                                               │
-  ✗ beta                   │                                                                               │ [  Restore it       e]  [  Copy its id      y]
+  ✗ beta                   │                                                                               │ [  Restore          e]  [  Copy ID          y]
                            │                                                                               │
-  morzer          ↑ 0.26.0 │                                                                               │ [  Open it          o]
-                           │                                                                               │
-                           │                                                                               │
+  morzer          ↑ 0.26.0 │                                                                               │ [  Open             o]
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
@@ -24,4 +22,6 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │                                                                               │
+                           │                                                                               │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

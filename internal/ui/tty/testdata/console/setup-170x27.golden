@@ -2,7 +2,7 @@
   ▬ ▬ morzer               │  Set up an installation                                          8 of 8 left  │ How
   web-1                    │                                                                               │ Nothing is written until you have reviewed its dry run.
                            │  no installation on this machine yet                                          │
-▌ Set up an installation   │                                                                               │ A new installation
+▌ + Set up an installation │                                                                               │ A new installation
   morzer            0.26.0 │▌ ·  How                                                                       │   `morzer init`, of a release
                            │  ·  Release                                                                   │ Rebuild from an export
                            │  ·  Name                                                                      │   `installation import`, from the file `installation
@@ -24,4 +24,4 @@
                            │                                                                               │ [  Join a fleet                 ]
                            │                                                                               │
                            │                                                                               │
-                           │  ← → button   enter press   ↑↓ scroll   esc back to the list   / find   ctrl+p commands   ? keys
+                           │  ↑↓ ← → button   enter press   esc back to the list   / find   ctrl+p commands   ? keys                                  r refresh   q quit

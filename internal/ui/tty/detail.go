@@ -154,7 +154,10 @@ func (m *consoleModel) checkCounts(fail, warn, ok int) string {
 	return strings.Join(parts, p.Secondary(", "))
 }
 
-func (m *consoleModel) doctorLines(d ops.DoctorReport, width int) []string {
+// doctorLines are a report's: how many checks ended each way, then what failed and
+// what to look at. A pass is counted alone, but for what it states of this machine;
+// every one is listed in the report read in full.
+func (m *consoleModel) doctorLines(d ops.DoctorReport, width int, every bool) []string {
 	p, sym := m.palette, m.palette.Symbols
 	lines := []string{m.checkCounts(d.Summary.Fail, d.Summary.Warn, d.Summary.OK)}
 	// What doctor could not check here, before what it found: a pass is
@@ -166,6 +169,9 @@ func (m *consoleModel) doctorLines(d ops.DoctorReport, width int) []string {
 	for _, want := range []events.CheckStatus{events.CheckFail, events.CheckWarn, events.CheckOK} {
 		for _, r := range d.Results {
 			if r.Status != want {
+				continue
+			}
+			if want == events.CheckOK && !every && !r.Stated {
 				continue
 			}
 			if want == events.CheckOK {

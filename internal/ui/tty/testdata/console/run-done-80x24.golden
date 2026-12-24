@@ -10,7 +10,7 @@
 
   [› Close               enter]  [  Roll back to 1.1.0      z]
 
-  [  Read the log            l]  [  Copy the log            y]
+  [  Read log                l]  [  Copy log                y]
 
 
 
@@ -21,4 +21,4 @@
 
 
 
-  ← → button   enter press   ↑↓ scroll   esc close   ctrl+p commands   ? keys
+  ↑↓ ← → button   enter press   esc close   ctrl+p commands   ? keys    q quit

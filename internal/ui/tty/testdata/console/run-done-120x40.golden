@@ -2,19 +2,19 @@
   ▬ ▬ morzer               │  Update to 1.3.0                                                            started 12:31
   web-1                    │
                            │  Prepare                         services stay up
-  demo                     │  ✓  Check this host         3 s  ▄▄▄▄▄▄▄▄▄
-    Overview               │  ✓  Stage the release       3 s  ▄▄▄▄▄▄▄▄▄
-    Services             1 │
-    Releases               │  Switch                          services down
-    Backups                │  ✓  Start services          3 s  ▄▄▄▄▄▄▄▄▄
-    Activity               │
-    Fleet                  │  Check
-                           │▌ ✓  Wait for health checks  3 s  ▄▄▄▄▄▄▄▄▄
-  morzer            0.26.0 │
+  All installations      1 │  ✓  Check this host         3 s  ▄▄▄▄▄▄▄▄▄
+                           │  ✓  Stage the release       3 s  ▄▄▄▄▄▄▄▄▄
+  demo                     │
+    Overview               │  Switch                          services down
+    Services             1 │  ✓  Start services          3 s  ▄▄▄▄▄▄▄▄▄
+    Releases               │
+    Backups                │  Check
+    Activity               │▌ ✓  Wait for health checks  3 s  ▄▄▄▄▄▄▄▄▄
+    Fleet                  │
                            │     1 more has nothing to do
+  morzer            0.26.0 │
+                           │
 ▌ ✓ Update            done │
-                           │
-                           │
                            │
                            │
                            │
@@ -31,10 +31,10 @@
                            │
                            │  [› Close               enter]  [  Roll back to 1.1.0      z]
                            │
-                           │  [  Read the log            l]  [  Copy the log            y]
+                           │  [  Read log                l]  [  Copy log                y]
                            │
                            │
                            │
                            │
                            │
-                           │  ← → button   enter press   ↑↓ scroll   esc close   ctrl+p commands   ? keys
+                           │  ↑↓ ← → button   enter press   esc close   ctrl+p commands   ? keys    r refresh   q quit

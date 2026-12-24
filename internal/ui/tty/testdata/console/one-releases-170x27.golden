@@ -2,10 +2,12 @@
   ▬ ▬ morzer               │  Releases                                                        not checked  │ 1.2.0
   web-1                    │                                                                               │ runs now
                            │     Version             State           Where                                 │
-  demo                   ✗ │› ✓  1.2.0               runs now                                              │ Where
-    Overview               │  ·  1.1.0               before it                                             │
+  All installations      1 │› ✓  1.2.0               runs now                                              │ Where
+                           │  ·  1.1.0               before it                                             │
+  demo                   ✗ │                                                                               │
+    Overview               │                                                                               │ [  Check for updates      c]  [  Copy version           y]
     Services           ✗ 2 │                                                                               │
-▌   Releases               │                                                                               │ [  Check for updates      c]  [  Copy its version       y]
+▌   Releases               │                                                                               │
     Backups              2 │                                                                               │
     Activity               │                                                                               │
     Fleet                  │                                                                               │
@@ -22,6 +24,4 @@
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │
-                           │                                                                               │
-                           │                                                                               │
-                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit
