@@ -158,8 +158,7 @@ func TestAnotherInstallationUnderTheSameNameDropsWhatWasRead(t *testing.T) {
 	m := newTestConsole(t, 140, 30, nil)
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_old"}, nil)
-	m.nav.list(overviewList).key = rowChannel
-	require.Equal(t, tabSync, m.tab())
+	m.nav.list(overviewList).key = rowSync
 	answer(m, panelSync, ops.SyncStatusReport{Enabled: true, Target: "old-target"}, nil)
 	require.Contains(t, shown(m), "old-target")
 
@@ -179,7 +178,7 @@ func TestASlowReadIsNeverAskedTwiceAndAtMostFourRun(t *testing.T) {
 	status := m.observation(panelKey{"demo", panelStatus})
 	require.True(t, status.pending)
 	before := len(m.slots)
-	require.Equal(t, 3, before, "the rows, the journal and the selected status")
+	require.Equal(t, 3, before, "the rows, the journal and the selected status; its sync waits")
 
 	for range 3 {
 		m.Update(consoleTickMsg(consoleClock))
@@ -188,9 +187,8 @@ func TestASlowReadIsNeverAskedTwiceAndAtMostFourRun(t *testing.T) {
 	m.key("r")
 	assert.Len(t, m.slots, before+1, "r reads the inventory again, and nothing still out")
 
-	m.nav.list(overviewList).key = rowDoctor
-	m.key("k")
-	assert.Equal(t, tabConfig, m.tab())
+	m.key("7")
+	assert.Equal(t, viewConfig, m.nav.view)
 	assert.Len(t, m.slots, 4, "a fifth read waits")
 	assert.False(t, m.observation(panelKey{"demo", panelConfig}).pending)
 
@@ -201,7 +199,7 @@ func TestASlowReadIsNeverAskedTwiceAndAtMostFourRun(t *testing.T) {
 	assert.Len(t, m.slots, 3)
 	assert.True(t, status.pending, "the preview still waits for its own read")
 	m.Update(consoleTickMsg(consoleClock))
-	assert.Len(t, m.slots, 4, "the freed place serves the tab on screen")
+	assert.Len(t, m.slots, 4, "the freed place serves the place on screen")
 	assert.True(t, m.observation(panelKey{"demo", panelConfig}).pending)
 	assert.Equal(t, stuck, status.slot, "and the status is not asked again")
 
@@ -410,10 +408,9 @@ func TestThePlacesAreWalkedWithTheArrows(t *testing.T) {
 		m.key("down")
 	}
 	assert.Equal(t, []string{"/Overview", "/Services", "/Releases", "/Backups", "/Activity",
-		"demo/Overview", "demo/Services", "demo/Releases", "demo/Backups", "demo/Activity", "demo/Fleet",
-		"wiki/Overview", "wiki/Services", "wiki/Releases"}, seen)
+		"demo/Overview", "demo/Services", "demo/Releases", "demo/Backups", "demo/Activity", "demo/Fleet", "demo/Config",
+		"wiki/Overview", "wiki/Services"}, seen)
 	assert.Equal(t, paneRail, m.focused(), "the arrows stay on the places")
-	m.key("up")
 	m.key("up")
 	m.key("up")
 	m.key("up")
@@ -474,13 +471,15 @@ func TestAReadForTheReplacedInstallationIsDiscarded(t *testing.T) {
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_old"}, nil)
 	settle(m)
-	m.nav.list(overviewList).key = rowConfig
+	m.jumpTo(viewConfig)
 	m.readVisible(false)
 	params := make([]ops.ConfigEntry, 30)
 	for i := range params {
 		params[i] = ops.ConfigEntry{Name: fmt.Sprintf("p%02d", i)}
 	}
+	params[0].Value = strings.Repeat("a line\n", 60)
 	answer(m, panelConfig, ConsoleConfig{Parameters: ops.ConfigReport{Parameters: params}}, nil)
+	m.goRow(int(viewConfig), "p00")
 	m.key("r")
 	history := m.observation(panelKey{"demo", panelConfig})
 	require.True(t, history.pending)
@@ -682,12 +681,12 @@ func TestAnEmptyReportIsNotAnUnreadableOne(t *testing.T) {
 func TestARedactedFieldStaysRedacted(t *testing.T) {
 	m := newTestConsole(t, 160, 50, nil)
 	listed(m, entries("demo"), nil)
-	m.nav.list(overviewList).key = rowConfig
+	m.jumpTo(viewConfig)
 	cfg := uitest.ConfigReport()
 	cfg.Parameters = append(cfg.Parameters, ops.ConfigEntry{Name: "smtp_password", Value: "(redacted)", Source: "secret"})
 	answer(m, panelConfig, ConsoleConfig{Parameters: cfg}, nil)
 	s := shown(m)
-	assert.Contains(t, lineOf(t, s, "smtp_password"), "smtp_password = (redacted)")
+	assert.Regexp(t, `smtp_password +\(redacted\)`, lineOf(t, s, "smtp_password"))
 	assert.Contains(t, lineOf(t, s, "http_port"), "8080")
 }
 
@@ -750,7 +749,7 @@ func TestDAndLOpenAndRunWhatTheyName(t *testing.T) {
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{}, nil)
 	m.key("d")
 	assert.Equal(t, viewOverview, m.nav.view)
-	assert.Equal(t, tabDoctor, m.tab())
+	assert.Equal(t, rowDoctor, m.overviewRow())
 	assert.True(t, m.peek(panelKey{"demo", panelDoctor}).pending)
 	m.key("esc")
 	assert.Equal(t, viewReleases, m.nav.view, "esc goes back where d was pressed")
@@ -786,7 +785,11 @@ func TestEachTabIsReadThroughItsOwnRead(t *testing.T) {
 	}
 	m.reads.Config = func(_ context.Context, p string) (ConsoleConfig, error) {
 		asked[panelConfig] = p
-		return ConsoleConfig{Drift: ops.ConfigDiffReport{Release: "2.4.0"}}, nil
+		return ConsoleConfig{Parameters: ops.ConfigReport{Release: "2.4.0"}}, nil
+	}
+	m.reads.Drift = func(_ context.Context, p string) (ops.ConfigDiffReport, error) {
+		asked[panelDrift] = p
+		return ops.ConfigDiffReport{Targets: 2}, nil
 	}
 	m.reads.Sync = func(_ context.Context, p string) (ops.SyncStatusReport, error) {
 		asked[panelSync] = p
@@ -795,7 +798,8 @@ func TestEachTabIsReadThroughItsOwnRead(t *testing.T) {
 	want := map[panelKind]any{
 		panelLogs:   logTail{text: "app-1  | up"},
 		panelDoctor: ops.DoctorReport{NotRun: []string{"manager.version"}},
-		panelConfig: ConsoleConfig{Drift: ops.ConfigDiffReport{Release: "2.4.0"}},
+		panelConfig: ConsoleConfig{Parameters: ops.ConfigReport{Release: "2.4.0"}},
+		panelDrift:  ops.ConfigDiffReport{Targets: 2},
 		panelSync:   ops.SyncStatusReport{Target: "s3://acme-state/demo"},
 	}
 	for kind, value := range want {
@@ -913,13 +917,14 @@ func TestAReplacedInstallationsReadKeepsItsBound(t *testing.T) {
 func TestTheConfigTabSaysWhatConfigDiffSays(t *testing.T) {
 	m := newTestConsole(t, 160, 60, nil)
 	listed(m, entries("demo"), nil)
-	m.nav.list(overviewList).key = rowConfig
+	m.jumpTo(viewConfig)
+	answer(m, panelConfig, ConsoleConfig{}, nil)
 	for _, drift := range []ops.ConfigDiffReport{
 		{Release: "2.4.0", Targets: 2, Redacted: true, ServicesCompared: true},
 		{Release: "2.4.0", Targets: 1, ServicesCompared: true,
 			Drift: []ops.TargetDiff{{Target: "/etc/demo/application.yaml"}}},
 	} {
-		answer(m, panelConfig, ConsoleConfig{Drift: drift}, nil)
+		answer(m, panelDrift, drift, nil)
 		s := previewText(m)
 		for _, line := range strings.Split(drift.Summary(), "\n") {
 			assert.Contains(t, s, strings.Join(strings.Fields(line), " "))

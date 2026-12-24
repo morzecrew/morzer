@@ -11,10 +11,10 @@
     Backups                │  Check                                                                        │
     Activity               │  ·  Wait for health checks  not reached                                       │ the update failed and was put back
     Fleet                  │                                                                               │ see morzer logs web
-                           │     1 more has nothing to do                                                  │
+    Config                 │     1 more has nothing to do                                                  │
                            │                                                                               │ Put back  what 1 step had changed
-▌ ✗ Update          failed │                                                                               │ Runs      1.2.0
-                           │                                                                               │ Services  0 of 1 up
+                           │                                                                               │ Runs      1.2.0
+▌ ✗ Update          failed │                                                                               │ Services  0 of 1 up
                            │                                                                               │ Undo      1.1.0 is kept
                            │                                                                               │
                            │                                                                               │

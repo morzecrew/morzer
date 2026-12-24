@@ -58,7 +58,7 @@ directory. `morzer doctor` runs all of them.
 The console is three columns:
 
 - **Places**, on the left: morzer's version on top; the installation's Overview,
-  Services, Releases, Backups, Activity and Fleet; every other installation;
+  Services, Releases, Backups, Activity, Fleet and Config; every other installation;
   setting up another; and `Settings` at the bottom. A place shows how many it holds,
   and a mark where something in it needs a look.
 - **A list**, in the middle: what the place holds.
@@ -86,12 +86,13 @@ with `--product`. Moving onto an installation opens it, its places under its nam
 
 | Key | Place | One installation | All installations | The same as |
 | --- | --- | --- | --- | --- |
-| `1` | Overview | what needs a look, then its release, services, health checks, backup, configuration, doctor, channel and the installation itself | every installation, and the last operations of all of them | `morzer status`, `morzer ls` |
+| `1` | Overview | what needs a look, then its release, services, health checks, backup, configuration, doctor, channel, sync and the installation itself | every installation, and the last operations of all of them | `morzer status`, `morzer ls` |
 | `2` | Services | its services | every installation's services | `morzer ps` |
 | `3` | Releases | the releases it holds, and what a check found | what each installation runs, has ready and kept, and what a check found | `morzer release list`, `morzer update --check` |
 | `4` | Backups | its local backups | each installation's newest backup | `morzer backup list` |
 | `5` | Activity | its journal, newest first | the journal of every installation | `morzer history` |
 | `6` | Fleet | the rows on its targets, when you press `f` | | `morzer fleet ls`, with `tui`'s `--expect` |
+| `7` | Config | what its files on disk say against its release, the release's parameters and its settings | | `morzer config diff`, `config list`, `config settings` |
 
 ### One installation's Overview
 
@@ -104,12 +105,36 @@ a command prints:
 | Row | The same as |
 | --- | --- |
 | Release, a service, a health check, Backup, Installation | `morzer status` |
-| Config | `morzer config diff`, `config list` and `config settings`, read while the row is chosen |
+| Config | `morzer config diff`, once you open [Config](#config) or press `r` on the row |
 | Doctor | `morzer doctor`, less what reaches off the machine, when you press `d`: what failed or needs a look, and how many passed. `Read in full` lists every check |
-| Channel | `morzer sync status` |
+| Channel | the channel it follows, and when a check last ran |
+| Sync | `morzer sync status`: off, or when it last fetched, marked `!` where that fetch found something wrong |
 
 While the status cannot be read, as when Docker is down, the rows that do not
-need it stay, `Doctor` and `Channel` among them.
+need it stay, `Doctor` and `Sync` among them.
+
+### Config
+
+`7` is the installation's configuration, a line for each value:
+
+- `Files on disk`: whether a configuration file, or a service, is no longer what the
+  release makes of the values below. Each that drifted is a row of its own, with what
+  differs. It compares once as you open Config, and again when you press `r`;
+- `Release parameters`: what the release lets you choose;
+- the installation's settings, in groups: `Installation`, `Updates`, `Backups`, `Sync`,
+  `Fleet`, `Checks` and `Records`.
+
+At a row's right is `set here`, or `default` where the installation leaves it as it is;
+`not set` is a parameter the release has no default for. A value recorded for a
+parameter the release no longer has is under `No longer declared`, and one that waits
+for an update is under `Waiting for <v>`. `[` and `]` move between
+`All`, `Set here`, `Parameters` and `Settings`.
+
+The detail says what the value is for, its default, what it takes, and which services
+restart when it changes. A value of many lines is there whole, its lines numbered; `J`
+`K` scroll it, and `y` copies the value of any row. The values are read from files, so they are
+there while Docker is down. To change one, type
+[`morzer config set`](changing-configuration.md).
 
 ### All installations
 
@@ -153,6 +178,7 @@ a percentage: no step records how far along it is.
 | A backup | `Verify v`, `Restore e`, `Back up now b`, `Copy ID y` |
 | An operation | `Copy ID y` |
 | Fleet | `Read rows f`, `Copy row y` |
+| A value in Config | `Copy value y` |
 
 On an installation's Overview `u`, `z`, `c` and `b` work from any row, and `R`
 restarts the service where there is only one.
@@ -170,7 +196,7 @@ again, and `Esc` goes back to where you opened it. What a command printed, a dry
 as it was printed, and `doctor`'s report (`Read in full`) open the same way.
 
 The status is read every two seconds; the lists every ten, and only those on
-screen. A read older than twice its interval says `as of 14:55:02` at its list's
+screen; Config compares its files once, as you open it. A read older than twice its interval says `as of 14:55:02` at its list's
 right. The logs, `doctor` and the fleet are read only when you ask: `l`, `d` and
 `f`. Opening them, the clock and choosing another installation never run them, and
 each says `read at` the time of the run you asked for. `doctor` is
@@ -229,9 +255,10 @@ A command with several targets is one row with their number, as `Restore ...  10
 backups`. `Enter` on it lists them in its place, and `Esc` goes back. With one target
 the row names it.
 
-Type to find a command, a target inside one, a place or another installation: the last
-two are found by typing alone. At most three targets of one command are listed, then
-how many more, which `Enter` opens. `↑` `↓` move, and `Esc` goes back.
+Type to find a command, a target inside one, a place, another installation or a name in
+Config: the last three are found by typing alone. At most three targets of one command,
+or names in Config, are listed, then how many more, which `Enter` opens. `↑` `↓` move,
+and `Esc` goes back.
 
 The detail says what the row under the cursor does, what it costs where the
 journal says (a restart's downtime from its last run, a restore's data age from
@@ -421,9 +448,8 @@ setup.
 ## Keys
 
 `:` jumps to a place by name or by alias (`:over`, `:svc`, `:rel`, `:bak`,
-`:act`, `:fleet`, `:settings`, `:setup`, and `:run` for a command in place), to the
-Overview's Doctor and Config with `:doc` and `:cfg`, to every installation with
-`:all`, or to an installation by its name. `Tab` completes the name. A name typed whole wins; otherwise what you typed must
+`:act`, `:fleet`, `:cfg`, `:settings`, `:setup`, and `:run` for a command in place), to
+the Overview's Doctor with `:doc`, to every installation with `:all`, or to an installation by its name. `Tab` completes the name. A name typed whole wins; otherwise what you typed must
 begin only one of them. An installation with the name of a place or an alias is
 reached as `:installation <name>`.
 
@@ -436,12 +462,12 @@ reached as `:installation <name>`.
 | `Enter` | Act on what is lit: go to a place's list, to a row's buttons, or press the button |
 | `Esc` | Go back: from a log to where it was opened, from the buttons to the list, to the places, to all installations |
 | `J` `K` | Scroll the detail from the list |
-| `[` `]` | Activity's filters |
+| `[` `]` | The filters of Activity and Config |
 | `/` | Filter the list, or with the arrows on the buttons search the detail; `n` `N` go to the next and previous match |
 | `:` | Go to a place or an installation by name |
 | `Ctrl+P` | The [commands](#running-a-command-from-it), each with what it does and runs |
 | `s` | Sort by what needs you, by name or by age |
-| `1`–`6` | The places: six for one installation, five for all of them |
+| `1`–`7` | The places: seven for one installation, five for all of them |
 | `r` | Read everything on screen again now; on the logs, doctor and fleet, the key that reads them |
 | `l` | The log: the service's under the cursor, or every service's |
 | `d` | Run `doctor` |

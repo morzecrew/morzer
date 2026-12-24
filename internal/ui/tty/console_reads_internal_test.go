@@ -336,10 +336,12 @@ func TestAFilterThatHidesEveryRowSaysSo(t *testing.T) {
 // No drift is said of the files alone when the services were not compared.
 func TestNoDriftIsQualifiedWhenTheServicesWereNotCompared(t *testing.T) {
 	m := newTestConsole(t, 140, 40, nil)
-	lines := stripped(strings.Join(m.configLines(ConsoleConfig{Drift: ops.ConfigDiffReport{
-		Release: "2.4.0", Targets: 2, ServicesSkipped: "the runtime did not answer"}}), "\n"))
-	assert.NotContains(t, lines, "✓ no drift\n")
-	assert.Contains(t, lines, "the services were not compared")
+	listed(m, entries("demo"), nil)
+	m.jumpTo(viewConfig)
+	answer(m, panelConfig, ConsoleConfig{}, nil)
+	answer(m, panelDrift, ops.ConfigDiffReport{Release: "2.4.0", Targets: 2, ServicesSkipped: "the runtime did not answer"}, nil)
+	assert.Regexp(t, `!  Files on disk +no drift +2 files only`, tableLine(t, m, "Files on disk"))
+	assert.Contains(t, previewText(m), "The services were not compared: the runtime did not answer.")
 }
 
 // A service's log is read for that service, so the runtime takes its end
@@ -573,20 +575,21 @@ func TestTheListStartsOnTheInstallationOpened(t *testing.T) {
 	assert.Equal(t, "demo", cursorKey(m, int(viewOverview)), "k moves up from it")
 }
 
-// The channel's report has a read of its own, so its row stays while the status
-// cannot be read, as when Docker is down.
-func TestTheChannelIsReachedWithNoStatus(t *testing.T) {
+// Sync's report has a read of its own, so its row is current while the status cannot
+// be read, as when Docker is down.
+func TestSyncIsReachedWithNoStatus(t *testing.T) {
 	m := newTestConsole(t, 170, 30, nil)
 	listed(m, entries("demo"), nil)
 	answer(m, panelStatus, nil, errors.New("cannot connect to the Docker daemon"))
-	for m.overviewRow() != rowChannel {
+	assert.NotContains(t, tableLine(t, m, "Channel"), "none", "not read is not none")
+	for m.overviewRow() != rowSync {
 		at := m.overviewRow()
 		m.key("j")
-		require.NotEqual(t, at, m.overviewRow(), "no Channel row:\n%s", shown(m))
+		require.NotEqual(t, at, m.overviewRow(), "no Sync row:\n%s", shown(m))
 	}
-	assert.NotContains(t, tableLine(t, m, "Channel"), "none", "not read is not none")
 	answer(m, panelSync, ops.SyncStatusReport{}, nil)
-	assert.Contains(t, columnText(m, panePreview), "sync is off for this installation")
+	assert.Regexp(t, `·  Sync +off`, tableLine(t, m, "Sync"))
+	assert.Contains(t, columnText(m, panePreview), "this machine follows no authority")
 }
 
 // A narrow terminal's whole detail takes the list's place, and what its read

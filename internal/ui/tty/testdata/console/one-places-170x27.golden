@@ -11,9 +11,9 @@
     Backups              2 │  ✓  Backup              today 09:31       12 MiB                              │
     Activity               │  ·  Config                                open it to compare                  │
     Fleet                  │  ·  Doctor              not run                                               │
-                           │  ·  Channel             none                                                  │
+    Config                 │  ·  Channel             none                                                  │
+                           │  ·  Sync                off                                                   │
                            │  ·  Installation                                                              │
-                           │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │

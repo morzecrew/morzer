@@ -40,7 +40,10 @@ type ConsoleReads struct {
 	// service "", bounded and scrubbed. Read only on request, as Doctor is.
 	Logs   func(ctx context.Context, product, service string) (string, error)
 	Doctor func(context.Context, string) (ops.DoctorReport, error)
+	// Config is the configuration's values, from files alone, and Drift what the
+	// files on disk and the services are against them, which asks the runtime.
 	Config func(context.Context, string) (ConsoleConfig, error)
+	Drift  func(context.Context, string) (ops.ConfigDiffReport, error)
 	Sync   func(context.Context, string) (ops.SyncStatusReport, error)
 	// Fleet reads the rows on the installation's own targets, verified
 	// against the roster the console was given (RFC 0073 decision 15).
@@ -52,14 +55,6 @@ type ConsoleReads struct {
 	// asked, because the operator asked; unasked, at start, only where an
 	// installation consented. Nil, and morzer is never checked.
 	Manager func(ctx context.Context, asked bool) (ManagerFound, error)
-}
-
-// ConsoleConfig is the configuration tab: `config diff`, `config list` and
-// `config settings`, the drift first because it is the finding.
-type ConsoleConfig struct {
-	Drift      ops.ConfigDiffReport
-	Parameters ops.ConfigReport
-	Settings   ops.SettingsReport
 }
 
 // ConsoleOptions configure one console session.
@@ -124,6 +119,7 @@ const (
 	panelLogs
 	panelDoctor
 	panelConfig
+	panelDrift
 	panelSync
 	panelFleet
 	panelUnset
@@ -137,9 +133,10 @@ const (
 )
 
 // onRequest says a read is made only when the operator asks: never on showing
-// it, a tick or a selection (RFC 0073 §5.4).
+// it, a tick or a selection (RFC 0073 §5.4). Opening Config asks for its
+// comparison (spec 0087 row 19).
 func onRequest(kind panelKind) bool {
-	return kind == panelLogs || kind == panelDoctor || kind == panelFleet
+	return kind == panelLogs || kind == panelDoctor || kind == panelFleet || kind == panelDrift
 }
 
 // Console runs the operator console until the operator quits.
@@ -334,6 +331,10 @@ type consoleModel struct {
 	nextSlot int
 
 	nav navigation
+	// opened is the place last read for, and compare says what Config compares has
+	// still to be read since it opened.
+	opened  place
+	compare bool
 
 	// acting is an action being chosen or reviewed, and outcome how the
 	// last command handed the terminal ended.
@@ -526,6 +527,8 @@ func (m *consoleModel) readPanelOf(product string, kind panelKind, ctx context.C
 			v, err = reads.Doctor(c, k.product)
 		case panelConfig:
 			v, err = reads.Config(c, k.product)
+		case panelDrift:
+			v, err = reads.Drift(c, k.product)
 		case panelSync:
 			v, err = reads.Sync(c, k.product)
 		case panelFleet:
@@ -653,13 +656,25 @@ func (m *consoleModel) readVisible(force bool) tea.Cmd {
 	// The selected installation's first: what the preview shows comes
 	// before the machine's rows when the four places are short.
 	if m.selected != "" {
-		cmds = append(cmds, m.readPanel(panelStatus))
+		cmds = append(cmds, m.readPanel(panelStatus), m.readNames())
 		if m.reads.Unset != nil && m.due(panelKey{m.selected, panelUnset}, force) {
 			// What the preview keeps as attention until it is set.
 			cmds = append(cmds, m.readPanel(panelUnset))
 		}
+		if at := (place{m.selected, m.nav.view}); at != m.opened {
+			m.opened, m.compare = at, true
+		}
 		for _, kind := range m.shownReads() {
-			if kind != panelStatus && !onRequest(kind) && m.due(panelKey{m.selected, kind}, force) {
+			k := panelKey{m.selected, kind}
+			switch {
+			case kind == panelDrift && m.compare:
+				cmds = append(cmds, m.readPanel(kind))
+				// Until it starts: all four places may be taken as Config opens.
+				m.compare = !m.peek(k).pending
+			case kind == panelSync && !force && len(m.slots) >= consoleMaxRead-1:
+				// It can wait for a tick: a place is left for the machine's
+				// rows, or for what the operator asks for.
+			case kind != panelStatus && !onRequest(kind) && m.due(k, force):
 				cmds = append(cmds, m.readPanel(kind))
 			}
 		}
@@ -911,8 +926,8 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // name takes the installation a read says product is. Another than it was, the one
 // before was removed and this one initialised under its name: what was read of it goes,
-// and doctor's report and the fleet's rows of the scope are asked for again, as no tick
-// reads them. A read asked for before the last was named may be of the one before that:
+// and doctor's report, the fleet's rows and the files' comparison of the scope are asked
+// for again, as no tick reads them. A read asked for before the last was named may be of the one before that:
 // it names nothing, and is read again on the next tick.
 func (m *consoleModel) name(read *observation, product, id string) tea.Cmd {
 	before := m.ids[product]
@@ -937,7 +952,7 @@ func (m *consoleModel) name(read *observation, product, id string) tea.Cmd {
 			// twice; it is of the one before, and dropped as it lands.
 			o.value, o.err = nil, nil
 		default:
-			if product == m.selected && (k.panel == panelDoctor || k.panel == panelFleet) {
+			if product == m.selected && (k.panel == panelDoctor || k.panel == panelFleet || k.panel == panelDrift) {
 				asked = append(asked, k.panel)
 			}
 			delete(m.panels, k)
@@ -953,6 +968,12 @@ func (m *consoleModel) name(read *observation, product, id string) tea.Cmd {
 	}
 	var cmds []tea.Cmd
 	for _, kind := range asked {
+		if kind == panelDrift {
+			// Until it starts, as when Config opens.
+			cmds = append(cmds, m.readPanel(kind))
+			m.compare = !m.peek(panelKey{product, kind}).pending
+			continue
+		}
 		cmds = append(cmds, m.requestOf(product, kind))
 	}
 	return tea.Batch(cmds...)

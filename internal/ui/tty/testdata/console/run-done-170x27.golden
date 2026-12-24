@@ -11,10 +11,10 @@
     Backups                │  Check                                                                        │ [  Copy log                y]
     Activity               │▌ ✓  Wait for health checks  3 s  ▄▄▄▄▄▄▄▄▄                                    │
     Fleet                  │                                                                               │
-                           │     1 more has nothing to do                                                  │ Runs      1.2.0
+    Config                 │     1 more has nothing to do                                                  │ Runs      1.2.0
                            │                                                                               │ Services  0 of 1 up
-▌ ✓ Update            done │                                                                               │ Undo      1.1.0 is kept
-                           │                                                                               │
+                           │                                                                               │ Undo      1.1.0 is kept
+▌ ✓ Update            done │                                                                               │
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │

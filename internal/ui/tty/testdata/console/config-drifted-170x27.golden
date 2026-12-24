@@ -1,0 +1,27 @@
+                           │                                                                               │
+  ▬ ▬ morzer        0.26.0 │  Config   [All]  Set here   Parameters   Settings                   of 1.2.0  │ /etc/demo/app.yaml                         read at 12:31:08
+  web-1                    │                                                                               │ differs from what 1.2.0 renders
+                           │  ✗  Files on disk         2 drifted                                           │
+  All installations      1 │› ✗  /etc/demo/app.yaml    drifted                                             │ [  Compare again      r]  [  Copy path          y]
+                           │  ✗  web                   drifted  a service                                  │
+  demo                   ✗ │                                                                               │
+    Overview               │     Release parameters                                                        │ --- 1.2.0
+    Services           ✗ 2 │     exit_country          de                                         default  │ +++ on disk
+    Releases               │     http_port             8080                                      set here  │ @@ -1,2 +1,2 @@
+    Backups              2 │     motto                 —                                          not set  │  port: 8080
+    Activity               │     routing_rules         # home ...  7 lines                       set here  │ -level: warning
+    Fleet                  │     tracing               off                                        default  │ +level: debug
+▌   Config               ✗ │                                                                               │
+                           │     Installation                                                              │ `morzer apply` replaces it; a change meant to last belongs
+                           │     installation.profile  small                                     set here  │ in a parameter.
+                           │                                                                               │
+                           │     Updates                                                                   │
+                           │     retention.releases    3                                          default  │
+                           │     update.channel        ghcr.io/acme/demo:stable                  set here  │
+                           │     update.check          on                                        set here  │
+                           │                                                                               │
+                           │     Backups                                                                   │
+                           │     backup.scheduled      on                                         default  │
+                           │     retention.backups     10                                        set here  │
+  Settings                 │     4 more                                                                    │
+                           │  ← → column   ↑↓ row   enter buttons   [ ] filter   / find   ctrl+p commands   ? keys                                    r refresh   q quit

@@ -77,13 +77,17 @@ type row struct {
 	level               level
 	when                time.Time
 	cells               []string
-	// mark is drawn in place of the level's symbol, where a row has its own.
+	// mark is drawn in place of the level's symbol, where a row has its own; a row
+	// with noMark is a value, not a thing that is well or not.
 	mark string
 	// blank is a line between groups, which the cursor steps over: empty, or
 	// the name of the group under it.
 	blank bool
 	head  string
 }
+
+// noMark is the mark of a row that has none.
+const noMark = " "
 
 // gap is what stands between two groups of a list, the second called name: a blank
 // line and its name, or its name alone where rows are few.
@@ -158,6 +162,8 @@ func (m *consoleModel) allRows(id int) []row {
 	case overviewList:
 		// In its own groups, never sorted.
 		return m.overviewRows()
+	case int(viewConfig):
+		return m.configRows()
 	case int(viewMorzer):
 		return m.managerRows()
 	case int(viewSetup):
@@ -274,7 +280,13 @@ func (m *consoleModel) drawTable(cols []column, rows []row, id, width, height in
 		}
 		out = append(out, text)
 	}
-	if left := len(rows) - offset - visible; len(rows) > height && left > 0 {
+	if below := rows[min(len(rows), offset+visible):]; len(rows) > height && len(below) > 0 {
+		left := 0
+		for _, r := range below {
+			if !r.blank {
+				left++
+			}
+		}
 		out = append(out, "     "+p.Secondary(fmt.Sprintf("%d more", left)))
 	}
 	return out
@@ -303,7 +315,7 @@ func (m *consoleModel) rowText(r row, line func([]string) string) string {
 		mark = m.symbol(r.level)
 	}
 	cells := r.cells
-	if r.level >= levelOK {
+	if r.level >= levelOK && r.mark != noMark {
 		// Nothing to look at: what it says is as quiet as its mark.
 		cells = slices.Clone(cells)
 		for i := 1; i < len(cells); i++ {
@@ -510,6 +522,8 @@ func (m *consoleModel) tableKeys() string {
 	switch {
 	case m.nav.view == viewReleases:
 		return m.checkedWhen()
+	case m.nav.view == viewConfig:
+		return m.configRelease()
 	case m.nav.view == viewSetup:
 		return m.palette.Secondary(m.setupLeft())
 	case m.nav.view == viewOverview && m.selected == "":
@@ -539,6 +553,8 @@ func (m *consoleModel) viewColumns() ([]column, string, *observation) {
 		return m.operationsTable()
 	case viewFleet:
 		return m.fleetTable()
+	case viewConfig:
+		return m.configTable()
 	case viewMorzer:
 		// The path it runs from gives up its end last.
 		return []column{{least: firstCol}, {least: secondCol, flex: true}, {flex: true}}, "", nil

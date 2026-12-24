@@ -118,6 +118,11 @@ func (m *consoleModel) tabCounts(v viewKind) (int, []badge) {
 		add(levelFail, held)
 		add(levelRunning, running)
 		return -1, badges
+	case viewConfig:
+		d, _ := m.drift()
+		add(levelFail, len(d.Drift)+len(d.Services))
+		add(levelWarn, len(d.Unreadable))
+		return -1, badges
 	case viewFleet:
 		r, ok := m.peek(panelKey{m.selected, panelFleet}).value.(ops.FleetReport)
 		if !ok {
@@ -180,13 +185,13 @@ func (m *consoleModel) helpGroups() (groups []helpGroup, more []keyHelp) {
 		in = "In " + clean(m.selected)
 		scope = append(scope, rest(keyOf(km.doctor, "Run doctor"), keyOf(km.logs, "Read logs"))...)
 	}
-	if m.nav.view == viewActivity {
-		scope = append(scope, keyOf(km.tabs, "Activity's filters"))
+	if _, chip := m.filters(); chip != nil {
+		scope = append(scope, keyOf(km.tabs, viewNames[m.nav.view]+"'s filters"))
 	}
-	if id := m.listID(); id != overviewList && !scopeless(m.nav.view) {
+	if m.sortable() {
 		scope = append(scope, keyOf(km.sort, "Change the order"))
 	}
-	scope = append(scope, keyHelp{keys: []string{fmt.Sprintf("1-%d", len(m.scopeTabs()))}, what: "Go to a place", also: "1 2 3 4 5 6"})
+	scope = append(scope, keyHelp{keys: []string{fmt.Sprintf("1-%d", len(m.scopeTabs()))}, what: "Go to a place", also: "1 2 3 4 5 6 7"})
 
 	sides, rows := []string{"←", "→"}, []string{"↑", "↓"}
 	if !m.palette.Unicode {

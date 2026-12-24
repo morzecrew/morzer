@@ -1,5 +1,5 @@
                            │                                                                               │
-                           │  / type a command or a place                                                  │ Restart worker
+                           │  / type a command, a place or a name                                          │ Restart worker
                            │                                                                               │ Re-creates worker
                            │  Needs you                                                                    │
                            │›    Restart worker                                                            │ You see the plan before anything runs.

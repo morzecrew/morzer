@@ -1,0 +1,40 @@
+                           │
+  ▬ ▬ morzer        0.26.0 │  Config   [All]  Set here   Parameters   Settings                                of 1.2.0
+  web-1                    │
+                           │› ✓  Files on disk         no drift  2 files and services
+  All installations      1 │
+                           │     Release parameters
+  demo                   ✗ │     exit_country          de                                                      default
+    Overview               │     http_port             8080                                                   set here
+    Services           ✗ 2 │     motto                 —                                                       not set
+    Releases               │     routing_rules         # home ...  7 lines                                    set here
+    Backups              2 │     tracing               off                                                     default
+    Activity               │
+    Fleet                  │     Installation
+▌   Config                 │     installation.profile  small                                                  set here
+                           │
+                           │     Updates
+                           │     retention.releases    3                                                       default
+                           │     update.channel        ghcr.io/acme/demo:stable                               set here
+                           │     update.check          on                                                     set here
+                           │
+                           │     Backups
+                           │     6 more
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Files on disk                                                           read at 12:31:08
+                           │  no drift
+                           │
+                           │  [  Compare again      r]
+                           │
+                           │
+                           │  no drift: the 2 configuration files match what 1.2.0 renders
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+  Settings                 │
+                           │  ← → column  ↑↓ row  enter buttons  [ ] filter  / find  ctrl+p commands  ? keys    q quit

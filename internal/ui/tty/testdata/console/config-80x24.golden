@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Config                                          of 1.2.0
+
+  [All]  Set here   Parameters   Settings
+
+› ✓  Files on disk         no drift  2 files and services
+     Release parameters
+     exit_country          de                                          default
+     http_port             8080                                       set here
+     motto                 —                                           not set
+     routing_rules         # home ...  7 lines                        set here
+     tracing               off                                         default
+     Installation
+     installation.profile  small                                      set here
+     Updates
+     retention.releases    3                                           default
+     8 more
+────────────────────────────────────────────────────────────────────────────────
+  Files on disk   no drift
+
+  [  Compare again      r]
+
+
+
+  ← → column   ↑↓ row   enter buttons   [ ] filter   / find   ctrl+p commands

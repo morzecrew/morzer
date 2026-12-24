@@ -41,6 +41,7 @@ func fakeReads() ConsoleReads {
 		Logs:     func(context.Context, string, string) (string, error) { return "", nil },
 		Doctor:   func(context.Context, string) (ops.DoctorReport, error) { return ops.DoctorReport{}, nil },
 		Config:   func(context.Context, string) (ConsoleConfig, error) { return ConsoleConfig{}, nil },
+		Drift:    func(context.Context, string) (ops.ConfigDiffReport, error) { return ops.ConfigDiffReport{}, nil },
 		Sync:     func(context.Context, string) (ops.SyncStatusReport, error) { return ops.SyncStatusReport{}, nil },
 	}
 }

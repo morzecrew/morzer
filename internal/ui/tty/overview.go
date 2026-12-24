@@ -26,6 +26,7 @@ const (
 	rowConfig  = "config"
 	rowDoctor  = "doctor"
 	rowChannel = "channel"
+	rowSync    = "sync"
 	rowAbout   = "installation"
 	rowStopped = "stopped"
 	rowUnset   = "unset"
@@ -55,19 +56,6 @@ func (m *consoleModel) overviewRow() string {
 	return r.key
 }
 
-// tab is what the Overview's detail reads: its row's.
-func (m *consoleModel) tab() previewTab {
-	switch m.overviewRow() {
-	case rowConfig:
-		return tabConfig
-	case rowDoctor:
-		return tabDoctor
-	case rowChannel:
-		return tabSync
-	}
-	return tabStatus
-}
-
 // overviewRows are the rows, in groups with their names.
 func (m *consoleModel) overviewRows() []row {
 	s, ok := m.status()
@@ -82,10 +70,11 @@ func (m *consoleModel) overviewRows() []row {
 	if !ok {
 		m.unreadRows(add)
 		gap("Upkeep")
-		m.configRow(add)
+		m.driftRow(add, rowConfig, "Config")
 		m.doctorRow(add)
-		// Its report has a read of its own, which needs no service.
 		add(rowChannel, levelUnknown, "Channel", p.Secondary("not read"), m.checkedNote())
+		// Its report has a read of its own, which needs no service.
+		m.syncRow(add)
 		m.aboutRow(add)
 		return rows
 	}
@@ -174,7 +163,7 @@ func (m *consoleModel) overviewRows() []row {
 		}
 		add(rowBackup, levelOK, "Backup", p.Text(m.when(b.At.Time)), note)
 	}
-	m.configRow(add)
+	m.driftRow(add, rowConfig, "Config")
 	m.doctorRow(add)
 	switch {
 	case s.Following != nil && s.Following.Channel != "":
@@ -182,6 +171,7 @@ func (m *consoleModel) overviewRows() []row {
 	default:
 		add(rowChannel, levelIdle, "Channel", p.Secondary("none"), m.checkedNote())
 	}
+	m.syncRow(add)
 	m.aboutRow(add)
 	return rows
 }
@@ -225,28 +215,32 @@ func (m *consoleModel) orNotCurrent(o *observation, add func(key string, lvl lev
 	}
 }
 
-// configRow is what the configuration last read says: it is read while its row
-// is chosen, since comparing it asks the runtime.
-func (m *consoleModel) configRow(add func(key string, lvl level, label, value, note string)) {
+// syncRow is whether this machine follows its authority, and what the last fetch
+// found where that needs a look (spec 0087 row 19).
+func (m *consoleModel) syncRow(add func(key string, lvl level, label, value, note string)) {
 	p := m.palette
-	o := m.peek(panelKey{m.selected, panelConfig})
-	c, ok := o.value.(ConsoleConfig)
+	o := m.peek(panelKey{m.selected, panelSync})
+	s, ok := o.value.(ops.SyncStatusReport)
 	add = m.orNotCurrent(o, add)
-	if !ok {
-		add(rowConfig, levelIdle, "Config", "", p.Secondary("open it to compare"))
-		return
-	}
-	d := c.Drift
-	switch n := len(d.Drift) + len(d.Services); {
-	case n > 0:
-		add(rowConfig, levelFail, "Config", p.Fail(countOf(n, -1)+" drifted"), "")
-	case len(d.Unreadable) > 0:
-		add(rowConfig, levelWarn, "Config", p.Warn(countOf(len(d.Unreadable), -1)+" not read"), "")
-	case !d.ServicesCompared:
-		add(rowConfig, levelWarn, "Config", p.Text("no drift"), p.Secondary("the files only"))
+	f := s.LastFetch
+	switch {
+	case !ok:
+		add(rowSync, levelUnknown, "Sync", p.Secondary("not read"), "")
+	case !s.Enabled:
+		add(rowSync, levelIdle, "Sync", p.Secondary("off"), "")
+	case f == nil:
+		add(rowSync, levelIdle, "Sync", p.Text("on"), p.Secondary("not fetched yet"))
+	case !fetched(f.Result):
+		add(rowSync, levelWarn, "Sync", p.Text("on"), p.Warn(clean(string(f.Result))+", "+m.when(f.At.Time)))
 	default:
-		add(rowConfig, levelOK, "Config", p.Text("no drift"), "")
+		add(rowSync, levelOK, "Sync", p.Text("on"), p.Secondary("fetched "+m.when(f.At.Time)))
 	}
+}
+
+// fetched says a fetch found nothing wrong: a document to apply, the one applied, or
+// none published yet.
+func fetched(r domain.SyncOutcome) bool {
+	return r == domain.SyncOK || r == domain.SyncCurrent || r == domain.SyncAbsent
 }
 
 // doctorRow is what doctor last said: it runs only when asked.
@@ -310,9 +304,9 @@ func (m *consoleModel) overviewDetail(width int) (title, right string, lines []s
 	}
 	title = clean(r.label)
 	line := func(ls ...string) { lines = append(lines, ls...) }
-	read := func(tab previewTab, never string, draw func(any) []string) {
-		// What a sub-tab drew, under what its read is doing.
-		o := m.peek(panelKey{m.selected, tabRead[tab]})
+	read := func(kind panelKind, never string, draw func(any) []string) {
+		// What it read, under what its read is doing.
+		o := m.peek(panelKey{m.selected, kind})
 		right = m.freshness(o, "")
 		line(m.state(o, never)...)
 		if o.value != nil {
@@ -399,14 +393,25 @@ func (m *consoleModel) overviewDetail(width int) (title, right string, lines []s
 		}
 		line("", m.fact("Taken", p.Text(m.when(b.At.Time)+", "+ago(now.Sub(b.At.Time)))), m.fact("Size", m.size(b.Size)), "", p.Secondary(clean(b.ID)))
 	case rowConfig:
-		read(tabConfig, "not read", func(v any) []string { c, _ := v.(ConsoleConfig); return m.configLines(c) })
+		right, lines = m.freshness(m.peek(panelKey{m.selected, panelDrift}), ""), m.driftLines()
 	case rowDoctor:
-		read(tabDoctor, "not run yet", func(v any) []string { d, _ := v.(ops.DoctorReport); return m.doctorLines(d, width, false) })
+		read(panelDoctor, "not run yet", func(v any) []string { d, _ := v.(ops.DoctorReport); return m.doctorLines(d, width, false) })
 	case rowChannel:
-		if s.Following != nil {
-			line("", m.fact("Follows", p.Text(clean(s.Following.Channel))))
+		switch f := s.Following; {
+		case !ok:
+			line(m.state(m.peek(panelKey{m.selected, panelStatus}), "not read")...)
+		case f != nil && f.Channel != "":
+			line(m.checkedNote(), "", m.fact("Follows", p.Text(clean(f.Channel))))
+		default:
+			line(p.Secondary("it follows no channel, so nothing newer is found by itself"))
 		}
-		read(tabSync, "not read", func(v any) []string { r, _ := v.(ops.SyncStatusReport); return m.syncLines(r) })
+	case rowSync:
+		o := m.peek(panelKey{m.selected, panelSync})
+		right = m.freshness(o, "")
+		line(m.state(o, "not read")...)
+		if r, ok := o.value.(ops.SyncStatusReport); ok {
+			line(m.syncLines(r)...)
+		}
 	case rowAbout:
 		line(append([]string{""}, m.aboutLines(s)...)...)
 	}

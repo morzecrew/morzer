@@ -1,0 +1,273 @@
+# telltale: the log of phase 3 of spec 0087: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 87
+phase: 3
+entries:
+- n: 1
+  at: "2026-12-24T18:57:04Z"
+  plan: |-
+    Files: internal/ui/tty/view_config.go (new: the place's rows, groups, values, detail and buttons, rows 14 to 18); focus.go (viewConfig on key 7, [ ] for its filters, r compares); overview.go (Config's row opens the place, Sync's row after Channel, rows 14 and 19); console.go (panelDrift beside panelConfig, read when the place opens and with r, the values every ten seconds, row 19); columns.go, shell.go, help.go, view_operations.go (the filters drawn for Config as for Activity); table.go (its columns and title); palette.go (the names in Config among the commands, row 9); jump.go (:cfg is a place); internal/cli/tui.go (the two reads); internal/lifecycle/ops/settings.go (whether a setting is set here and what it takes, row 32, needed by rows 16 and 18); tests, golden boards, pages/docs/operating/the-console.md, CHANGELOG.md.
+
+    Not settled by the spec, to be logged as decided: the fields of row 32 that P3 needs are built here; each drifted file and service is a row of its own under Files on disk; the Overview's Config row compares only with r, as Doctor runs; the values show with no release or a refused parameter, which is a row of its own; Sync is read with the Overview, and is marked when a document was refused or the last fetch failed; where the names in Config stand among the commands and what stands for the rest of them; a value of many lines stands under its facts.
+- n: 2
+  decision: 32
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:10:01Z"
+  attempt: 1
+  claim: |-
+    rows 16 and 18 draw a setting's default and what it takes, which row 32 leaves to a later phase and does not wholly name
+  evidence: internal/lifecycle/ops/settings.go:1205-1245
+  action: departed
+  proposal: |-
+    ASSUMED: a setting says to the console whether it is set here, its default, and what it takes, a parameter's type and an enum's permitted values, by fields of ops.SettingEntry that no JSON output has. Whether it decides whom to trust comes with the phase that changes a value. Refines row 32.
+  options:
+  - |-
+    a list of names and kinds in the console: a second table to keep with the settings
+  lean: fields of the setting
+- n: 3
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:10:01Z"
+  attempt: 1
+  claim: "row 15 says Files on disk stands 'with what drifted' and not how"
+  evidence: internal/ui/tty/view_config.go
+  action: departed
+  proposal: |-
+    ASSUMED: each file and service that drifted, and each file not read, is a row of its own under 'Files on disk', its difference in its detail; 'Files on disk' says how many. 'All' alone has them.
+  options:
+  - |-
+    all of them in the detail of one row: two long differences are one text to scroll
+  lean: a row each
+- n: 4
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:10:01Z"
+  attempt: 1
+  claim: |-
+    with no release, or with a value the installed release refuses, there are settings and no parameters
+  evidence: internal/cli/tui.go
+  action: departed
+  proposal: |-
+    ASSUMED: with no release installed Config has the settings alone, and 'Files on disk' says 'nothing is installed'; where the parameters cannot be read a row 'Release parameters  not read' says why, over the settings; where the release declares none it says 'none'.
+  options:
+  - |-
+    no Config place without a release: update.channel could not be read there before the first release
+  lean: the settings alone
+- n: 5
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:10:01Z"
+  attempt: 1
+  claim: |-
+    a parameter with no default and no value is neither set here nor at its default, and a long first line hid how many lines there are
+  evidence: internal/ui/tty/view_config.go
+  action: departed
+  proposal: |-
+    ASSUMED: a parameter the release gives no default, and that has no value, is 'not set'. The first line of a value of many is cut at 24 cells, so 'N lines' is always drawn.
+  options:
+  - "'default' for it too: it reads as if the release chose one"
+  lean: not set
+- n: 6
+  decision: 18
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:10:01Z"
+  attempt: 1
+  claim: row 18 draws a value of many lines whole, and not where among the facts
+  evidence: internal/ui/tty/view_config.go
+  action: departed
+  proposal: |-
+    ASSUMED: a value of many lines stands last in its detail, under Now ('14 lines'), Default, Takes and Restarts, so they are read without scrolling past it; a line that begins with # is in the secondary role, and a long one is cut into rows, never cropped. Its description is the detail's state.
+  options:
+  - |-
+    the value before Restarts, as on the board: a long one puts what it restarts out of sight
+  lean: last
+- n: 7
+  decision: 19
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T19:10:01Z"
+  attempt: 1
+  claim: |-
+    the four reads the console may have out were all taken as Config opened, and the Overview's Config row read the comparison every ten seconds while chosen
+  evidence: internal/ui/tty/console.go
+  action: departed
+  proposal: |-
+    ASSUMED: the comparison Config asks for as it opens is made once a place among the four reads is free, after the values. On the Overview r on the Config row makes it too, and nothing else does: the row keeps what the last one said, or 'open it to compare'.
+  options:
+  - |-
+    made on the Overview too while its row is chosen, as before: the runtime asked every ten seconds
+  lean: as Config opens and with r
+- n: 8
+  decision: 19
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:10:01Z"
+  attempt: 1
+  claim: "Sync's row says on or off, which its report alone has"
+  evidence: internal/ui/tty/overview.go
+  action: departed
+  proposal: |-
+    ASSUMED: Sync's report, read from files, is read with the Overview every ten seconds, and leaves the last free place among the four reads to what the operator asks for. The row is 'off', or 'on' with when it last fetched; it is marked ! with what the last fetch ended as where that is not ok, current or absent. Its one button is 'Open config', on sync.enabled.
+  options:
+  - |-
+    read only while the row is chosen, as before: the row says nothing until then
+  lean: with the Overview
+- n: 9
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:10:01Z"
+  attempt: 1
+  claim: |-
+    typing a letter finds most of the 47 settings among the commands, and row 45 left their names out until Config is a place
+  evidence: internal/ui/tty/view_config.go
+  action: departed
+  proposal: |-
+    ASSUMED: the names in Config are found among the commands as one command's targets are: at most three, 'in Config' beside each, then 'Config ...' with how many more, which lists them with their values; Enter opens Config on the one chosen. The line typed in says 'type a command, a place or a name'. Supersedes row 45.
+  options:
+  - "every name found: the places typed for go off the screen"
+  lean: three, then the rest
+- n: 10
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:10:01Z"
+  attempt: 1
+  claim: Config keeps its groups, and its Overview row can be compared from there
+  evidence: internal/ui/tty/toolbar.go
+  action: departed
+  proposal: |-
+    ASSUMED: s does not reorder Config, whose groups are its order. The Overview's Config row has 'Compare again' on r beside 'Open config'.
+  options:
+  - |-
+    s sorts it within no group, as the other lists: the settings lose their names' groups
+  lean: its own order
+- n: 11
+  decision: unlisted
+  grade: UNLISTED
+  class: discovery
+  at: "2026-12-24T19:10:01Z"
+  attempt: 1
+  claim: |-
+    the number of rows a list says it has below counted blank rows and the names of groups
+  evidence: internal/ui/tty/table.go
+  action: decided
+  proposal: |-
+    ASSUMED: 'N more' under a list counts the rows below that can be chosen, not the blank ones and the groups' names.
+  options:
+  - "every line, as before: Config said more than it has"
+  lean: rows alone
+- n: 12
+  decision: 15
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:21:47Z"
+  attempt: 1
+  claim: |-
+    a value recorded for a parameter the release no longer declares, and one that waits for the next release, are in config list and in no group of row 15
+  evidence: internal/ui/tty/view_config.go
+  action: departed
+  proposal: |-
+    ASSUMED: after the parameters stand 'No longer declared', a row marked ! for each value recorded that the release does not declare, 'not in <release>', whose detail names 'morzer config unset'; and 'Waiting for <release>', the values an update to it takes. The filter 'Parameters' has both.
+  options:
+  - |-
+    left out: config list alone has them, and the place says it is the same as it
+  lean: both, as config list has them
+- n: 13
+  decision: 18
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:21:47Z"
+  attempt: 1
+  claim: |-
+    a setting that is empty where it is not set follows something else, as retention.releases the release, and its Default read as nothing
+  evidence: internal/ui/tty/view_config.go
+  action: departed
+  proposal: |-
+    ASSUMED: a setting has a Default only where it is not empty when unset; its description says what it follows. A parameter with no service to restart says 'Restarts  nothing: a change waits for the next morzer apply'.
+  options:
+  - "'Default —' for it too: it says there is none, where there is"
+  lean: no Default where it is not known
+- n: 14
+  decision: 18
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:21:47Z"
+  attempt: 1
+  claim: "no row names the buttons of Config's rows"
+  evidence: internal/ui/tty/view_config.go
+  action: departed
+  proposal: |-
+    ASSUMED: a value's button is 'Copy value' on y, the value as it is recorded and not as it is drawn, and 'Copy name' where it has none. 'Files on disk' and what drifted have 'Compare again' on r, a file 'Copy path' and a service 'Copy name'.
+  options:
+  - "no button until a value can be changed: its row then opens nothing"
+  lean: copy
+- n: 15
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:21:47Z"
+  attempt: 1
+  claim: a release can declare a string whose value is true
+  evidence: internal/ui/tty/view_config.go
+  action: departed
+  proposal: |-
+    ASSUMED: 'on' and 'off' stand for true and false of a value of type bool alone; a string that says true is drawn as it is.
+  options:
+  - |-
+    wherever the text is true or false: what is typed for a string is then not what is drawn
+  lean: bool alone
+- n: 16
+  decision: 19
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:21:47Z"
+  attempt: 1
+  claim: |-
+    the commands find names in Config from any place, and an installation can be replaced under its name while its comparison is on the screen
+  evidence: internal/ui/tty/console_act.go
+  action: departed
+  proposal: |-
+    ASSUMED: the values are read as the commands open too, where they are older than ten seconds; and a comparison once made is made again when the installation is found replaced under its name, as doctor's report is.
+  options:
+  - "names from the last time Config was open: typing finds none before that"
+  lean: read as the commands open
+- n: 17
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:21:47Z"
+  attempt: 1
+  claim: "row 14 says nothing of Config's line among the places, nor of its title"
+  evidence: internal/ui/tty/help.go
+  action: departed
+  proposal: |-
+    ASSUMED: Config among the places is marked ✗ where something drifted and ! where a file was not read, as the comparison last said, with no count. At its title's right stands whose parameters they are, 'of <release>'.
+  options:
+  - "the count of values beside it: 50 on every machine says nothing"
+  lean: a mark alone
+- n: 18
+  decision: 19
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T19:21:47Z"
+  attempt: 1
+  claim: |-
+    Sync's detail had nothing of a sync that is off, and the channel's was made of sync's
+  evidence: internal/ui/tty/detail.go
+  action: departed
+  proposal: |-
+    ASSUMED: Sync's detail has Target and Key, the authority's, while it is off too. Channel's detail is the channel it follows with when a check last ran, or 'it follows no channel, so nothing newer is found by itself'.
+  options:
+  - "'off' alone: what is set up already is not seen"
+  lean: what is set, off or on
+- n: 19
+  at: "2026-12-24T19:21:47Z"
+  review: |-
+    25 findings: 7 fixed (1, 3, 4, 5, 18, 24, 25), 8 logged (p3#12-18), 10 already logged

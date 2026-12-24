@@ -342,3 +342,88 @@ decisions:
   text: |-
     a detail of fewer than 7 rows has no row for its state: the state is the first line of its text, under the buttons. Refines row 6.
   from: p0#1
+- id: 51
+  grade: ASSUMED
+  text: |-
+    each file and service that drifted, and each file not read, is a row of its own under 'Files on disk', its difference in its detail; 'Files on disk' says how many. 'All' alone has them.
+  from: p3#3
+- id: 52
+  grade: ASSUMED
+  text: |-
+    with no release installed Config has the settings alone, and 'Files on disk' says 'nothing is installed'; where the parameters cannot be read a row 'Release parameters  not read' says why, over the settings; where the release declares none it says 'none'.
+  from: p3#4
+- id: 53
+  grade: ASSUMED
+  text: |-
+    after the parameters stand 'No longer declared', a row marked ! for each value recorded that the release does not declare, 'not in <release>', whose detail names 'morzer config unset'; and 'Waiting for <release>', the values an update to it takes. The filter 'Parameters' has both.
+  from: p3#12
+- id: 54
+  grade: ASSUMED
+  text: |-
+    Config among the places is marked ✗ where something drifted and ! where a file was not read, as the comparison last said, with no count. At its title's right stands whose parameters they are, 'of <release>'.
+  from: p3#17
+- id: 55
+  grade: ASSUMED
+  text: |-
+    a parameter the release gives no default, and that has no value, is 'not set'. The first line of a value of many is cut at 24 cells, so 'N lines' is always drawn.
+  from: p3#5
+- id: 56
+  grade: ASSUMED
+  text: |-
+    a value of many lines stands last in its detail, under Now ('14 lines'), Default, Takes and Restarts, so they are read without scrolling past it; a line that begins with # is in the secondary role, and a long one is cut into rows, never cropped. Its description is the detail's state.
+  from: p3#6
+- id: 57
+  grade: ASSUMED
+  text: |-
+    a setting has a Default only where it is not empty when unset; its description says what it follows. A parameter with no service to restart says 'Restarts  nothing: a change waits for the next morzer apply'.
+  from: p3#13
+- id: 58
+  grade: ASSUMED
+  text: |-
+    'on' and 'off' stand for true and false of a value of type bool alone; a string that says true is drawn as it is.
+  from: p3#15
+- id: 59
+  grade: ASSUMED
+  text: |-
+    a value's button is 'Copy value' on y, the value as it is recorded and not as it is drawn, and 'Copy name' where it has none. 'Files on disk' and what drifted have 'Compare again' on r, a file 'Copy path' and a service 'Copy name'.
+  from: p3#14
+- id: 60
+  grade: ASSUMED
+  text: |-
+    the comparison Config asks for as it opens is made once a place among the four reads is free, after the values. On the Overview r on the Config row makes it too, and nothing else does: the row keeps what the last one said, or 'open it to compare'.
+  from: p3#7
+- id: 61
+  grade: ASSUMED
+  text: |-
+    the values are read as the commands open too, where they are older than ten seconds; and a comparison once made is made again when the installation is found replaced under its name, as doctor's report is.
+  from: p3#16
+- id: 62
+  grade: ASSUMED
+  text: |-
+    s does not reorder Config, whose groups are its order. The Overview's Config row has 'Compare again' on r beside 'Open config'.
+  from: p3#10
+- id: 63
+  grade: ASSUMED
+  text: |-
+    Sync's report, read from files, is read with the Overview every ten seconds, and leaves the last free place among the four reads to what the operator asks for. The row is 'off', or 'on' with when it last fetched; it is marked ! with what the last fetch ended as where that is not ok, current or absent. Its one button is 'Open config', on sync.enabled.
+  from: p3#8
+- id: 64
+  grade: ASSUMED
+  text: |-
+    Sync's detail has Target and Key, the authority's, while it is off too. Channel's detail is the channel it follows with when a check last ran, or 'it follows no channel, so nothing newer is found by itself'.
+  from: p3#18
+- id: 65
+  grade: ASSUMED
+  text: |-
+    the names in Config are found among the commands as one command's targets are: at most three, 'in Config' beside each, then 'Config ...' with how many more, which lists them with their values; Enter opens Config on the one chosen. The line typed in says 'type a command, a place or a name'. Supersedes row 45.
+  from: p3#9
+- id: 66
+  grade: ASSUMED
+  text: |-
+    'N more' under a list counts the rows below that can be chosen, not the blank ones and the groups' names.
+  from: p3#11
+- id: 67
+  grade: ASSUMED
+  text: |-
+    a setting says to the console whether it is set here, its default, and what it takes, a parameter's type and an enum's permitted values, by fields of ops.SettingEntry that no JSON output has. Whether it decides whom to trust comes with the phase that changes a value. Refines row 32.
+  from: p3#2
