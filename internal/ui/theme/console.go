@@ -123,22 +123,19 @@ var console256 = map[ConsoleRole][2]string{
 	RoleShade: {"237", "252"}, RoleFail: {"204", "124"}, RoleAccent: {"147", "56"}, RoleOK: {"84", "22"},
 }
 
-// ConsoleTheme is the console's theme, as the operator chose it: the
-// terminal's own background, or a dark or light one the console paints. Only
-// the choice of ground is the operator's; the palettes on it are not.
+// ConsoleTheme is the console's theme, as the operator chose it: the dark or
+// the light palette, on its own ground. Only the choice between them is the
+// operator's; their values are not.
 type ConsoleTheme string
 
+// The themes; dark is the console's until one is chosen.
 const (
-	// ThemeSystem draws on the terminal's own background, in the variant its
-	// report of that background asks for (row 28).
-	ThemeSystem ConsoleTheme = "system"
-	// ThemeDark and ThemeLight paint their palette's ground.
 	ThemeDark  ConsoleTheme = "dark"
 	ThemeLight ConsoleTheme = "light"
 )
 
 // ConsoleThemes are the themes, in the order they are offered.
-var ConsoleThemes = []ConsoleTheme{ThemeSystem, ThemeDark, ThemeLight}
+var ConsoleThemes = []ConsoleTheme{ThemeDark, ThemeLight}
 
 // ParseConsoleTheme is the theme a name names.
 func ParseConsoleTheme(s string) (ConsoleTheme, bool) {
@@ -161,11 +158,11 @@ func ConsoleTerminal(colour bool) (dark bool, profile colorprofile.Profile) {
 }
 
 // NewConsole is the console's palette in theme t, on a terminal whose
-// background and profile ConsoleTerminal read. Dark and light paint their own
-// ground, so they need 256 colours: on fewer, and with colour off, the palette
-// is system's, and Painted says which it is.
+// background and profile ConsoleTerminal read. A theme paints its own ground,
+// so it needs 256 colours: on fewer, and with colour off, the palette is the
+// variant for the terminal's own background, and Painted says which it is.
 func NewConsole(t ConsoleTheme, unicode, dark bool, profile colorprofile.Profile) *Console {
-	paint := t != ThemeSystem && profile >= colorprofile.ANSI256
+	paint := profile >= colorprofile.ANSI256
 	if paint {
 		dark = t == ThemeDark
 	}

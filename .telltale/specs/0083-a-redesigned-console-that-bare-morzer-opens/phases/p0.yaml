@@ -229,3 +229,36 @@ entries:
   - |-
     only one not listed before, as the row has it: opens on another's, or on nothing after a second try
   lean: the one named
+- n: 16
+  decision: 82
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T04:10:32Z"
+  attempt: 1
+  claim: |-
+    system drew the list on the terminal's own background beside columns that have grounds of their own since spec 0086 row 2, so on a translucent or differently coloured terminal the console looked torn; the owner asked for it to go and for dark to be the default
+  evidence: internal/ui/theme/console.go:125-140
+  action: departed
+  proposal: |-
+    ASSUMED: the console has two themes, dark, the default, and light, each painting its palette's ground. On fewer than 256 colours or with colour off neither is painted and the console draws on the terminal's own background, in its variant: said above the list at start only of a theme that was chosen, and on the theme's row of either.
+  options:
+  - |-
+    keep system and paint nothing of its columns either: three columns told apart by nothing on a wide terminal
+  - |-
+    with none chosen, dark or light by the terminal's report of its background: two defaults, and a report ssh or tmux may not pass on
+  lean: dark
+- n: 17
+  decision: 83
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T04:10:32Z"
+  attempt: 1
+  claim: a file kept by 0.29.0 or older may name system, which is no theme now
+  evidence: internal/cli/tui_theme.go:30-55
+  action: departed
+  proposal: |-
+    ASSUMED: a kept 'theme: system' reads as none kept, with nothing said; none kept is dark
+  options:
+  - |-
+    say it is not a theme, as of any other name: a complaint at every start about what the console itself wrote
+  lean: read as none

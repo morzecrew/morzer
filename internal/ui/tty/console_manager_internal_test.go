@@ -483,10 +483,10 @@ func TestTheVersionIsMarkedOnANarrowTerminal(t *testing.T) {
 func TestTheThemeIsChosenOnMorzersPlace(t *testing.T) {
 	m := managerConsole(t, nil, &fakeManager{})
 	press(m, "down")
-	assert.Equal(t, []string{"System, in use", "Dark", "Light"}, buttonsOf(m))
+	assert.Equal(t, []string{"Dark, in use", "Light"}, buttonsOf(m))
 	presses(m, "enter", "right", "enter")
-	assert.Equal(t, theme.ThemeDark, m.choice)
-	assert.Equal(t, []string{"System", "Dark, in use", "Light"}, buttonsOf(m))
+	assert.Equal(t, theme.ThemeLight, m.choice)
+	assert.Equal(t, []string{"Dark", "Light, in use"}, buttonsOf(m))
 }
 
 func isElevate(msg tea.Msg) bool { _, ok := msg.(elevateMsg); return ok }

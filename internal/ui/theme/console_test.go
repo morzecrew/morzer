@@ -137,19 +137,13 @@ func TestEachThemeTakesItsPaletteAndPaintsItsGround(t *testing.T) {
 	assert.Equal(t, "#1e1d33", hexOf(t, light.TextColor()))
 	assert.Equal(t, "#e3e2f8", hexOf(t, light.Selected()), "the selection is the light palette's")
 
-	for _, onDark := range []bool{true, false} {
-		system := NewConsole(ThemeSystem, true, onDark, colorprofile.TrueColor)
-		assert.False(t, system.Painted)
-		assert.Equal(t, onDark, system.Dark)
-	}
-
 	on256 := NewConsole(ThemeDark, true, false, colorprofile.ANSI256)
 	assert.True(t, on256.Painted, "256 colours are enough")
 	assert.Equal(t, hexOf(t, colorprofile.ANSI256.Convert(lipgloss.Color("#171728"))), hexOf(t, on256.Ground()))
 }
 
 // Fewer than 256 colours have no ground to paint (row 43), and no colour
-// paints nothing: either way the palette is system's.
+// paints nothing: either way the palette is the terminal's own variant.
 func TestDarkAndLightNeed256Colours(t *testing.T) {
 	for _, profile := range []colorprofile.Profile{colorprofile.ANSI, colorprofile.ASCII, colorprofile.NoTTY} {
 		for _, th := range []ConsoleTheme{ThemeDark, ThemeLight} {
@@ -169,11 +163,11 @@ func TestAConsoleThemeIsReadByItsName(t *testing.T) {
 		assert.True(t, ok)
 		assert.Equal(t, th, got)
 	}
-	for _, s := range []string{"", "Dark", "paint", "auto"} {
+	for _, s := range []string{"", "Dark", "paint", "auto", "system"} {
 		_, ok := ParseConsoleTheme(s)
 		assert.False(t, ok, s)
 	}
-	assert.Equal(t, []ConsoleTheme{ThemeSystem, ThemeDark, ThemeLight}, ConsoleThemes)
+	assert.Equal(t, []ConsoleTheme{ThemeDark, ThemeLight}, ConsoleThemes)
 }
 
 // Spec 0085 row 20: bars for words, the lines and blocks as they are, a cell for a

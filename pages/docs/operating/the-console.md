@@ -443,15 +443,8 @@ text with `Shift` held, as in other full-screen programs.
 
 ## Its theme
 
-The console draws on the terminal's own background, in a dark or light palette
-to suit it; the places and the detail have grounds of their own. To have it paint
-the whole screen, pick a theme on the `morzer` place:
-
-| Theme | What it draws on |
-| --- | --- |
-| `system` | The terminal's own background. The default |
-| `dark` | A dark background of its own, whatever the terminal's |
-| `light` | A light background of its own, whatever the terminal's |
+The console paints a background of its own, whatever the terminal's: `dark`, the
+default, or `light`. Pick one on the `morzer` place.
 
 The console changes at once, and keeps the theme for every later run in a file
 beside the installations it lists: `/etc/morzer-console.yaml` as root,
@@ -460,11 +453,43 @@ beside the installations it lists: `/etc/morzer-console.yaml` as root,
 It holds one line, `theme: dark`. Where the console cannot write it, the theme
 holds until you quit, and a line above the list says why.
 
-`dark` and `light` need 256 colours. On a 16-colour terminal, or with colour
-off, the console draws as `system` does, with a line between the columns, and
-says so above the list.
+Both need 256 colours. On a 16-colour terminal, or with colour off, the console
+draws on the terminal's own background, with a line between the columns. The
+theme's row says so, and a line above the list does when you picked the theme.
 
-When the environment does not say the terminal takes 24-bit colour, the
-console asks the terminal itself. `sudo` drops `COLORTERM`, which is what says
-it. A terminal that answers is drawn in the palette's own colours; one that
-does not, in the nearest of 256.
+### Grey over SSH
+
+The theme's own colours need 24-bit colour. A terminal says it has it in
+`COLORTERM`, which `ssh` does not pass on unless both ends are told to. Without
+it the console asks the terminal itself; where that does not answer, it draws the
+nearest of 256 colours, and the dark columns come out grey.
+
+To see whether that is why, run this on the server:
+
+```sh
+echo "COLORTERM=$COLORTERM"
+COLORTERM=truecolor morzer
+```
+
+If the first line ends at `=` and the console then has its colours, pass the
+variable on:
+
+1. On your own machine, in `~/.ssh/config`:
+
+    ```text
+    Host my-server
+      SetEnv COLORTERM=truecolor
+    ```
+
+2. On the server, let `sshd` take it. Debian 13 and Ubuntu 26.04 already do; older
+   releases of theirs, and Arch and Manjaro, do not:
+
+    ```sh
+    echo 'AcceptEnv COLORTERM' | sudo tee /etc/ssh/sshd_config.d/colorterm.conf
+    sudo systemctl reload sshd   # ssh on Debian and Ubuntu
+    ```
+
+3. Close the session and connect again: one already open keeps what it had.
+
+`sudo` keeps the variable once it is set. If it still does not arrive,
+`sudo sshd -T | grep -i acceptenv` on the server lists what `sshd` accepts.

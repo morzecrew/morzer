@@ -24,7 +24,7 @@ func TestTheConsoleThemeIsKeptBesideTheInstallations(t *testing.T) {
 
 	th, err := loadConsoleTheme(path)
 	require.NoError(t, err)
-	assert.Equal(t, theme.ThemeSystem, th, "none saved")
+	assert.Empty(t, th, "none saved")
 
 	require.NoError(t, saveConsoleTheme(path, theme.ThemeLight))
 	data, err := os.ReadFile(path)
@@ -44,24 +44,27 @@ func TestTheConsoleThemeIsKeptBesideTheInstallations(t *testing.T) {
 	assert.Empty(t, inv.Undecidable)
 }
 
-func TestASavedThemeThatIsNoneOfTheThreeIsSaid(t *testing.T) {
+func TestASavedThemeThatIsNeitherIsSaid(t *testing.T) {
 	path := consoleThemeFile(t.TempDir())
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	for content, want := range map[string]string{
-		"theme: drak\n":  path + ` says theme "drak"; it takes system, dark or light`,
+		"theme: drak\n":  path + ` says theme "drak"; it takes dark or light`,
 		"theme: [dark\n": path + " is not YAML",
 	} {
 		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 		th, err := loadConsoleTheme(path)
-		assert.Equal(t, theme.ThemeSystem, th, content)
+		assert.Empty(t, th, content)
 		require.Error(t, err, content)
 		assert.Equal(t, want, err.Error())
 	}
 
-	require.NoError(t, os.WriteFile(path, []byte("# kept by the console\n"), 0o644))
-	th, err := loadConsoleTheme(path)
-	require.NoError(t, err, "no theme in it is system")
-	assert.Equal(t, theme.ThemeSystem, th)
+	// system, which 0.29.0 and older kept, is no theme now, and nobody's mistake.
+	for _, content := range []string{"# kept by the console\n", "theme: system\n"} {
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+		th, err := loadConsoleTheme(path)
+		require.NoError(t, err, content)
+		assert.Empty(t, th, content)
+	}
 }
 
 func TestAThemeThisUserCannotWriteSaysSo(t *testing.T) {

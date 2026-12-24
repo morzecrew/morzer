@@ -27,26 +27,28 @@ type consoleSettings struct {
 	Theme string `yaml:"theme"`
 }
 
-// loadConsoleTheme is the theme kept at path: system when none is, and when
-// what is there is not a theme, which is said.
+// loadConsoleTheme is the theme kept at path: "" when none is, and when what is
+// there is not a theme, which is said.
 func loadConsoleTheme(path string) (theme.ConsoleTheme, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return theme.ThemeSystem, nil
+		return "", nil
 	}
 	if err != nil {
-		return theme.ThemeSystem, err
+		return "", err
 	}
 	var s consoleSettings
 	if err := yaml.Unmarshal(data, &s); err != nil {
-		return theme.ThemeSystem, fmt.Errorf("%s is not YAML", path)
+		return "", fmt.Errorf("%s is not YAML", path)
 	}
-	if s.Theme == "" {
-		return theme.ThemeSystem, nil
+	if s.Theme == "" || s.Theme == "system" {
+		// 0.29.0 and older kept system, the terminal's own background, which is
+		// no longer a theme: as good as none.
+		return "", nil
 	}
 	t, ok := theme.ParseConsoleTheme(s.Theme)
 	if !ok {
-		return theme.ThemeSystem, fmt.Errorf("%s says theme %q; it takes system, dark or light", path, s.Theme)
+		return "", fmt.Errorf("%s says theme %q; it takes dark or light", path, s.Theme)
 	}
 	return t, nil
 }

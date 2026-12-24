@@ -80,8 +80,8 @@ type ConsoleOptions struct {
 	// Host is the header's host strip, one fact a part: what the machine
 	// is, as the CLI read it (RFC 0083 §5.3).
 	Host []string
-	// LoadTheme reads the theme kept for the console; nil, and it starts on
-	// system.
+	// LoadTheme reads the theme kept for the console, "" where none is; then,
+	// and with nil, it starts in dark.
 	LoadTheme func() (theme.ConsoleTheme, error)
 	// SaveTheme keeps a theme chosen in the palette for the next run; nil, or
 	// failing, and the choice holds for this session only, which is said.
@@ -393,7 +393,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		ctx:       ctx,
 		cancel:    cancel,
 		theme:     th,
-		palette:   theme.NewConsole(theme.ThemeSystem, th.Symbols == theme.UnicodeSymbols, dark, profile),
+		palette:   theme.NewConsole(theme.ThemeDark, th.Symbols == theme.UnicodeSymbols, dark, profile),
 		reads:     opts.Reads,
 		act:       opts.Act,
 		setup:     opts.Setup,
