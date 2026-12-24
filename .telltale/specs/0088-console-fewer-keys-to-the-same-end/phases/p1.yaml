@@ -186,3 +186,7 @@ entries:
   - |-
     only on the same row: moving the cursor once while it downloads would cost another key
   lean: the place
+- n: 14
+  at: "2026-12-24T22:39:47Z"
+  review: |-
+    24 findings: 11 fixed (1, 2, 3, 4, 5, 7, 9, 13, 14, 18, 19), 7 logged (p1#8-13: 6, 8, 10, 11, 12, 16, 17) and 20 with them, 15 fixed for an open value while a run's own place says it itself, 4 logged already (p1#2-7: 21, 22, 23, 24)
