@@ -811,7 +811,10 @@ func (m *consoleModel) shownReads() []panelKind {
 	var kinds []panelKind
 	switch m.nav.view {
 	case viewOverview:
-		// Its journal before its sync: the Overview's rows say what each cost.
+		if m.overviewRow() == rowSync {
+			// Its detail is on the screen: r reads it first.
+			return []panelKind{panelSync, panelHistory}
+		}
 		return []panelKind{panelHistory, panelSync}
 	case viewServices:
 		kinds = []panelKind{panelStatus}

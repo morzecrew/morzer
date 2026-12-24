@@ -125,12 +125,14 @@ need it stay, `Doctor` and `Sync` among them.
   `Fleet`, `Checks` and `Records`.
 
 At a row's right is `set here`, or `default` where the installation leaves it as it is;
-`not set` is a parameter the release has no default for. `[` and `]` move between
+`not set` is a parameter the release has no default for. A value recorded for a
+parameter the release no longer has is under `No longer declared`, and one that waits
+for an update is under `Waiting for <v>`. `[` and `]` move between
 `All`, `Set here`, `Parameters` and `Settings`.
 
 The detail says what the value is for, its default, what it takes, and which services
 restart when it changes. A value of many lines is there whole, its lines numbered; `J`
-`K` scroll it, and `y` copies any value. The values are read from files, so they are
+`K` scroll it, and `y` copies the value of any row. The values are read from files, so they are
 there while Docker is down. To change one, type
 [`morzer config set`](changing-configuration.md).
 

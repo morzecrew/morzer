@@ -1,7 +1,6 @@
 package tty
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -29,13 +28,19 @@ type ConsoleConfig struct {
 	Settings      ops.SettingsReport
 }
 
-// The rows that are not a value's, whose key is its name: a name has no slash.
+// The rows that are not a parameter's or a setting's, whose key is its name: a name has
+// no slash.
 const (
 	rowFiles      = "files/"
 	rowParameters = "parameters/"
 	prefixFile    = "file/"
 	prefixDrifted = "service/"
+	prefixStale   = "stale/"
+	prefixWaits   = "waits/"
 )
+
+// groupParameters is the parameters' group.
+const groupParameters = "Release parameters"
 
 // configChips are Config's filters (row 17).
 var configChips = []string{"all", "set here", "parameters", "settings"}
@@ -58,25 +63,40 @@ var configGroups = []struct {
 
 // configValue is a parameter of the release's or a setting, as Config draws both.
 type configValue struct {
-	name, value, description string
-	// def is what it is where it is not set here, nil where the release has none.
+	key, name, value, description string
+	// def is what it is where it is not set here, nil where that is not known: a
+	// parameter the release gives none, or a setting that follows something else.
 	def      *string
 	typ      domain.ParameterType
 	values   []string
 	services []string
 	set      bool
-	// group is the setting's, "" for a parameter.
+	setting  bool
+	// group is what its row stands under.
 	group string
 }
 
-// configValues are the values last read: the parameters, then the settings by
-// group.
+// stale says it is recorded and the release no longer declares it, and waits that an
+// update to a release that does takes it: `config list` has both.
+func (v configValue) stale() bool { return strings.HasPrefix(v.key, prefixStale) }
+func (v configValue) waits() bool { return strings.HasPrefix(v.key, prefixWaits) }
+
+// configValues are the values last read: the parameters, what is recorded beside
+// them, then the settings by group.
 func (m *consoleModel) configValues() []configValue {
 	c, _ := m.peek(panelKey{m.selected, panelConfig}).value.(ConsoleConfig)
 	var out []configValue
 	for _, e := range c.Parameters.Parameters {
-		out = append(out, configValue{name: e.Name, value: e.Value, description: e.Description, def: e.Default,
-			typ: e.Type, values: e.Values, services: e.Services, set: e.Source == "installation"})
+		out = append(out, configValue{key: e.Name, name: e.Name, value: e.Value, description: e.Description, def: e.Default,
+			typ: e.Type, values: e.Values, services: e.Services, set: e.Source == "installation", group: groupParameters})
+	}
+	for _, name := range c.Parameters.Stale {
+		out = append(out, configValue{key: prefixStale + name, name: name, set: true, group: "No longer declared"})
+	}
+	if w := c.Parameters.Pending; w != nil {
+		for _, v := range w.Parameters {
+			out = append(out, configValue{key: prefixWaits + v.Name, name: v.Name, value: v.Value, group: "Waiting for " + w.Release})
+		}
 	}
 	groups := make([][]configValue, len(configGroups))
 	for _, s := range c.Settings.Settings {
@@ -86,8 +106,12 @@ func (m *consoleModel) configValues() []configValue {
 		}) bool {
 			return slices.ContainsFunc(g.of, func(p string) bool { return strings.HasPrefix(s.Name, p) })
 		})
-		groups[at] = append(groups[at], configValue{name: s.Name, value: s.Value, description: s.Description, def: &s.Default,
-			typ: s.Type, values: s.Values, set: s.Set, group: configGroups[at].name})
+		v := configValue{key: s.Name, name: s.Name, value: s.Value, description: s.Description,
+			typ: s.Type, values: s.Values, set: s.Set, setting: true, group: configGroups[at].name}
+		if s.Default != "" {
+			v.def = &s.Default
+		}
+		groups[at] = append(groups[at], v)
 	}
 	return append(out, slices.Concat(groups...)...)
 }
@@ -122,23 +146,27 @@ func (m *consoleModel) configRows() []row {
 		m.driftedRows(found)
 	}
 	values := slices.DeleteFunc(m.configValues(), func(v configValue) bool {
-		return chip == "set here" && !v.set || chip == "parameters" && v.group != "" || chip == "settings" && v.group == ""
+		return chip == "set here" && !v.set || chip == "parameters" && v.setting || chip == "settings" && !v.setting
 	})
 	if len(c.Parameters.Parameters) == 0 && !none && (chip == "all" || chip == "parameters") {
 		if len(rows) > 0 {
 			rows = append(rows, m.gap("")...)
 		}
 		if err := c.ParametersErr; err != nil {
-			found(rowParameters, levelWarn, "Release parameters", p.Warn("not read"), p.Secondary(clean(oneLine(err.Error()))))
+			found(rowParameters, levelWarn, groupParameters, p.Warn("not read"), p.Secondary(clean(oneLine(err.Error()))))
 		} else {
-			add(rowParameters, levelIdle, "Release parameters", p.Secondary("none"), "")
+			add(rowParameters, levelIdle, groupParameters, p.Secondary("none"), "")
 		}
 	}
 	for i, v := range values {
 		if i == 0 || v.group != values[i-1].group {
-			group(cmp.Or(v.group, "Release parameters"))
+			group(clean(v.group))
 		}
-		add(v.name, levelIdle, v.name, m.shortValue(v.value, v.typ), m.setHere(v))
+		if v.stale() {
+			add(v.key, levelWarn, v.name, p.Warn("not in "+clean(c.Parameters.Release)), m.setHere(v))
+			continue
+		}
+		add(v.key, levelIdle, v.name, m.shortValue(v.value, v.typ), m.setHere(v))
 		rows[len(rows)-1].mark = noMark
 	}
 	return rows
@@ -147,7 +175,6 @@ func (m *consoleModel) configRows() []row {
 // shortValue is a value on one line (row 16).
 func (m *consoleModel) shortValue(value string, typ domain.ParameterType) string {
 	p := m.palette
-	first, _, _ := strings.Cut(value, "\n")
 	switch {
 	case value == "":
 		return m.none()
@@ -155,21 +182,22 @@ func (m *consoleModel) shortValue(value string, typ domain.ParameterType) string
 		return p.Text("on")
 	case typ == domain.ParamBool && value == "false":
 		return p.Text("off")
-	case lineCount(value) > 1:
+	case domain.LineCount(value) > 1:
 		// The start of its first line, so how many there are is drawn too.
-		return p.Text(ui.Truncate(clean(oneLine(first)), 24, m.g().more)) + p.Secondary(" ...  "+pluralise(lineCount(value), "line", "lines"))
+		first := ui.Truncate(clean(oneLine(domain.FirstLine(value))), 24, m.g().more)
+		return p.Text(first) + p.Secondary(" ...  "+domain.Lines(domain.LineCount(value)))
 	}
 	return p.Text(clean(oneLine(value)))
 }
-
-func lineCount(value string) int { return strings.Count(strings.TrimRight(value, "\n"), "\n") + 1 }
 
 // setHere says where a value is from.
 func (m *consoleModel) setHere(v configValue) string {
 	switch {
 	case v.set:
 		return m.palette.Text("set here")
-	case v.def == nil:
+	case v.waits():
+		return m.palette.Secondary("waits")
+	case v.def == nil && !v.setting:
 		return m.palette.Secondary("not set")
 	}
 	return m.palette.Secondary("default")
@@ -306,7 +334,7 @@ func (m *consoleModel) configDetail(r row, width int) (right string, lines []str
 		}
 	}
 	for _, v := range m.configValues() {
-		if v.name == r.key {
+		if v.key == r.key {
 			return "", m.valueLines(v, width)
 		}
 	}
@@ -316,19 +344,32 @@ func (m *consoleModel) configDetail(r row, width int) (right string, lines []str
 // valueLines are what a value is for, what it is, and what it may be (row 18).
 func (m *consoleModel) valueLines(v configValue, width int) []string {
 	p := m.palette
+	many := domain.LineCount(v.value) > 1
 	now := m.shortValue(v.value, v.typ)
-	if n := lineCount(v.value); n > 1 {
-		now = p.Text(pluralise(n, "line", "lines"))
+	if many {
+		now = p.Text(domain.Lines(domain.LineCount(v.value)))
 	}
-	lines := []string{p.Secondary(capital(clean(oneLine(v.description)))), "", m.fact("Now", now+"  "+m.setHere(v))}
+	says := p.Secondary(capital(clean(oneLine(v.description))))
+	switch {
+	case v.stale():
+		return []string{p.Warn("the release no longer declares it"), "", p.Text("Its value is kept and does nothing. `morzer config unset " + clean(v.name) + "` clears it.")}
+	case v.waits():
+		says = p.Secondary("an update to a release that declares it takes this")
+	}
+	lines := []string{says, "", m.fact("Now", now+"  "+m.setHere(v))}
 	if v.def != nil {
 		lines = append(lines, m.fact("Default", m.shortValue(*v.def, v.typ)))
 	}
-	lines = append(lines, m.fact("Takes", p.Text(clean(v.takes()))))
-	if len(v.services) > 0 {
-		lines = append(lines, m.fact("Restarts", p.Text(clean(strings.Join(v.services, ", ")))+p.Secondary("  when it changes")))
+	if !v.waits() {
+		lines = append(lines, m.fact("Takes", p.Text(clean(v.takes()))))
 	}
-	if lineCount(v.value) > 1 {
+	switch {
+	case len(v.services) > 0:
+		lines = append(lines, m.fact("Restarts", p.Text(clean(strings.Join(v.services, ", ")))+p.Secondary("  when it changes")))
+	case v.group == groupParameters:
+		lines = append(lines, m.fact("Restarts", p.Secondary("nothing: a change waits for the next `morzer apply`")))
+	}
+	if many {
 		lines = append(append(lines, ""), m.numbered(v.value, width)...)
 	}
 	return lines
@@ -338,7 +379,7 @@ func (m *consoleModel) valueLines(v configValue, width int) []string {
 // its own.
 func (m *consoleModel) numbered(value string, width int) []string {
 	p := m.palette
-	all := strings.Split(strings.TrimRight(clean(value), "\n"), "\n")
+	all := strings.Split(clean(value), "\n")
 	wide := len(strconv.Itoa(len(all)))
 	var out []string
 	for i, l := range all {
@@ -347,7 +388,8 @@ func (m *consoleModel) numbered(value string, width int) []string {
 			tone = p.Secondary
 		}
 		number := strconv.Itoa(i + 1)
-		// Cut, not wrapped: its spaces are its own.
+		// Cut, not wrapped: its spaces are its own. A tab is drawn four wide, which
+		// is counted before the cut.
 		for _, part := range strings.Split(ansi.Hardwrap(strings.ReplaceAll(l, "\t", "    "), max(1, width-wide-4), true), "\n") {
 			out = append(out, m.on(p.Places(), p.Secondary(fmt.Sprintf(" %*s  ", wide, number))+tone(part), width))
 			number = ""
@@ -410,7 +452,7 @@ func (m *consoleModel) configButtons(r row) []button {
 		return append([]button{again}, m.copyButton("Copy name", r.label)...)
 	}
 	for _, v := range m.configValues() {
-		if v.name == r.key && v.value != "" {
+		if v.key == r.key && v.value != "" {
 			return []button{{label: "Copy value", key: "y", press: func() tea.Cmd { return m.copyAs("copied the value of "+v.name, v.value) }}}
 		}
 	}
@@ -436,7 +478,7 @@ func (m *consoleModel) configNames() []paletteRow {
 		value := m.shortValue(v.value, v.typ)
 		r := paletteRow{group: goTo, kind: paletteView, name: clean(v.name), where: "in Config", command: commandConfig, target: clean(v.name),
 			does: clean(oneLine(v.description)), cost: "Now " + stripped(value) + ", " + stripped(m.setHere(v)),
-			run: func() tea.Cmd { return m.openConfig(v.name) }}
+			run: func() tea.Cmd { return m.openConfig(v.key) }}
 		if a := m.acting; a != nil && a.command == commandConfig {
 			r.note = stripped(value)
 		}

@@ -397,11 +397,14 @@ func (m *consoleModel) overviewDetail(width int) (title, right string, lines []s
 	case rowDoctor:
 		read(panelDoctor, "not run yet", func(v any) []string { d, _ := v.(ops.DoctorReport); return m.doctorLines(d, width, false) })
 	case rowChannel:
-		if f := s.Following; f != nil && f.Channel != "" {
+		switch f := s.Following; {
+		case !ok:
+			line(m.state(m.peek(panelKey{m.selected, panelStatus}), "not read")...)
+		case f != nil && f.Channel != "":
 			line(m.checkedNote(), "", m.fact("Follows", p.Text(clean(f.Channel))))
-			break
+		default:
+			line(p.Secondary("it follows no channel, so nothing newer is found by itself"))
 		}
-		line(p.Secondary("It follows no channel, so nothing newer is found by itself."))
 	case rowSync:
 		o := m.peek(panelKey{m.selected, panelSync})
 		right = m.freshness(o, "")

@@ -243,7 +243,7 @@ func goldenConfig(t *testing.T) *consoleModel {
 				Description: "the port the web server answers on"},
 			{Name: "motto", Type: domain.ParamString, Source: "release", Description: "what the first page says"},
 			{Name: "routing_rules", Type: domain.ParamText, Source: "installation", Default: str(""), Services: []string{"web"},
-				Value: "# home\n192.168.0.0/16     direct\n10.0.0.0/8         direct\n\n# work\n*.corp.example     direct\n*                  proxy\n", Description: "which addresses skip the proxy"},
+				Value: "# home\n192.168.0.0/16     direct\n10.0.0.0/8         direct\n\n# work\n*.corp.example     direct\n*                  proxy", Description: "which addresses skip the proxy"},
 			{Name: "tracing", Type: domain.ParamBool, Value: "false", Default: str("false"), Source: "release"},
 		}},
 		Settings: ops.SettingsReport{Settings: []ops.SettingEntry{

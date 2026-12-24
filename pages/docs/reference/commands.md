@@ -563,8 +563,8 @@ instead.
 
 Opens the console that `morzer` with no command opens at a terminal. It lists
 every installation on the machine and their services, releases, backups,
-operations and fleet rows, in six views, and previews the selected one's
-status, services, releases, backups, history, configuration, `doctor` and
+operations, fleet rows and configuration, in seven places, and shows the selected
+one's status, services, releases, backups, history, configuration, `doctor` and
 sync, each read again on its own and marked with when it was read. Its logs,
 `doctor` and the fleet's rows are read only when asked for. Its `doctor`
 leaves out the checks that reach the release source, a backup target or the

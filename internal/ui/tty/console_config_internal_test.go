@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -9,12 +10,14 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ui"
+	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
 // Config as a place, and Sync's own row (spec 0087 rows 14 to 19).
@@ -77,8 +80,8 @@ func TestAConfigRowIsAValueOnOneLine(t *testing.T) {
 		{Name: "b_string", Type: domain.ParamString, Value: "true", Default: str("true"), Source: "release"},
 		{Name: "c_empty", Type: domain.ParamString, Default: str(""), Source: "release"},
 		{Name: "d_unset", Type: domain.ParamPort, Source: "release"},
-		{Name: "e_text", Type: domain.ParamText, Value: strings.Repeat("long ", 30) + "\nb\nc\n", Default: str(""), Source: "installation"},
-		{Name: "f_one", Type: domain.ParamText, Value: "one line\n", Default: str(""), Source: "installation"},
+		{Name: "e_text", Type: domain.ParamText, Value: strings.Repeat("long ", 30) + "\nb\nc", Default: str(""), Source: "installation"},
+		{Name: "f_one", Type: domain.ParamText, Value: "one line", Default: str(""), Source: "installation"},
 		{Name: "g_wild", Type: domain.ParamString, Value: "\x1b[2Jaway\ttab", Default: str(""), Source: "installation"},
 	}}})
 	for name, want := range map[string]string{
@@ -88,12 +91,14 @@ func TestAConfigRowIsAValueOnOneLine(t *testing.T) {
 		assert.Regexp(t, want, tableLine(t, m, name))
 	}
 	assert.Contains(t, columnText(m, paneTable), "of 1.2.0")
+	assertFits(t, m)
+	assert.NotContains(t, m.View().Content, "\x1b[2J", "a release's value moves no cursor")
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
 	for _, r := range m.tableRows([]column{{}, {}, {}}, m.listRows(int(viewConfig)), 100) {
 		if strings.Contains(stripped(r), "b_string") {
 			assert.Contains(t, r, m.palette.Text("true"), "a value is not a thing that is well: it stays readable")
 		}
 	}
-	assertFits(t, m)
 }
 
 // Row 17: [ and ] go round the filters, and a click chooses one.
@@ -129,6 +134,8 @@ func TestConfigsFilters(t *testing.T) {
 	answer(m, panelConfig, settingsOf(ops.SettingEntry{Name: "sync.enabled"}), nil)
 	assert.Contains(t, columnText(m, paneTable), "nothing is set here")
 	assert.Zero(t, m.nav.chip, "Activity's is its own")
+	press(m, "s")
+	assert.Empty(t, m.nav.sorts, "its groups are its order")
 }
 
 // Row 18: what a value is for, what it is and what it may be.
@@ -138,9 +145,11 @@ func TestAValuesDetail(t *testing.T) {
 	on := func(key string) string { m.goRow(int(viewConfig), key); return previewText(m) }
 	assert.Equal(t, "The port the web server answers on Now 8080 set here Default 80 Takes a port, 1 to 65535 Restarts web when it changes", on("http_port"))
 	assert.Contains(t, on("exit_country"), "Takes one of de, nl, se")
-	assert.Equal(t, "What the first page says Now — not set Takes text", on("motto"), "no default is known, and nothing restarts")
+	assert.Equal(t, "What the first page says Now — not set Takes text Restarts nothing: a change waits for the next `morzer apply`", on("motto"), "no default is known")
 	assert.Contains(t, on("backup.scheduled"), "Now on default Default on Takes on or off")
-	assert.Contains(t, on("retention.backups"), "Now 10 set here Default — Takes a whole number")
+	assert.Equal(t, "How many of the newest backups retention keeps Now 10 set here Takes a whole number", on("retention.backups"),
+		"unset it follows the release, which is no default to say")
+	assert.Equal(t, "Now — default Takes a whole number", on("retention.operations"))
 	assert.Contains(t, on("fleet.interval"), "Takes a duration, as 30m")
 	assert.Equal(t, "a size, as 512MB", configValue{typ: domain.ParamBytes}.takes())
 	assert.Contains(t, on("routing_rules"), "Now 7 lines set here Default — Takes text Restarts web when it changes 1 # home 2 192.168.0.0/16 direct")
@@ -159,9 +168,9 @@ func TestAValueOfManyLinesIsDrawnWhole(t *testing.T) {
 	for i := range 120 {
 		lines = append(lines, fmt.Sprintf("%d:  a   b", i+1))
 	}
-	lines[1] = long
+	lines[1], lines[2] = long, "# a\tcomment"+strings.Repeat("\t@", 40)
 	m := configConsole(t, ConsoleConfig{Parameters: ops.ConfigReport{Parameters: []ops.ConfigEntry{
-		{Name: "rules", Type: domain.ParamText, Value: strings.Join(lines, "\n") + "\n", Source: "installation"}}}})
+		{Name: "rules", Type: domain.ParamText, Value: strings.Join(lines, "\n"), Source: "installation"}}}})
 	m.goRow(int(viewConfig), "rules")
 	for _, w := range []int{180, 120, 80} {
 		m.Update(tea.WindowSizeMsg{Width: w, Height: 40})
@@ -169,7 +178,10 @@ func TestAValueOfManyLinesIsDrawnWhole(t *testing.T) {
 		drawn := stripped(strings.Join(text, "\n"))
 		assert.Contains(t, drawn, "   1  1:  a   b")
 		assert.Contains(t, drawn, " 120  120:  a   b")
+		assert.Contains(t, drawn, "   3  # a    comment", "a tab has a width")
+		assert.Equal(t, 1, strings.Count(drawn, "   2  "), "the rest of a long line has no number")
 		assert.Equal(t, 150, strings.Count(drawn, "q"), "all of a long line, at %d", w)
+		assert.Equal(t, 40, strings.Count(drawn, "@"), "and of one with tabs, which are four wide, at %d", w)
 		for _, l := range text {
 			assert.LessOrEqual(t, ui.Width(l), m.textWidth())
 		}
@@ -181,6 +193,20 @@ func TestAValueOfManyLinesIsDrawnWhole(t *testing.T) {
 		m.key("J")
 	}
 	assert.Contains(t, shown(m), "120:  a", "J goes to its end")
+
+	spaced, whole := strings.Repeat("a ", 49)+"a", ""
+	for _, l := range m.numbered(spaced, 30) {
+		whole += stripped(l)[4:29]
+	}
+	assert.Equal(t, spaced, strings.TrimRight(whole, " "), "its spaces are its own, at a cut too")
+
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+	text := m.numbered("# why\nvalue", 40)
+	ground := strings.TrimSuffix(paint("", m.palette.Places()), "\x1b[m")
+	require.NotEmpty(t, ground)
+	assert.True(t, strings.HasPrefix(text[0], ground), "on a ground of its own")
+	assert.Contains(t, text[0], strings.TrimSuffix(m.palette.Secondary("# why"), "\x1b[m"), "a comment is quiet")
+	assert.Contains(t, text[1], strings.TrimSuffix(m.palette.Text("value"), "\x1b[m"))
 }
 
 // Row 19: the values are read every ten seconds while Config is shown; the comparison,
@@ -261,6 +287,30 @@ func TestWhatDriftedIsARowEach(t *testing.T) {
 	assert.Equal(t, []string{"Open config", "Compare again  r"}, buttonsOf(m))
 	presses(m, "right", "enter")
 	assert.Equal(t, viewConfig, m.nav.view)
+
+	answer(m, panelDrift, ops.ConfigDiffReport{Release: "1.2.0", Targets: 1, ServicesCompared: true,
+		Unreadable: []ops.UnreadableTarget{{Target: "/etc/demo/tls.yaml", Error: "permission denied"}}}, nil)
+	assert.Regexp(t, `!  Files on disk +1 not read`, tableLine(t, m, "Files on disk"), "which is not no drift")
+}
+
+// What `config list` says beside the parameters is there: a value the release no longer
+// declares, and one an update waits to take.
+func TestConfigHasWhatIsRecordedBesideItsParameters(t *testing.T) {
+	c := settingsOf(ops.SettingEntry{Name: "update.check", Type: domain.ParamBool, Value: "false"})
+	c.Parameters = ops.ConfigReport{Release: "1.2.0", Stale: []string{"old_port"},
+		Parameters: []ops.ConfigEntry{{Name: "http_port", Type: domain.ParamPort, Value: "80", Source: "release"}},
+		Pending:    &ops.ConfigPending{Release: "1.3.0", Parameters: []ops.ConfigPendingValue{{Name: "http_port", Value: "81"}}}}
+	m := configConsole(t, c)
+	list := columnText(m, paneTable)
+	assert.Contains(t, list, "Waiting for 1.3.0")
+	assert.Regexp(t, `!  old_port +not in 1.2.0 +set here`, tableLine(t, m, "old_port"))
+	assert.Regexp(t, `http_port +81 +waits`, list)
+	on := func(key string) string { m.goRow(int(viewConfig), key); return previewText(m) }
+	assert.Contains(t, on(prefixStale+"old_port"), "`morzer config unset old_port` clears it")
+	assert.Equal(t, "an update to a release that declares it takes this Now 81 waits", on(prefixWaits+"http_port"))
+	assert.Contains(t, on("http_port"), "Now 80", "the one in force is its own")
+	presses(m, "]", "]", "]")
+	assert.NotContains(t, columnText(m, paneTable), "old_port", "no setting")
 }
 
 // With no release there are the settings, and nothing to compare; with a value the
@@ -316,12 +366,12 @@ func TestTheCommandsFindTheNamesInConfig(t *testing.T) {
 	assert.Contains(t, columnText(m, panePreview), "Config opens on it")
 	press(m, "enter")
 	assert.Contains(t, names(), "retention.backups 10", "each with its value")
-	m.acting.cursor = slices.Index(names(), "retention.backups 10")
-	assert.Contains(t, columnText(m, panePreview), "Now 10, set here")
+	m.acting.cursor = slices.Index(names(), "retention.releases 3")
+	assert.Contains(t, columnText(m, panePreview), "Now 3, default")
 	press(m, "enter")
 	assert.Equal(t, viewConfig, m.nav.view)
 	r, _ := m.currentRow(int(viewConfig))
-	assert.Equal(t, "retention.backups", r.key, "whatever its list was filtered to")
+	assert.Equal(t, "retention.releases", r.key, "whatever its list was filtered to")
 }
 
 // The names are read as the commands open, wherever they are opened.
@@ -355,8 +405,18 @@ func TestSyncsRow(t *testing.T) {
 		assert.Contains(t, previewText(m), tc.says)
 	}
 	assert.Contains(t, previewText(m), "Refused serial 4: another key")
+	answer(m, panelSync, ops.SyncStatusReport{Interval: "15m0s", AllowRelease: "off"}, nil)
+	assert.Equal(t, "off: this machine follows no authority", previewText(m), "off, how often it would fetch is nothing to know")
+
 	m.goRow(overviewList, rowChannel)
-	assert.NotContains(t, previewText(m), "authority", "which the channel's detail no longer has")
+	assert.Equal(t, "it follows no channel, so nothing newer is found by itself", previewText(m))
+	st := demoStatus()
+	st.Following = &ops.Following{Channel: "ghcr.io/acme/demo:stable"}
+	answer(m, panelStatus, st, nil)
+	assert.Equal(t, "Follows ghcr.io/acme/demo:stable", previewText(m), "and no word of sync")
+	delete(m.panels, panelKey{"demo", panelStatus})
+	assert.NotContains(t, previewText(m), "no channel", "not known, it is not said")
+	answer(m, panelStatus, st, nil)
 	m.goRow(overviewList, rowSync)
 	presses(m, "right", "enter")
 	answer(m, panelConfig, settingsOf(ops.SettingEntry{Name: "sync.authority"}, ops.SettingEntry{Name: "sync.enabled"}), nil)
@@ -364,7 +424,18 @@ func TestSyncsRow(t *testing.T) {
 	assert.Equal(t, "sync.enabled", r.key)
 	answer(m, panelSync, nil, errors.New("no"))
 	press(m, "1")
-	assert.Regexp(t, `!  Sync +on +not current`, tableLine(t, m, "Sync"))
+	assert.Regexp(t, `!  Sync +off +not current`, tableLine(t, m, "Sync"))
+}
+
+// On Sync's row r reads it before what is not on the screen, whatever else is asked for.
+func TestRReadsSyncOnItsRow(t *testing.T) {
+	m := overviewWith(t, &fakeAct{}, demoStatus())
+	m.reads.Unset = func(context.Context, string) ([]string, error) { return nil, nil }
+	m.goRow(overviewList, rowSync)
+	answer(m, panelSync, ops.SyncStatusReport{}, nil)
+	clear(m.slots)
+	m.key("r")
+	assert.True(t, m.observation(panelKey{"demo", panelSync}).pending)
 }
 
 // An installation replaced under its name is compared again.

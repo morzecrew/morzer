@@ -331,8 +331,8 @@ type consoleModel struct {
 	nextSlot int
 
 	nav navigation
-	// opened is the place last read for, and compare says Config's files have still
-	// to be compared since it opened.
+	// opened is the place last read for, and compare says what Config compares has
+	// still to be read since it opened.
 	opened  place
 	compare bool
 
@@ -662,7 +662,7 @@ func (m *consoleModel) readVisible(force bool) tea.Cmd {
 			cmds = append(cmds, m.readPanel(panelUnset))
 		}
 		if at := (place{m.selected, m.nav.view}); at != m.opened {
-			m.opened, m.compare = at, at.view == viewConfig
+			m.opened, m.compare = at, true
 		}
 		for _, kind := range m.shownReads() {
 			k := panelKey{m.selected, kind}
@@ -671,7 +671,7 @@ func (m *consoleModel) readVisible(force bool) tea.Cmd {
 				cmds = append(cmds, m.readPanel(kind))
 				// Until it starts: all four places may be taken as Config opens.
 				m.compare = !m.peek(k).pending
-			case kind == panelSync && len(m.slots) >= consoleMaxRead-1:
+			case kind == panelSync && !force && len(m.slots) >= consoleMaxRead-1:
 				// It can wait for a tick: a place is left for the machine's
 				// rows, or for what the operator asks for.
 			case kind != panelStatus && !onRequest(kind) && m.due(k, force):
