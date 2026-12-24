@@ -361,7 +361,12 @@ func (m *consoleModel) valueLines(v configValue, width int) []string {
 		lines = append(lines, m.fact("Default", m.shortValue(*v.def, v.typ)))
 	}
 	if !v.waits() {
-		lines = append(lines, m.fact("Takes", p.Text(clean(v.takes()))))
+		takes := p.Text(clean(v.takes()))
+		if v.typ == domain.ParamBool {
+			// As a command has them.
+			takes += p.Secondary("  true or false in a shell")
+		}
+		lines = append(lines, m.fact("Takes", takes))
 	}
 	switch {
 	case len(v.services) > 0:
