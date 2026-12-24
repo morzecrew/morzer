@@ -252,7 +252,7 @@ func (m *consoleModel) actionRows(a *acting, group string) (rows, copied []palet
 	for _, r := range m.overviewRows() {
 		for _, rec := range st.NeedsAttention {
 			if r.key == prefixHeld+rec.ID {
-				rows = append(rows, paletteRow{group: group, kind: paletteRead, name: "Show the held " + clean(string(rec.Type)), where: group,
+				rows = append(rows, paletteRow{group: group, kind: paletteRead, name: "Show the held " + clean(string(rec.Type)), where: group, also: clean(rec.ID),
 					does: clean(oneLine(rec.Remedy)), needed: true, run: m.overviewButtons(r)[0].press})
 			}
 		}
@@ -288,6 +288,43 @@ func (m *consoleModel) settling() func(ConsoleAction) bool {
 	}
 }
 
+// underCursor is the row the commands' cursor is on, by what it is: none while they are
+// read and the cursor was not moved, as they land over what is there.
+func (m *consoleModel) underCursor() (*acting, string) {
+	a := m.acting
+	if m.scene() != sceneCommands || a.cursor == 0 && !a.read {
+		return nil, ""
+	}
+	if rows := m.paletteShown(); a.cursor < len(rows) {
+		return a, rows[a.cursor].id()
+	}
+	return nil, ""
+}
+
+// holdCursor keeps the commands' cursor on the row on, wherever a read moved it: what
+// needs a look goes first, and Enter does the row chosen, not the one that took its
+// place.
+func (m *consoleModel) holdCursor(a *acting, on string) {
+	if a == nil || m.acting != a || m.scene() != sceneCommands {
+		return
+	}
+	if i := indexOfRow(m.paletteShown(), on); i >= 0 {
+		a.cursor = i
+	}
+}
+
+// id is what a row is, the same in whatever group it stands.
+func (r paletteRow) id() string {
+	if r.line != "" {
+		return r.line
+	}
+	return fmt.Sprint(int(r.kind), "/", r.name, "/", r.where, "/", r.also)
+}
+
+func indexOfRow(rows []paletteRow, id string) int {
+	return slices.IndexFunc(rows, func(r paletteRow) bool { return r.id() == id })
+}
+
 // neededRows are what settles what needs a look in any installation, with every
 // installation in scope: its review is asked for as its button there asks. One with
 // nothing to run, as an operation held, is opened.
@@ -298,12 +335,12 @@ func (m *consoleModel) neededRows() []paletteRow {
 		for _, n := range m.needsOf(in) {
 			i := settles(n.buttons)
 			if n.level == levelFail && len(n.buttons) == 0 {
-				rows = append(rows, paletteRow{group: groupNeeds, kind: paletteView, name: "Open " + product, note: clean(oneLine(n.what)), needed: true,
+				rows = append(rows, paletteRow{group: groupNeeds, kind: paletteView, name: "Open " + product, note: clean(oneLine(n.what)), where: product, needed: true,
 					does: "shows " + product + ", with what clears it", run: func() tea.Cmd { return m.openIn(in.entry.Product, viewOverview) }})
 			}
 			if i >= 0 {
 				b := n.buttons[i]
-				rows = append(rows, paletteRow{group: groupNeeds, kind: paletteRead, name: clean(b.label), note: product, needed: true, asks: true,
+				rows = append(rows, paletteRow{group: groupNeeds, kind: paletteRead, name: clean(b.label), note: product, where: product, needed: true, asks: true,
 					does: "in " + product + ": " + clean(oneLine(n.what)), run: b.press})
 			}
 		}
@@ -325,6 +362,17 @@ func (m *consoleModel) opening(command, group string, targets int) paletteRow {
 	return r
 }
 
+// byCommand are the targets of each command.
+func byCommand(rows []paletteRow) map[string][]paletteRow {
+	out := map[string][]paletteRow{}
+	for _, r := range rows {
+		if r.command != "" {
+			out[r.command] = append(out[r.command], r)
+		}
+	}
+	return out
+}
+
 // targetsOf are the rows of command.
 func targetsOf(rows []paletteRow, command string) []paletteRow {
 	return slices.DeleteFunc(slices.Clone(rows), func(r paletteRow) bool { return r.command != command })
@@ -334,14 +382,14 @@ func targetsOf(rows []paletteRow, command string) []paletteRow {
 // each command (spec 0087 rows 9 and 10).
 func (m *consoleModel) folded(rows []paletteRow) []paletteRow {
 	var needs, rest []paletteRow
-	opened := map[string]bool{}
+	opened, of := map[string]bool{}, byCommand(rows)
 	for _, r := range rows {
 		if r.group == goTo {
 			continue
 		}
 		targets := []paletteRow{r}
 		if r.command != "" {
-			targets = targetsOf(rows, r.command)
+			targets = of[r.command]
 		}
 		fold := len(targets) > 1
 		if r.needed && (!fold || r.command != commandSecret) {
@@ -379,7 +427,7 @@ func (m *consoleModel) matched(rows []paletteRow, typed string) ([]paletteRow, i
 	}
 	slices.SortStableFunc(rows, func(a, b paletteRow) int { return later(a) - later(b) })
 	var out []paletteRow
-	seen := map[string]int{}
+	seen, of := map[string]int{}, byCommand(rows)
 	for _, r := range rows {
 		if r.command == "" {
 			out = append(out, r)
@@ -389,7 +437,7 @@ func (m *consoleModel) matched(rows []paletteRow, typed string) ([]paletteRow, i
 		if seen[r.command] <= targetsShown {
 			out = append(out, r)
 		}
-		if more := len(targetsOf(rows, r.command)) - targetsShown; seen[r.command] == targetsShown && more > 0 {
+		if more := len(of[r.command]) - targetsShown; seen[r.command] == targetsShown && more > 0 {
 			open := m.opening(r.command, r.group, more)
 			open.note = fmt.Sprintf("%d more", more)
 			out = append(out, open)
@@ -423,18 +471,25 @@ func (m *consoleModel) paletteFound() ([]paletteRow, int) {
 	return m.folded(rows), 0
 }
 
-// openCommand lists the targets of command in the commands' place, found by what of
-// the text typed is not the command's own name.
-func (a *acting) openCommand(command string) {
-	a.outer, a.outerAt = a.typed, a.cursor
-	typed, name := strings.ToLower(strings.TrimSpace(a.typed)), strings.ToLower(command)
-	switch rest, whole := strings.CutPrefix(typed, name); {
-	case whole:
-		a.typed = strings.TrimSpace(rest)
+// openCommand lists the targets of the command r opens in the commands' place, found by
+// what was typed.
+func (a *acting) openCommand(r paletteRow) {
+	a.outer, a.outerOn, a.typed = a.typed, r.id(), typedOf(a.typed, r.command)
+	a.command, a.cursor, a.text, a.note = r.command, 0, 0, ""
+}
+
+// typedOf is what of the text typed finds a target of command: what is not the
+// command's own name.
+func typedOf(text, command string) string {
+	typed, name := strings.ToLower(strings.TrimSpace(text)), strings.ToLower(command)
+	rest, whole := strings.CutPrefix(typed, name)
+	switch {
+	case whole && (rest == "" || rest[0] == ' '):
+		return strings.TrimSpace(rest)
 	case strings.HasPrefix(name, typed):
-		a.typed = ""
+		return ""
 	}
-	a.command, a.cursor, a.text, a.note = command, 0, 0, ""
+	return text
 }
 
 // paletteKey is a key while the palette is open: typing filters, the arrows
@@ -452,7 +507,8 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 		return m.quit()
 	case "esc":
 		if a.command != "" {
-			a.command, a.typed, a.cursor, a.text, a.note = "", a.outer, a.outerAt, 0, ""
+			a.command, a.typed, a.text, a.note = "", a.outer, 0, ""
+			a.cursor = max(0, indexOfRow(m.paletteShown(), a.outerOn))
 			return nil
 		}
 		m.closeAct()
@@ -494,7 +550,7 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 		case paletteCopy:
 			return m.copyLine(r.line)
 		case paletteOpen:
-			a.openCommand(r.command)
+			a.openCommand(r)
 			return nil
 		default:
 			return m.startReview(r.action)
@@ -673,11 +729,12 @@ func (m *consoleModel) paletteDetail(width int) (title, right string, lines []st
 	return r.name, "", append(lines, m.actNote(width)...)
 }
 
-// openingLines are what a row that opens has: how many targets, the first of them,
-// and what comes next.
+// openingLines are what a row that opens has: how many targets it lists, the first of
+// them, and what comes next.
 func (m *consoleModel) openingLines(r paletteRow, width int) []string {
 	p, of := m.palette, paletteCommands[r.command]
-	targets := targetsOf(m.paletteRows(), r.command)
+	typed := typedOf(m.acting.typed, r.command)
+	targets := slices.DeleteFunc(targetsOf(m.paletteRows(), r.command), func(t paletteRow) bool { return !t.named(typed) })
 	names := make([]string, len(targets))
 	for i, t := range targets {
 		names[i] = clean(t.target)
