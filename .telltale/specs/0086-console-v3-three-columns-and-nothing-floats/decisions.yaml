@@ -489,8 +489,15 @@ decisions:
 - id: 75
   grade: ASSUMED
   text: |-
-    a question with options is answered by its buttons, one for each option, as the themes are, with what each is as text above them; a typed one has a field, 'Next' or, with no other left, 'Review it', and both have 'Back' to the question before.
+    a question with options is answered by its buttons, one for each option, as the themes are, with what each is as text above them where its label does not say it; a typed one has a field and 'Next' or, with no other left, 'Review it'; every question but the first has 'Back' to the one before.
   from: p3#3
+  history:
+  - at: "2026-12-24T03:47:35Z"
+    field: text
+    was: |-
+      a question with options is answered by its buttons, one for each option, as the themes are, with what each is as text above them; a typed one has a field, 'Next' or, with no other left, 'Review it', and both have 'Back' to the question before.
+    why: |-
+      the owner, 2026-12-24, on #915's review: say what 0.29.0 does in this case too
 - id: 76
   grade: ASSUMED
   text: |-
@@ -524,13 +531,27 @@ decisions:
 - id: 82
   grade: ASSUMED
   text: |-
-    a question of the setup's detail is its field, first so a short detail draws it, or its options with what each is, and what it asks in a sentence or two; every other row's is row 9's facts.
+    a question of the setup's detail is its field, first so a short detail draws it, what it asks in a sentence or two, and what each of its options is where the label does not say it; every other row's is row 9's facts.
   from: p3#13
+  history:
+  - at: "2026-12-24T03:47:35Z"
+    field: text
+    was: |-
+      a question of the setup's detail is its field, first so a short detail draws it, or its options with what each is, and what it asks in a sentence or two; every other row's is row 9's facts.
+    why: |-
+      the owner, 2026-12-24, on #915's review: say what 0.29.0 does in this case too
 - id: 83
   grade: ASSUMED
   text: |-
-    under the questions stand the command, then init's checks, what failed first, those that do not fit counted; short of room for both each is one row, the command cut and the checks as '1 failed, 5 passed'; and where the rows leave none, neither is drawn. Under 110 columns the question at hand has them under it. Replaces p3#8.
+    under the questions stand the command, then init's checks, what failed first, those that do not fit counted; short of room for both each is one row, the command cut and the checks counted, as '1 failed, 5 passed', or that they are being read, or why they could not be; and where the rows leave none, neither is drawn. Under 110 columns the question at hand has them under it. Replaces p3#8.
   from: p3#17
+  history:
+  - at: "2026-12-24T03:47:35Z"
+    field: text
+    was: |-
+      under the questions stand the command, then init's checks, what failed first, those that do not fit counted; short of room for both each is one row, the command cut and the checks as '1 failed, 5 passed'; and where the rows leave none, neither is drawn. Under 110 columns the question at hand has them under it. Replaces p3#8.
+    why: |-
+      the owner, 2026-12-24, on #915's review: say what 0.29.0 does in this case too
 - id: 84
   grade: ASSUMED
   text: |-
@@ -553,13 +574,27 @@ decisions:
 - id: 88
   grade: ASSUMED
   text: |-
-    Checks for updates says 'not read', for which installations, where none is known to have manager.check on and one could not be read, and Version says why it was not checked in the same words.
+    Checks for updates says 'not read', for which installations, where none is known to have manager.check on and one could not be read; where morzer was not checked for that reason, Version says so in the same words.
   from: p3#15
+  history:
+  - at: "2026-12-24T03:47:35Z"
+    field: text
+    was: |-
+      Checks for updates says 'not read', for which installations, where none is known to have manager.check on and one could not be read, and Version says why it was not checked in the same words.
+    why: |-
+      the owner, 2026-12-24, on #915's review: say what 0.29.0 does in this case too
 - id: 89
   grade: ASSUMED
   text: |-
-    Checks for updates also says 'not read', 'for every installation, as this user', where none is known to have manager.check on and this user cannot look everywhere; it names no directory, as one may be the host's.
+    Checks for updates also says 'not read', 'for every installation, as this user', where none is known to have manager.check on, none is named as not read (row 88) and this user cannot look everywhere; it names no directory, as one may be the host's.
   from: p0#14
+  history:
+  - at: "2026-12-24T03:47:35Z"
+    field: text
+    was: |-
+      Checks for updates also says 'not read', 'for every installation, as this user', where none is known to have manager.check on and this user cannot look everywhere; it names no directory, as one may be the host's.
+    why: |-
+      the owner, 2026-12-24, on #915's review: say what 0.29.0 does in this case too
 declined:
 - from: p0#3
   at: "2026-12-23T00:23:18Z"

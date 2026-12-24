@@ -343,7 +343,7 @@ decisions:
 - id: 59
   grade: ASSUMED
   text: |-
-    After a setup command's hand-back the console lists the installations again and opens on the one the answers name, listed before it or not; one named and not listed was not made, and the setup stays with its answers. An import's answers name none: it opens on the only one that was not listed before it, and with none or several the selection stays and no commands are opened.
+    After a setup command that succeeded hands back, the console lists the installations again and, where the operator still is where the command left them (spec 0086 row 85), opens on the one the answers name, listed before it or not; one named and not listed was not made, and the setup stays with its answers. An import's answers name none: it opens on the only one that was not listed before it, and with none or several the selection stays and no commands are opened. After one that failed nothing is opened, and the setup stays with its answers.
   from: p4#7
   history:
   - at: "2026-12-24T03:36:14Z"
@@ -353,6 +353,12 @@ decisions:
     why: |-
       the owner, 2026-12-24: the one named; a first try that failed can leave the installation listed, and the only new one may be another's
     from: p0#15
+  - at: "2026-12-24T03:47:35Z"
+    field: text
+    was: |-
+      After a setup command's hand-back the console lists the installations again and opens on the one the answers name, listed before it or not; one named and not listed was not made, and the setup stays with its answers. An import's answers name none: it opens on the only one that was not listed before it, and with none or several the selection stays and no commands are opened.
+    why: |-
+      the owner, 2026-12-24, on #915's review: a command that failed opens nothing, nor does one the operator has gone on from
 - id: 60
   grade: ASSUMED
   text: |-
@@ -421,7 +427,7 @@ decisions:
 - id: 73
   grade: ASSUMED
   text: |-
-    Refines decision 59. After New or Join, of the installations not listed before, the console selects the one whose product the answers named, else the first. After an import, it selects the one new installation; with two or more new it selects none of them, so the selection stays, or, on a machine that had no installation, the first row listed is selected as on opening. Only when it selects a new installation does it clear the Installations filter, so that installation shows.
+    Refines decision 59. After New or Join the console selects the installation the answers named, listed before or not. After an import it selects the one new installation; with two or more new it selects none of them, so the scope stays as it was. Only when it selects one does it clear the Overview's filter, so that installation shows.
   from: p4#27
   history:
   - at: "2026-12-14T01:26:47Z"
@@ -430,6 +436,12 @@ decisions:
       Refines decision 59. After New or Join, of the installations not listed before, the console selects the one whose product the answers named, else the first. After an import, it selects the one new installation; with two or more new it selects none and the selection stays. Either way the Installations filter is cleared so the selection shows.
     why: |-
       The filter is cleared only when a new installation is selected (internal/ui/tty/setup.go:616-624), and a machine with no installation before gets the opening selection of the first row (internal/ui/tty/console.go:597-600).
+  - at: "2026-12-24T03:47:35Z"
+    field: text
+    was: |-
+      Refines decision 59. After New or Join, of the installations not listed before, the console selects the one whose product the answers named, else the first. After an import, it selects the one new installation; with two or more new it selects none of them, so the selection stays, or, on a machine that had no installation, the first row listed is selected as on opening. Only when it selects a new installation does it clear the Installations filter, so that installation shows.
+    why: |-
+      the owner, 2026-12-24, on #915's review: it kept the first new one where the answers named another, which row 59 no longer does
 - id: 74
   grade: ASSUMED
   text: |-
