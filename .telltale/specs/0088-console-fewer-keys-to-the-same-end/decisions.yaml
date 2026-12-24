@@ -67,3 +67,58 @@ decisions:
     the number of keys each operation of the design's §2 takes is held by a test that presses them: see a release that is out 1, install it 4, install one downloaded 3, roll back 3, restart the only service 3, back up 2, verify the chosen backup 1, remove old releases 2 in Releases, set a setting 2 from its open row
   paths:
   - "internal/ui/tty/**"
+- id: 11
+  grade: ASSUMED
+  text: |-
+    on an installation's Overview the spinner is on the row the command is of: Release for a check and a download, Backup for a backup and a verify; anywhere else on the row it was asked on
+  from: p1#2
+- id: 12
+  grade: ASSUMED
+  text: |-
+    the title says '<v> is out' or 'Up to date' of a check, '<v> is ready' or 'Up to date' of a download, and '<done> in <time>' of any other; where it does not fit beside the title it gives up its end, down to 16 cells, and is then left out
+  from: p1#4
+- id: 13
+  grade: ASSUMED
+  text: |-
+    while every installation is checked the title says 'Checking for updates' and the row of the one being checked has the spinner; what each found stays on its row, and the title says nothing at the end
+  from: p1#5
+- id: 14
+  grade: ASSUMED
+  text: |-
+    a backup opens no place whether or not it stops services for its copy: its review says so before it runs, and the title says it goes
+  from: p1#3
+- id: 15
+  grade: ASSUMED
+  text: |-
+    among the commands the download is named and does as its button: 'Update to <v>', which goes on to the update's review, where a check found a release, and 'Download <channel>', which stops at the download, where none did; a download whose release was refused counts as failed, so its place opens and says why
+  from: p1#6
+- id: 16
+  grade: ASSUMED
+  text: |-
+    of a release found and one downloaded the newer is the one said and the one u goes on to; where no channel is followed there is nothing to download it from, so the row says '<v> is out' with no button for it, and one that is downloaded keeps its own
+  from: p1#8
+- id: 17
+  grade: ASSUMED
+  text: |-
+    the review a download goes on to opens in the place it was asked in whichever row the cursor is on by then
+  from: p1#13
+- id: 18
+  grade: ASSUMED
+  text: |-
+    before what is offered is read, a review's title and first button, and whether a command needs one, are taken from the label of its button, in the CLI's own words ('rollback to <v>', 'check for updates'); a test holds the two to each other
+  from: p1#10
+- id: 19
+  grade: ASSUMED
+  text: |-
+    a value changed in its row keeps the row until its dry run is read, as spec 0087 has it, since what the release refuses is mended there; every other button draws its review at once
+  from: p1#11
+- id: 20
+  grade: ASSUMED
+  text: |-
+    a command that cannot be asked for or does not start is said where it was asked, as a review that says why; where the operator went elsewhere or opened something, at the title's right, '✗ <what> failed: <why>'. Another command, or Ctrl+P, before it has started takes its place, and a restore whose question could not be asked in its place is dropped
+  from: p1#9
+- id: 21
+  grade: ASSUMED
+  text: |-
+    a self-update's place stays until it is closed, for its restart; and a command with a place that ended while another place was shown keeps it, marked ✓, until it has been looked at
+  from: p1#12
