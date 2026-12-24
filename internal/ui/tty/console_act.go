@@ -197,6 +197,8 @@ type acting struct {
 	// onActions puts the cursor on the first command once they are read,
 	// for a; Enter waits for them.
 	onActions bool
+	// names is the names in Config still to be read, for typing to find.
+	names bool
 	// setup is the setup screen's command, for no installation yet.
 	setup bool
 	// field is what was typed into a restore's field, for actions[fieldAt].
@@ -553,6 +555,18 @@ func (m *consoleModel) typedReview() tea.Cmd {
 	return m.reviewAction(action)
 }
 
+// readNames reads the names in Config for the commands, which typing finds there too,
+// once: on a later tick, where all four places are taken now.
+func (m *consoleModel) readNames() tea.Cmd {
+	a := m.acting
+	if a == nil || !a.names {
+		return nil
+	}
+	cmd := m.readPanel(panelConfig)
+	a.names = !m.peek(panelKey{m.selected, panelConfig}).pending
+	return cmd
+}
+
 func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 	a := m.acting
 	switch msg := msg.(type) {
@@ -587,10 +601,8 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 			a.cursor = slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.kind == paletteRun || r.kind == paletteCopy || r.kind == paletteOpen })
 			a.cursor = max(0, a.cursor)
 		}
-		if m.selected != "" && m.due(panelKey{m.selected, panelConfig}, false) {
-			// The names in Config, which typing finds here too.
-			return m.readPanel(panelConfig)
-		}
+		a.names = m.selected != "" && m.due(panelKey{m.selected, panelConfig}, false)
+		return m.readNames()
 	case reviewMsg:
 		if a == nil || msg.gen != a.gen {
 			return nil

@@ -658,7 +658,7 @@ func (m *consoleModel) readVisible(force bool) tea.Cmd {
 	// The selected installation's first: what the preview shows comes
 	// before the machine's rows when the four places are short.
 	if m.selected != "" {
-		cmds = append(cmds, m.readPanel(panelStatus))
+		cmds = append(cmds, m.readPanel(panelStatus), m.readNames())
 		if m.reads.Unset != nil && m.due(panelKey{m.selected, panelUnset}, force) {
 			// What the preview keeps as attention until it is set.
 			cmds = append(cmds, m.readPanel(panelUnset))
@@ -972,6 +972,12 @@ func (m *consoleModel) name(read *observation, product, id string) tea.Cmd {
 	}
 	var cmds []tea.Cmd
 	for _, kind := range asked {
+		if kind == panelDrift {
+			// Until it starts, as when Config opens.
+			cmds = append(cmds, m.readPanel(kind))
+			m.compare = !m.peek(panelKey{product, kind}).pending
+			continue
+		}
 		cmds = append(cmds, m.requestOf(product, kind))
 	}
 	return tea.Batch(cmds...)
