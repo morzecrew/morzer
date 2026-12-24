@@ -968,7 +968,7 @@ func (m *consoleModel) name(read *observation, product, id string) tea.Cmd {
 	// What a check found was the other installation's (spec 0085 §5.7).
 	delete(m.checks, product)
 	if product == m.selected {
-		m.nav.preview = 0
+		m.nav.preview, m.nav.edit = 0, nil
 	}
 	var cmds []tea.Cmd
 	for _, kind := range asked {

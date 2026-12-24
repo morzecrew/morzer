@@ -417,6 +417,10 @@ func (m *consoleModel) blockClick(r rect, x, y int) (tea.Cmd, bool) {
 	if !ok {
 		return nil, false
 	}
+	// What is past the list's end is not drawn, and not there to press.
+	if from := m.listFrom(r); y < from || y >= from+m.paneRows(paneTable) {
+		return nil, false
+	}
 	bs := m.buttons()
 	for i, s := range b.spans {
 		if y == first+s[0] && x >= r.x+s[1] && x < r.x+s[2] && i < len(bs) {

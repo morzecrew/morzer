@@ -661,7 +661,7 @@ var runWords = map[domain.OperationType][3]string{
 	"download":                 {"Downloading", "Downloaded", "Download failed"},
 	"verify":                   {"Verifying", "Verified", "Verify failed"},
 	domain.OpTypeManagerUpdate: {"Updating morzer", "Updated morzer", "Morzer update failed"},
-	domain.OpTypeConfig:        {"Changing", "Changed", "Not changed:"},
+	domain.OpTypeConfig:        {"Changing", "Changed", "Did not finish changing"},
 	"removal":                  {"Removing old releases", "Removed old releases", "Removal failed"},
 }
 

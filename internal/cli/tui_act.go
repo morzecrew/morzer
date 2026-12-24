@@ -442,11 +442,7 @@ func (c *consoleScopes) configAction(ctx context.Context, product string, scope 
 			if does = "records it and re-creates every running service"; change.Name == "installation.profile" {
 				does = "records it and applies the release under it"
 			}
-			for _, svc := range status.Services {
-				if !svc.OneOff && !slices.Contains(change.Services, svc.Name) {
-					change.Services = append(change.Services, svc.Name)
-				}
-			}
+			change.Services = recreated(status.Services)
 		}
 	} else {
 		e, err := ops.ConfigGet(ctx, s.deps, change.Name)
@@ -480,6 +476,19 @@ func (c *consoleScopes) configAction(ctx context.Context, product string, scope 
 		a.Sudo, a.Line = true, "sudo "+a.Line
 	}
 	return status, a, nil
+}
+
+// recreated are the services that are up, unhealthy or not, each once, which is what the command re-creates
+// for a setting they are made of.
+func recreated(services []ports.ServiceState) []string {
+	var names []string
+	for _, s := range services {
+		if s.State == "running" && !s.OneOff && !slices.Contains(names, s.Name) {
+			names = append(names, s.Name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // offeredAction refuses an action the allowlist does not name, and one

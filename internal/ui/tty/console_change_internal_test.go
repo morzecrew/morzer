@@ -397,3 +397,67 @@ func TestAnOpenValueIsOfItsInstallation(t *testing.T) {
 	assert.Equal(t, viewConfig, m.nav.view)
 	assert.Equal(t, sceneNone, m.scene())
 }
+
+// A list a filter emptied has no row to follow: the wheel over it scrolls nothing, and
+// it does not end the console.
+func TestTheWheelOverAnEmptiedListScrollsNothing(t *testing.T) {
+	m := goldenConfig(t)
+	presses(m, "/", "z", "z", "z", "enter")
+	require.Empty(t, m.listRows(int(viewConfig)))
+	r := m.layout().list
+	assert.NotPanics(t, func() { wheel(m, r.x+2, r.y+4, tea.MouseWheelDown); shown(m) })
+}
+
+// A click lands on what is drawn: a choice past the list's end is not pressed through
+// the detail under it, nor through the line that says how many more there are.
+func TestAClickPressesNoHiddenChoice(t *testing.T) {
+	c := ConsoleConfig{Parameters: ops.ConfigReport{Parameters: []ops.ConfigEntry{{Name: "region", Type: domain.ParamEnum, Source: "release"}}}}
+	for i := range 40 {
+		c.Parameters.Parameters[0].Values = append(c.Parameters.Parameters[0].Values, fmt.Sprintf("region-no-%02d", i))
+	}
+	m := configConsole(t, c)
+	m.act = changing(t)
+	asked := reviewedChanges(m)
+	m.goRow(int(viewConfig), "region")
+	m.key("enter")
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	r := m.layout().list
+	b, first, ok := m.blockAt(r)
+	require.True(t, ok)
+	screen := strings.Split(shown(m), "\n")
+	hidden, drawn := 0, 0
+	for i, s := range b.spans {
+		y := first + s[0]
+		if y >= m.height {
+			break
+		}
+		seen := strings.Contains(screen[y], fmt.Sprintf("no-%02d", i))
+		m.nav.edit.button = 0
+		land(m, m.click(tea.Mouse{X: r.x + s[1] + 1, Y: y, Button: tea.MouseLeft}))
+		if seen {
+			drawn++
+		} else {
+			hidden++
+		}
+		assert.Len(t, *asked, drawn, "%d at %d: %s", i, y, screen[y])
+		m.closeAct()
+		m.nav.edit.button = 0
+	}
+	assert.NotZero(t, hidden)
+	assert.NotZero(t, drawn)
+}
+
+// A draft is of the installation it was typed for, not of another made under its name.
+func TestADraftGoesWithItsInstallation(t *testing.T) {
+	m := goldenChange(t, "http_port")
+	values := m.peek(panelKey{"demo", panelConfig}).value
+	typed(m, "9")
+	st := demoStatus()
+	st.InstallationID = "inst_new"
+	clear(m.slots)
+	m.readPanel(panelStatus)
+	answer(m, panelStatus, st, nil)
+	answer(m, panelConfig, values, nil)
+	assert.Equal(t, sceneNone, m.scene())
+	assert.Nil(t, m.nav.edit)
+}

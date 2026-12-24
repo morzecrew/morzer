@@ -190,7 +190,7 @@ func (m *consoleModel) allRows(id int) []row {
 func (m *consoleModel) drawnOffset(id int, rows []row, visible int) int {
 	l := m.nav.list(id)
 	offset := min(l.offset, max(0, len(rows)-visible))
-	if l.follow {
+	if l.follow && len(rows) > 0 {
 		at := m.cursorAt(id, rows)
 		offset = rowOnScreen(offset, rows, at, visible)
 		if rows[at:][0].line == 1 {
@@ -300,7 +300,12 @@ func (m *consoleModel) drawTable(cols []column, rows []row, id, width, height in
 				left++
 			}
 		}
-		out = append(out, "     "+p.Secondary(fmt.Sprintf("%d more", left)))
+		more := fmt.Sprintf("%d more", left)
+		if left == 0 {
+			// The rest of an open row.
+			more = "more below"
+		}
+		out = append(out, "     "+p.Secondary(more))
 	}
 	return out
 }
