@@ -125,6 +125,31 @@ func TestTheOverviewsGroupsHaveNames(t *testing.T) {
 	r, ok := m.currentRow(m.listID())
 	require.True(t, ok, "Settings opens with a name")
 	assert.Equal(t, managerKey, r.key)
+	assert.Regexp(t, `(?s)\n +morzer *\n.*\n +This console *\n`, columnText(m, paneTable))
+}
+
+// A blank row stands over a group's name where there are rows to spare, and the name
+// alone where there are not.
+func TestAGroupsNameTakesTheBlankRowsPlaceWhereRowsAreFew(t *testing.T) {
+	for size, want := range map[[2]int]bool{{170, 27}: true, {110, 24}: true, {109, 40}: false, {80, 24}: false, {120, 23}: false} {
+		m := overviewWith(t, &fakeAct{}, demoStatus())
+		m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		blank := false
+		for _, r := range m.overviewRows() {
+			blank = blank || r.blank && r.head == ""
+		}
+		assert.Equal(t, want, blank, "%v", size)
+	}
+}
+
+// The setup's buttons stand under the field they act on.
+func TestTheSetupsButtonsAreUnderItsField(t *testing.T) {
+	m := goldenBoards(t)["setup-typed"](t)
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 27})
+	require.True(t, m.typing())
+	d := m.drawDetail(m.layout().detail)
+	require.NotEmpty(t, d.spans)
+	assert.Greater(t, d.spans[0][0], m.View().Cursor.Y)
 }
 
 // The button that settles what a row needs a look for is coloured while it is not lit,
