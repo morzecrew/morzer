@@ -82,11 +82,11 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 			m.jumpTo(viewMorzer)
 			return m
 		},
-		"palette": func(t *testing.T) *consoleModel {
-			m := goldenDemo(t)
-			drain(m, m.key("ctrl+p"))
-			return m
+		"palette": func(t *testing.T) *consoleModel { return goldenCommands(t) },
+		"palette-targets": func(t *testing.T) *consoleModel {
+			return goldenCommands(t, "r", "e", "s", "t", "o", "down", "down", "down", "enter", "down")
 		},
+		"palette-typed": func(t *testing.T) *consoleModel { return goldenCommands(t, "r", "e", "s") },
 		"keys": func(t *testing.T) *consoleModel {
 			m := goldenDemo(t)
 			press(m, "?")
@@ -210,6 +210,16 @@ func goldenDemo(t *testing.T) *consoleModel {
 		{ID: "bkp_2", At: at(3 * time.Hour), Size: 12 << 20}, {ID: "bkp_1", At: at(27 * time.Hour), Size: 11 << 20}}, nil)
 	press(m, "6")
 	answer(m, panelFleet, ops.FleetReport{}, nil)
+	return m
+}
+
+// goldenCommands is goldenDemo's commands, several targets to most, after keys.
+func goldenCommands(t *testing.T, keys ...string) *consoleModel {
+	t.Helper()
+	m := goldenDemo(t)
+	m.act = (&fakeAct{actions: manyActions()}).act(t)
+	drain(m, m.key("ctrl+p"))
+	presses(m, keys...)
 	return m
 }
 

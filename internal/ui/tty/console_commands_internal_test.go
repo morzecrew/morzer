@@ -1,0 +1,322 @@
+package tty
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/ui"
+)
+
+// demoAct is a command of demo's, as the allowlist offers it.
+func demoAct(label string, args ...string) ConsoleAction {
+	return ConsoleAction{Label: label, Args: args, Line: "morzer --product=demo " + strings.Join(args, " ")}
+}
+
+// manyActions are an installation's with several targets of most commands: two
+// services, two older releases, a newer one, and five backups.
+func manyActions() []ConsoleAction {
+	acts := []ConsoleAction{backup}
+	for _, s := range []string{"web", "worker"} {
+		a := demoAct("restart "+s, "restart", "--", s)
+		a.Service, a.Does = s, "re-creates "+s
+		acts = append(acts, a)
+	}
+	acts = append(acts, demoAct("update to 1.3.0", "update", "--to=1.3.0"),
+		demoAct("rollback to 1.1.0", "rollback", "--to=1.1.0"), demoAct("rollback to 1.0.0", "rollback", "--to=1.0.0"), checkAct)
+	for i := range 5 {
+		id := fmt.Sprintf("bkp_%d", 5-i)
+		v := demoAct("verify "+id, "backup", "verify", "--", id)
+		v.Direct, v.Backup = true, id
+		r := demoAct("restore "+id, "restore", "--backup="+id, "--force")
+		r.Backup, r.Confirm = id, "inst_demo"
+		r.Of = ports.BackupRef{ID: id, At: at(time.Duration(3+24*i) * time.Hour), Size: int64(12-i) << 20}
+		r.Does = "restores " + id + " over the installation; what was written since is gone"
+		acts = append(acts, v, r)
+	}
+	every := demoAct("restart every service", "restart", "--", "web", "worker")
+	every.CopyOnly = true
+	return append(acts, every, stopAll)
+}
+
+// rowsOf are the commands drawn, their groups in brackets over them, with what is
+// beside each.
+func rowsOf(m *consoleModel) []string {
+	var out []string
+	group := ""
+	for _, r := range m.paletteShown() {
+		if m.acting.command == "" && m.acting.typed == "" && r.group != group {
+			group = r.group
+			out = append(out, "["+group+"]")
+		}
+		out = append(out, strings.TrimSpace(r.name+"  "+r.note))
+	}
+	return out
+}
+
+func commandsOf(t *testing.T, st ops.Status, actions ...ConsoleAction) *consoleModel {
+	t.Helper()
+	m := overviewWith(t, &fakeAct{actions: actions, review: ConsoleReview{Passed: true, Plan: "would run", Steps: backupPlan}}, st)
+	drain(m, m.key("ctrl+p"))
+	return m
+}
+
+// Spec 0087 rows 9, 10 and 12: before anything is typed, what needs a look is first,
+// a command with several targets is one row, and no backup's verify is listed.
+func TestTheCommandsAreOneRowForEachThingToDo(t *testing.T) {
+	st := demoStatus()
+	st.StagedRelease = &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")}
+	m := commandsOf(t, st, manyActions()...)
+	assert.Equal(t, []string{
+		"[Needs you]", "Update to 1.3.0",
+		"[demo]", "Back up now", "Restart ...  2 services", "Roll back ...  2 releases", "Restore ...  5 backups",
+		"Check for updates", "Run doctor", "Read logs", "Read fleet rows", "Stop, start ...  copied, not run",
+		"[morzer]", "Settings",
+	}, rowsOf(m))
+	assert.Contains(t, shown(m), "Places and installations come up as you type.")
+	assert.Zero(t, m.acting.cursor, "the light is on what needs a look")
+	typed(m, "verify")
+	assert.Empty(t, m.paletteShown())
+	assert.Contains(t, shown(m), "nothing matches")
+}
+
+// A target that needs a look is above and in its command's list too; what is only
+// copied but settles what needs a look is above as well.
+func TestWhatNeedsALookIsFirstAmongTheCommands(t *testing.T) {
+	st := demoStatus()
+	st.Services = []ports.ServiceState{svcUp, svcDown}
+	secret := func(name string) ConsoleAction {
+		a := demoAct("set the secret "+name, "secret", "set", "--", name)
+		a.CopyOnly = true
+		return a
+	}
+	start := demoAct("start", "start")
+	start.CopyOnly = true
+
+	m := commandsOf(t, st, manyActions()...)
+	rows := rowsOf(m)
+	assert.Equal(t, []string{"[Needs you]", "Restart worker", "[demo]"}, rows[:3])
+	assert.Contains(t, rows, "Restart ...  2 services", "with the ones that are fine")
+
+	one := commandsOf(t, st, backup, slices.DeleteFunc(manyActions(), func(a ConsoleAction) bool { return a.Service != "worker" })[0])
+	assert.NotContains(t, strings.Join(rowsOf(one), "\n"), "Restart ...", "its one target stands above")
+	assert.Equal(t, 1, strings.Count(strings.Join(rowsOf(one), "\n"), "Restart"))
+
+	held := demoStatus()
+	held.NeedsAttention = []ops.Attention{{OperationRecord: domain.OperationRecord{ID: "op_9", Type: domain.OpTypeRestore, Status: domain.StatusInterrupted},
+		Remedy: "resume it with `morzer restore --resume`"}}
+	m = commandsOf(t, held, backup)
+	assert.Equal(t, []string{"[Needs you]", "Show the held restore", "[demo]"}, rowsOf(m)[:3])
+	assert.Contains(t, previewText(m), "Resume it with `morzer restore --resume`")
+	assert.Contains(t, stripped(m.hints()), "enter open")
+	m.key("enter")
+	assert.Equal(t, viewActivity, m.nav.view)
+
+	stopped := demoStatus()
+	stopped.Stopped = &domain.Stop{At: at(time.Hour)}
+	m = overviewWith(t, &fakeAct{actions: []ConsoleAction{backup, start, secret("db"), secret("smtp")}}, stopped)
+	answer(m, panelUnset, []string{"db", "smtp"}, nil)
+	drain(m, m.key("ctrl+p"))
+	assert.Equal(t, []string{"[Needs you]", "Start  copied, not run", "Set the secret ...  2 not set", "[demo]", "Back up now"}, rowsOf(m)[:5])
+	m.key("down")
+	m.key("enter")
+	assert.Equal(t, []string{"Set the secret db  copied, not run", "Set the secret smtp  copied, not run"}, rowsOf(m))
+	assert.Equal(t, tea.SetClipboard("morzer --product=demo secret set -- smtp")(), func() tea.Msg { m.key("down"); return m.key("enter")() }())
+}
+
+// Row 10: Enter on a command with several targets lists them, in their own columns,
+// and Esc goes back to where the commands were.
+func TestACommandsTargetsAreASecondList(t *testing.T) {
+	m := commandsOf(t, demoStatus(), manyActions()...)
+	for m.paletteShown()[m.acting.cursor].command != "Restore" {
+		m.key("down")
+	}
+	at := m.acting.cursor
+	assert.Contains(t, stripped(m.hints()), "enter pick a backup")
+	detail := previewText(m)
+	assert.Contains(t, detail, "Puts a backup back over what is there now.")
+	assert.Regexp(t, `Backups +5 +the newest from today`, detail)
+	assert.Contains(t, detail, "You pick the backup next, then see the plan.")
+
+	m.key("enter")
+	list := columnText(m, paneTable)
+	assert.Contains(t, list, "Restore   / type a date or an id")
+	assert.Regexp(t, `Taken +Age +Backup +Size`, list)
+	assert.Regexp(t, `› +today \d\d:\d\d +3 h +bkp_5 +12 MiB`, list)
+	assert.Contains(t, stripped(m.hints()), "esc all commands")
+	typed(m, "bkp_2")
+	require.Len(t, m.paletteShown(), 1)
+	assert.Contains(t, columnText(m, paneTable), "1 found")
+	assert.Contains(t, previewText(m), "data back 3 d", "the age of the one chosen")
+
+	m.key("esc")
+	assert.Equal(t, sceneCommands, m.scene(), "back to the commands")
+	assert.Empty(t, m.acting.typed)
+	assert.Equal(t, at, m.acting.cursor, "on the row it was opened from")
+	m.key("enter")
+	m.key("enter")
+	assert.Equal(t, sceneField, m.scene(), "a target is asked for as before")
+	assert.Equal(t, "bkp_5", m.acting.review.Action.Backup)
+	m.key("esc")
+
+	drain(m, m.key("ctrl+p"))
+	m.key("esc")
+	assert.Equal(t, sceneNone, m.scene(), "esc in the commands closes them")
+}
+
+// Row 11: typing finds the targets, three of one command at most and then the rest in
+// one row, which opens them as they were found.
+func TestTypingFindsTheTargetsInsideACommand(t *testing.T) {
+	m := commandsOf(t, demoStatus(), manyActions()...)
+	typed(m, "res")
+	rows := rowsOf(m)
+	require.Len(t, rows, 7)
+	assert.Equal(t, []string{"Restart web", "Restart worker"}, rows[:2])
+	for _, r := range rows[2:5] {
+		assert.Regexp(t, `^Restore (today|yesterday|\w+ \d+) \d\d:\d\d  \d+ MiB$`, r)
+	}
+	assert.Equal(t, []string{"Restore ...  2 more", "Restart every service  copied, not run"}, rows[5:])
+	list := columnText(m, paneTable)
+	assert.Contains(t, list, "8 found")
+	assert.NotContains(t, list, "Needs you", "what is found has no groups")
+	assert.Regexp(t, `Restart web +demo`, list, "and says where each is from")
+
+	for range 5 {
+		m.key("down")
+	}
+	m.key("enter")
+	assert.Empty(t, m.acting.typed, "'res' is the command's own name")
+	assert.Len(t, m.paletteShown(), 5)
+	m.key("esc")
+	assert.Equal(t, "res", m.acting.typed)
+	assert.Equal(t, 5, m.acting.cursor)
+
+	for command, want := range map[string][2]string{"restore bkp_4": {"Restore", "bkp_4"}, "bkp_4": {"Restore", "bkp_4"}, "restore": {"Restore", ""}} {
+		m.acting.typed = command
+		m.acting.openCommand(want[0])
+		assert.Equal(t, want[1], m.acting.typed, command)
+		assert.NotEmpty(t, m.paletteShown(), command)
+		m.key("esc")
+		assert.Equal(t, command, m.acting.typed)
+	}
+}
+
+// Row 9: the places and the other installations are found by typing alone.
+func TestPlacesAndInstallationsAreFoundByTyping(t *testing.T) {
+	m := newTestConsole(t, 170, 40, nil)
+	listed(m, entries("alpha", "beta"), nil)
+	m.goScope("alpha")
+	settle(m)
+	m.key("ctrl+p")
+	for _, r := range rowsOf(m) {
+		assert.NotContains(t, r, "beta")
+		assert.NotContains(t, r, "Backups")
+	}
+	typed(m, "bet")
+	assert.Regexp(t, `beta +an installation`, columnText(m, paneTable))
+	m.key("enter")
+	assert.Equal(t, "beta", m.selected)
+
+	for find, view := range map[string]viewKind{"svc": viewServices, "backups": viewBackups, "morzer": viewMorzer, "settings": viewMorzer} {
+		m.key("ctrl+p")
+		typed(m, find)
+		m.key("enter")
+		assert.Equal(t, view, m.nav.view, find)
+	}
+}
+
+// With every installation in scope, what needs a look in each is there, its review
+// asked for in its installation.
+func TestEveryInstallationsNeedsAreAmongTheCommands(t *testing.T) {
+	f := &fakeAct{actions: []ConsoleAction{backup}, review: ConsoleReview{Passed: true, Plan: "would run", Steps: backupPlan}}
+	m := everyConsole(t, f)
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", ""), "beta": summary("beta", "2.0.0", "2.1.0")}, nil)
+	machine(m, panelAllStatus, map[string]ops.Status{
+		"alpha": {Product: "alpha", InstallationID: "inst_alpha", LastBackup: stored, BackupOverdue: true},
+		"beta":  {Product: "beta", InstallationID: "inst_beta", Services: []ports.ServiceState{svcUp, svcDown}},
+	}, nil)
+	drain(m, m.key("ctrl+p"))
+	rows := rowsOf(m)
+	require.Equal(t, "[Needs you]", rows[0])
+	assert.ElementsMatch(t, []string{"Back up now  alpha", "Restart worker  beta", "Update to 2.1.0  beta"}, rows[1:4])
+	typed(m, "back up")
+	assert.Contains(t, previewText(m), "In alpha: its newest backup is 3 d old")
+	assert.Contains(t, stripped(m.hints()), "enter review it")
+	drain(m, m.key("enter"))
+	assert.Equal(t, sceneReview, m.scene())
+	assert.Equal(t, "alpha", m.acting.product)
+}
+
+// Spec 0087 row 13: the keys are the row's buttons by their labels, and no key has two
+// meanings among them; the symbols are drawn as the console draws them.
+func TestTheKeysAreThoseOfTheRow(t *testing.T) {
+	for name, board := range goldenBoards(t) {
+		m := board(t)
+		if m.scene() != sceneNone {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			var want []string
+			for _, b := range m.placeButtons() {
+				if b.key != "" && b.key != "enter" {
+					want = append(want, b.key+" "+clean(b.label))
+				}
+			}
+			m.key("?")
+			groups, _ := m.helpGroups()
+			seen, got := map[string]string{}, []string{}
+			for _, g := range groups {
+				for _, k := range g.keys {
+					key := strings.Join(k.keys, " ")
+					assert.Empty(t, seen[key], "%s is in two places", key)
+					seen[key] = k.what
+					if g.name == "On this row" {
+						got = append(got, key+" "+k.what)
+					}
+				}
+			}
+			assert.ElementsMatch(t, want, got)
+			for _, size := range goldenSizes {
+				m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+				assertFits(t, m)
+				var all strings.Builder
+				for range 20 {
+					all.WriteString(shown(m))
+					m.key("pgdown")
+				}
+				for _, s := range []string{"needs a look", "a service that is up", "Hold shift to select text."} {
+					assert.Contains(t, all.String(), s, "%v", size)
+				}
+				m.nav.helpAt = 0
+			}
+		})
+	}
+}
+
+// The scroll of a place's detail is kept while the keys are shown, whose own detail is
+// drawn whole.
+func TestTheKeysLeaveTheDetailWhereItWas(t *testing.T) {
+	m := overviewWith(t, &fakeAct{}, demoStatus())
+	m.nav.preview = 3
+	m.key("?")
+	assert.Contains(t, shown(m), "something newer")
+	assert.Equal(t, 3, m.nav.preview)
+}
+
+func TestTwoColumnsWhereBothFit(t *testing.T) {
+	assert.Equal(t, []string{"a      c", "b"}, besides([]string{"a", "b"}, []string{"c"}, 10))
+	assert.Equal(t, []string{"abcd", "", "c"}, besides([]string{"abcd"}, []string{"c"}, 10), "one is wider than half")
+	assert.Equal(t, []string{"c"}, besides(nil, []string{"c"}, 10))
+	for _, l := range besides([]string{"abc"}, []string{"abc"}, 10) {
+		assert.LessOrEqual(t, ui.Width(l), 10)
+	}
+}

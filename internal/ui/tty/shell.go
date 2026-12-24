@@ -241,25 +241,34 @@ func (m *consoleModel) hints() string {
 	case scene == sceneCommands:
 		// j and k are letters of the filter here: only the arrows move.
 		say(km.move.hint(), "row")
-		what := "open"
-		if rows := m.paletteShown(); a.cursor < len(rows) {
-			switch r := rows[a.cursor]; r.kind {
-			case paletteCopy:
-				what = "copy the command"
-			case paletteRun:
-				if what = "review it"; a.actions[r.action].Direct {
-					what = "run it"
-				}
-			}
-			say("enter", what)
-			if m.detailLonger() {
-				say("ctrl+d", "scroll")
-			}
-			if r := rows[a.cursor]; r.line != "" && r.kind != paletteCopy {
-				say("tab", "copy the command")
-			}
+		back := "back"
+		if a.command != "" {
+			back = "all commands"
 		}
-		say("esc", "back")
+		rows := m.paletteShown()
+		if a.cursor >= len(rows) {
+			say("esc", back)
+			break
+		}
+		r, what := rows[a.cursor], "open"
+		switch {
+		case r.kind == paletteOpen:
+			what = "pick a " + paletteCommands[r.command].one
+		case r.kind == paletteCopy:
+			what = "copy it"
+		case r.kind == paletteRun && a.actions[r.action].Direct:
+			what = "run it"
+		case r.kind == paletteRun, r.asks:
+			what = "review it"
+		}
+		say("enter", what)
+		say("esc", back)
+		if m.detailLonger() {
+			say("ctrl+d", "scroll")
+		}
+		if r.line != "" && r.kind != paletteCopy {
+			say("tab", "copy the command")
+		}
 	case scene == sceneField:
 		question("cancel")
 	case a != nil && m.launching():

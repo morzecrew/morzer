@@ -12,6 +12,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // ConsoleAct is how the console hands an operator's intent to an existing
@@ -78,8 +80,10 @@ type ConsoleAction struct {
 	// Direct is a command that changes nothing, update --check and backup
 	// verify: it runs without a review (spec 0085 row 32).
 	Direct bool
-	// Backup is the backup a restore or a verify is of, "" for any other.
+	// Backup is the backup a restore or a verify is of, "" for any other, and Of
+	// that backup as its engine lists it.
 	Backup string
+	Of     ports.BackupRef
 	// Confirm is the installation id a restore asks to have typed before
 	// its review (row 37). Typed is what was typed: the command is given it
 	// as --confirm and compares it, never the console.
@@ -152,6 +156,10 @@ type acting struct {
 	// did less than was asked.
 	typed, note string
 	noteWarn    bool
+	// command is the one whose targets are listed, "" for every command; outer and
+	// outerAt are what was typed and chosen when it was opened (spec 0087 row 10).
+	command, outer string
+	outerAt        int
 	// want is the command a key asked for (R): its review opens as
 	// soon as the commands are read, if exactly one is offered; otherwise
 	// the palette opens filtered by wantFilter.
@@ -521,7 +529,7 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		if rows := m.paletteShown(); a.cursor > 0 && a.cursor < len(rows) {
 			on := rows[a.cursor]
 			at = func(row paletteRow) bool {
-				return row.kind == on.kind && row.label == on.label && row.group == on.group
+				return row.kind == on.kind && row.name == on.name && row.group == on.group
 			}
 		}
 		a.actions, a.err, a.read = msg.actions, msg.err, true
@@ -553,7 +561,7 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 			a.typed = a.wantFilter
 		}
 		if a.onActions {
-			a.cursor = slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.kind == paletteRun || r.kind == paletteCopy })
+			a.cursor = slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.kind == paletteRun || r.kind == paletteCopy || r.kind == paletteOpen })
 			a.cursor = max(0, a.cursor)
 		}
 	case reviewMsg:

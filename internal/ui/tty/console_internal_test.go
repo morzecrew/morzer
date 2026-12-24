@@ -313,9 +313,9 @@ func TestTheKeysMoveFocusAndViewsAndTheLayoutFitsTheTerminal(t *testing.T) {
 	assert.Equal(t, "wiki", m.selected, "o opens the row's installation")
 	m.key("?")
 	assert.Contains(t, shown(m), "Keys")
-	assert.Contains(t, shown(m), "places, list, buttons")
+	assert.Contains(t, shown(m), "Between columns")
 	m.key("esc")
-	assert.NotContains(t, shown(m), "places, list, buttons")
+	assert.NotContains(t, shown(m), "Between columns")
 	assertFits(t, m)
 
 	// Narrow: the list alone, Enter opens the detail at full width in its

@@ -1,0 +1,40 @@
+                           │
+                           │  Restore   / type a date or an id
+                           │
+                           │     Taken               Age             Backup                                       Size
+                           │     today 09:31         3 h             bkp_5                                      12 MiB
+                           │›    yesterday 09:31     27 h            bkp_4                                      11 MiB
+                           │     Dec 1 09:31         2 d             bkp_3                                      10 MiB
+                           │     Nov 30 09:31        3 d             bkp_2                                       9 MiB
+                           │     Nov 29 09:31        4 d             bkp_1                                       8 MiB
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Restore yesterday 09:31
+                           │  Restores bkp_4 over the installation; what was written since is gone
+                           │  data back 27 h
+                           │
+                           │  You see the plan before anything runs.
+                           │
+                           │  $ morzer --product=demo restore --backup=bkp_4 --force
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │  ↑↓ row   enter review it   esc all commands   tab copy the command

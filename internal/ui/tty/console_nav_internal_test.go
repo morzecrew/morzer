@@ -335,12 +335,12 @@ func TestHelpFindsAKeyByWhatItDoes(t *testing.T) {
 		m.key(string(r))
 	}
 	s := shown(m)
-	assert.Contains(t, s, "run doctor")
-	assert.NotContains(t, s, "places, list, buttons")
+	assert.Contains(t, s, "Run doctor")
+	assert.NotContains(t, s, "Between columns")
 	m.key("esc")
 	assert.False(t, m.nav.help)
 	m.key("?")
-	assert.Contains(t, shown(m), "places, list, buttons", "opened again, all of them")
+	assert.Contains(t, shown(m), "Between columns", "opened again, all of them")
 	m.key("?")
 	assert.False(t, m.nav.help)
 }

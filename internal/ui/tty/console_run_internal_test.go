@@ -273,9 +273,8 @@ func TestTheRunIsAPlace(t *testing.T) {
 		":run": func() { presses(m, ":", "r", "u", "n", "enter") },
 		"the palette": func() {
 			drain(m, m.key("ctrl+p"))
-			typed(m, "shows the command")
-			m.acting.typed = "go to backup"
-			m.acting.cursor = slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.kind == paletteView && r.label == "backup" })
+			typed(m, "back up")
+			m.acting.cursor = slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.kind == paletteView && r.name == "Back up" })
 			press(m, "enter")
 		},
 		"the arrows": func() {

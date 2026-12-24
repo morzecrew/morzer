@@ -1,6 +1,11 @@
 package tty
 
 import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui"
@@ -131,19 +136,238 @@ func (m *consoleModel) tabCounts(v viewKind) (int, []badge) {
 	return -1, nil
 }
 
-// helpGroup is one group of the keys.
-type helpGroup struct {
-	name     string
-	bindings []binding
+// keyHelp is one thing a key does, and how the keys draw it: what it is pressed by,
+// what it does, and the other keys that do it, which typing finds too.
+type keyHelp struct {
+	keys []string
+	what string
+	also string
 }
 
-// helpGroups are the keys in row 25's groups.
-func (m *consoleModel) helpGroups() []helpGroup {
-	km := m.keys()
-	return []helpGroup{
-		{"Move", []binding{km.focus, km.move, km.open, km.back, km.views, km.tabs, km.scroll, km.page, km.half, km.ends}},
-		{"Do", []binding{km.update, km.backup, km.rollback, km.restart, km.check, km.restore, km.verify}},
-		{"Read", []binding{km.logs, km.doctor, km.fleet, km.refresh, km.openIt}},
-		{"Anywhere", []binding{km.palette, km.filter, km.next, km.jump, km.sort, km.copy, km.help, km.quit}},
-	}
+// helpGroup is one group of the keys.
+type helpGroup struct {
+	name string
+	keys []keyHelp
 }
+
+// keyOf is what a binding does, drawn as the keys its help names.
+func keyOf(b binding, what string) keyHelp {
+	h := b.Help()
+	return keyHelp{keys: strings.Fields(h.Key), what: what, also: strings.Join(b.Keys(), " ") + " " + h.Desc}
+}
+
+// helpGroups are the keys as they work where they were asked for (spec 0087 row 13):
+// the row's buttons, by their own labels, what works anywhere in the installation, and
+// what works everywhere. more are the ones named on one line under them.
+func (m *consoleModel) helpGroups() (groups []helpGroup, more []keyHelp) {
+	km := m.keys()
+	seen := map[string]bool{}
+	press := func(bs []button) (out []keyHelp) {
+		for _, b := range bs {
+			if key := cmp.Or(b.unlit, b.key); key != "" && key != "enter" && !seen[key] {
+				seen[key] = true
+				out = append(out, keyHelp{keys: []string{key}, what: clean(b.label)})
+			}
+		}
+		return out
+	}
+	// A key the row's buttons have does what its button says.
+	rest := func(ks ...keyHelp) []keyHelp {
+		return slices.DeleteFunc(ks, func(k keyHelp) bool { return seen[k.keys[0]] })
+	}
+	row := press(m.placeButtons())
+	in, scope := "In all installations", press(m.pressable())
+	if m.selected != "" {
+		in = "In " + clean(m.selected)
+		scope = append(scope, rest(keyOf(km.doctor, "Run doctor"), keyOf(km.logs, "Read logs"))...)
+	}
+	if m.nav.view == viewActivity {
+		scope = append(scope, keyOf(km.tabs, "Activity's filters"))
+	}
+	if id := m.listID(); id != overviewList && !scopeless(m.nav.view) {
+		scope = append(scope, keyOf(km.sort, "Change the order"))
+	}
+	scope = append(scope, keyHelp{keys: []string{fmt.Sprintf("1-%d", len(m.scopeTabs()))}, what: "Go to a place", also: "1 2 3 4 5 6"})
+
+	sides, rows := []string{"←", "→"}, []string{"↑", "↓"}
+	if !m.palette.Unicode {
+		sides, rows = []string{"left", "right"}, []string{"up", "down"}
+	}
+	groups = []helpGroup{
+		{"On this row", row},
+		{in, scope},
+		{"Moving", rest(
+			keyHelp{sides, "Between columns", "places, list, buttons tab"},
+			keyHelp{rows, "Between rows", "a row, in a list or of buttons"},
+			keyHelp{[]string{"enter"}, "Open, or press", ""},
+			keyHelp{[]string{"esc"}, "Back", ""},
+		)},
+		{"Anywhere", rest(
+			keyOf(km.palette, "Commands"), keyOf(km.filter, "Find in the list"),
+			keyOf(km.refresh, "Refresh"), keyOf(km.quit, "Quit"),
+		)},
+	}
+	more = []keyHelp{
+		{strings.Fields("j k g G ctrl+d ctrl+u PgDn PgUp"), "move", "home end top bottom half a page"},
+		{strings.Fields("J K"), "scroll the detail", ""},
+		{strings.Fields("n N"), "next and previous match", "find"},
+		{[]string{":"}, "goes somewhere by name", ""},
+		{[]string{"?"}, "these keys", "help"},
+	}
+	return slices.DeleteFunc(groups, func(g helpGroup) bool { return len(g.keys) == 0 }), more
+}
+
+// keysTitle is the keys' name in the list, and symbolsTitle that of what is beside them.
+const (
+	keysTitle    = "Keys"
+	symbolsTitle = "Symbols"
+)
+
+// chips are the keys a thing is pressed by, each on the button ground.
+func (m *consoleModel) chips(keys []string) string {
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = m.palette.Press(k, false)
+	}
+	return strings.Join(out, " ")
+}
+
+// chipsWide is the widest keys of groups, which all their words stand after.
+func (m *consoleModel) chipsWide(groups []helpGroup) int {
+	wide := 0
+	for _, g := range groups {
+		for _, k := range g.keys {
+			wide = max(wide, ui.Width(m.chips(k.keys)))
+		}
+	}
+	return wide
+}
+
+// keyBlock is one group of the keys as drawn, its name first: the keys end where the
+// words begin, after wide cells, so each stands against its own.
+func (m *consoleModel) keyBlock(g helpGroup, wide int, apart bool) []string {
+	p := m.palette
+	out := []string{strings.Repeat(" ", wide+1) + p.Secondary(g.name)}
+	for i, k := range g.keys {
+		if i > 0 && apart {
+			out = append(out, "")
+		}
+		chips := m.chips(k.keys)
+		out = append(out, strings.Repeat(" ", wide-ui.Width(chips))+chips+" "+p.Text(k.what))
+	}
+	return out
+}
+
+// keysFound are the keys what was typed finds: by what they do, by their names, and by
+// the other keys that do the same.
+func (m *consoleModel) keysFound(typed string) []keyHelp {
+	groups, more := m.helpGroups()
+	find := strings.ToLower(strings.TrimSpace(typed))
+	var out []keyHelp
+	for _, g := range append(groups, helpGroup{keys: more}) {
+		for _, k := range g.keys {
+			if strings.Contains(strings.ToLower(strings.Join(k.keys, " ")+" "+k.what+" "+k.also), find) {
+				k.what = capital(k.what)
+				out = append(out, k)
+			}
+		}
+	}
+	return out
+}
+
+// keyLines are the keys width wide, a row of them free between two where they fit in
+// height so, their groups in two columns where both fit, and what is typed finds alone.
+func (m *consoleModel) keyLines(width, height int) []string {
+	p := m.palette
+	if strings.TrimSpace(m.nav.typed) != "" {
+		found := m.keysFound(m.nav.typed)
+		if len(found) == 0 {
+			return []string{p.Secondary("nothing matches")}
+		}
+		one := helpGroup{keys: found}
+		return m.keyBlock(one, m.chipsWide([]helpGroup{one}), false)[1:]
+	}
+	groups, more := m.helpGroups()
+	var out []string
+	for _, apart := range []bool{true, false} {
+		// What works here on the left, what works everywhere on the right.
+		var side [2][]string
+		for i, g := range groups {
+			at := 0
+			if i >= len(groups)-2 {
+				at = 1
+			}
+			if len(side[at]) > 0 {
+				side[at] = append(side[at], "")
+			}
+			side[at] = append(side[at], m.keyBlock(g, m.chipsWide(groups), apart)...)
+		}
+		out = besides(side[0], side[1], width)
+		var words []string
+		for _, k := range more {
+			words = append(words, strings.Join(k.keys, " ")+" "+k.what)
+		}
+		out = append(out, "")
+		for _, l := range ui.Wrap("Also: "+strings.Join(words, ", ")+".", width) {
+			out = append(out, p.Secondary(l))
+		}
+		if m.symbolsApart() {
+			// The detail has no room for them.
+			out = append(append(out, "", p.Bold(symbolsTitle), ""), m.symbolLines(width)...)
+		}
+		if len(out) <= height {
+			break
+		}
+	}
+	return out
+}
+
+// besides are left and right in two columns of half the width each where every line
+// fits one, or right under left.
+func besides(left, right []string, width int) []string {
+	half := (width - 4) / 2
+	if len(left) == 0 || len(right) == 0 || slices.ContainsFunc(slices.Concat(left, right), func(l string) bool { return ui.Width(l) > half }) {
+		if len(left) > 0 && len(right) > 0 {
+			left = append(left, "")
+		}
+		return append(left, right...)
+	}
+	out := make([]string, max(len(left), len(right)))
+	for i := range out {
+		if i < len(left) {
+			out[i] = left[i]
+		}
+		if i < len(right) {
+			out[i] += strings.Repeat(" ", half+4-ui.Width(out[i])) + right[i]
+		}
+	}
+	return out
+}
+
+// symbolLines are the marks the console draws, as it draws them, and the mouse.
+func (m *consoleModel) symbolLines(width int) []string {
+	p, sym := m.palette, m.palette.Symbols
+	marks := []string{}
+	for _, s := range []struct{ mark, what string }{
+		{m.symbol(levelUpdate), "something newer"},
+		{m.symbol(levelWarn), "needs a look"},
+		{m.symbol(levelFail), "failed"},
+		{m.symbol(levelRunning), "running now"},
+		{m.symbol(levelOK), "fine, or done"},
+		{m.pip(ui.ConditionUp), "a service that is up"},
+		{m.pip(ui.ConditionDown), "a service stopped, or ended"},
+		{m.symbol(levelIdle), "off, or not started"},
+		{m.symbol(levelUnknown), "not read yet"},
+		{p.Secondary(sym.Compensated), "a step put back"},
+	} {
+		marks = append(marks, s.mark+"  "+p.Text(s.what))
+	}
+	return besides(marks, []string{
+		p.Bold("Mouse"), "",
+		p.Text("Click a row or a button."), p.Text("The wheel scrolls what is under it."), p.Text("Hold shift to select text."),
+	}, width)
+}
+
+// symbolsApart says the symbols stand under the keys: the detail, which has them
+// beside or under the list, would not hold them whole.
+func (m *consoleModel) symbolsApart() bool { return m.layout().detail.w == 0 }

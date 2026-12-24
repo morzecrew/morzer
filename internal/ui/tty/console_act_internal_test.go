@@ -189,7 +189,7 @@ func TestTheFooterNamesOnlyTheKeysAnOpenActionTakes(t *testing.T) {
 	for _, inert := range []string{"enter buttons", "/ find", "? keys"} {
 		assert.NotContains(t, shown(m), inert)
 	}
-	assert.Contains(t, footer(), "enter review it   tab copy the command   esc back")
+	assert.Contains(t, footer(), "enter review it   esc back   tab copy the command")
 	press(m, "esc")
 	assert.Contains(t, footer(), "? keys")
 }
@@ -340,14 +340,14 @@ func TestHowAHandedOverCommandEndedIsSaid(t *testing.T) {
 // Without a controller the console only observes: no key acts, and the
 // palette offers no command.
 func TestAConsoleWithNoControllerOffersNoAction(t *testing.T) {
-	acting := actingConsole(t, &fakeAct{actions: []ConsoleAction{backup}})
+	acting := overviewWith(t, &fakeAct{actions: []ConsoleAction{backup}}, demoStatus())
 	acting.nav.help = true
-	require.Contains(t, shown(acting), "back up now", "with a controller the help names the command keys")
+	require.Contains(t, shown(acting), "Back up now", "with a controller the help names the command keys")
 
 	m := newTestConsole(t, 120, 40, nil)
 	listed(m, entries("demo"), nil)
 	m.nav.help = true
-	assert.NotContains(t, shown(m), "back up now", "the help offers no command")
+	assert.NotContains(t, shown(m), "Back up now", "the help offers no command")
 	m.nav.help = false
 	for _, k := range []string{"u", "b", "z", "R"} {
 		assert.Nil(t, m.key(k), k)
@@ -356,7 +356,7 @@ func TestAConsoleWithNoControllerOffersNoAction(t *testing.T) {
 	press(m, "ctrl+p")
 	require.NotNil(t, m.acting)
 	for _, r := range m.paletteShown() {
-		assert.NotEqual(t, paletteRun, r.kind, r.label)
+		assert.NotEqual(t, paletteRun, r.kind, r.name)
 	}
 }
 

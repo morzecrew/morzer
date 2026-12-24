@@ -26,18 +26,21 @@ func (m *consoleModel) backupRows() []row {
 	if m.selected == "" {
 		return m.newestBackupRows()
 	}
-	p := m.palette
 	refs := m.backups()
 	rows := make([]row, 0, len(refs))
 	for _, b := range refs {
 		rows = append(rows, row{
 			key: b.ID, product: m.selected, label: capital(m.when(b.At.Time)), level: levelOK, when: b.At.Time,
-			cells: []string{
-				p.Text(m.when(b.At.Time)), p.Text(ui.Age(m.now().Sub(b.At.Time))), p.Secondary(clean(b.ID)), m.size(b.Size),
-			},
+			cells: m.backupCells(b),
 		})
 	}
 	return rows
+}
+
+// backupCells are a backup in backupColumns.
+func (m *consoleModel) backupCells(b ports.BackupRef) []string {
+	p := m.palette
+	return []string{p.Text(m.when(b.At.Time)), p.Text(ui.Age(m.now().Sub(b.At.Time))), p.Secondary(clean(b.ID)), m.size(b.Size)}
 }
 
 // size is a size, or a faint dash for one not recorded.

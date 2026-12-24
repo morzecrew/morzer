@@ -1,0 +1,10 @@
+# telltale: the log of phase 2 of spec 0087: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 87
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-24T12:15:50Z"
+  plan: |-
+    Files: internal/ui/tty/palette.go (the groups, a command with several targets as one row and its second list, what typing finds, no verify: rows 9 to 12), console_act.go (an action carries the backup it is of; the command opened), toolbar.go and overview.go (which button settles a row, shared with the coloured one), help.go and scene.go (the keys: row 13), columns.go, detail.go, focus.go, shell.go (titles, layout, mouse, the last row), internal/cli/tui_act.go (the backup's date and size on its restore), their tests and golden screens, pages/docs/operating/the-console.md, CHANGELOG.md. Not settled by the spec, to log as decided: a target that needs a look stands in 'Needs you' and in its command's list, and a command all of whose targets stand there has no row; what is only copied but settles what needs a look (start, a secret, what clears a held operation) is in 'Needs you'; what typing finds has no groups and says where each is from; names in Config are found once Config is a place (P3), so not yet; the keys not drawn untyped (j k g G and the like) are named on one line under the groups; the symbols follow the keys where the detail has no room for them.

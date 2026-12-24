@@ -16,6 +16,11 @@ func (m *consoleModel) detail(width int) (title, right string, lines []string) {
 	switch m.scene() {
 	case sceneCommands:
 		return m.paletteDetail(width)
+	case sceneKeys:
+		if m.width >= threeWide {
+			lines = append(lines, "")
+		}
+		return symbolsTitle, "", append(lines, m.symbolLines(width)...)
 	case sceneReview:
 		return m.reviewDetail(width)
 	case sceneField:

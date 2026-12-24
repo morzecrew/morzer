@@ -274,12 +274,12 @@ func TestThePaletteChecksEveryInstallation(t *testing.T) {
 	m := everyConsole(t, f)
 	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
 	drain(m, m.key("ctrl+p"))
-	assert.Contains(t, shown(m), "Every installation")
-	assert.Contains(t, shown(m), "Check every installation for updates")
+	assert.Regexp(t, `All installations +│`, shown(m))
+	assert.Contains(t, shown(m), "Check all for updates")
 
 	one := overviewWith(t, &fakeAct{actions: []ConsoleAction{checkAct}}, demoStatus())
 	drain(one, one.key("ctrl+p"))
-	assert.NotContains(t, shown(one), "Check every installation")
+	assert.NotContains(t, shown(one), "Check all")
 }
 
 // Rows 14 and 16: a check, a download and a verify are named for what they
@@ -350,7 +350,7 @@ func TestThePalettesCheckKeyIsShownWhereItWorks(t *testing.T) {
 	m := everyConsole(t, &fakeAct{actions: []ConsoleAction{checkAct}})
 	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", "")}, nil)
 	key := func() string {
-		i := slices.IndexFunc(m.paletteRows(), func(r paletteRow) bool { return r.label == "check every installation for updates" })
+		i := slices.IndexFunc(m.paletteRows(), func(r paletteRow) bool { return r.name == "Check all for updates" })
 		require.GreaterOrEqual(t, i, 0)
 		return m.paletteRows()[i].key
 	}
@@ -406,7 +406,7 @@ func TestCheckingEveryInstallationWaitsForOneToCheck(t *testing.T) {
 	press(m, "3")
 	drawn := func() bool { return slices.ContainsFunc(m.buttons(), func(b button) bool { return b.key == "c" }) }
 	listed := func() bool {
-		return slices.ContainsFunc(m.paletteRows(), func(r paletteRow) bool { return r.label == "check every installation for updates" })
+		return slices.ContainsFunc(m.paletteRows(), func(r paletteRow) bool { return r.name == "Check all for updates" })
 	}
 	assert.False(t, drawn(), "no summary read yet")
 	assert.False(t, listed())

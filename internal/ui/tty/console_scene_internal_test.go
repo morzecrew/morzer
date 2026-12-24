@@ -258,14 +258,15 @@ func TestTheDryRunGoesBackToItsReview(t *testing.T) {
 
 // Typing after the keys were scrolled shows what it finds from its start.
 func TestFindingAKeyStartsAtTheTop(t *testing.T) {
-	m := newTestConsole(t, 120, 24, nil)
+	m := newTestConsole(t, 80, 16, nil)
 	listed(m, entries("demo"), nil)
 	m.key("?")
 	m.key("e")
 	first := shown(m)
-	m.key("pgdown")
-	require.NotEqual(t, first, shown(m), "what e finds takes more than the screen")
 	m.key("backspace")
+	m.key("pgdown")
+	shown(m)
+	require.NotZero(t, m.nav.helpAt, "the keys take more than the screen")
 	m.key("e")
 	assert.Equal(t, first, shown(m))
 	m.key("q")
@@ -483,10 +484,13 @@ func TestACommandIsReadWholeAtEverySize(t *testing.T) {
 // Another command's detail starts at its start, reached by a key or the wheel, and
 // one that can only be copied names one key for it.
 func TestAnotherCommandsDetailStartsAtItsStart(t *testing.T) {
-	stop := ConsoleAction{Label: "stop", CopyOnly: true, Args: []string{"stop"}, Line: "morzer stop"}
-	m := overviewWith(t, &fakeAct{actions: []ConsoleAction{stop, backup}}, demoStatus())
+	m := overviewWith(t, &fakeAct{actions: []ConsoleAction{stopAll, checkAct, backup}}, demoStatus())
 	drain(m, m.key("ctrl+p"))
-	assert.Equal(t, 1, strings.Count(stripped(m.hints()), "copy the command"))
+	typed(m, "stop")
+	assert.Equal(t, 1, strings.Count(stripped(m.hints()), "copy"))
+	for range "stop" {
+		m.key("backspace")
+	}
 	list := m.layout().list
 	for name, move := range map[string]func(){
 		"a key":     func() { m.key("down") },
