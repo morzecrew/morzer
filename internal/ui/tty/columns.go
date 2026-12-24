@@ -565,9 +565,14 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 			}
 		}
 	}
-	// The buttons, then as much text as is left.
+	// The buttons, then as much text as is left: a line of it at the least, and the one
+	// that says how much more there is, before the blank rows among the buttons.
+	read := 0
+	if !asked && len(grid) > 0 {
+		read = min(len(text), 2)
+	}
 	apart, from := true, 0
-	if len(grid) > room {
+	if len(grid) > room || read > 0 && len(grid)+between+read > room {
 		apart = false
 		grid, spans = m.buttonGrid(bs, inner, apart)
 	}
@@ -586,6 +591,9 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 		gap = between
 		if asked && len(text)+2+len(grid) <= room {
 			gap = 2
+		}
+		if len(grid)+gap+read > room {
+			gap = max(0, room-len(grid)-read)
 		}
 	}
 	rows := max(0, room-len(grid)-gap)
