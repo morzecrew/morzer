@@ -137,6 +137,7 @@ func TestWhatNeedsALookIsFirstAmongTheCommands(t *testing.T) {
 	drain(m, m.key("ctrl+p"))
 	assert.Equal(t, []string{"[Needs you]", "Start  copied, not run", "Set the secret ...  2 not set", "[demo]", "Back up now"}, rowsOf(m)[:5])
 	m.key("down")
+	assert.Contains(t, previewText(m), "You pick the secret next, and enter copies its command.")
 	m.key("enter")
 	assert.Equal(t, []string{"Set the secret db  copied, not run", "Set the secret smtp  copied, not run"}, rowsOf(m))
 	assert.Equal(t, tea.SetClipboard("morzer --product=demo secret set -- smtp")(), func() tea.Msg { m.key("down"); return m.key("enter")() }())
@@ -361,14 +362,24 @@ func TestTheKeysAreThoseOfTheRow(t *testing.T) {
 	}
 }
 
-// The scroll of a place's detail is kept while the keys are shown, whose own detail is
-// drawn whole.
-func TestTheKeysLeaveTheDetailWhereItWas(t *testing.T) {
+// The symbols are in the detail where it holds them whole, and under the keys where they
+// would take their room.
+func TestTheSymbolsAreBesideTheKeysWhereTheyFit(t *testing.T) {
+	for size, beside := range map[[2]int]bool{{170, 27}: true, {150, 16}: false, {120, 40}: true, {110, 20}: false, {80, 40}: false} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			m := overviewWith(t, &fakeAct{}, demoStatus())
+			m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			m.key("?")
+			assert.Equal(t, beside, m.layout().detail.w > 0)
+		})
+	}
+}
+
+func TestAKeyNobodyHasIsNotFound(t *testing.T) {
 	m := overviewWith(t, &fakeAct{}, demoStatus())
-	m.nav.preview = 3
 	m.key("?")
-	assert.Contains(t, shown(m), "something newer")
-	assert.Equal(t, 3, m.nav.preview)
+	typed(m, "teleport")
+	assert.Contains(t, columnText(m, paneTable), "nothing matches")
 }
 
 func TestTwoColumnsWhereBothFit(t *testing.T) {

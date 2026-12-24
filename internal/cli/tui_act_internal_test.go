@@ -96,6 +96,8 @@ func TestTheChecksDownloadsAndRestoresTheConsoleOffers(t *testing.T) {
 
 	// What was typed goes to the command as it was typed, shell syntax
 	// and all, as one argument; the console compares nothing.
+	assert.Equal(t, got[4].Backup, got[4].Of.ID, "the backup as its engine lists it, for its date and size")
+	assert.False(t, got[4].Of.At.IsZero())
 	restore := typedInto(got[4], "inst_1; rm -rf /", scope)
 	assert.Equal(t, []string{"restore", "--backup=-bkp new", "--force", "--confirm=inst_1; rm -rf /"}, argsOf(restore))
 	assert.Equal(t, "morzer --product=demo restore '--backup=-bkp new' --force '--confirm=inst_1; rm -rf /'", restore.Line)
