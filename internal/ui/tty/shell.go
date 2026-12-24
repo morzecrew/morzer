@@ -246,7 +246,7 @@ func (m *consoleModel) hints() string {
 			back = "all commands"
 		}
 		rows := m.paletteShown()
-		if a.cursor >= len(rows) {
+		if a.cursor >= len(rows) || a.gone {
 			say("esc", back)
 			break
 		}

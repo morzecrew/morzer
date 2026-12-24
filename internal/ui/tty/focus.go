@@ -918,7 +918,7 @@ func (m *consoleModel) click(at tea.Mouse) tea.Cmd {
 			return nil
 		}
 		if _, rowAt := m.paletteDrawn(lay.list); at.Y-lay.list.y < len(rowAt) && rowAt[at.Y-lay.list.y] >= 0 {
-			m.acting.cursor = rowAt[at.Y-lay.list.y]
+			m.acting.cursor, m.acting.gone = rowAt[at.Y-lay.list.y], false
 			return m.paletteKey("enter")
 		}
 		return nil
@@ -1047,7 +1047,7 @@ func (m *consoleModel) wheel(at tea.Mouse) {
 			m.scrollPreview(step)
 			return
 		}
-		m.acting.cursor, m.acting.text = max(0, min(len(m.paletteShown())-1, m.acting.cursor+step/3)), 0
+		m.acting.cursor, m.acting.text, m.acting.gone = max(0, min(len(m.paletteShown())-1, m.acting.cursor+step/3)), 0, false
 		return
 	case sceneKeys:
 		m.nav.helpAt += step
