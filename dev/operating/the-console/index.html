@@ -1084,10 +1084,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#morzer-itself" class="md-nav__link">
+  <a href="#settings" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        morzer itself
+        Settings
       </span>
     </span>
   </a>
@@ -2655,10 +2655,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#morzer-itself" class="md-nav__link">
+  <a href="#settings" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        morzer itself
+        Settings
       </span>
     </span>
   </a>
@@ -2828,14 +2828,17 @@ directory. <code>morzer doctor</code> runs all of them.</p>
 <h2 id="reading-the-screen">Reading the screen<a class="headerlink" href="#reading-the-screen" title="Permanent link">&para;</a></h2>
 <p>The console is three columns:</p>
 <ul>
-<li><strong>Places</strong>, on the left: the installation's Overview, Services, Releases,
-  Backups, Activity and Fleet; every other installation; setting up another; and
-  <code>morzer</code> itself. A place shows how many it holds, and a mark where something in
-  it needs a look.</li>
+<li><strong>Places</strong>, on the left: morzer's version on top; the installation's Overview,
+  Services, Releases, Backups, Activity and Fleet; every other installation;
+  setting up another; and <code>Settings</code> at the bottom. A place shows how many it holds,
+  and a mark where something in it needs a look.</li>
 <li><strong>A list</strong>, in the middle: what the place holds.</li>
-<li><strong>The detail</strong>, on the right: the row the list is on, and the buttons that act
-  on it.</li>
+<li><strong>The detail</strong>, on the right: the row the list is on, its state, the buttons that
+  act on it, always in the same spot, and what there is to know of it.</li>
 </ul>
+<p>What is fine is grey. A mark in colour is one to look at: <code>↑</code> something newer, <code>!</code> a
+warning, <code>✗</code> a failure. On a row that needs a look, the button that settles it is in
+colour too.</p>
 <p><code>←</code> <code>→</code> move between the columns and <code>↑</code> <code>↓</code> within one, between the rows of
 buttons too. One thing on the screen
 is lit, and <code>Enter</code> acts on it: on a place it goes to the list, on a row to the
@@ -2905,9 +2908,10 @@ with <code>--product</code>. Moving onto an installation opens it, its places un
 </table>
 <h3 id="one-installations-overview">One installation's Overview<a class="headerlink" href="#one-installations-overview" title="Permanent link">&para;</a></h3>
 <p>It opens on the first thing that needs a look, or on the release when nothing
-does. Above the release stand a held operation, with what clears it, a stop, what
-<code>status</code> reports as a problem, and the secrets not set yet. The other rows each
-show in the detail what a command prints:</p>
+does. <code>Needs you</code>, on top where there is any, has a held operation, with what clears
+it, a stop, what <code>status</code> reports as a problem, and the secrets not set yet. Then come
+the release, <code>Services</code>, <code>Checks</code> and <code>Upkeep</code>. Their rows each show in the detail what
+a command prints:</p>
 <table>
 <thead>
 <tr>
@@ -3166,8 +3170,8 @@ review it again. <code>Ctrl+P</code> does the same after a review that could not
 installation could not be read again, the command is no longer offered, or the
 dry run did not start or finish. Anywhere else in a review it does nothing, so
 a stray key never throws a review away.</p>
-<h2 id="morzer-itself">morzer itself<a class="headerlink" href="#morzer-itself" title="Permanent link">&para;</a></h2>
-<p>The <code>morzer</code> place has four rows:</p>
+<h2 id="settings">Settings<a class="headerlink" href="#settings" title="Permanent link">&para;</a></h2>
+<p><code>Settings</code>, at the bottom of the places, is about morzer itself and this console:</p>
 <table>
 <thead>
 <tr>
@@ -3183,12 +3187,7 @@ a stray key never throws a review away.</p>
 <td><code>Update morzer u</code> where a newer one is, <code>Check for updates c</code>, <code>Copy version y</code></td>
 </tr>
 <tr>
-<td>Theme</td>
-<td><a href="#its-theme">the theme</a> in use</td>
-<td>one for each theme</td>
-</tr>
-<tr>
-<td>Checks for updates</td>
+<td>Automatic checks</td>
 <td><code>on</code>, and for which installations, <code>off</code>, or <code>not read</code> where this user cannot read an installation's settings</td>
 <td><code>Check for updates c</code></td>
 </tr>
@@ -3197,6 +3196,11 @@ a stray key never throws a review away.</p>
 <td>the path of the <code>morzer</code> that runs, which also runs the console's commands</td>
 <td><code>Copy path y</code></td>
 </tr>
+<tr>
+<td>Theme</td>
+<td><a href="#its-theme">the theme</a> in use</td>
+<td>one for each theme</td>
+</tr>
 </tbody>
 </table>
 <p>The console asks GitHub for a newer morzer once, as it opens, and only where an
@@ -3204,7 +3208,7 @@ installation on the machine has <code>manager.check</code> on, as <code>doctor</
 <a href="../upgrading-the-manager/">upgrading the manager</a>). With it on nowhere, Version says
 "not checked", and <code>c</code>, or "Check for a newer morzer" among the commands, asks once.
 A check that fails at start shows nothing; one you asked for says why. A newer
-morzer marks the place with <code>↑</code>.</p>
+morzer marks the version on top of the places, and <code>Settings</code>, with <code>↑</code>.</p>
 <p><code>Update morzer</code> on the row, or among the commands, reviews <code>self-update
 --to=&lt;version&gt;</code>, naming the release the check found, and runs it in place like
 any other command: its steps are downloading it, checking the signed checksums,
@@ -3217,7 +3221,7 @@ not hold. When it is done, it
 offers <code>↻ Restart into 0.27.0</code>, which starts the console again from
 the same path, the same arguments, on the same installation and place, and
 <code>Later</code> (<code>Esc</code>), which keeps this console on the version it started as, with <code>↻</code>
-on the <code>morzer</code> place until you restart it there. Activity's <code>Updates</code> lists it.</p>
+beside its version and on <code>Settings</code> until you restart it there. Activity's <code>Updates</code> lists it.</p>
 <h2 id="setting-up-an-installation">Setting up an installation<a class="headerlink" href="#setting-up-an-installation" title="Permanent link">&para;</a></h2>
 <p>On a machine with no installation the console opens on <code>Set up an installation</code>.
 Elsewhere it is the place <code>Set up another</code>, or "Set up another installation" among the
@@ -3284,7 +3288,7 @@ restore that come next, to copy.</p>
 setup.</p>
 <h2 id="keys">Keys<a class="headerlink" href="#keys" title="Permanent link">&para;</a></h2>
 <p><code>:</code> jumps to a place by name or by alias (<code>:over</code>, <code>:svc</code>, <code>:rel</code>, <code>:bak</code>,
-<code>:act</code>, <code>:fleet</code>, <code>:morzer</code>, <code>:setup</code>, and <code>:run</code> for a command in place), to the
+<code>:act</code>, <code>:fleet</code>, <code>:settings</code>, <code>:setup</code>, and <code>:run</code> for a command in place), to the
 Overview's Doctor and Config with <code>:doc</code> and <code>:cfg</code>, to every installation with
 <code>:all</code>, or to an installation by its name. <code>Tab</code> completes the name. A name typed whole wins; otherwise what you typed must
 begin only one of them. An installation with the name of a place or an alias is
@@ -3396,7 +3400,7 @@ wheel scrolls what is under it. The mouse is the console's while it runs, so sel
 text with <code>Shift</code> held, as in other full-screen programs.</p>
 <h2 id="its-theme">Its theme<a class="headerlink" href="#its-theme" title="Permanent link">&para;</a></h2>
 <p>The console paints a background of its own, whatever the terminal's: <code>dark</code>, the
-default, or <code>light</code>. Pick one on the <code>morzer</code> place.</p>
+default, or <code>light</code>. Pick one in <code>Settings</code>.</p>
 <p>The console changes at once, and keeps the theme for every later run in a file
 beside the installations it lists: <code>/etc/morzer-console.yaml</code> as root,
 <code>$XDG_DATA_HOME/morzer/etc/morzer-console.yaml</code> as
