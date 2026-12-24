@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/morzecrew/morzer/internal/domain"
 )
 
 // A command that stops no service is quiet (spec 0088 §5.2): it runs where it was asked
@@ -13,10 +15,7 @@ import (
 
 // quiet says no service stops for a.
 func (a ConsoleAction) quiet() bool {
-	switch {
-	case a.Setup:
-		return false
-	case a.Change != nil:
+	if a.Change != nil {
 		return len(a.Change.Services) == 0
 	}
 	return isCheck(a) || isStage(a) || isPrune(a) || len(a.Args) > 0 && a.Args[0] == "backup"
@@ -49,6 +48,9 @@ func actionOf(label string) ConsoleAction {
 type aside struct {
 	text string
 	ok   bool
+	// product has the release ready, which u reviews the update to from any place
+	// while this is said (row 9).
+	product, ready string
 }
 
 // hidden says an action holds neither the screen nor the keys: one with nothing to draw
@@ -118,6 +120,8 @@ func (m *consoleModel) quietRight() string {
 	switch a := m.aside; {
 	case a.text == "":
 		return ""
+	case a.ready != "" && m.selected != a.product:
+		return p.OK(p.Symbols.OK + " " + clean(a.product+" "+a.text))
 	case a.ok:
 		return p.OK(p.Symbols.OK + " " + clean(a.text))
 	default:
@@ -145,6 +149,7 @@ func (m *consoleModel) quietEnd(r *running) tea.Cmd {
 		return nil
 	}
 	if !from {
+		m.aside.product, m.aside.ready = r.product, r.staged
 		return nil
 	}
 	return m.reviewOf(r.product, "update to "+r.staged, argsAre("update", "--to="+r.staged))
@@ -163,9 +168,10 @@ func (r *running) came() string {
 	return r.words()[1] + " in " + clock(r.took)
 }
 
-// leaveRun closes a run that ended well as another place is shown (row 7).
+// leaveRun closes a run that ended well as another place is shown (row 7), but for a
+// self-update's, whose place has the restart into what it installed.
 func (m *consoleModel) leaveRun() {
-	if r := m.run; r != nil && r.ended && r.ok && len(r.warned) == 0 && r.installed == "" {
+	if r := m.run; r != nil && r.ok && len(r.warned) == 0 && r.installed == "" {
 		m.run = nil
 	}
 }
@@ -175,8 +181,30 @@ func (m *consoleModel) leaveRun() {
 func (m *consoleModel) checkFound() bool {
 	return slices.ContainsFunc(m.products(), func(product string) bool {
 		c, ok := m.checkOf(product)
-		return ok && c.available && (m.selected == "" || m.selected == product)
+		return ok && c.available
 	})
+}
+
+// asideLost says that a command asked for in a place now left did not start.
+func (m *consoleModel) asideLost(a *acting, why string) {
+	m.aside = aside{text: a.review.Action.words()[2] + ": " + oneLine(why)}
+	a.stop()
+	m.acting = nil
+}
+
+// readyButton reviews the update the title says is ready, from wherever it says so.
+func (m *consoleModel) readyButton() []button {
+	if m.aside.ready == "" {
+		return nil
+	}
+	return m.commandButton(m.aside.product, "Update to "+m.aside.ready, "u", "update to "+m.aside.ready, argsAre("update", "--to="+m.aside.ready))
+}
+
+// newerFound is the release a check found for product, where it is newer than the one
+// downloaded: that is the one to go on to.
+func (m *consoleModel) newerFound(product string, staged *domain.UpdateCandidate) (string, bool) {
+	v, ok := m.newestFound(product)
+	return v.String(), ok && (staged == nil || staged.Version.LessThan(v) && m.channelOf(product) != "")
 }
 
 // fetchButton downloads the release a check found, and goes on to its update (row 9).

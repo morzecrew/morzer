@@ -138,7 +138,7 @@ func runKind(args []string) string {
 func (m *consoleModel) reviewButtons() []button {
 	a := m.acting
 	var out []button
-	if reading := a.stage == actReviewing; reading || a.stage == actReview && a.review.Passed && a.err == nil {
+	if reading := a.stage == actReviewing || a.reviewNext; reading || a.stage == actReview && a.review.Passed && a.err == nil {
 		label := actionTitle(a.review.Action.Label)
 		if c := a.review.Action.Change; c != nil {
 			// Its name is the title over it.
@@ -258,7 +258,7 @@ func (m *consoleModel) reviewDetail(width int) (title, right string, lines []str
 	}
 	lines = append(lines, "")
 	switch {
-	case a.stage == actReviewing:
+	case a.stage == actReviewing, a.reviewNext:
 		lines = append(lines, p.Secondary("running its dry run"+g.more))
 	case a.stage == actChecking:
 		lines = append(lines, p.Secondary("checking the installation is still the one reviewed"+g.more))

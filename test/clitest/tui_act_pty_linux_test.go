@@ -53,6 +53,12 @@ func TestTheConsoleRunsAnActionInPlaceAsTyped(t *testing.T) {
 	c.mu.Unlock()
 	assert.NotContains(t, ran, "\x1b[?1049l", "the console keeps the terminal")
 	assert.NotContains(t, ran, "Close")
+
+	// One key verifies it, on its row, and the place stays (spec 0088 rows 3 and 10).
+	c.press(t, "/backup\r")
+	c.waitForNew(t, "Verify")
+	c.press(t, "v")
+	c.waitForNew(t, "Verified in")
 	out := c.quit(t)
 	assert.NotContains(t, out, "--force")
 

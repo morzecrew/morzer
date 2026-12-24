@@ -1,0 +1,40 @@
+                           │
+  ▬ ▬ morzer        0.26.0 │  Overview                                                             ✓ Backed up in <1 s
+  web-1                    │
+                           │› ✓  Release             1.2.0
+  All installations      1 │
+                           │     Services
+  demo                     │  ●  web                 running, healthy
+▌   Overview               │
+    Services             1 │     Upkeep
+    Releases               │  ✓  Backup              today 12:31
+    Backups                │  ·  Config                                open it to compare
+    Activity               │  ·  Doctor              not run
+    Fleet                  │  ✓  Channel             stable
+    Config                 │  ·  Sync                off
+                           │  ·  Installation
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Release
+                           │
+                           │
+                           │  [  Roll back to 1.1.0      z]  [  Check for updates       c]
+                           │
+                           │  [  Back up now             b]
+                           │
+                           │
+                           │  Runs      1.2.0
+                           │  Before    1.1.0
+                           │
+                           │
+                           │
+                           │
+                           │
+  Settings                 │
+                           │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

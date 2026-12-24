@@ -540,10 +540,14 @@ func (m *consoleModel) quit() tea.Cmd {
 // the console quits, where q was pressed while it started.
 func (m *consoleModel) notStarted(err error) tea.Cmd {
 	a := m.acting
+	moved := a.unseen && !m.at(a.from)
 	a.stage, a.err, a.review.Passed = actReview, err, false
-	if a.queued {
+	switch {
+	case a.queued:
 		// As sudo refused would refuse the rest.
 		m.endRound(oneLine(err.Error()))
+	case moved:
+		m.asideLost(a, err.Error())
 	}
 	if m.quitting {
 		m.quitting = false

@@ -142,7 +142,8 @@ func (m *consoleModel) checkNext() tea.Cmd {
 	m.toCheck = m.toCheck[1:]
 	cmd := m.reviewOf(product, "check for updates", argsAre("update", "--check"))
 	if a := m.acting; a != nil && a.product == product {
-		a.queued, a.on = true, product
+		// On its row in Releases, wherever the operator is by now.
+		a.queued, a.from, a.on = true, place{view: viewReleases}, product
 	}
 	return cmd
 }

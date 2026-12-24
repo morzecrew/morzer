@@ -189,6 +189,7 @@ a percentage: no step records how far along it is.
 | --- | --- |
 | A release | `Update to <v> u` where a newer one is ready, `Roll back to <v> z`, `Check for updates c`, `Back up now b`; in Releases `u` updates or rolls back to the row's |
 | A newer release not here yet | `Update to <v> u`, which downloads it first |
+| An installation in Releases, before a check | `Download <channel> u`: what its channel points at, and no more |
 | In Releases, where any is `old` | `Remove <n> old releases x` |
 | A service | `Restart R`, `Read log l`, `Copy image y` |
 | A backup | `Verify v`, `Restore e`, `Back up now b`, `Copy ID y` |
@@ -305,8 +306,9 @@ that runs, so they run with no review; a verify is a button of its backup alone.
 
 Where a check found a release that is not here, `u` is `Update to <v>`: it downloads the
 release, then opens the update's review for you to confirm. If you went elsewhere
-meanwhile, nothing opens: the title says `<v> is ready`, and `u` reviews it. It fetches
-what the channel points at now, and the review names the version that came.
+meanwhile, nothing opens: the title says `<v> is ready`, and `u` reviews it from there.
+What it fetches is what the channel points at now, and the review names the version that
+came.
 
 A restore first asks you, in the detail, to
 type the installation's id, which it shows; its review and its run carry what you

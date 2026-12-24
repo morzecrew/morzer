@@ -96,6 +96,13 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 			m.now = func() time.Time { return consoleClock.Add(4 * time.Second) }
 			return m
 		},
+		"quiet-done": func(t *testing.T) *consoleModel {
+			m, _ := updatableConsole(t)
+			drain(m, m.key("b"))
+			landRun(m, m.key("enter"))
+			ran(t, m, `{}`)
+			return m
+		},
 		"found": func(t *testing.T) *consoleModel {
 			m, _ := updatableConsole(t)
 			landRun(m, m.key("c"))

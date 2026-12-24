@@ -89,7 +89,7 @@ func (m *consoleModel) pressable() []button {
 		// the row they act on.
 		return nil
 	}
-	out := m.placeButtons()
+	out := append(slices.Clip(m.placeButtons()), m.readyButton()...)
 	if m.nav.view != viewOverview || m.selected == "" {
 		return out
 	}
@@ -143,11 +143,14 @@ func (m *consoleModel) backupButton(product string) []button {
 // newerButton updates product to the newer release it holds, or downloads what
 // its channel points at.
 func (m *consoleModel) newerButton(product string) []button {
+	if v, ok := m.newestFound(product); ok {
+		// Newer than any that is here.
+		if bs := m.fetchButton(product, v.String()); len(bs) > 0 {
+			return bs
+		}
+	}
 	if v, ok := m.newerRelease(product); ok {
 		return m.commandButton(product, "Update to "+v, "u", "update to "+v, argsAre("update", "--to="+v))
-	}
-	if v, ok := m.newestFound(product); ok {
-		return m.fetchButton(product, v.String())
 	}
 	return m.downloadButton(product)
 }
@@ -167,11 +170,11 @@ func (m *consoleModel) releaseButtons() []button {
 		return nil
 	}
 	var out []button
-	if s := st.StagedRelease; s != nil {
+	if v, found := m.newerFound(m.selected, st.StagedRelease); found {
+		out = m.fetchButton(m.selected, v)
+	} else if s := st.StagedRelease; s != nil {
 		v := s.Version.String()
 		out = m.commandButton(m.selected, "Update to "+v, "u", "update to "+v, argsAre("update", "--to="+v))
-	} else if v, found := m.newestFound(m.selected); found {
-		out = m.fetchButton(m.selected, v.String())
 	}
 	if r := st.PreviousRelease; r != nil {
 		v := r.Version.String()

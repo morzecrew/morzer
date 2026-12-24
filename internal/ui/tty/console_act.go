@@ -590,6 +590,7 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		if a == nil || msg.gen != a.gen {
 			return nil
 		}
+		moved := a.unseen && !m.at(a.from)
 		a.actions, a.err, a.read = msg.actions, msg.err, true
 		if a.want != nil {
 			a.stage = actMenu
@@ -599,14 +600,21 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 					found = append(found, i)
 				}
 			}
-			moved := a.unseen && a.from != place{product: m.selected, view: m.nav.view}
 			if len(found) == 1 && (!moved || a.actions[found[0]].Direct) {
 				return m.startReview(found[0])
 			}
 			if moved && !a.queued {
-				// Its question is not asked over another place, nor why there is none.
-				m.acting = nil
-				a.stop()
+				// Its question is not asked over what was opened since, and why it
+				// cannot be is said beside that.
+				switch {
+				case msg.err != nil:
+					m.asideLost(a, msg.err.Error())
+				case len(found) == 0:
+					m.asideLost(a, "it is not offered now")
+				default:
+					m.acting = nil
+					a.stop()
+				}
 				return nil
 			}
 			a.unseen = false

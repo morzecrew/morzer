@@ -719,7 +719,7 @@ func (m *consoleModel) selectProduct(product string) tea.Cmd {
 	m.selected = product
 	m.gen++
 	m.nav.preview, m.nav.edit = 0, nil
-	m.outcome = ""
+	m.outcome, m.aside = "", aside{}
 	return m.readVisible(false)
 }
 

@@ -106,6 +106,23 @@ func TestHowManyKeysAnOperationTakes(t *testing.T) {
 		assert.Nil(t, m.run)
 		took(t, 4)
 	})
+	t.Run("install one that is downloaded", func(t *testing.T) {
+		m, u := updatableConsole(t)
+		u.staged = true
+		st, _ := m.status()
+		st.StagedRelease = &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")}
+		m.reads.Status = func(context.Context, string) (ops.Status, error) { return st, nil }
+		answer(m, panelStatus, st, nil)
+		require.Equal(t, "Update to 1.3.0  u", buttonsOf(m)[0])
+		key(m, "u")
+		require.Equal(t, sceneReview, m.scene())
+		key(m, "enter")
+		assert.Equal(t, []string{"update", "--to=1.3.0"}, m.run.action.Args)
+		ran(t, m, `{}`)
+		key(m, "enter")
+		assert.Equal(t, viewOverview, m.nav.view)
+		took(t, 3)
+	})
 	for name, tc := range map[string]struct {
 		do, button string
 		args       string
@@ -236,6 +253,107 @@ func TestWhatHasNothingToDrawLeavesTheScreen(t *testing.T) {
 	assert.Equal(t, sceneField, m.scene())
 }
 
+// Row 2: what could not be asked for, or did not start, is said beside what was opened
+// since, and over the place it was asked in where the operator still is.
+func TestWhatDidNotStartIsSaidWhereTheOperatorIs(t *testing.T) {
+	refused := errors.New("not run: the lock is held")
+	for name, fails := range map[string]func(*consoleModel){
+		"its reading": func(m *consoleModel) {
+			m.act.Offer = func(context.Context, string) ([]ConsoleAction, error) { return nil, refused }
+		},
+		"its start": func(m *consoleModel) {
+			m.act.Run = func(context.Context, string, ConsoleReview) (ConsoleRun, error) { return ConsoleRun{}, refused }
+		},
+	} {
+		m, _ := updatableConsole(t)
+		fails(m)
+		cmd := m.key("c")
+		press(m, "2")
+		land(m, cmd)
+		assert.Equal(t, sceneNone, m.scene(), name)
+		assert.Nil(t, m.acting, name)
+		assert.Contains(t, columnText(m, paneTable), "✗ Check failed: not run: the lock is held", name)
+		press(m, "1")
+		land(m, m.key("c"))
+		assert.NotEqual(t, sceneNone, m.scene(), name)
+		assert.Contains(t, shown(m), "the lock is held", name)
+	}
+	m, _ := updatableConsole(t)
+	m.act.Offer = func(context.Context, string) ([]ConsoleAction, error) { return []ConsoleAction{backup}, nil }
+	cmd := m.key("c")
+	press(m, "2")
+	drain(m, cmd)
+	assert.Contains(t, columnText(m, paneTable), "✗ Check failed: it is not offered now")
+
+	// A restore's question does not take the keys from what was opened in its place.
+	for _, over := range []string{"?", "/"} {
+		m := demoBackups(t, &fakeAct{actions: []ConsoleAction{restoreAct}})
+		cmd := m.key("e")
+		press(m, over)
+		scene := m.scene()
+		drain(m, cmd)
+		assert.Equal(t, scene, m.scene(), over)
+		assert.Nil(t, m.acting, over)
+	}
+
+	// Chosen among the commands, it holds nothing while it starts either.
+	m, _ = updatableConsole(t)
+	drain(m, m.openAct())
+	for i, a := range m.acting.actions {
+		if isCheck(a) {
+			m.acting.cursor = i
+			cmd = m.startReview(i)
+		}
+	}
+	assert.Equal(t, sceneNone, m.scene())
+	press(m, "2")
+	assert.Equal(t, viewServices, m.nav.view)
+	landRun(m, cmd)
+	assert.NotNil(t, m.run)
+}
+
+// While every installation is checked, the title says so in every place, and the one
+// being checked has the spinner in Releases alone.
+func TestACheckOfEveryInstallationIsToldOf(t *testing.T) {
+	m := everyConsole(t, &fakeAct{actions: []ConsoleAction{checkAct}})
+	machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", ""), "beta": summary("beta", "2.0.0", "")}, nil)
+	press(m, "3")
+	press(m, "1")
+	landRun(m, m.checkEvery())
+	require.NotNil(t, m.run)
+	require.True(t, m.run.queued)
+	assert.Contains(t, columnText(m, paneTable), "Checking for updates")
+	busy := func() (on []string) {
+		for _, r := range m.listRows(m.listID()) {
+			if m.busy(r) {
+				on = append(on, r.key)
+			}
+		}
+		return on
+	}
+	assert.Empty(t, busy(), "the Overview's row of it says nothing of a check")
+	press(m, "3")
+	scopedReleases(m)
+	assert.Equal(t, []string{m.run.product}, busy())
+}
+
+// A release found that is newer than the one downloaded is the one said and gone on to.
+func TestAReleaseNewerThanTheOneDownloadedIsGoneOnTo(t *testing.T) {
+	m, _ := updatableConsole(t)
+	st, _ := m.status()
+	st.StagedRelease = &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")}
+	m.reads.Status = func(context.Context, string) (ops.Status, error) { return st, nil }
+	landRun(m, m.key("c"))
+	ran(t, m, `{"installed":"1.2.0","latest":"1.4.0","available":true}`)
+	answer(m, panelStatus, st, nil)
+	assert.Regexp(t, `1\.4\.0 is out`, tableLine(t, m, "Release"))
+	assert.Equal(t, "Update to 1.4.0  u", buttonsOf(m)[0])
+	assert.Contains(t, previewText(m), "Ready 1.3.0 Newest 1.4.0 not downloaded")
+	st.Following = nil
+	answer(m, panelStatus, st, nil)
+	assert.Equal(t, "Update to 1.3.0  u", buttonsOf(m)[0], "with no channel to fetch it from, the one that is here")
+}
+
 // Rows 4 to 6: a quiet command is told of in every place while it goes, says what came of
 // it, and its place goes with it; one that warned keeps its place, and one that failed
 // opens it where the operator still is.
@@ -334,7 +452,22 @@ func TestAnUpdatesReviewDoesNotPopUp(t *testing.T) {
 		assert.Equal(t, view, m.nav.view, name)
 		assert.Equal(t, "1.3.0 is ready", m.aside.text, name)
 		assert.Nil(t, m.run, name)
+		if name == "another place" {
+			// u reviews it from there, until another place is shown.
+			drain(m, m.key("u"))
+			require.Equal(t, sceneReview, m.scene())
+			assert.Equal(t, []string{"update", "--to=1.3.0"}, m.acting.review.Action.Args)
+			press(m, "esc")
+			press(m, "4")
+			assert.Empty(t, m.readyButton())
+		}
 	}
+	m := downloading(t)
+	drain(m, m.goScope(""))
+	ran(t, m, staged13)
+	assert.Contains(t, columnText(m, paneTable), "✓ demo 1.3.0 is ready", "of which installation, where it is not the one shown")
+	m.selectProduct("demo")
+	assert.Empty(t, m.aside)
 
 	// Among the commands it is the same, and with no check it is the download alone,
 	// which stops there.
@@ -345,7 +478,7 @@ func TestAnUpdatesReviewDoesNotPopUp(t *testing.T) {
 		require.Equal(t, name, rows[0].name)
 		landRun(m, m.key("enter"))
 	}
-	m, _ := updatableConsole(t)
+	m, _ = updatableConsole(t)
 	pick(m, "Download stable")
 	ran(t, m, staged13)
 	assert.Equal(t, sceneNone, m.scene())
@@ -383,6 +516,15 @@ func TestGoingElsewhereClosesWhatEndedWell(t *testing.T) {
 		assert.Equal(t, tc.kept, m.run != nil, name)
 		assert.Equal(t, viewServices, m.nav.view)
 	}
+	// A self-update's has the restart into what it installed, so it stays.
+	f := &fakeAct{actions: []ConsoleAction{selfAct}, review: ConsoleReview{Passed: true}}
+	own := managerConsole(t, f, &fakeManager{consent: true, newer: "0.27.0"})
+	drain(own, own.key("u"))
+	landRun(own, own.key("y"))
+	ended(t, own, `{"ok":true,"data":{"from":"0.26.0","to":"0.27.0","updated":true}}`, nil)
+	press(own, "1")
+	assert.NotNil(t, own.run)
+
 	// By the arrows too: the place under it is the next one, not one past it.
 	m, _ := runningConsole(t, backupPlan)
 	ended(t, m, `{"ok":true}`, nil)
@@ -400,7 +542,7 @@ func TestWhichCommandsAreQuiet(t *testing.T) {
 		false: {restoreAct, selfAct, demoAct("update to 1.3.0", "update", "--to=1.3.0"), demoAct("rollback to 1.1.0", "rollback", "--to=1.1.0"),
 			demoAct("restart web", "restart", "--", "web"),
 			{Args: []string{"config", "set", "--", "a=b"}, Change: &ConfigChange{Name: "a", Services: []string{"web"}}},
-			{Args: []string{"init"}, Setup: true}},
+			{Args: []string{"init"}, Setup: true}, {Args: []string{"installation", "import"}, Setup: true}},
 	} {
 		for _, a := range acts {
 			assert.Equal(t, want, a.quiet(), "%v", a.Args)

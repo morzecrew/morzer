@@ -93,3 +93,96 @@ entries:
   at: "2026-12-24T22:12:07Z"
   note: |-
     p1#6, as built: where a check found a release the command is named 'Update to <v>' among the commands, not 'Download <channel>'.
+- n: 8
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T22:32:16Z"
+  attempt: 1
+  claim: |-
+    a check can find a release where no channel is followed, or one newer than the release already downloaded
+  evidence: internal/ui/tty/toolbar.go
+  action: departed
+  proposal: |-
+    ASSUMED: of a release found and one downloaded the newer is the one said and the one u goes on to; where no channel is followed there is nothing to download it from, so the row says '<v> is out' with no button for it, and one that is downloaded keeps its own
+  options:
+  - "the one downloaded first: the title says one release and the row another"
+  lean: the newer
+- n: 9
+  decision: 2
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T22:32:17Z"
+  attempt: 1
+  claim: |-
+    the row does not say what becomes of a command asked for that cannot start, or that is overtaken by another before it does
+  evidence: internal/ui/tty/quiet.go
+  action: departed
+  proposal: |-
+    ASSUMED: a command that cannot be asked for or does not start is said where it was asked, as a review that says why; where the operator went elsewhere or opened something, at the title's right, '✗ <what> failed: <why>'. Another command, or Ctrl+P, before it has started takes its place, and a restore whose question could not be asked in its place is dropped
+  options:
+  - "hold it until the operator comes back: a review that opens minutes later"
+  lean: say it and drop it
+- n: 10
+  decision: 1
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-24T22:32:17Z"
+  attempt: 1
+  claim: |-
+    what is offered is not read yet when a review is drawn, so its title, its button and whether there is a review at all come from the button's own label
+  evidence: internal/ui/tty/quiet.go
+  action: departed
+  proposal: |-
+    ASSUMED: before what is offered is read, a review's title and first button, and whether a command needs one, are taken from the label of its button, in the CLI's own words ('rollback to <v>', 'check for updates'); a test holds the two to each other
+  options:
+  - |-
+    wait for the offer before drawing: the screen stands still for as long as the read takes
+  lean: from the label
+- n: 11
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T22:32:17Z"
+  attempt: 1
+  claim: |-
+    a choice pressed in an open value of Config is a button that reviews a command too, and its dry run is read in its row
+  evidence: internal/ui/tty/scene.go
+  action: departed
+  proposal: |-
+    ASSUMED: a value changed in its row keeps the row until its dry run is read, as spec 0087 has it, since what the release refuses is mended there; every other button draws its review at once
+  options:
+  - |-
+    draw the review at once there too: a refused value would jump to the review and back
+  lean: keep the row
+- n: 12
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T22:32:17Z"
+  attempt: 1
+  claim: |-
+    a self-update has a restart to offer once it ended, and a command can end while the operator is elsewhere
+  evidence: internal/ui/tty/quiet.go
+  action: departed
+  proposal: |-
+    ASSUMED: a self-update's place stays until it is closed, for its restart; and a command with a place that ended while another place was shown keeps it, marked ✓, until it has been looked at
+  options:
+  - "close it as it ends: what an update came to would never be seen"
+  lean: until it is seen
+- n: 13
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-24T22:32:17Z"
+  attempt: 1
+  claim: |-
+    §8 says the update's review opens only over the row it was asked on, and row 9 over the place
+  evidence: internal/ui/tty/quiet.go
+  action: departed
+  proposal: |-
+    ASSUMED: the review a download goes on to opens in the place it was asked in whichever row the cursor is on by then
+  options:
+  - |-
+    only on the same row: moving the cursor once while it downloads would cost another key
+  lean: the place

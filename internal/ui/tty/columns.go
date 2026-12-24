@@ -343,7 +343,7 @@ func (m *consoleModel) titleRight() string {
 		when := m.run.started
 		return p.Secondary("started " + when.Format("15:04"))
 	}
-	if quiet := m.quietRight(); quiet != "" && m.scene() == sceneNone {
+	if quiet := m.quietRight(); quiet != "" && (m.scene() == sceneNone || m.scene() == sceneValue) {
 		return quiet
 	}
 	var parts []string
