@@ -294,27 +294,31 @@ func (m *consoleModel) settling() func(ConsoleAction) bool {
 
 // underCursor is the row the commands' cursor is on, by what it is: none while they are
 // read and the cursor was not moved, as they land over what is there.
-func (m *consoleModel) underCursor() (*acting, string) {
+func (m *consoleModel) underCursor() (*acting, paletteRow) {
 	a := m.acting
-	if m.scene() != sceneCommands || a.cursor == 0 && !a.read {
-		return nil, ""
+	if m.scene() != sceneCommands || a.cursor == 0 && !a.read || a.gone {
+		return nil, paletteRow{}
 	}
 	if rows := m.paletteShown(); a.cursor < len(rows) {
-		return a, rows[a.cursor].id()
+		return a, rows[a.cursor]
 	}
-	return nil, ""
+	return nil, paletteRow{}
 }
 
 // holdCursor keeps the commands' cursor on the row on, wherever a read moved it: what
 // needs a look goes first, and Enter does the row chosen, not the one that took its
 // place.
-func (m *consoleModel) holdCursor(a *acting, on string) {
+func (m *consoleModel) holdCursor(a *acting, on paletteRow) {
 	if a == nil || m.acting != a || m.scene() != sceneCommands {
 		return
 	}
-	if i := indexOfRow(m.paletteShown(), on); i >= 0 {
-		a.cursor = i
+	i := indexOfRow(m.paletteShown(), on)
+	if i < 0 {
+		// Its place is another's now, of another installation maybe.
+		a.gone, a.note, a.noteWarn = true, on.name+" is not there any more", true
+		return
 	}
+	a.cursor = i
 }
 
 // id is what a row is, the same in whatever group it stands.
@@ -325,8 +329,13 @@ func (r paletteRow) id() string {
 	return fmt.Sprint(int(r.kind), "/", r.name, "/", r.where, "/", r.also)
 }
 
-func indexOfRow(rows []paletteRow, id string) int {
-	return slices.IndexFunc(rows, func(r paletteRow) bool { return r.id() == id })
+// indexOfRow is where row on stands among rows, or, where it is gone, the first of its
+// command's: once each of a command's targets needs a look, no row opens them.
+func indexOfRow(rows []paletteRow, on paletteRow) int {
+	if i := slices.IndexFunc(rows, func(r paletteRow) bool { return r.id() == on.id() }); i >= 0 || on.command == "" {
+		return i
+	}
+	return slices.IndexFunc(rows, func(r paletteRow) bool { return r.command == on.command })
 }
 
 // neededRows are what settles what needs a look in any installation, with every
@@ -478,7 +487,7 @@ func (m *consoleModel) paletteFound() ([]paletteRow, int) {
 // openCommand lists the targets of the command r opens in the commands' place, found by
 // what was typed.
 func (a *acting) openCommand(r paletteRow) {
-	a.outer, a.outerOn, a.typed = a.typed, r.id(), typedOf(a.typed, r.command)
+	a.outer, a.outerOn, a.typed = a.typed, r, typedOf(a.typed, r.command)
 	a.command, a.cursor, a.text, a.note = r.command, 0, 0, ""
 }
 
@@ -501,6 +510,10 @@ func typedOf(text, command string) string {
 func (m *consoleModel) paletteKey(k string) tea.Cmd {
 	a := m.acting
 	rows := m.paletteShown()
+	gone := a.gone
+	if gone && k != "ctrl+c" {
+		a.gone, a.note = false, ""
+	}
 	defer func(was int) {
 		if a.cursor != was {
 			a.text = 0
@@ -537,12 +550,12 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 		m.scrollPreview(-1)
 		return nil
 	case "tab":
-		if a.cursor < len(rows) && rows[a.cursor].line != "" {
+		if a.cursor < len(rows) && rows[a.cursor].line != "" && !gone {
 			return m.copyLine(rows[a.cursor].line)
 		}
 		return nil
 	case "enter":
-		if a.cursor >= len(rows) || (a.onActions || a.want != nil) && !a.read {
+		if gone || a.cursor >= len(rows) || (a.onActions || a.want != nil) && !a.read {
 			// Asked for by a key, its command is still to come.
 			return nil
 		}
@@ -607,7 +620,7 @@ func (m *consoleModel) paletteLines(width int) (lines []string, rowOf []int) {
 			add(-1, "  "+p.Secondary(clean(group)))
 		}
 		text := "     " + line(drawn[i].cells)
-		if i == a.cursor {
+		if i == a.cursor && !a.gone {
 			text = m.chosenRow(text, width, true)
 		}
 		add(i, text)
@@ -695,7 +708,7 @@ func (m *consoleModel) paletteDetail(width int) (title, right string, lines []st
 		}
 	}
 	rows := m.paletteShown()
-	if a.cursor >= len(rows) {
+	if a.cursor >= len(rows) || a.gone {
 		return "Commands", "", m.actNote(width)
 	}
 	r := rows[a.cursor]

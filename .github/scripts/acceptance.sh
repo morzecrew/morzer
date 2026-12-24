@@ -1614,7 +1614,7 @@ ended() {
 # $2 is the review's run button, drawn once its dry run passed.
 delegate() {
 	python3 "${ROOT_DIR}/.github/scripts/console-drive.py" \
-		"wait=ctrl+p commands" 'key=\x10' "wait=$ morzer" "pick=--product=demo $1" 'key=\r' \
+		"wait=ctrl+p commands" 'key=\x10' "wait=$ morzer" "pick=$1" 'key=\r' \
 		"wait=$2  enter" key=y "wait=Close  enter" 'key=\r' key=q \
 		-- "${MORZER}" --root "${ROOT}" --product demo tui >/dev/null ||
 		fail "the console did not delegate: $1"
