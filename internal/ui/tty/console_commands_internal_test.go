@@ -210,14 +210,89 @@ func TestTypingFindsTheTargetsInsideACommand(t *testing.T) {
 	assert.Equal(t, "res", m.acting.typed)
 	assert.Equal(t, 5, m.acting.cursor)
 
-	for command, want := range map[string][2]string{"restore bkp_4": {"Restore", "bkp_4"}, "bkp_4": {"Restore", "bkp_4"}, "restore": {"Restore", ""}} {
-		m.acting.typed = command
-		m.acting.openCommand(want[0])
-		assert.Equal(t, want[1], m.acting.typed, command)
-		assert.NotEmpty(t, m.paletteShown(), command)
-		m.key("esc")
-		assert.Equal(t, command, m.acting.typed)
+	for name, tc := range map[string]struct{ typed, left string }{
+		"its name and a target": {"restore bkp_4", "bkp_4"},
+		"a target":              {"bkp_4", "bkp_4"},
+		"its name":              {"restore", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := goldenCommands(t)
+			m.acting.typed = tc.typed
+			m.acting.openCommand(m.opening("Restore", "demo", 5))
+			assert.Equal(t, tc.left, m.acting.typed)
+			assert.NotEmpty(t, m.paletteShown())
+			m.key("esc")
+			assert.Equal(t, tc.typed, m.acting.typed)
+		})
 	}
+}
+
+// A target whose name begins with its command's is found by the whole of what was typed,
+// and the row that opens the rest counts those it lists.
+func TestATargetNamedAsItsCommandIsStillFound(t *testing.T) {
+	var acts []ConsoleAction
+	for _, s := range []string{"other-api", "restart-api-1", "restart-api-2", "restart-api-3", "restart-api-4"} {
+		acts = append(acts, ConsoleAction{Label: "restart " + s, Service: s, Args: []string{"restart", "--", s}, Line: "morzer restart -- " + s})
+	}
+	m := overviewWith(t, &fakeAct{actions: acts}, demoStatus())
+	drain(m, m.key("ctrl+p"))
+	typed(m, "restart-api")
+	i := slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.kind == paletteOpen })
+	require.Positive(t, i)
+	assert.Equal(t, "1 more", m.paletteShown()[i].note)
+	m.acting.cursor = i
+	assert.Regexp(t, `Services +4 +restart-api-1, `, columnText(m, panePreview))
+	m.key("enter")
+	require.Len(t, m.paletteShown(), 4)
+	for _, r := range m.paletteShown() {
+		assert.Contains(t, r.target, "restart-api")
+	}
+}
+
+// What a read finds can put a row over the one chosen: the cursor stays on the command
+// it was on, and so does the one it goes back to.
+func TestTheCursorStaysOnItsCommandAsReadsLand(t *testing.T) {
+	on := func(m *consoleModel) string { return m.paletteShown()[m.acting.cursor].name }
+	failed := demoStatus()
+	failed.Services = []ports.ServiceState{{Name: "web", State: "exited", ExitCode: 1}}
+	open := func(t *testing.T) *consoleModel {
+		m := goldenCommands(t)
+		answer(m, panelStatus, demoStatus(), nil)
+		m.acting.cursor = 0
+		require.Equal(t, "Back up now", on(m))
+		return m
+	}
+	t.Run("the commands", func(t *testing.T) {
+		m := open(t)
+		answer(m, panelStatus, failed, nil)
+		require.NotEqual(t, "Back up now", m.paletteShown()[0].name, "a restart is over it now")
+		assert.Equal(t, "Back up now", on(m))
+	})
+	t.Run("the one opened from", func(t *testing.T) {
+		m := open(t)
+		m.acting.cursor = slices.IndexFunc(m.paletteShown(), func(r paletteRow) bool { return r.command == "Restore" })
+		m.key("enter")
+		m.key("down")
+		at := on(m)
+		answer(m, panelStatus, failed, nil)
+		assert.Equal(t, at, on(m))
+		m.key("esc")
+		assert.Equal(t, "Restore ...", on(m))
+	})
+	t.Run("the same command of another installation", func(t *testing.T) {
+		m := everyConsole(t, &fakeAct{actions: []ConsoleAction{selfAct}})
+		m.manager.newer = "0.99.0"
+		machine(m, panelSummaries, map[string]ops.Summary{"alpha": summary("alpha", "1.0.0", ""), "beta": summary("beta", "2.0.0", "")}, nil)
+		late := ops.Status{LastBackup: stored, BackupOverdue: true}
+		machine(m, panelAllStatus, map[string]ops.Status{"alpha": late, "beta": late}, nil)
+		cmd := m.key("ctrl+p")
+		require.NotNil(t, cmd, "the commands are still read")
+		m.key("down")
+		require.Equal(t, "beta", m.paletteShown()[m.acting.cursor].note)
+		drain(m, cmd)
+		require.True(t, m.acting.read)
+		assert.Equal(t, "beta", m.paletteShown()[m.acting.cursor].note)
+	})
 }
 
 // Row 9: the places and the other installations are found by typing alone.
@@ -237,10 +312,15 @@ func TestPlacesAndInstallationsAreFoundByTyping(t *testing.T) {
 	assert.Equal(t, "beta", m.selected)
 
 	for find, view := range map[string]viewKind{"svc": viewServices, "backups": viewBackups, "morzer": viewMorzer, "settings": viewMorzer} {
-		m.key("ctrl+p")
-		typed(m, find)
-		m.key("enter")
-		assert.Equal(t, view, m.nav.view, find)
+		t.Run(find, func(t *testing.T) {
+			m := newTestConsole(t, 170, 40, nil)
+			listed(m, entries("alpha"), nil)
+			settle(m)
+			m.key("ctrl+p")
+			typed(m, find)
+			m.key("enter")
+			assert.Equal(t, view, m.nav.view)
+		})
 	}
 }
 
@@ -316,6 +396,19 @@ func TestCommandsAreFaintWhileOneRuns(t *testing.T) {
 }
 
 // Spec 0087 row 13: the keys are the row's buttons by their labels, and no key has two
+// A key is found by any name it goes by, as well as by the one drawn.
+func TestAKeyIsFoundByEachNameItHas(t *testing.T) {
+	for find, what := range map[string]string{"right": "Between columns", "shift+tab": "Between columns", "up": "Between rows",
+		"pgdown": "Move", "home": "Move", "ctrl+d": "Move", "tab": "Between columns"} {
+		t.Run(find, func(t *testing.T) {
+			m := goldenDemo(t)
+			m.key("?")
+			typed(m, find)
+			assert.Contains(t, columnText(m, paneTable), what)
+		})
+	}
+}
+
 // meanings among them; the symbols are drawn as the console draws them.
 func TestTheKeysAreThoseOfTheRow(t *testing.T) {
 	for name, board := range goldenBoards(t) {

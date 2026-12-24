@@ -157,9 +157,9 @@ type acting struct {
 	typed, note string
 	noteWarn    bool
 	// command is the one whose targets are listed, "" for every command; outer and
-	// outerAt are what was typed and chosen when it was opened (spec 0087 row 10).
-	command, outer string
-	outerAt        int
+	// outerOn are what was typed and the row chosen when it was opened (spec 0087 row
+	// 10).
+	command, outer, outerOn string
 	// want is the command a key asked for (R): its review opens as
 	// soon as the commands are read, if exactly one is offered; otherwise
 	// the palette opens filtered by wantFilter.
@@ -525,19 +525,7 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		if a == nil || msg.gen != a.gen {
 			return nil
 		}
-		at := func(row paletteRow) bool { return false }
-		if rows := m.paletteShown(); a.cursor > 0 && a.cursor < len(rows) {
-			on := rows[a.cursor]
-			at = func(row paletteRow) bool {
-				return row.kind == on.kind && row.name == on.name && row.group == on.group
-			}
-		}
 		a.actions, a.err, a.read = msg.actions, msg.err, true
-		if i := slices.IndexFunc(m.paletteShown(), at); i >= 0 {
-			// The commands land above the reads: the light stays on the row
-			// it was moved to.
-			a.cursor = i
-		}
 		if a.want != nil {
 			var found []int
 			for i, action := range a.actions {

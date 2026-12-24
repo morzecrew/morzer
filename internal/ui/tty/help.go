@@ -197,12 +197,20 @@ func (m *consoleModel) helpGroups() (groups []helpGroup, more []keyHelp) {
 	if !m.palette.Unicode {
 		sides, rows = []string{"left", "right"}, []string{"up", "down"}
 	}
+	// bound are the names of all the keys bs match, which typing finds too.
+	bound := func(bs ...binding) string {
+		var names strings.Builder
+		for _, b := range bs {
+			names.WriteString(strings.Join(b.Keys(), " ") + " ")
+		}
+		return names.String()
+	}
 	groups = []helpGroup{
 		{"On this row", row},
 		{in, scope},
 		{"Moving", rest(
-			keyHelp{sides, "Between columns", "places, list, buttons tab"},
-			keyHelp{rows, "Between rows", "a row, in a list or of buttons"},
+			keyHelp{sides, "Between columns", bound(km.focus) + "places, list, buttons"},
+			keyHelp{rows, "Between rows", bound(km.move) + "a row, in a list or of buttons"},
 			keyHelp{[]string{"enter"}, "Open, or press", ""},
 			keyHelp{[]string{"esc"}, "Back", ""},
 		)},
@@ -212,7 +220,7 @@ func (m *consoleModel) helpGroups() (groups []helpGroup, more []keyHelp) {
 		)},
 	}
 	more = []keyHelp{
-		{strings.Fields("j k g G ctrl+d ctrl+u PgDn PgUp"), "move", "home end top bottom half a page"},
+		{strings.Fields("j k g G ctrl+d ctrl+u PgDn PgUp"), "move", bound(km.move, km.ends, km.half, km.page) + "top bottom half a page"},
 		{strings.Fields("J K"), "scroll the detail", ""},
 		{strings.Fields("n N"), "next and previous match", "find"},
 		{[]string{":"}, "goes somewhere by name", ""},
