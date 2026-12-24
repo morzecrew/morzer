@@ -155,9 +155,6 @@ func (m *consoleModel) textAt() *int {
 		return &m.acting.text
 	case sceneLog:
 		return &m.nav.log.scroll
-	case sceneKeys:
-		// Drawn whole or not at all: the place's is as it was.
-		return new(int)
 	}
 	return &m.nav.preview
 }

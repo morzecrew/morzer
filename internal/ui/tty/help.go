@@ -1,7 +1,6 @@
 package tty
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -164,9 +163,9 @@ func (m *consoleModel) helpGroups() (groups []helpGroup, more []keyHelp) {
 	seen := map[string]bool{}
 	press := func(bs []button) (out []keyHelp) {
 		for _, b := range bs {
-			if key := cmp.Or(b.unlit, b.key); key != "" && key != "enter" && !seen[key] {
-				seen[key] = true
-				out = append(out, keyHelp{keys: []string{key}, what: clean(b.label)})
+			if b.key != "" && !seen[b.key] {
+				seen[b.key] = true
+				out = append(out, keyHelp{keys: []string{b.key}, what: clean(b.label)})
 			}
 		}
 		return out

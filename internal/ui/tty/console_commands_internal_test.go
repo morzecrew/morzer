@@ -325,7 +325,7 @@ func TestTheKeysAreThoseOfTheRow(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var want []string
 			for _, b := range m.placeButtons() {
-				if b.key != "" && b.key != "enter" {
+				if b.key != "" {
 					want = append(want, b.key+" "+clean(b.label))
 				}
 			}
@@ -343,7 +343,8 @@ func TestTheKeysAreThoseOfTheRow(t *testing.T) {
 				}
 			}
 			assert.ElementsMatch(t, want, got)
-			for _, size := range goldenSizes {
+			assert.Equal(t, m.nav.view == viewActivity, seen["[ ]"] != "", "Activity's filters")
+			for _, size := range append(goldenSizes, [2]int{150, 16}, [2]int{110, 20}) {
 				m.Update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 				assertFits(t, m)
 				var all strings.Builder
