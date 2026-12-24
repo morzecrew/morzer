@@ -10,24 +10,26 @@ import (
 	"github.com/morzecrew/morzer/internal/ui/theme"
 )
 
-// The console's theme (RFC 0083 decision 10, as amended): the terminal's own
-// background, or a dark or light one the console paints, chosen on morzer's place
-// and kept for the next run where the console can write.
+// The console's theme (RFC 0083 decision 10, as amended): a dark or a light
+// background the console paints, chosen on morzer's place and kept for the next run
+// where the console can write.
 
-// startTheme starts the console in the theme load reads: system, and said
-// under the header, when it cannot be read or this terminal cannot paint it.
+// startTheme starts the console in the theme load reads, and in dark where none was
+// chosen or what is kept cannot be read, which is said above the list. So is one
+// chosen that this terminal cannot paint: of dark nobody chose there is nothing to say.
 func (m *consoleModel) startTheme(load func() (theme.ConsoleTheme, error)) {
-	m.choice = theme.ThemeSystem
+	m.choice = theme.ThemeDark
+	chosen := false
 	if load != nil {
-		t, err := load()
-		if err != nil {
+		switch t, err := load(); {
+		case err != nil:
 			m.notice = "can't read the saved theme: " + oneLine(err.Error())
-		} else {
-			m.choice = t
+		case t != "":
+			m.choice, chosen = t, true
 		}
 	}
 	m.repaint()
-	if held := m.themeHeld(); held != "" {
+	if held := m.themeHeld(); held != "" && chosen {
 		m.notice = held
 	}
 }
@@ -37,10 +39,9 @@ func (m *consoleModel) repaint() {
 	m.palette = theme.NewConsole(m.choice, m.palette.Unicode, m.dark, m.profile)
 }
 
-// themeHeld is why the theme chosen is not painted: dark and light need 256
-// colours. Empty when it is, or is system.
+// themeHeld is why the theme is not painted, which needs 256 colours: "" when it is.
 func (m *consoleModel) themeHeld() string {
-	if m.choice == theme.ThemeSystem || m.palette.Painted {
+	if m.palette.Painted {
 		return ""
 	}
 	why := "colour is off"
@@ -118,7 +119,7 @@ func (m *consoleModel) themeSaid(said string, ok bool) {
 }
 
 // askTruecolor asks the terminal itself whether it takes 24-bit colour, when
-// its environment said less: sudo and ssh drop COLORTERM, and a terminal that
+// its environment said less: ssh drops COLORTERM, and a terminal that
 // answers is drawn in its own colours, not the nearest of 256.
 func (m *consoleModel) askTruecolor() tea.Cmd {
 	if m.profile <= colorprofile.NoTTY || m.profile >= colorprofile.TrueColor {
@@ -163,7 +164,6 @@ func (m *consoleModel) heard() { m.notice = "" }
 
 // themeDoes is what each theme draws, as its row spells it out.
 var themeDoes = map[theme.ConsoleTheme]string{
-	theme.ThemeSystem: "draws on the terminal's own background",
-	theme.ThemeDark:   "paints a dark background, on 256 colours or more",
-	theme.ThemeLight:  "paints a light background, on 256 colours or more",
+	theme.ThemeDark:  "paints a dark background",
+	theme.ThemeLight: "paints a light background",
 }

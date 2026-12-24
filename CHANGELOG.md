@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The console paints a dark background until you pick `light` on the `morzer` place.
+  It drew on the terminal's own, which showed through its list and not through the
+  columns beside it. Operators may notice:
+  - On a light terminal the console is dark now, until `light` is picked.
+  - A 16-colour terminal, or one with colour off, still shows its own background.
+
+### Removed
+
+- The console's `system` theme. A machine that kept it starts in `dark`.
+
 ## [0.29.0] - 2026-12-23
 
 The console is drawn in three columns: where you are, a list, and what the row you

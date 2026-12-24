@@ -72,11 +72,28 @@ func TestTheConsoleStartsInTheSavedTheme(t *testing.T) {
 	assert.False(t, m.palette.Dark, "light on a dark terminal")
 	assert.Empty(t, m.notice)
 
-	m = themedConsole(t, colorprofile.TrueColor, saved(theme.ThemeSystem), nil)
-	assert.Nil(t, m.View().BackgroundColor, "system draws on the terminal's own")
-	m = themedConsole(t, colorprofile.TrueColor, nil, nil)
-	assert.Equal(t, theme.ThemeSystem, m.choice, "nothing to read it from")
-	assert.Nil(t, m.View().BackgroundColor)
+	for name, load := range map[string]func() (theme.ConsoleTheme, error){"none kept": saved(""), "nothing to read it from": nil} {
+		m = themedConsole(t, colorprofile.TrueColor, load, nil)
+		assert.Equal(t, theme.ThemeDark, m.choice, name)
+		assert.Equal(t, m.palette.Ground(), m.View().BackgroundColor, name)
+		assert.True(t, m.palette.Dark, name)
+		assert.Empty(t, m.notice, name)
+	}
+}
+
+// Dark nobody chose is not said to be missing on a terminal that cannot paint it: its
+// row on morzer's place says it.
+func TestTheDefaultThemeIsNotSaidToBeMissing(t *testing.T) {
+	for _, profile := range []colorprofile.Profile{colorprofile.ANSI, colorprofile.NoTTY} {
+		m := themedConsole(t, profile, saved(""), nil)
+		assert.Empty(t, m.notice, profile)
+		assert.Nil(t, m.View().BackgroundColor, profile)
+		assert.NotContains(t, shown(m), "needs 256 colours", profile)
+		m.jumpTo(viewMorzer)
+		m.nav.list(int(viewMorzer)).key = themeKey
+		assert.Regexp(t, `Theme +dark +needs 256 colours`, columnText(m, paneTable), profile)
+		assert.Contains(t, strings.Join(strings.Fields(columnText(m, panePreview)), " "), "the dark theme needs 256 colours; ", profile)
+	}
 }
 
 func TestASavedThemeTheTerminalCannotPaintIsSaidOnce(t *testing.T) {
@@ -94,13 +111,14 @@ func TestASavedThemeTheTerminalCannotPaintIsSaidOnce(t *testing.T) {
 	assert.Empty(t, m.notice, "a click is the operator's too")
 }
 
-func TestASavedThemeThatCannotBeReadStartsOnSystemAndSaysWhy(t *testing.T) {
-	m := themedConsole(t, colorprofile.TrueColor, func() (theme.ConsoleTheme, error) {
-		return theme.ThemeSystem, errors.New(`/etc/morzer-console.yaml says theme "drak"`)
-	}, nil)
-	assert.Equal(t, theme.ThemeSystem, m.choice)
-	assert.Nil(t, m.View().BackgroundColor)
-	assert.Contains(t, shown(m), `can't read the saved theme: /etc/morzer-console.yaml says theme "drak"`)
+func TestASavedThemeThatCannotBeReadStartsInDarkAndSaysWhy(t *testing.T) {
+	for _, profile := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI} {
+		m := themedConsole(t, profile, func() (theme.ConsoleTheme, error) {
+			return "", errors.New(`/etc/morzer-console.yaml says theme "drak"`)
+		}, nil)
+		assert.Equal(t, theme.ThemeDark, m.choice)
+		assert.Contains(t, shown(m), `can't read the saved theme: /etc/morzer-console.yaml says theme "drak"`, profile)
+	}
 }
 
 // The themes are buttons of morzer's place, and the palette's no more (spec 0086
@@ -118,7 +136,7 @@ func TestMorzersPlaceSwitchesTheThemeAtOnceAndKeepsIt(t *testing.T) {
 	m.key("esc")
 
 	pickTheme(m, theme.ThemeDark)
-	assert.Equal(t, []string{"System", "Dark, in use", "Light"}, buttonsOf(m))
+	assert.Equal(t, []string{"Dark, in use", "Light"}, buttonsOf(m))
 	assert.Equal(t, theme.ThemeDark, m.choice)
 	assert.True(t, m.palette.Painted)
 	assert.Equal(t, m.palette.Ground(), m.View().BackgroundColor, "applied at once")
@@ -127,9 +145,8 @@ func TestMorzersPlaceSwitchesTheThemeAtOnceAndKeepsIt(t *testing.T) {
 
 	pickTheme(m, theme.ThemeLight)
 	assert.False(t, m.palette.Dark)
-	pickTheme(m, theme.ThemeSystem)
-	assert.Nil(t, m.View().BackgroundColor, "the terminal's own again")
-	assert.Equal(t, []theme.ConsoleTheme{theme.ThemeDark, theme.ThemeLight, theme.ThemeSystem}, kept)
+	assert.Equal(t, m.palette.Ground(), m.View().BackgroundColor)
+	assert.Equal(t, []theme.ConsoleTheme{theme.ThemeDark, theme.ThemeLight}, kept)
 }
 
 func TestAThemeThatCannotBeKeptHoldsForTheSession(t *testing.T) {

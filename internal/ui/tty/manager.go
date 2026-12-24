@@ -171,9 +171,14 @@ func (m *consoleModel) managerRows() []row {
 	default:
 		lvl, note = levelOK, p.Secondary("up to date")
 	}
+	held := ""
+	if m.themeHeld() != "" {
+		// Why is in its detail.
+		held = "needs 256 colours"
+	}
 	out := []row{
 		{key: managerKey, label: "morzer", level: lvl, cells: []string{p.Text("Version"), p.Text(clean(m.version)), note}},
-		{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(m.themeHeld())}},
+		{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(held)}},
 	}
 	if m.reads.Manager != nil {
 		says, by := m.checksFor()
@@ -206,6 +211,9 @@ func (m *consoleModel) managerDetail(r row) (title, right string, lines []string
 	p := m.palette
 	switch r.key {
 	case themeKey:
+		if held := m.themeHeld(); held != "" {
+			lines = append(lines, p.Secondary(held))
+		}
 		lines = append(lines, "")
 		for _, t := range theme.ConsoleThemes {
 			lines = append(lines, m.fact(capital(string(t)), p.Text(themeDoes[t])))

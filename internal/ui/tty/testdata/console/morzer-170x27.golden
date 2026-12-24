@@ -2,7 +2,7 @@
   ▬ ▬ morzer               │  morzer                                                                       │ morzer
   web-1                    │                                                                               │ 0.27.0 is published
                            │› ↑  Version             0.26.0                 0.27.0 is out                  │
-  All installations      2 │  ·  Theme               system                                                │ Runs      0.26.0
+  All installations      2 │  ·  Theme               dark                   needs 256 colours              │ Runs      0.26.0
     Overview         ✗ ! 2 │  ·  Checks for updates  on                     for beta                       │ Services  keep running
     Services           ✗ 3 │  ·  Runs from           /usr/local/bin/morzer                                 │ Then      this console starts again where it is
     Releases             ↑ │                                                                               │
