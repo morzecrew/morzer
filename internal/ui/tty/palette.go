@@ -292,7 +292,7 @@ func (m *consoleModel) settling() func(ConsoleAction) bool {
 // read and the cursor was not moved, as they land over what is there.
 func (m *consoleModel) underCursor() (*acting, paletteRow) {
 	a := m.acting
-	if m.scene() != sceneCommands || a.cursor == 0 && !a.read {
+	if m.scene() != sceneCommands || a.cursor == 0 && !a.read || a.gone {
 		return nil, paletteRow{}
 	}
 	if rows := m.paletteShown(); a.cursor < len(rows) {
@@ -308,9 +308,13 @@ func (m *consoleModel) holdCursor(a *acting, on paletteRow) {
 	if a == nil || m.acting != a || m.scene() != sceneCommands {
 		return
 	}
-	if i := indexOfRow(m.paletteShown(), on); i >= 0 {
-		a.cursor = i
+	i := indexOfRow(m.paletteShown(), on)
+	if i < 0 {
+		// Its place is another's now, of another installation maybe.
+		a.gone, a.note, a.noteWarn = true, on.name+" is not there any more", true
+		return
 	}
+	a.cursor = i
 }
 
 // id is what a row is, the same in whatever group it stands.
@@ -502,6 +506,10 @@ func typedOf(text, command string) string {
 func (m *consoleModel) paletteKey(k string) tea.Cmd {
 	a := m.acting
 	rows := m.paletteShown()
+	gone := a.gone
+	if gone && k != "ctrl+c" {
+		a.gone, a.note = false, ""
+	}
 	defer func(was int) {
 		if a.cursor != was {
 			a.text = 0
@@ -538,12 +546,12 @@ func (m *consoleModel) paletteKey(k string) tea.Cmd {
 		m.scrollPreview(-1)
 		return nil
 	case "tab":
-		if a.cursor < len(rows) && rows[a.cursor].line != "" {
+		if a.cursor < len(rows) && rows[a.cursor].line != "" && !gone {
 			return m.copyLine(rows[a.cursor].line)
 		}
 		return nil
 	case "enter":
-		if a.cursor >= len(rows) || (a.onActions || a.want != nil) && !a.read {
+		if gone || a.cursor >= len(rows) || (a.onActions || a.want != nil) && !a.read {
 			// Asked for by a key, its command is still to come.
 			return nil
 		}
@@ -608,7 +616,7 @@ func (m *consoleModel) paletteLines(width int) (lines []string, rowOf []int) {
 			add(-1, "  "+p.Secondary(clean(group)))
 		}
 		text := "     " + line(drawn[i].cells)
-		if i == a.cursor {
+		if i == a.cursor && !a.gone {
 			text = m.chosenRow(text, width, true)
 		}
 		add(i, text)
@@ -696,7 +704,7 @@ func (m *consoleModel) paletteDetail(width int) (title, right string, lines []st
 		}
 	}
 	rows := m.paletteShown()
-	if a.cursor >= len(rows) {
+	if a.cursor >= len(rows) || a.gone {
 		return "Commands", "", m.actNote(width)
 	}
 	r := rows[a.cursor]

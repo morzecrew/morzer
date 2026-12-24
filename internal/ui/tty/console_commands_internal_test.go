@@ -302,6 +302,37 @@ func TestTheCursorStaysOnItsCommandAsReadsLand(t *testing.T) {
 			assert.Equal(t, "Restart web", on(m), "opened %t", opened)
 		}
 	})
+	t.Run("nothing, once it is not offered", func(t *testing.T) {
+		m := everyConsole(t, &fakeAct{})
+		names := entries("alpha", "beta", "gamma")
+		listed(m, names, nil)
+		late := ops.Status{LastBackup: stored, BackupOverdue: true}
+		sums, sts := map[string]ops.Summary{}, map[string]ops.Status{}
+		for _, e := range names {
+			sums[e.Product], sts[e.Product] = summary(e.Product, "1.0.0", ""), late
+		}
+		machine(m, panelSummaries, sums, nil)
+		machine(m, panelAllStatus, sts, nil)
+		m.key("ctrl+p")
+		m.key("down")
+		require.Equal(t, "beta", m.paletteShown()[m.acting.cursor].note)
+		sts = map[string]ops.Status{"alpha": late, "beta": {LastBackup: stored}, "gamma": late}
+		machine(m, panelAllStatus, sts, nil)
+		require.Equal(t, "gamma", m.paletteShown()[1].note, "another's is in its place")
+		assert.Empty(t, litOff(m))
+		assert.Contains(t, columnText(m, panePreview), "Back up now is not there any more")
+		assert.NotContains(t, stripped(m.hints()), "enter")
+		assert.Nil(t, m.key("enter"), "which Enter does not do")
+		require.NotNil(t, m.acting)
+		assert.Len(t, litOff(m), 1, "and then one is chosen again")
+
+		m.acting.gone = true
+		at := m.layout().list
+		_, rowOf := m.paletteDrawn(at)
+		click(m, at.x+6, at.y+slices.Index(rowOf, 1))
+		require.NotNil(t, m.acting)
+		assert.Equal(t, "gamma", m.acting.product, "a click chooses one, and its review is asked for")
+	})
 	t.Run("the same command of another installation", func(t *testing.T) {
 		m := everyConsole(t, &fakeAct{actions: []ConsoleAction{selfAct}})
 		m.manager.newer = "0.99.0"

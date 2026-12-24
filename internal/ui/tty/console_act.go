@@ -142,7 +142,10 @@ type acting struct {
 	read    bool
 	err     error
 	cursor  int
-	scroll  int
+	// gone says the row chosen among the commands is offered no more: nothing is
+	// lit, and Enter does nothing, until another is chosen.
+	gone   bool
+	scroll int
 	// button is the one the light is on, and text how far the facts are
 	// scrolled; plan is a narrow terminal's, shown in their place.
 	button, text int
