@@ -639,9 +639,6 @@ func (m *consoleModel) litButton() int {
 // buttonRow moves the light to the row of buttons above, at -1, or below, at 1,
 // and says whether there is one. The last row may be short: its last then.
 func (m *consoleModel) buttonRow(step int) bool {
-	if m.litButton() < 0 && m.scene() != sceneField {
-		return false // nothing is lit to move, but where nothing is typed yet
-	}
 	n, last, at := m.buttonsAcross(), len(m.buttons())-1, m.buttonAt()
 	if n == 0 || at/n+step < 0 || at/n+step > last/n {
 		return false
