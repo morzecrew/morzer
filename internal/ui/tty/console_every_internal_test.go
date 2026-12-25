@@ -596,7 +596,7 @@ func TestAFailedSummaryOffersNoStagedRelease(t *testing.T) {
 		{Version: domain.MustParseVersion("1.0.0"), Current: true}, {Version: domain.MustParseVersion("1.1.0")}}}, nil)
 	v, ok := m.newerRelease("alpha")
 	require.True(t, ok)
-	assert.Equal(t, "1.1.0", v)
+	assert.Equal(t, "1.1.0", v.String())
 }
 
 // A status read still going past its time is not asked again until it ends;

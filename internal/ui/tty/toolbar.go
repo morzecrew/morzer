@@ -143,13 +143,14 @@ func (m *consoleModel) backupButton(product string) []button {
 // newerButton updates product to the newer release it holds, or downloads what
 // its channel points at.
 func (m *consoleModel) newerButton(product string) []button {
-	if v, ok := m.newestFound(product); ok {
-		// Newer than any that is here.
+	here, held := m.newerRelease(product)
+	if v, ok := m.newestFound(product); ok && (!held || here.LessThan(v)) {
 		if bs := m.fetchButton(product, v.String()); len(bs) > 0 {
 			return bs
 		}
 	}
-	if v, ok := m.newerRelease(product); ok {
+	if held {
+		v := here.String()
 		return m.commandButton(product, "Update to "+v, "u", "update to "+v, argsAre("update", "--to="+v))
 	}
 	return m.downloadButton(product)

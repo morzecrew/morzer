@@ -306,7 +306,8 @@ that runs, so they run with no review; a verify is a button of its backup alone.
 
 Where a check found a release that is not here, `u` is `Update to <v>`: it downloads the
 release, then opens the update's review for you to confirm. If you went elsewhere
-meanwhile, nothing opens: the title says `<v> is ready`, and `u` reviews it from there.
+meanwhile, nothing opens: the title says `<v> is ready  u review`, and `u` reviews it
+from there. The title leaves the key out where the row you are on has a `u` of its own.
 What it fetches is what the channel points at now, and the review names the version that
 came.
 

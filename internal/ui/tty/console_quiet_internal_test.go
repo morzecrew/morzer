@@ -244,6 +244,26 @@ func TestADryRunThatNeedsRootReadsTheSame(t *testing.T) {
 		_, cmd = m.Update(cmd())
 	}
 	require.True(t, cmd != nil)
+
+	// sudo that has no password from the operator is why there is no dry run.
+	for name, fails := range map[string]func(*consoleModel, tea.Cmd){
+		"asked for": func(m *consoleModel, cmd tea.Cmd) {
+			m.Update(elevatedMsg{gen: m.acting.gen, err: errors.New("sudo: 3 incorrect password attempts")})
+		},
+		"not there": func(m *consoleModel, cmd tea.Cmd) { m.Update(cmd()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := managerConsole(t, f, &fakeManager{consent: true, newer: "0.27.0"})
+			m.act.Elevate = func(context.Context) (HandOverCommand, error) {
+				return nil, errors.New("sudo: 3 incorrect password attempts")
+			}
+			_, cmd := m.Update(m.key("u")())
+			fails(m, cmd)
+			assert.Contains(t, previewText(m), "✗ sudo: 3 incorrect password attempts")
+			assert.NotContains(t, previewText(m), "running its dry run")
+			assert.Equal(t, "Cancel", m.buttons()[0].label, "there is nothing to run")
+		})
+	}
 }
 
 // Row 2: what has no review leaves the screen and the keys, and starts wherever the
@@ -380,6 +400,12 @@ func TestAReleaseNewerThanTheOneDownloadedIsGoneOnTo(t *testing.T) {
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"demo": {{Version: domain.MustParseVersion("1.3.0"), Staged: true},
 		{Version: domain.MustParseVersion("1.2.0"), Current: true}}}, nil)
 	assert.Equal(t, "Update to 1.4.0  u", buttonsOf(m)[0], "with every installation chosen too")
+	// One staged from the channel may be newer than what a check of its source found.
+	st.StagedRelease = &domain.UpdateCandidate{Version: domain.MustParseVersion("1.5.0")}
+	machine(m, panelSummaries, map[string]ops.Summary{"demo": {Product: "demo", InstallationID: "inst_demo", Current: release("1.2.0"),
+		Staged: st.StagedRelease}}, nil)
+	assert.Equal(t, "Update to 1.5.0  u", buttonsOf(m)[0])
+	st.StagedRelease = &domain.UpdateCandidate{Version: domain.MustParseVersion("1.3.0")}
 
 	m.selectProduct("demo")
 	press(m, "1")
@@ -496,7 +522,8 @@ func TestAnUpdatesReviewDoesNotPopUp(t *testing.T) {
 		assert.Equal(t, "1.3.0 is ready", m.aside.text, name)
 		assert.Nil(t, m.run, name)
 		if name == "another place" {
-			// u reviews it from there, until another place is shown.
+			// u reviews it from there, until another place is shown, and the title says so.
+			assert.Contains(t, columnText(m, paneTable), "✓ 1.3.0 is ready  u review")
 			drain(m, m.key("u"))
 			require.Equal(t, sceneReview, m.scene())
 			assert.Equal(t, []string{"update", "--to=1.3.0"}, m.acting.review.Action.Args)
@@ -505,7 +532,25 @@ func TestAnUpdatesReviewDoesNotPopUp(t *testing.T) {
 			assert.Empty(t, m.readyButton())
 		}
 	}
-	m := downloading(t)
+	// Where a value is typed u is a letter of it.
+	m := goldenChange(t, "http_port")
+	m.aside = aside{text: "1.3.0 is ready", ok: true, product: "demo", ready: "1.3.0"}
+	assert.NotContains(t, m.quietRight(), "review")
+	m.nav.edit = nil
+	assert.Contains(t, stripped(m.quietRight()), "1.3.0 is ready  u review")
+
+	// Where a button drawn has u, it does what it says, and the title names no key.
+	m = downloading(t)
+	press(m, "3")
+	m.goRow(int(viewReleases), "demo/1.1.0")
+	require.Contains(t, buttonsOf(m), "Roll back to 1.1.0  u")
+	ran(t, m, staged13)
+	assert.Contains(t, columnText(m, paneTable), "✓ 1.3.0 is ready")
+	assert.NotContains(t, columnText(m, paneTable), "u review")
+	drain(m, m.key("u"))
+	assert.Equal(t, []string{"rollback", "--to=1.1.0"}, m.acting.review.Action.Args)
+
+	m = downloading(t)
 	drain(m, m.goScope(""))
 	ran(t, m, staged13)
 	assert.Contains(t, columnText(m, paneTable), "✓ demo 1.3.0 is ready", "of which installation, where it is not the one shown")
@@ -575,6 +620,52 @@ func TestGoingElsewhereClosesWhatEndedWell(t *testing.T) {
 	drain(m, m.key("down"))
 	assert.Equal(t, viewMorzer, m.nav.view)
 	assert.Nil(t, m.run)
+}
+
+// Esc goes back to where doctor or a service's operation was opened from, but not to the
+// place of a run that has gone since.
+func TestBackIsNeverToARunThatIsGone(t *testing.T) {
+	m, _ := runningConsole(t, backupPlan)
+	ended(t, m, `{"ok":true}`, nil)
+	require.Equal(t, viewRun, m.nav.view)
+	drain(m, m.key("d"))
+	require.Equal(t, viewOverview, m.nav.view)
+	require.Nil(t, m.run)
+	press(m, "esc")
+	assert.Equal(t, viewOverview, m.nav.view)
+	assert.NotEmpty(t, shown(m))
+	assert.Empty(t, m.nav.crumbs)
+
+	// One that stays is gone back to.
+	m, _ = runningConsole(t, backupPlan)
+	drain(m, m.key("d"))
+	press(m, "esc")
+	assert.Equal(t, viewRun, m.nav.view)
+}
+
+// What is typed in a row stays there while a command asked for before starts.
+func TestACommandThatStartsLeavesAnotherRowsText(t *testing.T) {
+	m := goldenConfig(t)
+	m.act = changing(t)
+	offer := m.act.Offer
+	m.act.Offer = func(ctx context.Context, product string) ([]ConsoleAction, error) {
+		acts, err := offer(ctx, product)
+		return append(acts, checkAct), err
+	}
+	m.nav.view = viewOverview
+	m.goRow(overviewList, rowRelease)
+	check := m.key("c")
+	press(m, "7")
+	m.goRow(int(viewConfig), "http_port")
+	m.key("enter")
+	require.Equal(t, sceneValue, m.scene())
+	press(m, "9")
+	text := m.nav.edit.input.Value()
+	landRun(m, check)
+	require.NotNil(t, m.run)
+	require.True(t, m.run.quiet)
+	require.NotNil(t, m.nav.edit)
+	assert.Equal(t, text, m.nav.edit.input.Value())
 }
 
 // Row 3: which commands have no place: a change that re-creates a service has one.

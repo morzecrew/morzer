@@ -449,4 +449,21 @@ func TestAnotherChannelVoidsTheReview(t *testing.T) {
 	err := voided(review, now, stage)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "the channel it follows")
+
+	// As the console offers it, with no review: what it says it fetches is what it is of.
+	offered := func(st ops.Status) tty.ConsoleAction {
+		acts := actionsFor(st, nil, nil, nil, nil)
+		i := slices.IndexFunc(acts, func(a tty.ConsoleAction) bool { return slices.Contains(a.Args, "--stage") })
+		require.GreaterOrEqual(t, i, 0)
+		require.True(t, acts[i].Direct)
+		return acts[i]
+	}
+	was.CurrentRelease = &domain.ReleaseRecord{Version: version(t, "1.2.0")}
+	now.CurrentRelease = was.CurrentRelease
+	started := tty.ConsoleReview{Action: offered(was), Passed: true}
+	require.NoError(t, voided(started, was, offered(was)))
+	assert.EqualError(t, voided(started, now, offered(now)), "not run: the channel it follows changed since")
+	other := was
+	other.Following = &ops.Following{Channel: "oci://elsewhere.example/demo/bundle:stable"}
+	assert.EqualError(t, voided(started, other, offered(other)), "not run: the channel it follows changed since", "of one name in another place")
 }

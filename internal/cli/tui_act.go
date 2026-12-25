@@ -718,6 +718,10 @@ func voided(review tty.ConsoleReview, status ops.Status, offered tty.ConsoleActi
 	if what := changed(review.Identity, identityOf(status)); what != "" && !offered.Direct && !managing(offered) {
 		return fmt.Errorf("not run: %s since the review", what)
 	}
+	if offered.Direct && offered.Does != review.Action.Does {
+		// A download's says the channel it fetches from, whole: its line names none.
+		return errors.New("not run: the channel it follows changed since")
+	}
 	if was, now := review.Action.Change, offered.Change; was != nil && now != nil && was.Old != now.Old {
 		// What the review said it changes from, and how to undo it.
 		return fmt.Errorf("not run: %s changed since the review", now.Name)

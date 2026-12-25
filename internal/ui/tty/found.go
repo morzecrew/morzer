@@ -97,7 +97,8 @@ func (m *consoleModel) found(r *running, data json.RawMessage) {
 		}
 		switch c := res.Candidate; {
 		case !res.Moved:
-			r.found = "up to date"
+			// A timer may have staged what it points at, which the row says.
+			r.found = "nothing new to download"
 		case c.IsStaged():
 			r.found, r.staged = "staged "+c.Version.String(), c.Version.String()
 		case c.Refused != "":

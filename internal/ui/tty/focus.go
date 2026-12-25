@@ -703,6 +703,10 @@ func (m *consoleModel) push(item string) {
 // are not drawn, the last closes them.
 func (m *consoleModel) back() tea.Cmd {
 	n := &m.nav
+	for m.run == nil && len(n.crumbs) > 0 && n.crumbs[len(n.crumbs)-1].view == viewRun {
+		// Its run is gone, and its place with it.
+		n.crumbs = n.crumbs[:len(n.crumbs)-1]
+	}
 	switch {
 	case len(n.crumbs) > 0:
 		c := n.crumbs[len(n.crumbs)-1]

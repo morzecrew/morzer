@@ -238,8 +238,11 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 		m.run = r
 		switch {
 		case r.quiet:
-			// The value it sets was open in its row.
-			m.nav.edit = nil
+			if r.action.Change != nil {
+				// The value it sets was open in its row. What is open there as any
+				// other starts is none of its.
+				m.nav.edit = nil
+			}
 		case !r.queued || m.nav.view == viewRun && m.scene() == sceneNone:
 			// A check of every installation's stays where it was asked:
 			// their rows say what each found.
@@ -542,7 +545,7 @@ func (m *consoleModel) quit() tea.Cmd {
 func (m *consoleModel) notStarted(err error) tea.Cmd {
 	a := m.acting
 	moved := a.unseen && !m.at(a.from)
-	a.stage, a.err, a.review.Passed = actReview, err, false
+	a.stage, a.err, a.review.Passed, a.reviewNext = actReview, err, false, false
 	switch {
 	case a.queued:
 		// As sudo refused would refuse the rest.

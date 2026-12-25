@@ -137,7 +137,7 @@ func TestACheckThatFoundNothingOrFailedListsNoNewestFound(t *testing.T) {
 func TestADownloadSaysWhatItStaged(t *testing.T) {
 	for _, tc := range []struct{ name, data, says string }{
 		{"staged", `{"ref":"stable","moved":true,"candidate":{"version":"1.4.0","root":"/var/lib/morzer/releases/1.4.0"}}`, "✓ 1.4.0 is ready"},
-		{"unchanged", `{"ref":"stable","moved":false}`, "✓ Up to date"},
+		{"unchanged", `{"ref":"stable","moved":false}`, "✓ Nothing new to download"},
 		{"refused", `{"ref":"stable","moved":true,"candidate":{"refused":"1.4.0 is not newer"}}`, "refused: 1.4.0 is not newer"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

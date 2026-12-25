@@ -120,10 +120,16 @@ func (m *consoleModel) quietRight() string {
 	switch a := m.aside; {
 	case a.text == "":
 		return ""
-	case a.ready != "" && m.selected != a.product:
-		return p.OK(p.Symbols.OK + " " + clean(a.product+" "+a.text))
 	case a.ok:
-		return p.OK(p.Symbols.OK + " " + clean(a.text))
+		said, key := a.text, ""
+		if a.ready != "" && m.selected != a.product {
+			said = a.product + " " + said
+		}
+		if m.scene() == sceneNone && len(m.readyButton()) > 0 {
+			// Where a value is typed, u is a letter of it.
+			key = "  " + p.Text("u") + " " + p.Secondary("review")
+		}
+		return p.OK(p.Symbols.OK+" "+clean(said)) + key
 	default:
 		return p.Fail(p.Symbols.Fail + " " + clean(a.text))
 	}
@@ -192,9 +198,10 @@ func (m *consoleModel) asideLost(a *acting, why string) {
 	m.acting = nil
 }
 
-// readyButton reviews the update the title says is ready, from wherever it says so.
+// readyButton reviews the update the title says is ready, from wherever it says so. A
+// button drawn with the same key does what it says instead.
 func (m *consoleModel) readyButton() []button {
-	if m.aside.ready == "" {
+	if m.aside.ready == "" || slices.ContainsFunc(m.placeButtons(), func(b button) bool { return b.key == "u" }) {
 		return nil
 	}
 	return m.commandButton(m.aside.product, "Update to "+m.aside.ready, "u", "update to "+m.aside.ready, argsAre("update", "--to="+m.aside.ready))
