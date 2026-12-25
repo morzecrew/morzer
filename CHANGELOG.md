@@ -74,6 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   check. Both now say there is nothing to stage.
 - `All installations` left the console's places as soon as the machine's only
   installation was opened, and could be reached only by its name.
+- `release prune` kept the default three releases, and not the number the installed
+  release declares, where a file of that release was missing or changed.
 
 ### Removed
 
