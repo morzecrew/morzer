@@ -2831,7 +2831,7 @@ colour off and nothing else.</p>
 <a href="#setting-up-an-installation">setting one up</a>.</p>
 <h2 id="what-it-does-not-do">What it does not do<a class="headerlink" href="#what-it-does-not-do" title="Permanent link">&para;</a></h2>
 <p>It changes nothing itself: its reads take no lock and write nothing. The one
-way it changes an installation is by running a command for you, from
+way it changes an installation is by running a command for you, from a button or
 <code>Ctrl+P</code> (<a href="#running-a-command-from-it">below</a>), and the command takes the deployment
 lock and is journaled as it is when typed. Leave the console open while an
 update runs in another terminal; it shows the lock holder and the operation as
@@ -2864,7 +2864,7 @@ colour too.</p>
 <p><code>←</code> <code>→</code> move between the columns and <code>↑</code> <code>↓</code> within one, between the rows of
 buttons too. One thing on the screen
 is lit, and <code>Enter</code> acts on it: on a place it goes to the list, on a row to the
-row's buttons, and on a button it presses it. <code>Esc</code> goes back a step at a time:
+row's buttons, or into a row you can type in, and on a button it presses it. <code>Esc</code> goes back a step at a time:
 from the buttons to the list, to the places, then to all the installations. The
 last row lists the keys that work now, and in its corner how to refresh and quit.</p>
 <p>A button shows its key, which presses it from any column. The lit one says
@@ -2990,9 +2990,19 @@ for an update is under <code>Waiting for &lt;v&gt;</code>. <code>[</code> and <c
 <code>All</code>, <code>Set here</code>, <code>Parameters</code> and <code>Settings</code>.</p>
 <p>The detail says what the value is for, its default, what it takes, and which services
 restart when it changes. A value of many lines is there whole, its lines numbered; <code>J</code>
-<code>K</code> scroll it, and <code>y</code> copies the value of any row. The values are read from files, so they are
-there while Docker is down. To change one, type
-<a href="../changing-configuration/"><code>morzer config set</code></a>.</p>
+<code>K</code> scroll it, and <code>y</code> copies the value. The values are read from files, so they are
+there while Docker is down.</p>
+<p><code>Enter</code>, or <code>e</code>, opens a value where it stands. Type the new one, or press the button of
+one where there is a fixed set, and <code>Esc</code> closes it with nothing changed. The change is
+reviewed as <a href="#running-a-command-from-it">every command is</a>: <code>config set</code> says what it
+goes from and to, how to undo it, and which services it re-creates. A value the release
+refuses stays in its row, with why, for you to mend. <code>x</code> resets a value set here,
+<code>config unset</code>. One value goes at a time; <a href="../changing-configuration/"><code>morzer config
+apply</code></a> changes several.</p>
+<p>Two kinds of value are not changed here. <code>sync.authority</code> and
+<code>release.require_signature</code> decide whom this machine trusts, so their rows give you the
+command to run in a shell. A parameter of type <code>text</code> can have many lines, and <code>morzer
+config edit &lt;name&gt;</code> opens it in your editor.</p>
 <h3 id="all-installations">All installations<a class="headerlink" href="#all-installations" title="Permanent link">&para;</a></h3>
 <p>The list has each installation's release, services, health checks and newest
 backup, what needs you first; <code>s</code> sorts it by what needs you, by name or by the
@@ -3055,7 +3065,7 @@ a percentage: no step records how far along it is.</p>
 </tr>
 <tr>
 <td>A value in Config</td>
-<td><code>Copy value y</code></td>
+<td><code>Change e</code>, <code>Reset to &lt;default&gt; x</code> where it is set here, <code>Copy value y</code></td>
 </tr>
 </tbody>
 </table>
@@ -3100,7 +3110,7 @@ never been read says <code>reading…</code>, never that it is empty.</p>
 </tr>
 <tr>
 <td>under 110</td>
-<td>the list, and under it the detail's first line and its buttons; <code>←</code> opens the places over the list, and <code>Enter</code> the whole detail in its place</td>
+<td>the list, and under it the detail's first line and its buttons; <code>←</code> opens the places over the list, and <code>Enter</code> the whole detail in its place, but for a value in <a href="#config">Config</a> and a question of the <a href="#setting-up-an-installation">setup</a>, which open in their rows</td>
 </tr>
 </tbody>
 </table>
@@ -3151,7 +3161,8 @@ Where all of that does not fit, <code>Ctrl+D</code> and <code>Ctrl+U</code>, or 
 <p>The console runs a backup, a restart of one service, an update to a newer
 release the installation already holds, a rollback to an older one it kept, a
 check for updates, a download of what the followed channel points at
-(<code>update --stage</code>), and a verify or a restore of a backup it lists.
+(<code>update --stage</code>), a verify or a restore of a backup it lists, and <code>config set</code> or
+<code>config unset</code> of one value in <a href="#config">Config</a>.
 Their buttons review them: <code>u</code> an update, a rollback or a download, <code>b</code> a
 backup, <code>z</code> a rollback to the release before, <code>e</code> a restore of the backup
 under the cursor in Backups, and <code>R</code> the restart of the service under
@@ -3294,7 +3305,8 @@ beside its version and on <code>Settings</code> until you restart it there. Acti
 <p>On a machine with no installation the console opens on <code>Set up an installation</code>.
 Elsewhere it is the place <code>Set up another</code>, among the commands too.</p>
 <p>Its list is what it asks, each with your answer beside it, <code>✓</code> once it is given. The
-detail is the question the list is on. The first, <code>How</code>, chooses what the rest are:</p>
+question at hand is open in its row, with its field or its choices, and the detail says
+more of it. The first, <code>How</code>, chooses what the rest are:</p>
 <table>
 <thead>
 <tr>
@@ -3385,7 +3397,7 @@ reached as <code>:installation &lt;name&gt;</code>.</p>
 </tr>
 <tr>
 <td><code>Enter</code></td>
-<td>Act on what is lit: go to a place's list, to a row's buttons, or press the button</td>
+<td>Act on what is lit: go to a place's list, to a row's buttons, open a value in Config in its row, or press the button</td>
 </tr>
 <tr>
 <td><code>Esc</code></td>

@@ -4375,7 +4375,8 @@ roster <code>--expect</code> names, its one flag; <code>--product</code> or <cod
 installation shown first. See <a href="../../operating/the-console/">The console</a>.</p>
 <p>Its reads take no lock and write nothing. From its <code>Ctrl+P</code> palette it runs a
 backup, a restart of one service, an update to a release the installation holds
-or a rollback to one it kept, after showing the plan of the command's own
+or a rollback to one it kept, and from Config <code>config set</code> or <code>config unset</code> of one
+value, after showing the plan of the command's own
 <code>--dry-run --json --verbose</code>: the command as typed, with the console's <code>--root</code>
 and <code>--config</code> or <code>--product</code> and no override flag, and <code>sudo</code> in front where
 the installation's state needs root the console does not have. Any other
