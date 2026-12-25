@@ -303,6 +303,14 @@ func TestAutomaticChecksAreSwitched(t *testing.T) {
 	assert.Regexp(t, `Automatic checks +on +for beta`, tableLine(t, m, "Automatic checks"))
 	assert.Contains(t, managerNote(t, m), "0.27.0 is out", "turned on, it checked")
 
+	// One that failed may have saved it before it did: who has it on is read then too.
+	pressOn(t, m, "Turn off")
+	land(m, m.key("y"))
+	n = len(c.asked)
+	land(m, ended(t, m, `{"ok":false,"error":{"message":"the units were not written"}}`, errors.New("exit status 1")))
+	assert.Len(t, c.asked, n+1)
+	press(m, "esc")
+
 	m.manager.asked.AskedBy = []string{"alpha", "beta"}
 	m.goRow(int(viewMorzer), checksKey)
 	assert.Equal(t, []string{"Turn off for alpha", "Turn off for beta", "Check for updates  c"}, buttonsOf(m))
@@ -338,20 +346,23 @@ func TestSyncIsSwitchedOrSaysWhatIsMissing(t *testing.T) {
 	assert.Equal(t, []ConfigChange{{Name: "sync.enabled", Value: "true", Old: "false", Type: domain.ParamBool},
 		{Name: "sync.enabled", Value: "false", Old: "true", Type: domain.ParamBool}}, *asked)
 
-	for _, tc := range []struct {
+	for name, tc := range map[string]struct {
 		r       ops.SyncStatusReport
 		says    string
 		buttons []string
 	}{
-		{ops.SyncStatusReport{}, "It needs a target and an authority before it can be on. Target ✗ where the documents are", []string{"Set target  e", "Copy command  y"}},
-		{ops.SyncStatusReport{AuthorityKeyID: "A1"}, "It needs a target before it can be on. Target ✗", []string{"Set target  e"}},
-		{ops.SyncStatusReport{Target: "s3://acme"}, "It needs an authority before it can be on. Target s3://acme Authority ✗", []string{"Copy command  y"}},
+		"both":          {ops.SyncStatusReport{}, "It needs a target and an authority before it can be on. Target ✗ where the documents are", []string{"Set target  e", "Copy command  y"}},
+		"the target":    {ops.SyncStatusReport{AuthorityKeyID: "A1"}, "It needs a target before it can be on. Target ✗", []string{"Set target  e"}},
+		"the authority": {ops.SyncStatusReport{Target: "s3://acme"}, "It needs an authority before it can be on. Target s3://acme Authority ✗", []string{"Copy command  y"}},
 	} {
-		m = goldenSync(t, tc.r)
-		assert.Contains(t, previewText(m), tc.says)
-		assert.Equal(t, tc.buttons, buttonsOf(m))
-		assert.Contains(t, m.shownReads(), panelConfig, "the authority's command is made of what it reads")
+		t.Run(name, func(t *testing.T) {
+			m := goldenSync(t, tc.r)
+			assert.Contains(t, previewText(m), tc.says)
+			assert.Equal(t, tc.buttons, buttonsOf(m))
+			assert.Contains(t, m.shownReads(), panelConfig, "the authority's command is made of what it reads")
+		})
 	}
+	m = goldenSync(t, ops.SyncStatusReport{Target: "s3://acme"})
 	assert.Contains(t, previewText(m), "never here: they decide who controls this machine. $ sudo morzer --product=demo config set sync.authority=<keys>")
 	assert.Equal(t, tea.SetClipboard("sudo morzer --product=demo config set sync.authority=<keys>")(), m.key("y")())
 
@@ -414,11 +425,13 @@ func TestAPrunesImages(t *testing.T) {
 		"Down nothing Images 1 kept a container uses it":          {Kept: []ops.KeptImage{{Ref: "a", Why: "a container uses it"}}},
 		"Down nothing Undo none":                                  {},
 	} {
-		var out string
-		for _, l := range m.pruneFacts(ops.PruneResult{Images: images}) {
-			out += stripped(l) + " "
-		}
-		assert.Contains(t, strings.Join(strings.Fields(out), " "), says)
+		t.Run(says, func(t *testing.T) {
+			var out string
+			for _, l := range m.pruneFacts(ops.PruneResult{Images: images}) {
+				out += stripped(l) + " "
+			}
+			assert.Contains(t, strings.Join(strings.Fields(out), " "), says)
+		})
 	}
 	r := &running{}
 	r.pruned([]byte(`{"removed":[],"images":{"skipped":"the runtime is not there"}}`))
@@ -433,7 +446,7 @@ func TestARemovalSaysWhatItKeepsFromAnywhere(t *testing.T) {
 	m := goldenOld(t)
 	press(m, "1")
 	delete(m.panels, panelKey{"", panelAllReleases})
-	drain(m, m.reviewOf("demo", "remove", argsAre("release", "prune")))
+	drain(m, m.reviewOf("demo", "remove", isPrune))
 	require.Equal(t, sceneReview, m.scene())
 	assert.Regexp(t, `(?s)Keeps.*1\.3\.0 +ready.*1\.0\.0 +retention`, columnText(m, paneTable))
 }
@@ -459,10 +472,22 @@ func TestTheCommandsOfferTheRemoval(t *testing.T) {
 func TestHowAChangeIsUndone(t *testing.T) {
 	m := goldenConfig(t)
 	m.act = changing(t)
-	for was, says := range map[string]string{"": "Undo unset it", "b": "Undo set it back to b", "a\nb": "Undo edit it again what it was is not kept"} {
-		land(m, m.reviewChange("demo", ConfigChange{Name: "motto", Value: "c", Old: was, Type: domain.ParamString}))
-		require.Equal(t, sceneReview, m.scene())
-		assert.Contains(t, previewText(m), says)
-		press(m, "esc")
+	for name, tc := range map[string]struct {
+		was  string
+		set  bool
+		says string
+	}{
+		"not set":       {"", false, "Undo unset it"},
+		"set to none":   {"", true, "Undo set it back to an empty value"},
+		"a value":       {"b", true, "Undo set it back to b"},
+		"a default":     {"b", false, "Undo set it back to b"},
+		"of many lines": {"a\nb", true, "Undo edit it again what it was is not kept"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			land(m, m.reviewChange("demo", ConfigChange{Name: "motto", Value: "c", Old: tc.was, WasSet: tc.set, Type: domain.ParamString}))
+			require.Equal(t, sceneReview, m.scene())
+			assert.Contains(t, previewText(m), tc.says)
+			press(m, "esc")
+		})
 	}
 }

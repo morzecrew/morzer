@@ -51,3 +51,35 @@ entries:
   - |-
     the cursor on the same line: Enter reviews another command, or another installation's
   lean: on the row
+- n: 4
+  decision: 28
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-25T01:11:37Z"
+  attempt: 1
+  claim: |-
+    keeping the theme rewrote morzer-console.yaml as this user's, with an editor in it that someone else could have put there, which the next console then trusted
+  evidence: internal/cli/tui_theme.go
+  action: departed
+  proposal: |-
+    ASSUMED: an editor in a morzer-console.yaml that anyone but root and the console's user could have written is dropped when the console writes the file
+  options:
+  - |-
+    refuse to keep a theme there: a preference not kept for a reason that is not about it
+  lean: drop the editor
+- n: 5
+  decision: 31
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-25T01:12:42Z"
+  attempt: 1
+  claim: |-
+    release prune reads the retention again as it runs, so a policy changed after the review removed more than was reviewed; and it read it from the whole release where the console read the manifest, so the two could disagree on what is old
+  evidence: internal/lifecycle/ops/prune.go
+  action: departed
+  proposal: |-
+    ASSUMED: the removal runs 'release prune --keep=<n>', n being how many are kept beyond the ones that run, ran before or wait, as of the review; a dry run that would remove other releases than it was offered for is refused; and the retention a release declares is read from its manifest alone, by the console and by release prune
+  options:
+  - |-
+    check the exact releases under the prune's own lock: a public flag for the console alone
+  lean: pass --keep

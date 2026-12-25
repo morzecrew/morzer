@@ -96,12 +96,9 @@ func (c *consoleScopes) openInEditor(ctx context.Context, product, name, editor 
 		_ = os.RemoveAll(dir)
 		return tty.EditedFile{}, fmt.Errorf("cannot write %s to edit: %w", name, err)
 	}
-	c.editedMu.Lock()
-	if c.edited == nil {
-		c.edited = map[string]string{}
+	if !c.keepEdited(file, dir) {
+		return tty.EditedFile{}, errors.New("the console is ending")
 	}
-	c.edited[file] = dir
-	c.editedMu.Unlock()
 	return tty.EditedFile{
 		Path: file, Was: entry.Value,
 		//nolint:gosec // the operator's own editor, as `config edit` runs it
@@ -132,10 +129,27 @@ func editedValue(path string) (string, error) {
 	return domain.ParameterSpec{Type: domain.ParamText}.Parse(string(data))
 }
 
-// removeEdited takes one edited file away, or with "" every one.
+// keepEdited remembers a file given to an editor, to be taken away with its directory.
+// One made as the console ends, after it took them all away, goes at once.
+func (c *consoleScopes) keepEdited(file, dir string) bool {
+	c.editedMu.Lock()
+	defer c.editedMu.Unlock()
+	if c.editedGone {
+		_ = os.RemoveAll(dir)
+		return false
+	}
+	if c.edited == nil {
+		c.edited = map[string]string{}
+	}
+	c.edited[file] = dir
+	return true
+}
+
+// removeEdited takes one edited file away, or with "" every one, as the console ends.
 func (c *consoleScopes) removeEdited(file string) {
 	c.editedMu.Lock()
 	defer c.editedMu.Unlock()
+	c.editedGone = c.editedGone || file == ""
 	for f, dir := range c.edited {
 		if file == "" || f == file {
 			_ = os.RemoveAll(dir)
@@ -207,12 +221,20 @@ func loadConsoleEditor(path string) (string, error) {
 	if err != nil || s.Editor == "" {
 		return "", err
 	}
-	who, err := atomicfs.ReplaceableByOthers(path, os.Geteuid())
-	if err != nil {
-		return "", fmt.Errorf("the editor kept in %s is not used: %w", path, err)
-	}
-	if who != "" {
-		return "", fmt.Errorf("the editor kept in %s is not used, since %s", path, who)
+	if err := ownSettings(path); err != nil {
+		return "", fmt.Errorf("the editor kept in %s is not used%w", path, err)
 	}
 	return s.Editor, nil
+}
+
+// ownSettings says who but root and this user could have written the file at path.
+func ownSettings(path string) error {
+	who, err := atomicfs.ReplaceableByOthers(path, os.Geteuid())
+	switch {
+	case err != nil:
+		return fmt.Errorf(": %w", err)
+	case who != "":
+		return errors.New(", since " + who)
+	}
+	return nil
 }

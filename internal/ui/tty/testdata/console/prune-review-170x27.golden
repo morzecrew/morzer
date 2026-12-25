@@ -13,7 +13,7 @@
                            │                                                                               │ Nothing has run yet. The command checks all of this again
                            │                                                                               │ when it starts.
                            │                                                                               │
-                           │                                                                               │ $ morzer --product=demo release prune
+                           │                                                                               │ $ morzer --product=demo release prune --keep=1
                            │                                                                               │
                            │                                                                               │
                            │                                                                               │ [› Remove now    enter]  [  Cancel          esc]

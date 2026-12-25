@@ -131,8 +131,8 @@ func TestTheRemovalTheConsoleOffers(t *testing.T) {
 	got := removal(releases)
 	require.Len(t, got, 1)
 	assert.Equal(t, "remove 2 old releases", got[0].Label)
-	assert.Equal(t, []string{"release", "prune"}, got[0].Args)
-	assert.Equal(t, "morzer --product=demo release prune", got[0].Line)
+	assert.Equal(t, []string{"release", "prune", "--keep=1"}, got[0].Args, "how many are kept is part of what is reviewed")
+	assert.Equal(t, "morzer --product=demo release prune --keep=1", got[0].Line)
 	assert.Equal(t, []string{"1.0.0", "0.9.0"}, got[0].Removes)
 	assert.False(t, got[0].Direct, "it is reviewed")
 	var kept []string
@@ -147,6 +147,11 @@ func TestTheRemovalTheConsoleOffers(t *testing.T) {
 	review := tty.ConsoleReview{Action: got[0], Identity: identityOf(status)}
 	require.NoError(t, voided(review, status, got[0]))
 	assert.EqualError(t, voided(review, status, one[0]), "not run: which releases are old changed since the review")
+
+	review.Prune = &ops.PruneResult{Removed: []string{"1.0.0", "0.9.0"}}
+	require.NoError(t, voided(review, status, got[0]))
+	review.Prune.Removed = []string{"1.0.0"}
+	assert.EqualError(t, voided(review, status, got[0]), "not run: which releases are old changed since the review", "nor what its dry run would remove")
 }
 
 // A prune prints no event: its result is its plan, and its text what the command typed
@@ -158,10 +163,12 @@ func TestAPrunesDryRunIsRead(t *testing.T) {
 		Images: ops.ImagesPrune{Removed: []string{"a@b"}, Kept: []ops.KeptImage{}}}, r.Prune)
 	assert.Equal(t, "would remove 1 release(s): [1.0.0]\nwould remove 1 image(s):\n  a@b\n", r.Plan)
 	for _, other := range []string{`{"removed":["a"]}`, `{"images":{}}`, `["wiki"]`} {
-		r, ok = reviewOf([]byte(`{"ok":true,"data":` + other + `}`))
-		require.True(t, ok)
-		assert.Nil(t, r.Prune, other)
-		assert.Empty(t, r.Plan, other)
+		t.Run(other, func(t *testing.T) {
+			r, ok := reviewOf([]byte(`{"ok":true,"data":` + other + `}`))
+			require.True(t, ok)
+			assert.Nil(t, r.Prune)
+			assert.Empty(t, r.Plan)
+		})
 	}
 }
 

@@ -392,7 +392,8 @@ func (m *consoleModel) finish() tea.Cmd {
 		// One that failed does not stop the rest: its row says so.
 		return tea.Batch(m.readAgain(r.product), m.checkNext())
 	}
-	if c := r.action.Change; c != nil && r.ok && c.Name == managerCheck {
+	if c := r.action.Change; c != nil && c.Name == managerCheck {
+		// Failed too: it may have been saved before what failed after it.
 		return tea.Batch(m.readAgain(r.product), m.rereadConsent())
 	}
 	return m.readAgain(r.product)
