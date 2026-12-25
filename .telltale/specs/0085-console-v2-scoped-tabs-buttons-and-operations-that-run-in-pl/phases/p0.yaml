@@ -434,3 +434,14 @@ entries:
   evidence: |-
     `go test ./internal/cli -run "TestTheChecksDownloadsAndRestoresTheConsoleOffers|TestTheConsolesArgvComesFromTheAllowlistAlone"` 2 passed: which commands go without one
   action: decided
+- n: 43
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-25T02:03:40Z"
+  attempt: 1
+  claim: |-
+    spec 0088 adds no field: a download runs with no review and its update's review opens after it, and neither asks for anything typed; sudo still asks on the terminal handed to sudo -v, and what decides trust is still only copied. No test looks over every field, the diff was read for that
+  evidence: |-
+    `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestTheSetupFormAsksForNoSecret|TestWhatDecidesTrustIsOnlyCopied"` 5 passed
+  action: decided
