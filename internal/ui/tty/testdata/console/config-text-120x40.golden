@@ -24,7 +24,7 @@
                            │  routing_rules
                            │  Which addresses skip the proxy
                            │
-                           │  [  Copy value      y]
+                           │  [  Reset to default      x]  [  Copy value            y]
                            │
                            │
                            │  Now       7 lines  set here
@@ -32,9 +32,9 @@
                            │  Takes     text
                            │  Restarts  web  when it changes
                            │
+                           │  It can have many lines: `morzer config edit routing_rules` changes it.
+                           │
                            │   1  # home
-                           │   2  192.168.0.0/16     direct
-                           │   3  10.0.0.0/8         direct
-                           │  4 more lines
+                           │  6 more lines
   Settings                 │
                            │  ← → column   ↑↓ row   enter buttons   J/K scroll the detail   [ ] filter   / find

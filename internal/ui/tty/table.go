@@ -84,6 +84,8 @@ type row struct {
 	// the name of the group under it.
 	blank bool
 	head  string
+	// line is which line of the open row's block this is, from 1; 0 for none.
+	line int
 }
 
 // noMark is the mark of a row that has none.
@@ -188,8 +190,16 @@ func (m *consoleModel) allRows(id int) []row {
 func (m *consoleModel) drawnOffset(id int, rows []row, visible int) int {
 	l := m.nav.list(id)
 	offset := min(l.offset, max(0, len(rows)-visible))
-	if l.follow {
-		offset = rowOnScreen(offset, rows, m.cursorAt(id, rows), visible)
+	if l.follow && len(rows) > 0 {
+		at := m.cursorAt(id, rows)
+		offset = rowOnScreen(offset, rows, at, visible)
+		if rows[at:][0].line == 1 {
+			// A block longer than the list shows where its light is.
+			b, _ := m.block(m.listRows(id), m.layout().list.w)
+			if lit := m.litButton(); lit >= 0 && lit < len(b.spans) {
+				offset = keepOnScreen(offset, at+b.spans[lit][0], visible)
+			}
+		}
 	}
 	return offset
 }
@@ -273,9 +283,12 @@ func (m *consoleModel) drawTable(cols []column, rows []row, id, width, height in
 	}
 	cursor, visible := m.cursorAt(id, rows), rowsShown(len(rows), height)
 	offset := m.drawnOffset(id, rows, visible)
+	block, _ := m.block(m.listRows(id), width)
 	for i := offset; i < min(len(rows), offset+visible); i++ {
 		text := m.rowText(rows[i], line)
-		if i == cursor && !rows[i].blank {
+		if n := rows[i].line; n > 0 {
+			text = block.lines[n-1]
+		} else if i == cursor && !rows[i].blank {
 			text = m.chosenRow(text, width, m.focused() == paneTable && m.opens())
 		}
 		out = append(out, text)
@@ -287,7 +300,12 @@ func (m *consoleModel) drawTable(cols []column, rows []row, id, width, height in
 				left++
 			}
 		}
-		out = append(out, "     "+p.Secondary(fmt.Sprintf("%d more", left)))
+		more := fmt.Sprintf("%d more", left)
+		if left == 0 {
+			// The rest of an open row.
+			more = "more below"
+		}
+		out = append(out, "     "+p.Secondary(more))
 	}
 	return out
 }

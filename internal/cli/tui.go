@@ -418,6 +418,10 @@ func (c *consoleScopes) reads() tty.ConsoleReads {
 			if out.Settings, err = ops.ListSettings(ctx, s.deps); err != nil {
 				return out, err
 			}
+			out.Command = commandLine(c.scopeArgs()(product), []string{"config"})
+			if needsSudo(s.deps.Paths) {
+				out.Command = "sudo " + out.Command
+			}
 			// Its own error: with no release there are the settings still.
 			out.Parameters, out.ParametersErr = ops.ConfigList(ctx, s.deps)
 			return out, nil

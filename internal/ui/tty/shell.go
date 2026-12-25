@@ -271,6 +271,20 @@ func (m *consoleModel) hints() string {
 		}
 	case scene == sceneField:
 		question("cancel")
+	case scene == sceneValue:
+		switch {
+		case a != nil:
+			say("esc", "stop reading")
+		case m.typing():
+			say("enter", map[bool]string{true: "review it", false: "press"}[m.litButton() == 0])
+			say("tab", "button")
+			say("esc", "cancel")
+		default:
+			question("cancel")
+		}
+		if a == nil && m.detailLonger() {
+			say("PgDn", "scroll the detail")
+		}
 	case a != nil && m.launching():
 		return "  " + m.palette.Secondary("starting"+m.g().more)
 	case scene == sceneReview:
@@ -348,7 +362,13 @@ func (m *consoleModel) hints() string {
 		} else {
 			bind(km.move, map[bool]string{true: "scroll", false: "row"}[m.nav.view == viewRun])
 			if m.opens() {
-				say("enter", map[bool]string{true: "answer it", false: "buttons"}[m.nav.view == viewSetup])
+				what := "buttons"
+				if v, ok := m.chosenValue(); ok && m.canChange(v) {
+					what = "change it"
+				} else if m.nav.view == viewSetup {
+					what = "answer it"
+				}
+				say("enter", what)
 			}
 		}
 		m.hintsNow(say)

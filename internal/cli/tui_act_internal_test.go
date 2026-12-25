@@ -118,6 +118,13 @@ func TestTheChecksDownloadsAndRestoresTheConsoleOffers(t *testing.T) {
 	assert.Equal(t, []string{"backup", "check for updates", "verify bkp_old"}, labels)
 }
 
+// What a change of the domains re-creates is what runs, as the command has it: not a
+// one-off, nor a service that is down, and each once.
+func TestWhatADomainsChangeRecreates(t *testing.T) {
+	assert.Equal(t, []string{"db", "web"}, recreated([]ports.ServiceState{{Name: "web", State: "running"}, {Name: "migrate", State: "running", OneOff: true},
+		{Name: "worker", State: "exited"}, {Name: "db", State: "running", Health: ports.HealthUnhealthy}, {Name: "web", State: "running"}}))
+}
+
 // A check and a verify had no review to read the installation, so a change
 // since does not void them; the line that runs must still be the one offered.
 func TestACommandWithNoReviewIsVoidedOnlyByItsLine(t *testing.T) {

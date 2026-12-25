@@ -23,6 +23,8 @@ type button struct {
 	label, key        string
 	unlit             string
 	main, faint, over bool
+	// inRow is one on an open row's ground.
+	inRow bool
 	// needed is the one that settles what its row needs a look for.
 	needed bool
 	press  func() tea.Cmd
@@ -45,6 +47,8 @@ func (m *consoleModel) buttons() []button {
 		return m.fieldButtons()
 	case sceneQuit:
 		return m.quitButtons()
+	case sceneValue:
+		return m.valueButtons()
 	case sceneCommands, sceneKeys:
 		return nil
 	}
@@ -384,6 +388,9 @@ func (m *consoleModel) press(b button) string {
 	}
 	if b.needed && !b.main {
 		return m.palette.PressNeeded(label)
+	}
+	if b.inRow && !b.main {
+		return m.palette.PressOn(label)
 	}
 	return m.palette.Press(label, b.main)
 }

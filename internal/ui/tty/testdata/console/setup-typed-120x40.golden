@@ -3,32 +3,32 @@
   web-1                    │
                            │  ✓  How                 A new installation
   All installations      1 │  ✓  Release             ./bundle
-    Overview             1 │▌ ·  Name                wiki
-    Services               │  ·  Profile
-    Releases               │  ·  Runs with
-    Backups                │  ·  Domains
-    Activity               │  ·  Recovery key
+    Overview             1 │▌    Name               [wiki                                                    ]
+    Services               │▌                        its name on this machine
+    Releases               │▌
+    Backups                │▌                       [› Next  enter]  [  Back  shift+tab]
+    Activity               │▌
+                           │  ·  Profile
+  ✓ alpha                  │  ·  Runs with
+                           │  ·  Domains
+▌ + Set up another         │  ·  Recovery key
                            │  ·  Public key
-  ✓ alpha                  │
+                           │
                            │  What it will run
-▌ + Set up another         │  $ morzer init --product=wiki --release=./bundle
+                           │  $ morzer init --product=wiki --release=./bundle
                            │
                            │  What init checks first
                            │  ✗  tool.sops  sops is not installed
                            │  ✓  tool.docker  docker 29.7.2
-                           │
-                           │
-                           │
-                           │
                            │────────────────────────────────────────────────────────────────────────────────────────────
                            │  Name
+                           │  Each command names it with --product.
                            │
-                           │  [wiki                                                  ]
-                           │
-                           │  The installation's name on this machine.
+                           │  Its files stand under it.
                            │
                            │
-                           │  [› Next  enter]  [  Back       ]
+                           │
+                           │
                            │
                            │
                            │

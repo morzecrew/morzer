@@ -286,6 +286,25 @@ func (c *Console) Selected() color.Color { return c.selected }
 func (c *Console) Places() color.Color { return c.places }
 func (c *Console) Detail() color.Color { return c.detail }
 
+// Field is the ground of what is typed into on the selected one, an open row's (spec
+// 0087 row 20): the darker of the outer columns' on dark, the lighter on light, as the
+// other is all but the selected ground. Nil where none can be drawn.
+func (c *Console) Field() color.Color {
+	if c.Dark {
+		return c.places
+	}
+	return c.detail
+}
+
+// PressOn draws s as a button on the selected ground: light's own button ground does not
+// show there.
+func (c *Console) PressOn(s string) string {
+	if !c.grounded || c.Dark || c.detail == nil {
+		return c.Press(s, false)
+	}
+	return c.text.Background(c.detail).Render(" " + s + " ")
+}
+
 // Lit is s, plain text, as the row Enter acts on: on the accent, the terminal's
 // ground its text (spec 0086 row 4).
 func (c *Console) Lit(s string) string { return c.buttonMain.Render(s) }

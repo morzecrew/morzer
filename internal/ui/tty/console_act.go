@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -88,10 +89,24 @@ type ConsoleAction struct {
 	// its review (row 37). Typed is what was typed: the command is given it
 	// as --confirm and compares it, never the console.
 	Confirm, Typed string
+	// Change is the one value a config set or unset is of (spec 0087 row 24),
+	// nil for any other.
+	Change *ConfigChange
 	// SudoReview is a dry run that needs root too: self-update's, where the
 	// console's user cannot write the binary's directory, which its dry run
 	// checks (spec 0085 row 39). sudo -v asks before the review.
 	SudoReview bool
+}
+
+// ConfigChange is one parameter or setting given a value, or with Unset returned to
+// what it is where it is not set. The console names it, and the CLI makes the command
+// and reads Old, what it was, which the review shows and the run compares.
+type ConfigChange struct {
+	Name, Value, Old string
+	Unset            bool
+	// Type is what its value takes, and Services what the release restarts for it.
+	Type     domain.ParameterType
+	Services []string
 }
 
 // ConsoleReview is an action with its dry run.
@@ -574,6 +589,9 @@ func (m *consoleModel) actUpdate(msg tea.Msg) tea.Cmd {
 		return m.readNames()
 	case reviewMsg:
 		if a == nil || msg.gen != a.gen {
+			return nil
+		}
+		if m.refused(msg.review, msg.err) {
 			return nil
 		}
 		a.stage, a.button, a.scroll = actReview, 0, 0

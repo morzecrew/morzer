@@ -1,23 +1,23 @@
   ▬ ▬ morzer   Set up another                                      6 of 8 left
 
-  Name
+  ✓  How                 A new installation
+  ✓  Release             ./bundle
+▌    Name               [wiki                                               ]
+▌                        its name on this machine
+▌
+▌                       [› Next  enter]  [  Back  shift+tab]
+▌
+  ·  Profile
+  ·  Runs with
+  ·  Domains
+  ·  Recovery key
+  ·  Public key
 
-  [wiki                                                  ]
+  Each command names it with --product.
 
-  The installation's name on this machine.
-
-  What it will run
+  Its files stand under it.
   $ morzer init --product=wiki --release=./bundle
-
-  What init checks first
-  ✗  tool.sops  sops is not installed
-  ✓  tool.docker  docker 29.7.2
-
-
-  [› Next  enter]  [  Back       ]
-
-
-
+  init's checks: 1 failed, 1 passed
 
 
 

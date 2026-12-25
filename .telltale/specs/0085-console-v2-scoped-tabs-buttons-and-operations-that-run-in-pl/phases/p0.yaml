@@ -379,3 +379,25 @@ entries:
   evidence: |-
     `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestTheSetupFormAsksForNoSecret|TestWhatNeedsALookIsFirstAmongTheCommands"` 5 passed
   action: decided
+- n: 38
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:14:27Z"
+  attempt: 1
+  claim: |-
+    spec 0087 phase 4 adds config set and config unset of one value to the allowlist: each runs only after a passed review of its own --dry-run, as the console's child, and the console writes nothing itself
+  evidence: |-
+    `go test ./internal/cli ./internal/ui/tty ./test/clitest -run "TestAConfigChangeIsMadeOfWhatIsDeclared|TestAChangeIsReviewedThenRun|TestTheConsoleChangesAValueInItsRow"` ok, ok, ok: the value on disk is the old one until the reviewed command has run
+  action: decided
+- n: 39
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T20:14:27Z"
+  attempt: 1
+  claim: |-
+    spec 0087 phase 4 lets values be typed: parameters, which are no secret by their declaration, and settings; the two settings that decide whom the machine trusts are refused by the CLI and only copied, and the setup asks for no secret still
+  evidence: |-
+    `go test ./internal/cli ./internal/ui/tty -run "TestAConfigChangeIsMadeOfWhatIsDeclared|TestWhatDecidesTrustIsOnlyCopied|TestTheSetupFormAsksForNoSecret"` ok, ok
+  action: decided

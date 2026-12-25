@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Config                                          of 1.2.0
+
+  [All]  Set here   Parameters   Settings
+
+  ✓  Files on disk         no drift  2 files and services
+     Release parameters
+▌    exit_country          de                                          default
+▌                          where traffic leaves
+▌
+▌                         [  de, in use       ]  [› nl          enter]
+▌
+▌                         [  se               ]
+▌
+     http_port             8080                                       set here
+     motto                 —                                           not set
+     12 more
+────────────────────────────────────────────────────────────────────────────────
+  exit_country
+  Where traffic leaves
+  Now       de  default
+  Default   de
+  Takes     one of de, nl, se
+  2 more lines
+  ↑↓ ← → button   enter press   esc cancel

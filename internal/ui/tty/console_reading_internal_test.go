@@ -23,7 +23,7 @@ func TestWhatIsFineIsQuiet(t *testing.T) {
 	for name, board := range goldenBoards(t) {
 		t.Run(name, func(t *testing.T) {
 			m := board(t)
-			if m.scene() != sceneNone || m.nav.view == viewRun {
+			if s := m.scene(); s != sceneNone && s != sceneValue || m.nav.view == viewRun {
 				return
 			}
 			m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
@@ -34,6 +34,10 @@ func TestWhatIsFineIsQuiet(t *testing.T) {
 			for i, l := range m.tableRows(cols, rows, 90) {
 				if rows[i].level < levelOK {
 					continue
+				}
+				if b, ok := m.block(rows, 90); ok && rows[i].key == b.key {
+					// Open, it is on a ground of its own; its text is one role.
+					l = b.lines[0] + strings.Join(b.lines[len(b.lines)-1:], "")
 				}
 				for role, open := range map[string]string{"ok": p.OK("x"), "warn": p.Warn("x"), "fail": p.Fail("x"), "accent": p.Accent("x")} {
 					open, _, _ = strings.Cut(open, "x")
@@ -173,9 +177,12 @@ func TestTheSetupsButtonsAreUnderItsField(t *testing.T) {
 	m := goldenBoards(t)["setup-typed"](t)
 	m.Update(tea.WindowSizeMsg{Width: 170, Height: 27})
 	require.True(t, m.typing())
-	d := m.drawDetail(m.layout().detail)
-	require.NotEmpty(t, d.spans)
-	assert.Greater(t, d.spans[0][0], m.View().Cursor.Y)
+	assert.Empty(t, m.drawDetail(m.layout().detail).spans, "and none are beside it")
+	b, top, ok := m.blockAt(m.layout().list)
+	require.True(t, ok)
+	require.NotEmpty(t, b.spans)
+	assert.Equal(t, top, m.View().Cursor.Y)
+	assert.Greater(t, top+b.spans[0][0], m.View().Cursor.Y)
 }
 
 // The button that settles what a row needs a look for is coloured while it is not lit,

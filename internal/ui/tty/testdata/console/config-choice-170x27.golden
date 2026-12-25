@@ -1,0 +1,27 @@
+                           │                                                                               │
+                           │  Config   [All]  Set here   Parameters   Settings                   of 1.2.0  │ exit_country
+                           │                                                                               │ Where traffic leaves
+                           │  ✓  Files on disk         no drift  2 files and services                      │
+                           │                                                                               │ Now       de  default
+                           │     Release parameters                                                        │ Default   de
+                           │▌    exit_country          de                                         default  │ Takes     one of de, nl, se
+                           │▌                          where traffic leaves                                │ Restarts  nothing: a change waits for the next `morzer
+                           │▌                                                                              │ apply`
+                           │▌                         [  de, in use       ]  [› nl          enter]         │
+                           │▌                                                                              │ Nothing changes until you have seen the plan.
+                           │▌                         [  se               ]                                │
+                           │▌                                                                              │
+                           │     http_port             8080                                      set here  │
+                           │     motto                 —                                          not set  │
+                           │     routing_rules         # home ...  7 lines                       set here  │
+                           │     tracing               off                                        default  │
+                           │                                                                               │
+                           │     Installation                                                              │
+                           │     installation.profile  small                                     set here  │
+                           │                                                                               │
+                           │     Updates                                                                   │
+                           │     retention.releases    3                                          default  │
+                           │     update.channel        ghcr.io/acme/demo:stable                  set here  │
+                           │     update.check          on                                        set here  │
+                           │     6 more                                                                    │
+                           │  ↑↓ ← → button   enter press   esc cancel

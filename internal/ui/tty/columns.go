@@ -73,10 +73,12 @@ func (m *consoleModel) layout() layout {
 		dw := max(detailMinW, w*45/100)
 		l.list = rect{x, y, w - dw, area.h}
 		l.detail = rect{x + w - dw, y, dw, area.h}
-	case !m.placesFit() && focus == panePreview && (scene != sceneReview || !m.acting.plan):
+	case !m.placesFit() && focus == panePreview && !m.inRow() && (scene != sceneReview || !m.acting.plan):
 		// The whole detail, in the list's place.
 		l.detail = area
-	case !m.placesFit() && m.height < shortH && scene != sceneCommands:
+	case !m.placesFit() && (m.height < shortH || m.answering()) && scene != sceneCommands:
+		// A question of the setup's is asked in the list whole, with what it asks
+		// and what it makes under it.
 		l.list = area
 	default:
 		h := stripH
@@ -356,7 +358,7 @@ func (m *consoleModel) titleRight() string {
 func (m *consoleModel) listTop(r rect) []string {
 	var out []string
 	roomy := m.roomy()
-	own := m.scene() == sceneNone || m.scene().asks() && m.scene() != sceneReview
+	own := m.scene() == sceneNone || m.scene() == sceneValue || m.scene().asks() && m.scene() != sceneReview
 	if m.placesFit() {
 		if roomy {
 			out = append(out, "")
@@ -425,7 +427,7 @@ func (m *consoleModel) listBody(width, height int) []string {
 	p := m.palette
 	cols, empty, o := m.viewColumns()
 	id := m.listID()
-	rows := m.listRows(id)
+	rows := m.drawnRows(id)
 	say := func(s string) []string { return []string{"  " + p.Secondary(s)} }
 	switch {
 	case len(rows) > 0:
@@ -434,6 +436,17 @@ func (m *consoleModel) listBody(width, height int) []string {
 		case m.nav.view == viewOverview && m.selected == "":
 			body = append(body, m.lately(width, height-len(body))...)
 		case m.nav.view == viewSetup:
+			if m.layout().detail.w == 0 {
+				// No detail says what it asks: here, where there is room for the
+				// command and its checks too.
+				_, _, about := m.setupDetail(width - 4)
+				if about = wrapped(about, width-4); len(body)+1+len(about)+3 <= height {
+					body = append(body, "")
+					for _, l := range about {
+						body = append(body, "  "+l)
+					}
+				}
+			}
 			for _, l := range m.setupUnder(width-4, height-len(body)) {
 				body = append(body, "  "+l)
 			}
@@ -478,12 +491,11 @@ func (m *consoleModel) detailText(width int) []string {
 	return text
 }
 
-// asked says the detail is read from its first line: a question, or the setup's,
-// whose buttons stand under what it asks (spec 0087 row 7), what a command does, or
-// the symbols.
+// asked says the detail is read from its first line: a question, whose buttons stand
+// under what it asks (spec 0087 row 7), what a command does, or the symbols.
 func (m *consoleModel) asked() bool {
 	s := m.scene()
-	return s.asks() || s == sceneCommands || s == sceneKeys || s == sceneNone && m.nav.view == viewSetup
+	return s.asks() || s == sceneCommands || s == sceneKeys
 }
 
 // detailParts are the detail's title, what is at its right, the one line of its
@@ -529,7 +541,10 @@ func (m *consoleModel) drawDetail(r rect) drawnDetail {
 	if m.roomy() || under {
 		lines = append(lines, "")
 	}
-	bs := m.lit(m.needed(m.buttons()), m.litButton())
+	bs := []button(nil)
+	if !m.inRow() {
+		bs = m.lit(m.needed(m.buttons()), m.litButton())
+	}
 	grid, spans := m.buttonGrid(bs, inner, true)
 	room := max(0, r.h-len(lines)-1)
 	if m.roomy() && !strip {
@@ -749,6 +764,8 @@ func (m *consoleModel) litButton() int {
 		return m.buttonAt()
 	case sceneQuit:
 		return m.buttonAt()
+	case sceneValue:
+		return m.buttonAt()
 	default:
 		return -1
 	}
@@ -779,6 +796,14 @@ func (m *consoleModel) buttonRow(step int) bool {
 // buttonsAcross is how many of the detail's buttons stand in a row, 0 where it is
 // not drawn or has none.
 func (m *consoleModel) buttonsAcross() int {
+	if m.inRow() {
+		b, _ := m.block(m.listRows(m.listID()), m.layout().list.w)
+		n := 0
+		for n < len(b.spans) && b.spans[n][0] == b.spans[0][0] {
+			n++
+		}
+		return n
+	}
 	if lay := m.layout(); lay.detail.w > 0 {
 		return m.drawDetail(lay.detail).across
 	}

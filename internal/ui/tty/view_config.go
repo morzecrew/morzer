@@ -26,6 +26,9 @@ type ConsoleConfig struct {
 	Parameters    ops.ConfigReport
 	ParametersErr error
 	Settings      ops.SettingsReport
+	// Command is `config` as an operator types it here, sudo and the
+	// installation in it, for the values the console only copies a command for.
+	Command string
 }
 
 // The rows that are not a parameter's or a setting's, whose key is its name: a name has
@@ -72,6 +75,8 @@ type configValue struct {
 	services []string
 	set      bool
 	setting  bool
+	// trust says it decides whom this machine trusts: it is set in a shell.
+	trust bool
 	// group is what its row stands under.
 	group string
 }
@@ -107,7 +112,7 @@ func (m *consoleModel) configValues() []configValue {
 			return slices.ContainsFunc(g.of, func(p string) bool { return strings.HasPrefix(s.Name, p) })
 		})
 		v := configValue{key: s.Name, name: s.Name, value: s.Value, description: s.Description,
-			typ: s.Type, values: s.Values, set: s.Set, setting: true, group: configGroups[at].name}
+			typ: s.Type, values: s.Values, set: s.Set, setting: true, trust: s.Trust, group: configGroups[at].name}
 		if s.Default != "" {
 			v.def = &s.Default
 		}
@@ -374,10 +379,69 @@ func (m *consoleModel) valueLines(v configValue, width int) []string {
 	case v.group == groupParameters:
 		lines = append(lines, m.fact("Restarts", p.Secondary("nothing: a change waits for the next `morzer apply`")))
 	}
+	switch {
+	case v.trust:
+		lines = append(lines, "", p.Text("It decides whom this machine trusts, so you set it in a shell:"), "", p.Secondary("$ "+clean(m.trustLine(v))))
+	case v.typ == domain.ParamText && !v.waits():
+		lines = append(lines, "", p.Text("It can have many lines: `morzer config edit "+clean(v.name)+"` changes it."))
+	case m.scene() == sceneValue:
+		lines = append(lines, "", p.Secondary("Nothing changes until you have seen the plan."))
+	}
 	if many {
 		lines = append(append(lines, ""), m.numbered(v.value, width)...)
 	}
 	return lines
+}
+
+// chosenValue is the value of Config's under the cursor.
+func (m *consoleModel) chosenValue() (configValue, bool) {
+	if m.nav.view != viewConfig {
+		return configValue{}, false
+	}
+	r, _ := m.currentRow(int(viewConfig))
+	for _, v := range m.configValues() {
+		if v.key == r.key {
+			return v, true
+		}
+	}
+	return configValue{}, false
+}
+
+// valueNamed is the parameter or the setting called name.
+func (m *consoleModel) valueNamed(name string) (configValue, bool) {
+	values := m.configValues()
+	i := slices.IndexFunc(values, func(v configValue) bool { return v.key == name })
+	if i < 0 {
+		return configValue{}, false
+	}
+	return values[i], true
+}
+
+// trustLine is the command that sets a value the console does not (row 25).
+func (m *consoleModel) trustLine(v configValue) string {
+	c, _ := m.peek(panelKey{m.selected, panelConfig}).value.(ConsoleConfig)
+	to := "<keys>"
+	if v.typ == domain.ParamBool {
+		to = map[string]string{"true": "false", "false": "true"}[v.value]
+	}
+	return c.Command + " set " + v.name + "=" + to
+}
+
+// resetButton returns a value set here to what it is where it is not set.
+func (m *consoleModel) resetButton(v configValue) []button {
+	if !v.set || v.trust || v.stale() || m.act.Review == nil || m.act.Run == nil {
+		return nil
+	}
+	label := "Unset"
+	if v.def != nil {
+		label = "Reset to default"
+		if to := stripped(m.shortValue(*v.def, v.typ)); *v.def != "" && domain.LineCount(*v.def) == 1 && ui.Width(to) <= 16 {
+			label = "Reset to " + to
+		}
+	}
+	return []button{{label: label, key: "x", press: func() tea.Cmd {
+		return m.reviewChange(ConfigChange{Name: v.name, Old: v.value, Unset: true, Type: v.typ, Services: v.services})
+	}}}
 }
 
 // numbered is a value of many lines whole, each with its number, on a ground of
@@ -456,12 +520,29 @@ func (m *consoleModel) configButtons(r row) []button {
 	case strings.HasPrefix(r.key, prefixDrifted):
 		return append([]button{again}, m.copyButton("Copy name", r.label)...)
 	}
-	for _, v := range m.configValues() {
-		if v.key == r.key && v.value != "" {
-			return []button{{label: "Copy value", key: "y", press: func() tea.Cmd { return m.copyAs("copied the value of "+v.name, v.value) }}}
-		}
+	v, ok := m.chosenValue()
+	if !ok {
+		return nil
 	}
-	return m.copyButton("Copy name", r.label)
+	var out []button
+	if m.canChange(v) {
+		out = append(out, button{label: "Change", key: "e", press: func() tea.Cmd { return m.openValue(v) }})
+	}
+	out = append(out, m.resetButton(v)...)
+	value := button{label: "Copy value", key: "y", press: func() tea.Cmd { return m.copyAs("copied the value of "+v.name, v.value) }}
+	switch {
+	case v.trust:
+		out = append(out, m.copyButton("Copy command", m.trustLine(v))...)
+		value.key = ""
+		if v.value != "" {
+			out = append(out, value)
+		}
+	case v.value != "":
+		out = append(out, value)
+	default:
+		out = append(out, m.copyButton("Copy name", v.name)...)
+	}
+	return out
 }
 
 // openConfig shows Config with its cursor on key.

@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Review                                            0.26.0
+
+  Change http_port
+  8080 → 8443
+  records it
+
+  Restarts  web
+  Undo      set it back to 8080
+  Now       worker is exited (0)
+
+  Prepare
+  Switch            services down
+
+  2 steps run. 1 more has nothing to do.
+
+  Nothing has run yet. The command checks all of this again when it starts.
+
+  $ morzer --product=demo config set -- http_port=8443
+
+  [› Change now    enter]  [  Cancel          esc]  [  Show dry run      s]
+
+  [  Copy command      c]  [  Show plan         p]
+
+  ↑↓ ← → button   enter press   esc cancel

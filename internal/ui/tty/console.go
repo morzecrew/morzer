@@ -710,7 +710,7 @@ func (m *consoleModel) selectProduct(product string) tea.Cmd {
 	m.selCtx, m.selStop = context.WithCancel(m.ctx)
 	m.selected = product
 	m.gen++
-	m.nav.preview = 0
+	m.nav.preview, m.nav.edit = 0, nil
 	m.outcome = ""
 	return m.readVisible(false)
 }
@@ -763,14 +763,14 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.typing() {
-			return m, m.setupType(msg)
+			return m, m.typeIn(msg)
 		}
 		return m, nil
 
 	case tea.KeyPressMsg:
 		defer m.heard()
 		if m.typing() {
-			return m, m.setupType(msg)
+			return m, m.typeIn(msg)
 		}
 		return m, m.key(msg.String())
 
@@ -918,7 +918,7 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 	default:
 		// The field's own: what ctrl+v read from the clipboard.
 		if m.typing() {
-			return m, m.setupType(msg)
+			return m, m.typeIn(msg)
 		}
 	}
 	return m, nil
@@ -964,7 +964,7 @@ func (m *consoleModel) name(read *observation, product, id string) tea.Cmd {
 	// What a check found was the other installation's (spec 0085 §5.7).
 	delete(m.checks, product)
 	if product == m.selected {
-		m.nav.preview = 0
+		m.nav.preview, m.nav.edit = 0, nil
 	}
 	var cmds []tea.Cmd
 	for _, kind := range asked {

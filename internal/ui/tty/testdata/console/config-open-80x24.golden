@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Config                                          of 1.2.0
+
+  [All]  Set here   Parameters   Settings
+
+  ✓  Files on disk         no drift  2 files and services
+     Release parameters
+     exit_country          de                                          default
+▌    http_port            [80801                                 ]    now 8080
+▌                          a port, 1 to 65535
+▌
+▌                         [› Review  enter]  [  Cancel    esc]
+▌
+     motto                 —                                           not set
+     routing_rules         # home ...  7 lines                        set here
+     tracing               off                                         default
+     10 more
+────────────────────────────────────────────────────────────────────────────────
+  http_port
+  The port the web server answers on
+  Now       8080  set here
+  Default   80
+  Takes     a port, 1 to 65535
+  2 more lines
+  enter review it   tab button   esc cancel

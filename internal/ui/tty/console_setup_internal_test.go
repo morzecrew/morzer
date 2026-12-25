@@ -134,6 +134,7 @@ func TestAMachineWithNoInstallationOpensSetup(t *testing.T) {
 	assert.Equal(t, []string{"How", "Release", "Name", "Profile", "Runs with", "Domains", "Recovery key", "Public key"}, asked)
 	assert.Contains(t, screen, "8 of 8 left")
 	assertFits(t, m)
+	send(m, tea.WindowSizeMsg{Width: 140, Height: 60}) // room for the checks under the open question
 
 	send(m, enter)
 	typed(m, "./bundle")
@@ -344,9 +345,9 @@ func TestNextGoesToWhatIsNotAnsweredYet(t *testing.T) {
 	f := &fakeAct{review: ConsoleReview{Passed: true}}
 	m := setupConsole(t, f, &fakeSetup{}, nil)
 	send(m, enter)
-	assert.Equal(t, []string{"Next", "Back"}, buttonsOf(m))
+	assert.Equal(t, []string{"Next", "Back  shift+tab"}, buttonsOf(m))
 	send(m, enter)
-	assert.Contains(t, previewText(m), "a release is needed")
+	assert.Contains(t, columnText(m, paneTable), "a release is needed")
 	assert.Equal(t, "release", m.question().key)
 	typed(m, "r")
 	assert.NotContains(t, previewText(m), "is needed", "until it is typed")
@@ -390,7 +391,7 @@ func TestNextGoesToWhatIsNotAnsweredYet(t *testing.T) {
 	press(m, "esc")
 	hitRow(t, m, "Name")
 	send(m, enter)
-	assert.Equal(t, []string{"Review", "Back"}, buttonsOf(m), "the rest is answered")
+	assert.Equal(t, []string{"Review", "Back  shift+tab"}, buttonsOf(m), "the rest is answered")
 	assert.Contains(t, stripped(m.hints()), "enter review it")
 	send(m, enter)
 	assert.Len(t, f.reviewed, 2)
@@ -406,9 +407,9 @@ func TestWhatWasPassedOverIsAskedAtTheEnd(t *testing.T) {
 	assert.Equal(t, "release", m.question().key)
 	assert.Nil(t, m.acting, "not the review yet")
 	send(m, enter)
-	require.Contains(t, previewText(m), "a release is needed")
+	require.Contains(t, columnText(m, paneTable), "✗ a release is needed")
 	send(m, back)
-	assert.NotContains(t, previewText(m), "a release is needed", "which is said of the release alone")
+	assert.NotContains(t, columnText(m, paneTable), "a release is needed", "which is said of the release alone")
 }
 
 // hitRow puts the list's cursor on the row labelled what.
@@ -444,8 +445,8 @@ func TestAnAnswerTheCommandCannotTakeSaysWhy(t *testing.T) {
 	typed(m, "De mo")
 	send(m, enter)
 	assert.Equal(t, "product", m.question().key)
-	assert.Contains(t, previewText(m), "✗ a name is lower case, with no space")
-	assert.Contains(t, columnText(m, paneTable), "a name is lower case, with no space", "in the command's place too")
+	assert.Contains(t, columnText(m, paneTable), "✗ a name is lower case, with no space", "under its field")
+	assert.Equal(t, 2, strings.Count(columnText(m, paneTable), "a name is lower case, with no space"), "in the command's place too")
 }
 
 // The field takes a line's own keys, and what is around the cursor shows where all of
@@ -613,6 +614,7 @@ func TestSetupFromThePaletteKeepsItsAnswersAndNamesARuntime(t *testing.T) {
 // shown as the new answers' own.
 func TestSetupSaysItsChecksAreReadAgain(t *testing.T) {
 	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
+	send(m, tea.WindowSizeMsg{Width: 140, Height: 60})
 	s := m.settingUp
 	s.checkedFor = "read"
 	s.checks = []events.CheckResult{{ID: "tools.docker", Status: events.CheckOK}}
@@ -696,6 +698,21 @@ func TestSetupDropsAProfileTheReleaseNoLongerHas(t *testing.T) {
 	assert.Equal(t, "typed", st.fields.profile, "one of a release whose profiles are not known is kept")
 }
 
+// A question opened again says the answer it has.
+func TestAnAnsweredChoiceOpensWithItsAnswer(t *testing.T) {
+	m := setupConsole(t, &fakeAct{}, &fakeSetup{}, nil)
+	assert.NotRegexp(t, `How +A new installation`, columnText(m, paneTable), "not answered yet")
+	send(m, right)
+	send(m, enter)
+	require.Equal(t, "export", m.question().key)
+	m.toQuestion("kind")
+	assert.Regexp(t, `How +Rebuild from an export`, columnText(m, paneTable))
+	assert.Equal(t, "Rebuild from an export enter", litOff(m)[0].text)
+	assert.Contains(t, columnText(m, paneTable), "from the file `installation export` wrote", "what the choice lit is")
+	send(m, right)
+	assert.Contains(t, columnText(m, paneTable), "from a backup that carries it")
+}
+
 // While the release is read its profile is neither typed nor chosen: nothing typed on
 // ahead is lost, or taken for the console's own keys. Read, it is asked.
 func TestTheProfileWaitsForTheRelease(t *testing.T) {
@@ -707,7 +724,7 @@ func TestTheProfileWaitsForTheRelease(t *testing.T) {
 	typed(m, "./bundle")
 	_, read := m.Update(enter)
 	assert.Equal(t, "profile", m.question().key)
-	assert.Contains(t, previewText(m), "Reading the release")
+	assert.Contains(t, columnText(m, paneTable), "reading the release")
 	assert.Empty(t, buttonsOf(m))
 	assert.Empty(t, litOff(m), "nothing for Enter to act on:\n%s", shown(m))
 	assert.NotContains(t, stripped(m.hints()), "enter")
@@ -732,7 +749,7 @@ func TestTheProfileWaitsForTheRelease(t *testing.T) {
 	typed(m, "/")
 	_, read = m.Update(enter)
 	m.toQuestion("profile")
-	require.Contains(t, previewText(m), "Reading the release")
+	require.Contains(t, columnText(m, paneTable), "reading the release")
 	land(m, read)
 	assert.Equal(t, "embedded enter", litOff(m)[0].text, "on the answer it had")
 
@@ -875,18 +892,18 @@ func TestTheSetupOnASmallTerminal(t *testing.T) {
 	m.toQuestion("product")
 	m.nav.focus = paneTable
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	assert.Contains(t, shown(m), "Name   The installation's name on this machine.", "the strip says what is asked")
+	assert.Contains(t, shown(m), "Each command names it with --product.", "the strip says what is asked")
 
 	m.toQuestion("product")
-	at := m.nav.preview
 	m.Update(tea.WindowSizeMsg{Width: 60, Height: 16})
-	send(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	assert.Equal(t, at+1, m.nav.preview, "down scrolls the question")
-	send(m, tea.KeyPressMsg{Code: tea.KeyUp})
+	list := columnText(m, paneTable)
+	assert.Contains(t, list, "its name on this machine", "no detail is drawn: its row says what it takes")
+	assert.Contains(t, list, "› Next")
+	assertFits(t, m)
 	m.nav.focus = paneTable
 
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 24})
-	list := columnText(m, paneTable)
+	list = columnText(m, paneTable)
 	assert.Contains(t, list, "$ morzer init --product=", "a row for the command")
 	assert.Contains(t, list, "init's checks: 1 failed, 21 passed", "and one for its checks")
 	m.settingUp.checking = true

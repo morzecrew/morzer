@@ -14,8 +14,8 @@ import (
 )
 
 // The setup (spec 0086 row 24): its questions and the answers so far are the list,
-// with the command they build and init's read-only checks under them, and the
-// question at hand is the detail. The answers are kept in memory and never written.
+// with the command they build and init's read-only checks under them. The question at
+// hand is open in its row (spec 0087 row 22), and the detail is what it asks. The answers are kept in memory and never written.
 // The command is reviewed with its own --dry-run and handed the terminal (spec 0085
 // row 42): the console itself writes nothing.
 
@@ -168,12 +168,13 @@ type setupChecksMsg struct {
 // question is one of the setup's, a row of its list. One with options is answered by
 // choosing one, on its button; any other is typed. needs names what must be typed. One
 // that waits is neither yet: which it is stands in the release still read.
+// hint is said in its row, and about beside it.
 type question struct {
-	key, name, about string
-	value            *string
-	needs            string
-	options          []option
-	waits            bool
+	key, name, hint, about string
+	value                  *string
+	needs                  string
+	options                []option
+	waits                  bool
 }
 
 // typed says a question is answered in a field.
@@ -196,53 +197,62 @@ func (m *consoleModel) questions() []question {
 	kind := f.answers().Kind
 	switch kind {
 	case SetupNew, SetupJoin:
-		profile := question{key: "profile", name: "Profile", value: &f.profile,
-			about: "Empty for none. The release is not a bundle on this machine, so its profiles are not listed."}
+		profile := question{key: "profile", name: "Profile", value: &f.profile, hint: "empty for none",
+			about: "The deployment profile it is started with. The release is not a bundle on this machine, so its profiles are not listed."}
 		switch {
 		case s.reading:
-			profile.about, profile.waits = "Reading the release"+m.g().more, true
+			profile.hint, profile.waits = "reading the release"+m.g().more, true
+			profile.about = "The deployment profile it is started with, of those the release has."
 		case len(s.release.Profiles) > 0:
-			profile.about, profile.options = "The deployment profile, of those the release has.", []option{{"", "None", ""}}
+			profile.hint, profile.options = "", []option{{"", "None", ""}}
+			profile.about = "The deployment profile it is started with, of those the release has."
 			for _, p := range s.release.Profiles {
 				profile.options = append(profile.options, option{value: p, label: p})
 			}
 		}
 		out = append(out,
-			question{key: "release", name: "Release", value: &f.release, needs: "a release", about: "A bundle's path, or a registry reference."},
-			question{key: "product", name: "Name", value: &f.product, needs: "a name", about: "The installation's name on this machine."},
+			question{key: "release", name: "Release", value: &f.release, needs: "a release", hint: "a bundle's path, or a registry reference",
+				about: "What is installed. A bundle on this machine is read for the profiles and the runtimes it has. A reference is fetched by init."},
+			question{key: "product", name: "Name", value: &f.product, needs: "a name", hint: "its name on this machine",
+				about: "Each command names it with --product. Its files stand under it."},
 			profile,
 			question{key: "runtime", name: "Runs with", value: &f.runtime, options: m.runtimeOptions(),
 				about: "Where the services run. Found: this machine has every tool it needs."},
-			question{key: "domains", name: "Domains", value: &f.domains, about: "Comma-separated; empty for none."},
+			question{key: "domains", name: "Domains", value: &f.domains, hint: "comma-separated, empty for none",
+				about: "The names it is served under, the main one first. `installation.domains` in Config changes them later."},
 			question{key: "recovery", name: "Recovery key", value: &f.recovery,
-				options: []option{{value: "key", label: "I have its public key"}, {value: "none", label: "Go without one"}},
+				options: []option{{value: "key", label: "I have its public key", says: "it recovers the secrets if this machine is lost"},
+					{value: "none", label: "Go without one", says: "losing this machine then loses its secrets"}},
 				about: "A public age key whose private half you keep off this machine, to recover the secrets with. " +
 					"To make one, in another terminal, ideally on another machine: " +
 					"morzer secret recipients generate-recovery-key <path>. With none, losing this machine loses its secrets."},
 		)
 		if f.recovery == "key" {
-			out = append(out, question{key: "recipient", name: "Public key", value: &f.recipient, needs: "the public key",
-				about: "The recovery key's public half, which starts age1."})
+			out = append(out, question{key: "recipient", name: "Public key", value: &f.recipient, needs: "the public key", hint: "it starts with age1",
+				about: "The recovery key's public half. The console asks for no private one."})
 		}
 		if kind == SetupJoin {
 			out = append(out,
-				question{key: "sync-target", name: "Fleet repository", value: &f.syncTarget, needs: "the repository",
+				question{key: "sync-target", name: "Fleet repository", value: &f.syncTarget, needs: "the repository", hint: "where the fleet publishes",
 					about: "The repository the fleet's rows are published to. The authority's signing keys are not set here: type " +
 						"morzer config set sync.authority=<its public keys> once the installation exists."},
-				question{key: "sync-recipient", name: "Sync recipient", value: &f.syncRecipient, about: "Empty for none."})
+				question{key: "sync-recipient", name: "Sync recipient", value: &f.syncRecipient, hint: "empty for none",
+					about: "The authority's age recipient, which what this machine publishes of itself is encrypted to."})
 		}
 	case SetupExport:
 		out = append(out,
-			question{key: "export", name: "Export", value: &f.export, needs: "the export", about: "The file `installation export` wrote."},
-			question{key: "identity", name: "Recovery identity", value: &f.identity, needs: "the identity's file",
+			question{key: "export", name: "Export", value: &f.export, needs: "the export", hint: "its path", about: "The file `installation export` wrote."},
+			question{key: "identity", name: "Recovery identity", value: &f.identity, needs: "the identity's file", hint: "its path",
 				about: "The private age identity's file, which decrypts it. Its path: the console does not read it."})
 	case SetupBackup:
 		out = append(out,
-			question{key: "identity", name: "Recovery identity", value: &f.identity, needs: "the identity's file",
+			question{key: "identity", name: "Recovery identity", value: &f.identity, needs: "the identity's file", hint: "its path",
 				about: "The private age identity's file, which decrypts the backup. Its path: the console does not read it."},
-			question{key: "backup", name: "Backup", value: &f.backup, about: "Its id; empty for the newest that carries the installation."},
-			question{key: "target", name: "Target", value: &f.target, about: "Where the backup is, if not on this machine."},
-			question{key: "credentials", name: "Credentials file", value: &f.credentials,
+			question{key: "backup", name: "Backup", value: &f.backup, hint: "its id, empty for the newest",
+				about: "The backup it is rebuilt from: the newest that carries the installation, where none is named."},
+			question{key: "target", name: "Target", value: &f.target, hint: "empty where it is on this machine",
+				about: "Where the backup is, if not on this machine."},
+			question{key: "credentials", name: "Credentials file", value: &f.credentials, hint: "its path, empty for none",
 				about: "For the target, where the store that held them is gone."})
 	}
 	return out
@@ -354,11 +364,51 @@ func (m *consoleModel) answerAt() int {
 	return max(0, slices.IndexFunc(q.options, func(o option) bool { return o.value == *q.value }))
 }
 
-// typing says the keys are the question's at hand: typed into it, or, while it waits
-// for a read, into nothing, so what is typed on ahead is not taken for the console's.
-func (m *consoleModel) typing() bool {
+// answering says the setup's question at hand is open in its row.
+func (m *consoleModel) answering() bool {
 	return m.nav.view == viewSetup && m.nav.focus == panePreview && m.scene() == sceneNone && m.held() == nil &&
-		m.nav.input == inputNone && m.fits() && len(m.question().options) == 0
+		m.nav.input == inputNone
+}
+
+// typing says the keys are typed into the open row: a question's, which while it waits
+// for a read takes them for nothing, so what is typed on ahead is not taken for the
+// console's; or a value's.
+func (m *consoleModel) typing() bool {
+	if !m.fits() {
+		return false
+	}
+	if v, ok := m.edited(); ok && m.scene() == sceneValue {
+		return m.held() == nil && len(v.choices()) == 0
+	}
+	return m.answering() && len(m.question().options) == 0
+}
+
+// typeIn is a key or a paste while something is typed in its row.
+func (m *consoleModel) typeIn(msg tea.Msg) tea.Cmd {
+	if m.scene() == sceneValue {
+		return m.valueType(msg)
+	}
+	return m.setupType(msg)
+}
+
+// openQuestionRow is the question at hand, as its row draws it.
+func (m *consoleModel) openQuestionRow() (openRow, bool) {
+	s, q := m.settingUp, m.question()
+	o := openRow{key: q.key, name: q.name, typed: q.typed(), says: q.hint, buttons: m.setupButtons(), lit: m.litButton()}
+	if o.typed {
+		in := m.inputOf(q)
+		o.field, o.at = in.Value(), in.Position()
+	} else if s.done[q.key] {
+		o.value = clean(q.answer())
+	}
+	if at := o.lit; at >= 0 && at < len(q.options) && q.options[at].says != "" {
+		// What the choice lit is, which a short terminal has no detail to say.
+		o.says = q.options[at].says
+	}
+	if s.why != "" && s.whyFor == q.key {
+		o.says, o.wrong = s.why, true
+	}
+	return o, true
 }
 
 // inputOf is the field of a typed question, its cursor where it was left.
@@ -379,12 +429,10 @@ func (m *consoleModel) setupType(msg tea.Msg) tea.Cmd {
 	s, q := m.settingUp, m.question()
 	if k, ok := msg.(tea.KeyPressMsg); ok {
 		switch k := k.String(); k {
-		case "enter", "esc", "up", "down", "pgup", "pgdown", "ctrl+c", "ctrl+p":
+		case "enter", "esc", "up", "down", "pgup", "pgdown", "ctrl+c", "ctrl+p", "shift+tab":
 			return m.key(k)
 		case "tab":
 			return m.enter()
-		case "shift+tab":
-			return m.questionBefore()
 		}
 	}
 	if q.waits {
@@ -624,28 +672,17 @@ func (m *consoleModel) setupLeft() string {
 	return countOf(left, len(qs)) + " left"
 }
 
-// setupDetail is the question at hand: its field first, so a short detail draws it,
-// then what it asks, or what each of its options is.
+// setupDetail is what the question at hand asks, and what each of its options is.
 func (m *consoleModel) setupDetail(width int) (title, right string, lines []string) {
-	p, s, q := m.palette, m.settingUp, m.question()
-	list := m.layout().list.w > 0
-	if q.typed() && (m.placesFit() || !list) {
-		if m.roomy() {
-			lines = append(lines, "")
-		}
-		in, at := m.inputOf(q), -1
-		if m.nav.focus == panePreview {
-			at = in.Position()
-		}
-		lines = append(lines, m.fieldLine(in.Value(), at, width))
+	p, q := m.palette, m.question()
+	about, more, _ := strings.Cut(q.about, ". ")
+	if more != "" {
+		about += "."
 	}
-	if s.why != "" && s.whyFor == q.key {
-		lines = append(lines, p.Fail(p.Symbols.Fail+" "+clean(s.why)))
+	lines = append(lines, p.Secondary(about))
+	if more != "" {
+		lines = append(lines, "", p.Text(more))
 	}
-	if len(lines) > 0 {
-		lines = append(lines, "")
-	}
-	lines = append(lines, p.Text(q.about))
 	label, says := 0, 0
 	for _, o := range q.options {
 		label, says = max(label, ui.Width(clean(o.label))), max(says, ui.Width(clean(o.says)))
@@ -666,10 +703,6 @@ func (m *consoleModel) setupDetail(width int) (title, right string, lines []stri
 				lines = append(lines, "  "+p.Secondary(l))
 			}
 		}
-	}
-	if !list {
-		// A narrow terminal's question has no list above it to draw them.
-		lines = append(lines, m.setupUnder(width, 1<<10)...)
 	}
 	return q.name, "", lines
 }
@@ -695,7 +728,11 @@ func (m *consoleModel) setupButtons() []button {
 		out = append(out, button{label: next, press: func() tea.Cmd { return m.answered(q) }})
 	}
 	if q.key != m.questions()[0].key {
-		out = append(out, button{label: "Back", press: m.questionBefore})
+		back := button{label: "Back", press: m.questionBefore}
+		if q.typed() {
+			back.key = "shift+tab"
+		}
+		out = append(out, back)
 	}
 	return out
 }

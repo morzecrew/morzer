@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -66,6 +67,24 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 		"config-text": func(t *testing.T) *consoleModel {
 			m := goldenConfig(t)
 			m.goRow(int(viewConfig), "routing_rules")
+			return m
+		},
+		"config-open": func(t *testing.T) *consoleModel {
+			m := goldenChange(t, "http_port")
+			typed(m, "1")
+			return m
+		},
+		"config-choice": func(t *testing.T) *consoleModel { return goldenChange(t, "exit_country") },
+		"config-refused": func(t *testing.T) *consoleModel {
+			m := goldenChange(t, "http_port")
+			typed(m, "00")
+			land(m, m.key("enter"))
+			return m
+		},
+		"change-review": func(t *testing.T) *consoleModel {
+			m := goldenChange(t, "http_port")
+			m.nav.edit.input.SetValue("8443")
+			land(m, m.key("enter"))
 			return m
 		},
 		"config-drifted": func(t *testing.T) *consoleModel {
@@ -261,6 +280,42 @@ func goldenConfig(t *testing.T) *consoleModel {
 	}, nil)
 	answer(m, panelDrift, ops.ConfigDiffReport{Release: "1.2.0", Targets: 2, Redacted: true, ServicesCompared: true}, nil)
 	return m
+}
+
+// goldenChange is goldenConfig with a value open, whose dry run takes 8443 alone.
+func goldenChange(t *testing.T, key string) *consoleModel {
+	t.Helper()
+	m := goldenConfig(t)
+	m.act = changing(t)
+	m.goRow(int(viewConfig), key)
+	m.key("enter")
+	require.Equal(t, sceneValue, m.scene())
+	return m
+}
+
+// changing is a CLI whose config set takes 8443 for a port, and any other value.
+func changing(t *testing.T) ConsoleAct {
+	t.Helper()
+	act := (&fakeAct{}).act(t)
+	act.Review = func(_ context.Context, _ string, a ConsoleAction) (ConsoleReview, error) {
+		c := *a.Change
+		a.Args, a.Does = []string{"config", "set", "--", c.Name + "=" + c.Value}, "records it"
+		if c.Unset {
+			a.Args = []string{"config", "unset", "--", c.Name}
+		}
+		a.Line = "morzer --product=demo " + strings.Join(a.Args, " ")
+		if c.Type == domain.ParamPort && !c.Unset && c.Value != "8443" {
+			return ConsoleReview{Action: a, Plan: "error: parameter \"http_port\"\nhint:  http_port takes a port value; default 80\n"}, nil
+		}
+		r := ConsoleReview{Action: a, Passed: true, Plan: "would record it"}
+		if len(c.Services) > 0 {
+			r.Steps = []ReviewStep{{ID: "record-parameters", Description: "record parameters", WillRun: true},
+				{ID: "render-configuration", Description: "render the configuration"},
+				{ID: "recreate-services", Description: "re-create web", WillRun: true}}
+		}
+		return r, nil
+	}
+	return act
 }
 
 // goldenCommands is goldenDemo's commands, several targets to most, after keys.
