@@ -436,7 +436,7 @@ func (c *consoleScopes) configAction(ctx context.Context, product string, scope 
 		case e.Trust:
 			return refuse("decides whom this machine trusts, so it is set in a shell")
 		}
-		change.Old, change.Type, change.Services = e.Value, e.Type, nil
+		change.Old, change.WasSet, change.Type, change.Services = e.Value, e.Set, e.Type, nil
 		if change.Name == "installation.domains" || change.Name == "installation.profile" {
 			// The two settings a service is made of.
 			if does = "records it and re-creates every running service"; change.Name == "installation.profile" {
@@ -458,7 +458,7 @@ func (c *consoleScopes) configAction(ctx context.Context, product string, scope 
 		case e.Type == domain.ParamText && !change.Unset, strings.Contains(change.Value, "\n"):
 			return refuse("can have many lines, so it is changed in an editor")
 		}
-		change.Old, change.Type, change.Services = e.Value, e.Type, e.Services
+		change.Old, change.WasSet, change.Type, change.Services = e.Value, e.Source == "installation", e.Type, e.Services
 		if does = "records it; it takes effect on the next apply"; len(e.Services) > 0 {
 			does = "records it and re-creates " + strings.Join(e.Services, ", ")
 		}
@@ -581,7 +581,15 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 		if len(old) > 1 {
 			label = fmt.Sprintf("remove %d old releases", len(old))
 		}
-		add(label, "release", "prune")
+		// As many as are kept now, whatever the policy is by the time it runs: what is
+		// removed is what was reviewed. Where any is old, as many are kept as may be.
+		keep := 0
+		for _, r := range kept {
+			if !r.Exempt() {
+				keep++
+			}
+		}
+		add(label, "release", "prune", fmt.Sprintf("--keep=%d", keep))
 		out[len(out)-1].Removes, out[len(out)-1].Keeps = old, kept
 		out[len(out)-1].Does = "removes the releases past what retention.releases keeps, and the images only they use"
 	}
@@ -714,7 +722,9 @@ func voided(review tty.ConsoleReview, status ops.Status, offered tty.ConsoleActi
 		// What the review said it changes from, and how to undo it.
 		return fmt.Errorf("not run: %s changed since the review", now.Name)
 	}
-	if !slices.Equal(review.Action.Removes, offered.Removes) {
+	if !slices.Equal(review.Action.Removes, offered.Removes) ||
+		review.Prune != nil && !slices.Equal(review.Prune.Removed, offered.Removes) {
+		// Since it was offered for its review, or since its dry run.
 		return errors.New("not run: which releases are old changed since the review")
 	}
 	if offered.Line != review.Action.Line {

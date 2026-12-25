@@ -109,6 +109,8 @@ type ConsoleAction struct {
 type ConfigChange struct {
 	Name, Value, Old string
 	Unset            bool
+	// WasSet says Old was set here, which an empty one does not say itself.
+	WasSet bool
 	// File is where an editor left the value, for one of many lines (row 27): the
 	// command reads it there, and Value is what it held for the review.
 	File string

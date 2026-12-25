@@ -229,8 +229,9 @@ type consoleScopes struct {
 
 	// edited are the files an editor was given, each with its directory, until its
 	// review is cancelled or its run has ended (spec 0087 row 27).
-	editedMu sync.Mutex
-	edited   map[string]string
+	editedMu   sync.Mutex
+	edited     map[string]string
+	editedGone bool
 }
 
 // checkManager asks whether a newer manager is published, as `version

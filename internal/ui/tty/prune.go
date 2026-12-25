@@ -35,7 +35,7 @@ func (m *consoleModel) pruneButton() []button {
 		return nil
 	}
 	what := pluralise(len(old), "old release", "old releases")
-	return m.commandButton(m.selected, "Remove "+what, "x", "remove "+what, argsAre("release", "prune"))
+	return m.commandButton(m.selected, "Remove "+what, "x", "remove "+what, isPrune)
 }
 
 // inWords is names as a sentence has them: 'a, b and c'.

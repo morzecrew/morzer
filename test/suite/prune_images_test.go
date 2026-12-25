@@ -141,6 +141,17 @@ func TestWhatIsMarkedOldIsWhatAPruneRemoves(t *testing.T) {
 	require.NoError(t, os.WriteFile(manifest, []byte(declares), 0o644))
 	assert.Equal(t, []string{"1.5.0", "1.4.0", "1.3.0"}, marked(), "the release's own")
 	assert.Equal(t, planned(), marked())
+	// It declares it whether or not every file it lists is there: a prune keeps by it
+	// too, as what it marks says.
+	whole := filepath.Join(current.Root, "compose", "compose.yaml")
+	compose, err := os.ReadFile(whole)
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(whole))
+	_, err = release.Load(current.Root)
+	require.Error(t, err)
+	assert.Equal(t, []string{"1.5.0", "1.4.0", "1.3.0"}, marked())
+	assert.Equal(t, planned(), marked())
+	require.NoError(t, os.WriteFile(whole, compose, 0o644))
 	require.NoError(t, os.WriteFile(manifest, raw, 0o644))
 	for keep, want := range map[string][]string{"4": {"1.3.0"}, "1": {"1.6.0", "1.5.0", "1.4.0", "1.3.0"}} {
 		_, err := ops.SetSettings(ctx, h.Deps, ops.SetSettingsOptions{Set: map[string]string{"retention.releases": keep}})

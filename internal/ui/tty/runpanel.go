@@ -407,8 +407,9 @@ func (m *consoleModel) finish() tea.Cmd {
 	if r.quiet {
 		next = append(next, m.quietEnd(r))
 	}
-	if c := r.action.Change; c != nil && r.ok && c.Name == managerCheck {
-		// Who asks for it is read by the check itself.
+	if c := r.action.Change; c != nil && c.Name == managerCheck {
+		// Who asks for it is read by the check itself. A change that failed too: it may
+		// have been saved before what failed after it.
 		next = append(next, m.rereadConsent())
 	}
 	return tea.Batch(append(next, m.readAgain(r.product))...)

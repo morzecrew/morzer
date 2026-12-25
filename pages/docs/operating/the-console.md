@@ -204,9 +204,9 @@ restarts the service where there is only one.
 A release is `old` in Releases once
 [`retention.releases`](../reference/parameters.md) keeps enough newer ones: `morzer
 release prune` removes it, and never the one that runs, the one before it, or one ready
-to install. `x` reviews that command: the releases and images it removes, and what it
-keeps and why. Nothing stops for it, and to go back to a removed release you fetch it
-again.
+to install. `x` reviews that command, with `--keep` and the number kept now: the releases
+and images it removes, and what it keeps and why. Nothing stops for it, and to go back to
+a removed release you fetch it again.
 
 `l` opens the logs of the installation chosen, `morzer logs --tail 100`, or, on a
 service's row, that service's, `morzer logs <service> --tail 100`: the last

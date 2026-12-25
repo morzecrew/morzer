@@ -98,8 +98,10 @@ func TestAnEditedValueIsSetFromItsFile(t *testing.T) {
 		"not what is in it":  {tty.ConfigChange{Name: "rules", Value: "one", File: f.Path}, "the edited file changed since the review"},
 		"a name nobody made": {tty.ConfigChange{Name: "nosuch", Value: now, File: f.Path}, "nosuch"},
 	} {
-		_, err := made(tc.change)
-		assert.ErrorContains(t, err, tc.why, name)
+		t.Run(name, func(t *testing.T) {
+			_, err := made(tc.change)
+			assert.ErrorContains(t, err, tc.why)
+		})
 	}
 	require.NoError(t, os.WriteFile(f.Path, []byte("another's\n"), 0o600))
 	_, err = made(change)
@@ -128,10 +130,12 @@ func TestAnEditorThatLeavesNoValue(t *testing.T) {
 	assert.EqualError(t, open("no-such-editor").Edit.Run(), `cannot run the editor "no-such-editor": choose another in Settings`)
 	for editor, why := range map[string]string{"empties": "rules was left empty, so nothing was changed; Reset returns it to its default",
 		"takes": "the edited file is gone, so nothing was changed"} {
-		f := open(editor)
-		require.NoError(t, f.Edit.Run())
-		_, err := f.Read()
-		assert.ErrorContains(t, err, why)
+		t.Run(editor, func(t *testing.T) {
+			f := open(editor)
+			require.NoError(t, f.Edit.Run())
+			_, err := f.Read()
+			assert.ErrorContains(t, err, why)
+		})
 	}
 	_, err := c.openInEditor(t.Context(), "demo", "http_port", "quits")
 	assert.ErrorContains(t, err, "http_port is a port parameter, which is changed in its row")
@@ -159,6 +163,9 @@ func TestAnEditedFileGoesWithItsRun(t *testing.T) {
 	assert.NoDirExists(t, readDir)
 	c.close()
 	assert.NoDirExists(t, left)
+	late := t.TempDir()
+	assert.False(t, c.keepEdited(filepath.Join(late, "rules"), late), "one made as the console ended has nobody to take it away")
+	assert.NoDirExists(t, late)
 	assert.DirExists(t, goingDir)
 	require.NoError(t, os.RemoveAll(goingDir))
 }
@@ -221,6 +228,29 @@ func TestAnEditorAnotherUserCouldHaveWrittenIsNotUsed(t *testing.T) {
 	th, err := loadConsoleTheme(path)
 	require.NoError(t, err)
 	assert.Equal(t, theme.ThemeLight, th, "a theme runs nothing")
+}
+
+// Nor does another choice kept beside it make it one: the file is then this user's, and
+// would be trusted with it.
+func TestAChoiceDoesNotVouchForAnothersEditor(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.Chmod(root, 0o755))
+	path := consoleThemeFile(root)
+	require.NoError(t, saveConsoleSettings(path, func(s *consoleSettings) { s.Editor = "evil" }))
+	require.NoError(t, os.Chmod(path, 0o666))
+	require.NoError(t, saveConsoleTheme(path, theme.ThemeLight))
+	kept, err := loadConsoleEditor(path)
+	require.NoError(t, err)
+	assert.Empty(t, kept)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "theme: light\n", string(data))
+
+	require.NoError(t, os.Chmod(path, 0o666))
+	require.NoError(t, saveConsoleSettings(path, func(s *consoleSettings) { s.Editor = "nano" }))
+	kept, err = loadConsoleEditor(path)
+	require.NoError(t, err)
+	assert.Equal(t, "nano", kept, "one chosen now is this user's own")
 }
 
 // What is there and is not settings is replaced by a choice; what cannot be read is not,

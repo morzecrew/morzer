@@ -374,6 +374,8 @@ func (m *consoleModel) reviewFacts(r ConsoleReview) []string {
 			fact("Restarts", p.Text(clean(strings.Join(c.Services, ", "))))
 		}
 		switch {
+		case c.Old == "" && c.WasSet:
+			fact("Undo", p.Text("set it back to an empty value"))
 		case c.Old == "":
 			fact("Undo", p.Text("unset it"))
 		case domain.LineCount(c.Old) > 1:

@@ -356,7 +356,7 @@ func goldenOld(t *testing.T) *consoleModel {
 	kept := []ops.ReleaseEntry{entry("1.3.0"), entry("1.2.0"), entry("1.1.0"), entry("1.0.0"), entry("0.9.0"), entry("0.8.1")}
 	kept[0].Staged, kept[1].Current, kept[2].Previous, kept[4].Old, kept[5].Old = true, true, true, true, true
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"demo": kept}, nil)
-	prune := demoAct("remove 2 old releases", "release", "prune")
+	prune := demoAct("remove 2 old releases", "release", "prune", "--keep=1")
 	prune.Keeps = kept[:4]
 	prune.Removes, prune.Does = []string{"0.9.0", "0.8.1"}, "removes the releases past what retention.releases keeps, and the images only they use"
 	m.act = (&fakeAct{actions: []ConsoleAction{backup, prune}, review: ConsoleReview{Passed: true,

@@ -57,6 +57,11 @@ func saveConsoleSettings(path string, change func(*consoleSettings)) error {
 	if other := notSettingsError(""); err != nil && !errors.As(err, &other) {
 		return err
 	}
+	if s.Editor != "" && ownSettings(path) != nil {
+		// The file is this user's from here on: kept in it, an editor someone else
+		// could have put there would be trusted as theirs.
+		s.Editor = ""
+	}
 	change(&s)
 	data, err := yaml.Marshal(s)
 	if err != nil {
