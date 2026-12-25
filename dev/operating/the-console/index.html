@@ -1155,6 +1155,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#its-editor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Its editor
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2737,6 +2748,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#its-editor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Its editor
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2967,7 +2989,7 @@ a command prints:</p>
 </tr>
 <tr>
 <td>Sync</td>
-<td><code>morzer sync status</code>: off, or when it last fetched, marked <code>!</code> where that fetch found something wrong</td>
+<td><code>morzer sync status</code>: off, or when it last fetched, marked <code>!</code> where that fetch found something wrong. <code>Turn on</code> and <code>Turn off</code> review <code>config set sync.enabled</code>; while the target or the authority is missing, it says which</td>
 </tr>
 </tbody>
 </table>
@@ -2999,10 +3021,12 @@ goes from and to, how to undo it, and which services it re-creates. A value the 
 refuses stays in its row, with why, for you to mend. <code>x</code> resets a value set here,
 <code>config unset</code>. One value goes at a time; <a href="../changing-configuration/"><code>morzer config
 apply</code></a> changes several.</p>
-<p>Two kinds of value are not changed here. <code>sync.authority</code> and
-<code>release.require_signature</code> decide whom this machine trusts, so their rows give you the
-command to run in a shell. A parameter of type <code>text</code> can have many lines, and <code>morzer
-config edit &lt;name&gt;</code> opens it in your editor.</p>
+<p>A parameter of type <code>text</code> can have many lines, so <code>Edit in &lt;editor&gt;</code>, on <code>e</code>, opens it
+in your <a href="#its-editor">editor</a>, which has the terminal until you leave it. What you saved
+is reviewed as any other change, as <code>config set --set-file</code>. Leave it as it was, empty
+it, or end the editor with an error, and nothing is changed.</p>
+<p><code>sync.authority</code> and <code>release.require_signature</code> decide whom this machine trusts, so
+they are not changed here: their rows give you the command to run in a shell.</p>
 <h3 id="all-installations">All installations<a class="headerlink" href="#all-installations" title="Permanent link">&para;</a></h3>
 <p>The list has each installation's release, services, health checks and newest
 backup, what needs you first; <code>s</code> sorts it by what needs you, by name or by the
@@ -3048,6 +3072,10 @@ a percentage: no step records how far along it is.</p>
 <td><code>Download &lt;channel&gt; u</code></td>
 </tr>
 <tr>
+<td>In Releases, where any is <code>old</code></td>
+<td><code>Remove &lt;n&gt; old releases x</code></td>
+</tr>
+<tr>
 <td>A service</td>
 <td><code>Restart R</code>, <code>Read log l</code>, <code>Copy image y</code></td>
 </tr>
@@ -3065,12 +3093,22 @@ a percentage: no step records how far along it is.</p>
 </tr>
 <tr>
 <td>A value in Config</td>
-<td><code>Change e</code>, <code>Reset to &lt;default&gt; x</code> where it is set here, <code>Copy value y</code></td>
+<td><code>Change e</code>, or <code>Edit in &lt;editor&gt; e</code> for one of many lines, <code>Reset to &lt;default&gt; x</code> where it is set here, <code>Copy value y</code></td>
+</tr>
+<tr>
+<td>Sync</td>
+<td><code>Turn on</code> or <code>Turn off</code>, <code>Open config</code>; <code>Set target e</code> and <code>Copy command y</code> while they are missing</td>
 </tr>
 </tbody>
 </table>
 <p>On an installation's Overview <code>u</code>, <code>z</code>, <code>c</code> and <code>b</code> work from any row, and <code>R</code>
 restarts the service where there is only one.</p>
+<p>A release is <code>old</code> in Releases once
+<a href="../../reference/parameters/"><code>retention.releases</code></a> keeps enough newer ones: <code>morzer
+release prune</code> removes it, and never the one that runs, the one before it, or one ready
+to install. <code>x</code> reviews that command, with <code>--keep</code> and the number kept now: the releases
+and images it removes, and what it keeps and why. Nothing stops for it, and to go back to
+a removed release you fetch it again.</p>
 <p><code>l</code> opens the logs of the installation chosen, <code>morzer logs --tail 100</code>, or, on a
 service's row, that service's, <code>morzer logs &lt;service&gt; --tail 100</code>: the last
 hundred lines of that service, each replica's under its own prefix; a service
@@ -3161,8 +3199,8 @@ Where all of that does not fit, <code>Ctrl+D</code> and <code>Ctrl+U</code>, or 
 <p>The console runs a backup, a restart of one service, an update to a newer
 release the installation already holds, a rollback to an older one it kept, a
 check for updates, a download of what the followed channel points at
-(<code>update --stage</code>), a verify or a restore of a backup it lists, and <code>config set</code> or
-<code>config unset</code> of one value in <a href="#config">Config</a>.
+(<code>update --stage</code>), a verify or a restore of a backup it lists, <code>release prune</code>, and
+<code>config set</code> or <code>config unset</code> of one value in <a href="#config">Config</a>.
 Their buttons review them: <code>u</code> an update, a rollback or a download, <code>b</code> a
 backup, <code>z</code> a rollback to the release before, <code>e</code> a restore of the backup
 under the cursor in Backups, and <code>R</code> the restart of the service under
@@ -3268,7 +3306,7 @@ a stray key never throws a review away.</p>
 <tr>
 <td>Automatic checks</td>
 <td><code>on</code>, and for which installations, <code>off</code>, or <code>not read</code> where this user cannot read an installation's settings</td>
-<td><code>Check for updates c</code></td>
+<td><code>Turn on</code>, or <code>Turn off</code> for each that has it on; <code>Check for updates c</code></td>
 </tr>
 <tr>
 <td>Runs from</td>
@@ -3280,12 +3318,20 @@ a stray key never throws a review away.</p>
 <td><a href="#its-theme">the theme</a> in use</td>
 <td>one for each theme</td>
 </tr>
+<tr>
+<td>Editor</td>
+<td><a href="#its-editor">the editor</a> for a value of many lines</td>
+<td><code>Change e</code>, <code>Reset to $EDITOR x</code></td>
+</tr>
 </tbody>
 </table>
 <p>The console asks GitHub for a newer morzer once, as it opens, and only where an
 installation on the machine has <code>manager.check</code> on, as <code>doctor</code> does (see
-<a href="../upgrading-the-manager/">upgrading the manager</a>). With it on nowhere, Version says
-"not checked", and <code>c</code>, or <code>Check for updates</code> under <code>morzer</code> among the commands, asks once.
+<a href="../upgrading-the-manager/">upgrading the manager</a>). <code>Turn on</code> reviews <code>config set
+manager.check=true</code> for the installation the row's detail names, and once that has run
+the console asks at once. It only tells you: a newer morzer is installed when you ask.
+With the check on nowhere, Version says "not checked", and <code>c</code>, or <code>Check for updates</code>
+under <code>morzer</code> among the commands, asks once.
 A check that fails at start shows nothing; one you asked for says why. A newer
 morzer marks the version on top of the places, and <code>Settings</code>, with <code>↑</code>.</p>
 <p><code>Update morzer</code> on the row, or among the commands, reviews <code>self-update
@@ -3483,8 +3529,9 @@ default, or <code>light</code>. Pick one in <code>Settings</code>.</p>
 beside the installations it lists: <code>/etc/morzer-console.yaml</code> as root,
 <code>$XDG_DATA_HOME/morzer/etc/morzer-console.yaml</code> as
 <a href="../running-as-your-own-user/">your own user</a>, or the same file under <code>--root</code>.
-It holds one line, <code>theme: dark</code>. Where the console cannot write it, the theme
-holds until you quit, and a line above the list says why.</p>
+It holds <code>theme: dark</code>, and <a href="#its-editor">the editor</a> once you choose one. Where the
+console cannot write it, the choice holds until you quit, and a line above the list says
+why.</p>
 <p>Both need 256 colours. On a 16-colour terminal, or with colour off, the console
 draws on the terminal's own background, with a line between the columns. The
 theme's row says so, and a line above the list does when you picked the theme.</p>
@@ -3519,6 +3566,14 @@ sudo<span class="w"> </span>systemctl<span class="w"> </span>reload<span class="
 </ol>
 <p><code>sudo</code> keeps the variable once it is set. If it still does not arrive,
 <code>sudo sshd -T | grep -i acceptenv</code> on the server lists what <code>sshd</code> accepts.</p>
+<h2 id="its-editor">Its editor<a class="headerlink" href="#its-editor" title="Permanent link">&para;</a></h2>
+<p>A value of many lines opens in <code>$VISUAL</code>, or <code>$EDITOR</code>, or <code>vi</code>, as <code>morzer config edit</code>
+opens it. <code>Editor</code> in <code>Settings</code> chooses another for the console: one of <code>nano</code>, <code>vim</code>,
+<code>vi</code>, <code>micro</code>, <code>hx</code> and <code>emacs</code> that this machine has, or with <code>Other</code> a command you
+type, as <code>code --wait</code>. <code>morzer config edit</code> in a shell does not use that choice.</p>
+<p>It is kept beside the theme, as <code>editor: nano</code>, for every console on the machine. Where
+someone other than root and you could have written that file, the console does not run
+the editor it names, and the row says who could.</p>
 
 
 
