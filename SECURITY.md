@@ -97,7 +97,7 @@ cddf7fd67c763fcf7c56ba98f4d8282ae69f116b407b09e92db13afa3c870551
 ```
 
 This file, each release's notes and the
-[installation page](https://morzecrew.github.io/morzer/get-started/installation/#checking-the-post-quantum-root)
+[installation page](https://morzecrew.github.io/morzer/latest/get-started/installation/#checking-the-post-quantum-root)
 publish it, each by a different route than the release mirror. Compare the
 one your manager prints with at least one of them, and stop if they differ.
 
@@ -390,7 +390,7 @@ be current.
   real age keys on every CI run: create an installation, delete its entire root,
   rebuild from the export plus the offline key, and read the secrets back with
   the new host's own identity. See
-  [Recovering a lost machine](https://morzecrew.github.io/morzer/operating/recovering-a-lost-machine/).
+  [Recovering a lost machine](https://morzecrew.github.io/morzer/latest/operating/recovering-a-lost-machine/).
 
 - **The cross-installation restore guard could never fire** (closed 2026-08-03).
   `restore` requires `--force`, and that same flag was passed down as the
