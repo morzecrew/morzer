@@ -3069,7 +3069,11 @@ a percentage: no step records how far along it is.</p>
 </tr>
 <tr>
 <td>A newer release not here yet</td>
-<td><code>Download &lt;channel&gt; u</code></td>
+<td><code>Update to &lt;v&gt; u</code>, which downloads it first</td>
+</tr>
+<tr>
+<td>An installation in Releases, before a check</td>
+<td><code>Download &lt;channel&gt; u</code>: what its channel points at, and no more</td>
 </tr>
 <tr>
 <td>In Releases, where any is <code>old</code></td>
@@ -3201,13 +3205,18 @@ release the installation already holds, a rollback to an older one it kept, a
 check for updates, a download of what the followed channel points at
 (<code>update --stage</code>), a verify or a restore of a backup it lists, <code>release prune</code>, and
 <code>config set</code> or <code>config unset</code> of one value in <a href="#config">Config</a>.
-Their buttons review them: <code>u</code> an update, a rollback or a download, <code>b</code> a
+Their buttons review them: <code>u</code> an update or a rollback, <code>b</code> a
 backup, <code>z</code> a rollback to the release before, <code>e</code> a restore of the backup
 under the cursor in Backups, and <code>R</code> the restart of the service under
-the cursor in Services. The download names
-the channel, not a version: it fetches what the channel points at now, which
-may be older than what a check found. A check (<code>c</code>) and a verify (<code>v</code>) change
-nothing, so they run with no review; a verify is a button of its backup alone. A restore first asks you, in the detail, to
+the cursor in Services. A check (<code>c</code>), a verify (<code>v</code>) and a download change nothing
+that runs, so they run with no review; a verify is a button of its backup alone.</p>
+<p>Where a check found a release that is not here, <code>u</code> is <code>Update to &lt;v&gt;</code>: it downloads the
+release, then opens the update's review for you to confirm. If you went elsewhere
+meanwhile, nothing opens: the title says <code>&lt;v&gt; is ready  u review</code>, and <code>u</code> reviews it
+from there. The title leaves the key out where the row you are on has a <code>u</code> of its own.
+What it fetches is what the channel points at now, and the review names the version that
+came.</p>
+<p>A restore first asks you, in the detail, to
 type the installation's id, which it shows; its review and its run carry what you
 typed as <code>--confirm</code>, with <code>--force</code>, and <code>restore</code> compares it, not the console. Nothing that stops more than one service has a key. The commands
 have restarting every service, <code>stop</code> and <code>start</code> under <code>Stop, start ...</code>, but only
@@ -3253,11 +3262,20 @@ and the console says what <code>sudo</code> said. It never runs under <code>sudo
 binary that anyone but root and you could replace, or one in a directory they
 could write: it says who could, and runs nothing. The command takes the lock,
 journals and refuses as it does typed.</p>
-<p>Once it starts, the command is a place, after <code>morzer</code>, and the console opens on it:
-<code>⠹ Update  8 of 9</code>, then <code>✓ Update  done</code> or <code>✗ Update  failed</code>. You can go anywhere
-else while it runs, and come back to it like to any place, from its row in Activity,
-or with <code>:run</code>. A check of every installation (<code>c</code> in Releases, with all of them
-chosen) stays where you asked for it: the rows say what each one found.</p>
+<p>Once it starts, the command is a place, after <code>morzer</code>: <code>⠹ Update  8 of 9</code>, then
+<code>✓ Update  done</code> or <code>✗ Update  failed</code>. You can go anywhere else while it runs, and come
+back to it like to any place, from its row in Activity, or with <code>:run</code>.</p>
+<ul>
+<li><strong>A command that stops a service</strong> opens its place: an update, a rollback, a restore,
+  a restart, and a value in Config that re-creates one.</li>
+<li><strong>Any other command leaves you where you are</strong>: a check, a download, a backup, a verify,
+  the removal of old releases, and any other value. Its row turns <code>⠹</code>, and the right of
+  the list's title says what goes and for how long, then what came of it, as <code>✓ Backed up
+  in 16 s</code>. Its place goes with it, unless it warned of something. If it fails, its place
+  opens, or, if you went elsewhere, waits for you marked <code>✗</code>.</li>
+</ul>
+<p>A check of every installation (<code>c</code> in Releases, with all of them chosen) says on each
+row what it found.</p>
 <p>Its list is the plan you reviewed, each step on the row it had, with <code>✓</code> and the
 time it took once it is done. A step the plan did not list is added at the end of
 its group. The detail says which step it is on, how long it has run, about how long
@@ -3269,7 +3287,7 @@ the services, the health checks, the newest backup and the release kept to go ba
 to, with <code>Roll back to &lt;v&gt;</code> (<code>z</code>) after a command that did what it was asked.</p>
 <p><code>l</code> reads its log, as the command prints it plain, and <code>y</code> copies the log, or the
 error. <code>Close</code>, or <code>Esc</code>, takes its place away once it has ended, and goes back to
-where you started it. One command runs at a time; while one does, the buttons that
+where you started it; so does going anywhere else, after a command that ended well. One command runs at a time; while one does, the buttons that
 would start another are drawn faint. When it ends, the console reads everything it
 shows again.</p>
 <p><code>q</code> while a command runs asks first, in the detail: <code>Enter</code> keeps the console open
@@ -3491,7 +3509,7 @@ reached as <code>:installation &lt;name&gt;</code>.</p>
 </tr>
 <tr>
 <td><code>u</code> <code>b</code> <code>z</code> <code>R</code> <code>e</code></td>
-<td>Review an update, a rollback or a download, a backup, a rollback to the release before, a restart, a restore: the buttons' keys</td>
+<td>Review an update, downloaded first where it is not here, or a rollback, a backup, a rollback to the release before, a restart, a restore: the buttons' keys</td>
 </tr>
 <tr>
 <td><code>c</code>, <code>v</code></td>
