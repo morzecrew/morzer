@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-25
+
+The console changes an installation's configuration, and takes fewer keys. `Config`
+lists each parameter and setting with what it is for, and most can be changed there,
+once you have seen what that restarts and how to undo it. Seeing that a release is out
+and installing it takes four keys, where it took ten, and a command that stops no
+service runs where you are, with no screen of its own to close.
+
+Installation state stays at schema 32. Operators may notice:
+
+- The console is dark until you pick `light` in `Settings`, on a light terminal too.
+  Its `system` theme is gone.
+- In the console, `u` on a release that is not here downloads it with no question. The
+  update itself is still reviewed first.
+- `update --stage` exits 0 where the channel points at the release that is installed. It
+  failed there, and so did the first scheduled check, and `status` warned until the
+  channel moved.
+- `release prune` can remove more than it did, or less: where a file the installed
+  release lists was missing, it kept the default three releases, and now keeps the
+  number that release declares.
+
 ### Added
 
 - `Config` in the console, on `7`: an installation's parameters and settings, a line
@@ -4325,7 +4346,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.29.0...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/morzecrew/morzer/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/morzecrew/morzer/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/morzecrew/morzer/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/morzecrew/morzer/compare/v0.26.0...v0.27.0
