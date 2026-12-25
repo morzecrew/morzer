@@ -1,8 +1,9 @@
 # Spec 0088 — Console: fewer keys to the same end
 
-- **Status:** 🚧 In progress. Proposed 2026-12-25, after the author used the 0.29.0 console on
+- **Status:** ✅ Implemented. Proposed 2026-12-25, after the author used the 0.29.0 console on
   two installations. Which commands open a place of their own, and that one key downloads
-  a release and goes on to its update, were chosen by the author the same day.
+  a release and goes on to its update, were chosen by the author the same day. P1 was
+  built in #924.
 - **Scope:** Fewer key presses, and fewer changes of screen, for what the console already
   does. A command that stops no service runs where it was asked for; a release a check
   found is downloaded and updated to with one key and one review; a button opens its
