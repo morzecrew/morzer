@@ -57,10 +57,18 @@ decisions:
 - id: 9
   grade: ASSUMED
   text: |-
-    on a release a check found and that is not here, the button is 'Update to <v>' on u: it runs update --stage with no review, then opens the review of update --to=<the version staged> where the operator is still in the place it was pressed in with nothing open or typed; elsewhere the title says '<v> is ready'. Supersedes spec 0085 row 38's button; 'Download <channel>' stays where no check found one, and stops at the download. The author's choice.
+    on a release a check found and that is not here, the button is 'Update to <v>' on u: it runs update --stage with no review, then opens the review of update --to=<the version staged> where the operator is still in the place it was pressed in with nothing open or typed; elsewhere the title says '<v> is ready  u review' where u reviews that update, and '<v> is ready' alone where a button drawn has u, which then does what it says, and while a value is typed. Supersedes spec 0085 row 38's button; 'Download <channel>' stays where no check found one, and stops at the download. The author's choice.
   paths:
   - internal/ui/tty/toolbar.go
   - internal/cli/tui_act.go
+  history:
+  - at: "2026-12-25T02:41:46Z"
+    field: text
+    was: |-
+      on a release a check found and that is not here, the button is 'Update to <v>' on u: it runs update --stage with no review, then opens the review of update --to=<the version staged> where the operator is still in the place it was pressed in with nothing open or typed; elsewhere the title says '<v> is ready'. Supersedes spec 0085 row 38's button; 'Download <channel>' stays where no check found one, and stops at the download. The author's choice.
+    why: |-
+      the owner, 2026-12-25: a row with its own u button keeps it, and nothing said which one u presses
+    from: p0#2
 - id: 10
   grade: ASSUMED
   text: |-
@@ -75,8 +83,16 @@ decisions:
 - id: 12
   grade: ASSUMED
   text: |-
-    the title says '<v> is out' or 'Up to date' of a check, '<v> is ready' or 'Up to date' of a download, and '<done> in <time>' of any other; where it does not fit beside the title it gives up its end, down to 16 cells, and is then left out
+    the title says '<v> is out' or 'Up to date' of a check, '<v> is ready' or 'Nothing new to download' of a download, and '<done> in <time>' of any other; where it does not fit beside the title it gives up its end, down to 16 cells, and is then left out
   from: p1#4
+  history:
+  - at: "2026-12-25T02:41:46Z"
+    field: text
+    was: |-
+      the title says '<v> is out' or 'Up to date' of a check, '<v> is ready' or 'Up to date' of a download, and '<done> in <time>' of any other; where it does not fit beside the title it gives up its end, down to 16 cells, and is then left out
+    why: |-
+      the owner, 2026-12-25: 'Up to date' could be wrong of a download, where a timer staged the release a moment before
+    from: p0#1
 - id: 13
   grade: ASSUMED
   text: |-
