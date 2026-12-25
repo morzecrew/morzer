@@ -394,7 +394,7 @@ func TestOldReleasesAreRemovedByAReview(t *testing.T) {
 	require.Equal(t, sceneReview, m.scene())
 	assert.Regexp(t, `Remove 2 old releases\s+0\.9\.0 and 0\.8\.1`, columnText(m, panePreview))
 	assert.Contains(t, previewText(m), "Down nothing Images 3 removed too no other release uses them 1 kept a container uses it Undo none")
-	assert.Regexp(t, `(?s)The plan.*Removes.*0\.9\.0 +old.*0\.8\.1 +old.*Keeps.*1\.3\.0 +ready.*1\.2\.0 +runs now.*1\.1\.0 +before it.*1\.0\.0 +retention\.releases keeps 1 more`,
+	assert.Regexp(t, `(?s)The plan.*Removes.*0\.9\.0 +old.*0\.8\.1 +old.*Keeps.*1\.3\.0 +ready.*1\.2\.0 +runs now.*1\.1\.0 +before it.*1\.0\.0 +retention\.releases keeps it`,
 		columnText(m, paneTable))
 	assert.Equal(t, []string{"Remove now  enter", "Cancel  esc", "Show dry run  s", "Copy command  c"}, buttonsOf(m))
 	landRun(m, m.key("y"))

@@ -97,7 +97,7 @@ func (m *consoleModel) pruneLines(res ops.PruneResult, kept []ops.ReleaseEntry) 
 	for _, e := range kept {
 		_, why := releaseState(e)
 		if !e.Exempt() {
-			why = fmt.Sprintf("retention.releases keeps %d more", res.Retained)
+			why = "retention.releases keeps it"
 		}
 		out = append(out, line(p.Secondary(sym.OK), e.Version.String(), why))
 	}
