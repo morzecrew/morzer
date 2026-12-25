@@ -3,4 +3,9 @@
 # never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
 # asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
 spec: 16
-decisions: []
+decisions:
+- id: 1
+  grade: ASSUMED
+  text: |-
+    a poll that finds the channel at the very release that runs refuses nothing and exits 0: it records the channel's digest on that release, so the next poll fetches nothing, drops a release staged before, and says '<channel> points at <version>, which is installed; nothing to stage'; a refusal 0.29.0 and older recorded for it is no problem of status's
+  from: p0#1

@@ -36,16 +36,16 @@ func (m *consoleModel) installationReleases(product string) ([]ops.ReleaseEntry,
 
 // newerRelease is the release u updates product to (row 7): the one staged,
 // or else the newest kept that is newer than the one that runs.
-func (m *consoleModel) newerRelease(product string) (string, bool) {
+func (m *consoleModel) newerRelease(product string) (domain.Version, bool) {
 	if s, ok := m.summaries().values[product]; ok && s.Staged != nil && m.summaries().errs[product] == nil {
-		return s.Staged.Version.String(), true
+		return s.Staged.Version, true
 	}
 	entries, _ := m.installationReleases(product)
 	i := slices.IndexFunc(entries, func(e ops.ReleaseEntry) bool { return e.Current })
 	if i <= 0 {
-		return "", false
+		return domain.Version{}, false
 	}
-	return entries[0].Version.String(), true
+	return entries[0].Version, true
 }
 
 // installationReleaseRows are one row per installation: what runs, what is

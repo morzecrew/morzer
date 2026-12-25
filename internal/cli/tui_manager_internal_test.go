@@ -90,8 +90,7 @@ func TestTheConsoleAsksForANewerMorzerOnlyWithConsent(t *testing.T) {
 
 	f := &feed{newest: "0.27.0"}
 	c := managerScopes(t, false, f)
-	// Pasted into a shell, it turns it on where the console looked: this root, and one
-	// installation where there are several.
+	// What it names is an installation that has it off, the first by name.
 	addWiki := func() {
 		wiki := domain.PathsUnder(c.app.Flags.root, "wiki")
 		require.NoError(t, os.MkdirAll(wiki.EtcDir, 0o750))

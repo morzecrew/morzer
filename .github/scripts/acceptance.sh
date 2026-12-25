@@ -1581,7 +1581,8 @@ info "init, apply, backup, restore, update and rollback are all journaled"
 #
 # Each action the console delegates is typed first, then chosen in the console
 # at a terminal, reviewed, confirmed and run in place, the console drawing it
-# until its Close button says it succeeded (spec 0085 P2). Ctrl+P (\x10) opens the palette,
+# until its Close button says it succeeded (spec 0085 P2), or, of a backup, which opens
+# no place, until the title says it is done (spec 0088 row 5). Ctrl+P (\x10) opens the palette,
 # which is filtered by the command's own words once it has read what may be
 # done ("$ morzer" is a command row's line; the reads above them explain
 # themselves in words), so the first row it keeps is that command. The journal must record the
@@ -1611,11 +1612,12 @@ ended() {
 		| .order[] as $id | .last[$id]
 		| {type, status, from, to, flags, steps: [.steps[] | {id, status}]}' "${journal}"
 }
-# $2 is the review's run button, drawn once its dry run passed.
+# $2 is the review's run button, drawn once its dry run passed, and $3 what says it
+# succeeded.
 delegate() {
 	python3 "${ROOT_DIR}/.github/scripts/console-drive.py" \
 		"wait=ctrl+p commands" 'key=\x10' "wait=$ morzer" "pick=$1" 'key=\r' \
-		"wait=$2  enter" key=y "wait=Close  enter" 'key=\r' key=q \
+		"wait=$2  enter" key=y "wait=${3:-Close  enter}" 'key=\r' key=q \
 		-- "${MORZER}" --root "${ROOT}" --product demo tui >/dev/null ||
 		fail "the console did not delegate: $1"
 }
@@ -1630,7 +1632,7 @@ typed=$(ended "${typed_from}")
 delegated_from=$(journaled)
 delegate "update --to=1.3.1" "Update to 1.3.1"
 delegate "rollback --to=1.3.0" "Roll back to 1.3.0"
-delegate "backup" "Back up"
+delegate "backup" "Back up" "Backed up in"
 delegate "restart -- app" "Restart app"
 delegated=$(ended "${delegated_from}")
 

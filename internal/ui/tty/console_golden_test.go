@@ -88,6 +88,32 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 			land(m, m.key("enter"))
 			return m
 		},
+		"quiet": func(t *testing.T) *consoleModel {
+			m, _ := updatableConsole(t)
+			drain(m, m.key("b"))
+			landRun(m, m.key("enter"))
+			require.NotNil(t, m.run)
+			m.now = func() time.Time { return consoleClock.Add(4 * time.Second) }
+			return m
+		},
+		"quiet-done": func(t *testing.T) *consoleModel {
+			m, _ := updatableConsole(t)
+			drain(m, m.key("b"))
+			landRun(m, m.key("enter"))
+			ran(t, m, `{}`)
+			return m
+		},
+		"found": func(t *testing.T) *consoleModel {
+			m, _ := updatableConsole(t)
+			landRun(m, m.key("c"))
+			ran(t, m, found13)
+			return m
+		},
+		"review-opening": func(t *testing.T) *consoleModel {
+			m, _ := updatableConsole(t)
+			m.key("z")
+			return m
+		},
 		"release-old": func(t *testing.T) *consoleModel { return goldenOld(t) },
 		"prune-review": func(t *testing.T) *consoleModel {
 			m := goldenOld(t)
@@ -464,9 +490,10 @@ func TestTheConsolesGoldenScreens(t *testing.T) {
 
 // Spec 0086 rows 4 and 12, the author's first note as a property: on every board
 // one thing is lit, by its mark with colour off and by its ground with colour on,
-// on the same cells; none where Enter does nothing, as over the keys and a log.
+// on the same cells; none where Enter does nothing, as over the keys, a log and a review
+// still being read.
 func TestExactlyOneThingIsLit(t *testing.T) {
-	none := map[string]bool{"keys": true, "log": true, "dry-run": true}
+	none := map[string]bool{"keys": true, "log": true, "dry-run": true, "review-opening": true}
 	for name, board := range goldenBoards(t) {
 		for _, size := range goldenSizes {
 			t.Run(fmt.Sprintf("%s-%dx%d", name, size[0], size[1]), func(t *testing.T) {

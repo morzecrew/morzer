@@ -62,7 +62,7 @@ func TestTheConsolesArgvComesFromTheAllowlistAlone(t *testing.T) {
 	assert.Empty(t, actionsFor(ops.Status{}, services, releases, nil, scope), "nothing installed, nothing to do")
 }
 
-// Spec 0085 row 32: a check and a verify run with no review; a download is
+// Spec 0085 row 32: a check, a verify and a download run with no review; a download is
 // offered by the channel's name only where one is followed; a restore of each
 // listed backup carries --force with the installation id the operator types,
 // and nothing else of theirs.
@@ -86,7 +86,7 @@ func TestTheChecksDownloadsAndRestoresTheConsoleOffers(t *testing.T) {
 	}
 	assert.Equal(t, [][]string{
 		{"check for updates", "update --check", "true", "", "", "morzer --product=demo update --check"},
-		{"download stable", "update --stage", "false", "", "", "morzer --product=demo update --stage"},
+		{"download stable", "update --stage", "true", "", "", "morzer --product=demo update --stage"},
 		{"verify -bkp new", "backup verify -- -bkp new", "true", "-bkp new", "", "morzer --product=demo backup verify -- '-bkp new'"},
 		{"restore -bkp new", "restore --backup=-bkp new --force", "false", "-bkp new", "inst_1",
 			"morzer --product=demo restore '--backup=-bkp new' --force --confirm=<installation id>"},
@@ -449,4 +449,21 @@ func TestAnotherChannelVoidsTheReview(t *testing.T) {
 	err := voided(review, now, stage)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "the channel it follows")
+
+	// As the console offers it, with no review: what it says it fetches is what it is of.
+	offered := func(st ops.Status) tty.ConsoleAction {
+		acts := actionsFor(st, nil, nil, nil, nil)
+		i := slices.IndexFunc(acts, func(a tty.ConsoleAction) bool { return slices.Contains(a.Args, "--stage") })
+		require.GreaterOrEqual(t, i, 0)
+		require.True(t, acts[i].Direct)
+		return acts[i]
+	}
+	was.CurrentRelease = &domain.ReleaseRecord{Version: version(t, "1.2.0")}
+	now.CurrentRelease = was.CurrentRelease
+	started := tty.ConsoleReview{Action: offered(was), Passed: true}
+	require.NoError(t, voided(started, was, offered(was)))
+	assert.EqualError(t, voided(started, now, offered(now)), "not run: the channel it follows changed since")
+	other := was
+	other.Following = &ops.Following{Channel: "oci://elsewhere.example/demo/bundle:stable"}
+	assert.EqualError(t, voided(started, other, offered(other)), "not run: the channel it follows changed since", "of one name in another place")
 }

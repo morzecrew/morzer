@@ -423,3 +423,25 @@ entries:
   evidence: |-
     `go test ./internal/ui/tty -run "TestSyncIsSwitchedOrSaysWhatIsMissing|TestWhatDecidesTrustIsOnlyCopied"` 2 passed
   action: decided
+- n: 42
+  decision: 1
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-24T22:39:47Z"
+  attempt: 1
+  claim: |-
+    spec 0088 runs update --stage with no review, as row 1 has it since the author amended it on 2026-12-25; an update, a rollback, a restart, a backup, a restore, release prune, a config change and a self-update are still reviewed by their own dry run, and nothing runs before the answer
+  evidence: |-
+    `go test ./internal/cli -run "TestTheChecksDownloadsAndRestoresTheConsoleOffers|TestTheConsolesArgvComesFromTheAllowlistAlone"` 2 passed: which commands go without one
+  action: decided
+- n: 43
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-25T02:03:40Z"
+  attempt: 1
+  claim: |-
+    spec 0088 adds no field: a download runs with no review and its update's review opens after it, and neither asks for anything typed; sudo still asks on the terminal handed to sudo -v, and what decides trust is still only copied. No test looks over every field, the diff was read for that
+  evidence: |-
+    `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestTheSetupFormAsksForNoSecret|TestWhatDecidesTrustIsOnlyCopied"` 5 passed
+  action: decided

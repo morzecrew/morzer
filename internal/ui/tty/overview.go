@@ -118,10 +118,10 @@ func (m *consoleModel) overviewRows() []row {
 		if c != nil {
 			runs = p.Text(clean(c.Version.String()))
 		}
-		if st := s.StagedRelease; st != nil {
+		if v, ok := m.newerFound(m.selected, s.StagedRelease); ok {
+			lvl, note = levelUpdate, p.Accent(clean(v)+" is out")
+		} else if st := s.StagedRelease; st != nil {
 			lvl, note = levelUpdate, p.Accent(clean(st.Version.String())+" is ready")
-		} else if v, ok := m.newestFound(m.selected); ok {
-			lvl, note = levelUpdate, p.Accent(clean(v.String())+" is out")
 		}
 		add(rowRelease, lvl, "Release", runs, note)
 	}
@@ -483,10 +483,11 @@ func (m *consoleModel) fact(label, value string) string {
 func (m *consoleModel) releaseFacts(product string, s ops.Status) []string {
 	p := m.palette
 	lines := []string{""}
-	if st := s.StagedRelease; st != nil {
+	found, newer := m.newerFound(product, s.StagedRelease)
+	if newer {
+		lines[0] = p.Accent(clean(found) + " is out, not downloaded yet")
+	} else if st := s.StagedRelease; st != nil {
 		lines[0] = p.Accent(clean(st.Version.String()) + " is ready to install")
-	} else if v, ok := m.newestFound(product); ok {
-		lines[0] = p.Accent(clean(v.String()) + " is out, not downloaded yet")
 	}
 	if c := s.CurrentRelease; c != nil {
 		runs := p.Text(clean(c.Version.String()))
@@ -499,8 +500,9 @@ func (m *consoleModel) releaseFacts(product string, s ops.Status) []string {
 	}
 	if st := s.StagedRelease; st != nil {
 		lines = append(lines, m.fact("Ready", p.Accent(clean(st.Version.String()))))
-	} else if v, ok := m.newestFound(product); ok {
-		lines = append(lines, m.fact("Newest", p.Accent(clean(v.String()))+p.Secondary("  not downloaded")))
+	}
+	if newer {
+		lines = append(lines, m.fact("Newest", p.Accent(clean(found))+p.Secondary("  not downloaded")))
 	}
 	if r := s.PreviousRelease; r != nil {
 		lines = append(lines, m.fact("Before", p.Text(clean(r.Version.String()))))

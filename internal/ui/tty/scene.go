@@ -43,8 +43,7 @@ func (m *consoleModel) scene() sceneKind {
 	case a != nil && a.stage == actReviewing && a.review.Action.Change != nil && m.valueOpen():
 		// Its dry run is read in its row: what it refuses is said there.
 		return sceneValue
-	case a != nil && (a.stage != actChecking || !a.review.Action.Direct):
-		// A command with no review has none to draw while it starts.
+	case a != nil:
 		return sceneReview
 	case m.nav.help:
 		return sceneKeys

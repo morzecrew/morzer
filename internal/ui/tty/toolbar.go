@@ -89,7 +89,7 @@ func (m *consoleModel) pressable() []button {
 		// the row they act on.
 		return nil
 	}
-	out := m.placeButtons()
+	out := append(slices.Clip(m.placeButtons()), m.readyButton()...)
 	if m.nav.view != viewOverview || m.selected == "" {
 		return out
 	}
@@ -143,7 +143,14 @@ func (m *consoleModel) backupButton(product string) []button {
 // newerButton updates product to the newer release it holds, or downloads what
 // its channel points at.
 func (m *consoleModel) newerButton(product string) []button {
-	if v, ok := m.newerRelease(product); ok {
+	here, held := m.newerRelease(product)
+	if v, ok := m.newestFound(product); ok && (!held || here.LessThan(v)) {
+		if bs := m.fetchButton(product, v.String()); len(bs) > 0 {
+			return bs
+		}
+	}
+	if held {
+		v := here.String()
 		return m.commandButton(product, "Update to "+v, "u", "update to "+v, argsAre("update", "--to="+v))
 	}
 	return m.downloadButton(product)
@@ -164,11 +171,11 @@ func (m *consoleModel) releaseButtons() []button {
 		return nil
 	}
 	var out []button
-	if s := st.StagedRelease; s != nil {
+	if v, found := m.newerFound(m.selected, st.StagedRelease); found {
+		out = m.fetchButton(m.selected, v)
+	} else if s := st.StagedRelease; s != nil {
 		v := s.Version.String()
 		out = m.commandButton(m.selected, "Update to "+v, "u", "update to "+v, argsAre("update", "--to="+v))
-	} else if _, found := m.newestFound(m.selected); found {
-		out = m.downloadButton(m.selected)
 	}
 	if r := st.PreviousRelease; r != nil {
 		v := r.Version.String()
@@ -325,8 +332,8 @@ func (m *consoleModel) viewButtons() []button {
 			case e.Version.LessThan(current):
 				out = m.commandButton(m.selected, "Roll back to "+v, "u", "rollback to "+v, argsAre("rollback", "--to="+v))
 			}
-		} else if chosen && row.key == foundKey(m.selected) {
-			out = m.downloadButton(m.selected)
+		} else if v, found := m.newestFound(m.selected); found && chosen && row.key == foundKey(m.selected) {
+			out = m.fetchButton(m.selected, v.String())
 		}
 		// First where it is what the row says, and on x from any other.
 		old, _ := m.chosenRelease()

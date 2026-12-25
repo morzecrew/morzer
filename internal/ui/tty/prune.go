@@ -34,7 +34,8 @@ func (m *consoleModel) pruneButton() []button {
 	if len(old) == 0 {
 		return nil
 	}
-	return m.commandButton(m.selected, "Remove "+pluralise(len(old), "old release", "old releases"), "x", "remove", isPrune)
+	what := pluralise(len(old), "old release", "old releases")
+	return m.commandButton(m.selected, "Remove "+what, "x", "remove "+what, isPrune)
 }
 
 // inWords is names as a sentence has them: 'a, b and c'.
@@ -96,7 +97,7 @@ func (m *consoleModel) pruneLines(res ops.PruneResult, kept []ops.ReleaseEntry) 
 	for _, e := range kept {
 		_, why := releaseState(e)
 		if !e.Exempt() {
-			why = fmt.Sprintf("retention.releases keeps %d more", res.Retained)
+			why = "retention.releases keeps it"
 		}
 		out = append(out, line(p.Secondary(sym.OK), e.Version.String(), why))
 	}

@@ -46,13 +46,19 @@ func TestTheConsoleRunsAnActionInPlaceAsTyped(t *testing.T) {
 	c.waitForNew(t, reviewPassed)
 
 	c.press(t, "y")
-	// Its title is drawn over the review's, only the cells that differ.
-	c.waitForNew(t, "succeeded", "Close")
+	// Where it was asked for, with nothing to close (spec 0088 row 3).
+	c.waitForNew(t, "Backed up in")
 	c.mu.Lock()
 	ran := c.out.String()[c.pressed:]
 	c.mu.Unlock()
 	assert.NotContains(t, ran, "\x1b[?1049l", "the console keeps the terminal")
-	c.press(t, "\r")
+	assert.NotContains(t, ran, "Close")
+
+	// One key verifies it, on its row, and the place stays (spec 0088 rows 3 and 10).
+	c.press(t, "/backup\r")
+	c.waitForNew(t, "Verify")
+	c.press(t, "v")
+	c.waitForNew(t, "Verified in")
 	out := c.quit(t)
 	assert.NotContains(t, out, "--force")
 
@@ -184,7 +190,7 @@ func running(t *testing.T, c *consoleRun) int {
 	c.press(t, "\r")
 	c.waitForNew(t, reviewPassed)
 	c.press(t, "y")
-	c.waitForNew(t, "Go anywhere meanwhile.")
+	c.waitForNew(t, "Backing up")
 	var children []int
 	require.Eventually(t, func() bool { children = childrenOf(t, c.pid); return len(children) == 1 },
 		10*time.Second, 50*time.Millisecond, "the command runs as the console's child")
@@ -316,15 +322,13 @@ func TestTheConsoleChangesAValueInItsRow(t *testing.T) {
 	c.press(t, "\r")
 	c.waitForNew(t, "off → on", "No service is touched.")
 	c.press(t, "\r")
-	c.waitForNew(t, "succeeded", "Close")
+	c.waitForNew(t, "set here", "Reset to off")
 	require.Equal(t, "true", value("update.check"))
-	c.press(t, "\r")
-	c.waitForNew(t, "Reset to off")
 	c.press(t, "x")
 	c.waitForNew(t, "on → off", "Reset now")
 	c.press(t, "\r")
-	c.waitForNew(t, "succeeded", "Close")
-	require.Equal(t, "false", value("update.check"))
+	require.Eventually(t, func() bool { return value("update.check") == "false" }, 10*time.Second, 50*time.Millisecond)
+	c.waitForNew(t, "✓")
 	c.quit(t)
 }
 
@@ -371,14 +375,12 @@ func TestTheConsoleEditsAndPrunesInPlace(t *testing.T) {
 	c.waitForNew(t, "Edit in lines")
 	assert.Empty(t, left(), "cancelled, the file goes")
 	c.press(t, "e")
-	c.waitForNew(t, "EDITING", "Change now")
+	c.waitForNew(t, "EDITING", reviewPassed)
 	c.press(t, "\r")
-	c.waitForNew(t, "succeeded", "Close")
+	c.waitForNew(t, "Changed rules")
 	assert.Equal(t, "first\nsecond", value())
 	assert.Empty(t, left())
-	c.press(t, "\r")
 	require.NoError(t, os.WriteFile(filepath.Join(bin, "idle"), nil, 0o600))
-	c.waitForNew(t, "Edit in lines")
 	c.press(t, "e")
 	c.waitForNew(t, "EDITING", "rules is as it was: nothing was changed")
 	assert.Empty(t, left())
@@ -386,14 +388,13 @@ func TestTheConsoleEditsAndPrunesInPlace(t *testing.T) {
 	c.press(t, "3")
 	c.waitForNew(t, "1.4.0", "old")
 	c.press(t, "x")
-	c.waitForNew(t, "1.4.0 and 1.3.0", "retention.releases keeps 1 more", "Remove now")
+	c.waitForNew(t, "1.4.0 and 1.3.0", "retention.releases keeps it", "Remove now")
 	stored := filepath.Join(r.Root, "opt", "demo", "releases")
 	assert.DirExists(t, filepath.Join(stored, "1.3.0"))
 	c.press(t, "\r")
-	c.waitForNew(t, "succeeded", "Close")
+	c.waitForNew(t, "Removed old releases in")
 	assert.NoDirExists(t, filepath.Join(stored, "1.3.0"))
 	assert.NoDirExists(t, filepath.Join(stored, "1.4.0"))
 	assert.DirExists(t, filepath.Join(stored, "1.5.0"))
-	c.press(t, "\r")
 	c.quit(t)
 }

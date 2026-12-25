@@ -54,6 +54,9 @@ func runningConsole(t *testing.T, plan []ReviewStep) (*consoleModel, *fakeAct) {
 	m, f := reviewed(t, ConsoleReview{Plan: "would run", Passed: true, Steps: plan})
 	press(m, "y")
 	require.NotNil(t, m.run, "the command runs in place")
+	// As one that stops a service, which has a place of its own (spec 0088 row 3).
+	m.run.quiet = false
+	m.openRun()
 	return m, f
 }
 
@@ -598,6 +601,7 @@ func TestAStandInDrivesTheRun(t *testing.T) {
 	}
 	press(m, "y")
 	require.NotNil(t, m.run)
+	m.openRun()
 	t.Cleanup(func() {
 		// Killed and reaped, where the test ended before it did.
 		if child.Process.Signal(syscall.Signal(0)) == nil {

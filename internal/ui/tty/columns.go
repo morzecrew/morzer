@@ -193,6 +193,16 @@ func (m *consoleModel) sides(left, right string, width int) string {
 	return left + strings.Repeat(" ", gap) + right
 }
 
+// titled is a title with what stands at its right, width wide. What a quiet command says
+// there gives up its end where both do not fit; anything else goes.
+func (m *consoleModel) titled(left, right string, width int) string {
+	room := width - ui.Width(left) - 4
+	if m.quietRight() == right && room >= fieldMin && ui.Width(right) > room {
+		right = ui.Truncate(right, room, m.g().more)
+	}
+	return m.sides(left, right, width)
+}
+
 // barLine is the first row where the places are not drawn.
 func (m *consoleModel) barLine(width int) string {
 	p, g := m.palette, m.g()
@@ -203,7 +213,7 @@ func (m *consoleModel) barLine(width int) string {
 	}
 	right := m.titleRight()
 	switch {
-	case m.run != nil && m.nav.view != viewRun && scene == sceneNone:
+	case m.run != nil && m.nav.view != viewRun && scene == sceneNone && m.quietRight() == "":
 		right = m.runChip()
 	case right == "" && m.version != "":
 		right = m.managerMark()
@@ -217,7 +227,7 @@ func (m *consoleModel) barLine(width int) string {
 		// What is typed goes before the installation's name.
 		left = "  " + p.Brand() + "  "
 	}
-	return m.sides(left+" "+name, right, width)
+	return m.titled(left+" "+name, right, width)
 }
 
 // typedTail is text typed into the first row as it is drawn there: its end, where it is
@@ -333,6 +343,9 @@ func (m *consoleModel) titleRight() string {
 		when := m.run.started
 		return p.Secondary("started " + when.Format("15:04"))
 	}
+	if quiet := m.quietRight(); quiet != "" && (m.scene() == sceneNone || m.scene() == sceneValue) {
+		return quiet
+	}
 	var parts []string
 	id := m.listID()
 	if m.nav.filter[id] != "" {
@@ -367,7 +380,7 @@ func (m *consoleModel) listTop(r rect) []string {
 		if chips := m.chipLine(); own && chips != "" && m.nav.input == inputNone {
 			left += "   " + chips
 		}
-		out = append(out, m.sides(left, m.titleRight(), r.w))
+		out = append(out, m.titled(left, m.titleRight(), r.w))
 	}
 	if roomy {
 		out = append(out, "")

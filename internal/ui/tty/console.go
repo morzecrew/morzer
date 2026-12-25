@@ -343,6 +343,8 @@ type consoleModel struct {
 	actGen    int
 	outcome   string
 	outcomeOK bool
+	// aside is what the last quiet command came to.
+	aside aside
 	// run is the one command running in place, until its panel is closed
 	// after it ended (spec 0085 §5.4).
 	run *running
@@ -655,6 +657,15 @@ func (m *consoleModel) due(k panelKey, force bool) bool {
 // interval has passed, unless it is read only on request.
 func (m *consoleModel) readVisible(force bool) tea.Cmd {
 	var cmds []tea.Cmd
+	machine := func(kind panelKind) {
+		if m.due(panelKey{"", kind}, force) {
+			cmds = append(cmds, m.readMachine(kind))
+		}
+	}
+	if m.nav.view == viewOverview && m.checkFound() {
+		// What a check just found is said once this is read.
+		machine(panelAllReleases)
+	}
 	// The selected installation's first: what the preview shows comes
 	// before the machine's rows when the four places are short.
 	if m.selected != "" {
@@ -679,11 +690,6 @@ func (m *consoleModel) readVisible(force bool) tea.Cmd {
 			case kind != panelStatus && !onRequest(kind) && m.due(k, force):
 				cmds = append(cmds, m.readPanel(kind))
 			}
-		}
-	}
-	machine := func(kind panelKind) {
-		if m.due(panelKey{"", kind}, force) {
-			cmds = append(cmds, m.readMachine(kind))
 		}
 	}
 	machine(panelSummaries)
@@ -713,7 +719,7 @@ func (m *consoleModel) selectProduct(product string) tea.Cmd {
 	m.selected = product
 	m.gen++
 	m.nav.preview, m.nav.edit = 0, nil
-	m.outcome = ""
+	m.outcome, m.aside = "", aside{}
 	return m.readVisible(false)
 }
 

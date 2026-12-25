@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Overview                             ✓ Backed up in <1 s
+
+› ✓  Release             1.2.0
+     Services
+  ●  web                 running, healthy
+     Upkeep
+  ✓  Backup              today 12:31
+  ·  Config                                open it to compare
+  ·  Doctor              not run
+  ✓  Channel             stable
+  ·  Sync                off
+  ·  Installation
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Release   Runs 1.2.0
+
+  [  Roll back to 1.1.0      z]  [  Check for updates       c]
+
+  [  Back up now             b]
+
+  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    q quit

@@ -228,6 +228,11 @@ func (m *consoleModel) actionRows(a *acting, group string) (rows, copied []palet
 			r.name = "Back up now" // as its button says it
 		case action.Service != "":
 			r.note = r.cost
+		case isStage(action):
+			if v, ok := m.newestFound(a.product); ok {
+				// As its button does (spec 0088 row 9).
+				r.name, r.does = "Update to "+clean(v.String()), "downloads it, then shows what the update would do"
+			}
 		}
 		if b := action.Of; !b.IsZero() && r.command == "Restore" {
 			r.target, r.cells = m.when(b.At.Time), m.backupCells(b)

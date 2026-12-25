@@ -567,3 +567,13 @@ decisions:
   text: |-
     a change's Undo says 'set it back to <old>', 'unset it' where the value was empty, and 'edit it again  what it was is not kept' where it had many lines
   from: p5#10
+- id: 96
+  grade: ASSUMED
+  text: |-
+    an editor in a morzer-console.yaml that anyone but root and the console's user could have written is dropped when the console writes the file
+  from: p0#4
+- id: 97
+  grade: ASSUMED
+  text: |-
+    the removal runs 'release prune --keep=<n>', n being how many are kept beyond the ones that run, ran before or wait, as of the review; it does not run where its dry run would have removed other releases than it was offered for; and the retention a release declares is read from its manifest alone, by the console and by release prune
+  from: p0#5

@@ -1,0 +1,27 @@
+                           │                                                                               │
+  ▬ ▬ morzer        0.26.0 │  Overview                                                  ⠦ Backing up  4 s  │ Release
+  web-1                    │                                                                               │
+                           │› ✓  Release             1.2.0                                                 │
+  All installations      1 │                                                                               │ [  Roll back to 1.1.0      z]
+                           │     Services                                                                  │
+  demo                     │  ●  web                 running, healthy                                      │ [  Check for updates       c]
+▌   Overview               │                                                                               │
+    Services             1 │     Upkeep                                                                    │ [  Back up now             b]
+    Releases               │  ⠦  Backup              today 12:31                                           │
+    Backups                │  ·  Config                                open it to compare                  │
+    Activity               │  ·  Doctor              not run                                               │ Runs      1.2.0
+    Fleet                  │  ✓  Channel             stable                                                │ Before    1.1.0
+    Config                 │  ·  Sync                off                                                   │
+                           │  ·  Installation                                                              │
+                           │                                                                               │
+  ⠦ Backup                 │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+  Settings                 │                                                                               │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

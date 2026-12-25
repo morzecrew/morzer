@@ -7,7 +7,7 @@ decisions:
 - id: 1
   grade: LOCKED
   text: |-
-    The console acts only by running an allowlisted morzer command, and every command that changes something runs only after a passed review of its own --dry-run, never through a write path of the console's own; update --check and backup verify, which change nothing, run without one (row 32). Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v, to the setup commands, init and installation import (row 42), and to the operator's editor on a temporary copy of one parameter's value, which a reviewed config set then records (spec 0087 row 27).
+    The console acts only by running an allowlisted morzer command, and every command that changes something runs only after a passed review of its own --dry-run, never through a write path of the console's own; update --check, update --stage and backup verify, which change nothing that runs, run without one (row 32). Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v, to the setup commands, init and installation import (row 42), and to the operator's editor on a temporary copy of one parameter's value, which a reviewed config set then records (spec 0087 row 27).
   paths:
   - internal/cli/tui_act.go
   - internal/ui/tty/console_act.go
@@ -31,6 +31,12 @@ decisions:
       The console acts only by running an allowlisted morzer command, and every command that changes something runs only after a passed review of its own --dry-run, never through a write path of the console's own; update --check and backup verify, which change nothing, run without one (row 32). Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v and to the setup commands, init and installation import (row 42).
     why: |-
       the owner, 2026-12-24: yes, the console can open the editor for multi-line values
+  - at: "2026-12-24T21:59:40Z"
+    field: text
+    was: |-
+      The console acts only by running an allowlisted morzer command, and every command that changes something runs only after a passed review of its own --dry-run, never through a write path of the console's own; update --check and backup verify, which change nothing, run without one (row 32). Supersedes spec 0083 row 2's hand-over: the reviewed command runs as the console's child (row 10). The terminal is handed over only to sudo -v, to the setup commands, init and installation import (row 42), and to the operator's editor on a temporary copy of one parameter's value, which a reviewed config set then records (spec 0087 row 27).
+    why: |-
+      the owner, 2026-12-25: one key downloads a release and then opens the update's review; the download puts files on the machine and touches nothing that runs, and the update itself is still reviewed (spec 0088)
 - id: 2
   grade: LOCKED
   text: |-
@@ -496,10 +502,18 @@ decisions:
 - id: 45
   grade: ASSUMED
   text: |-
-    the console opens on the installation --product or --config named, or on the only one there is; otherwise on All installations.
+    the console opens on the installation --product or --config named, otherwise on All installations, with one installation too.
   paths:
   - "internal/ui/tty/**"
   from: p1#4
+  history:
+  - at: "2026-12-25T00:26:07Z"
+    field: text
+    was: |-
+      the console opens on the installation --product or --config named, or on the only one there is; otherwise on All installations.
+    why: |-
+      the author's feedback on 0.29.0, merged in #917; accepted 2026-12-25: one installation opens where several do
+    from: p0#33
 - id: 46
   grade: ASSUMED
   text: |-

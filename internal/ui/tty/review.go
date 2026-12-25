@@ -138,7 +138,7 @@ func runKind(args []string) string {
 func (m *consoleModel) reviewButtons() []button {
 	a := m.acting
 	var out []button
-	if a.stage == actReview && a.review.Passed && a.err == nil {
+	if reading := a.stage == actReviewing || a.reviewNext; reading || a.stage == actReview && a.review.Passed && a.err == nil {
 		label := actionTitle(a.review.Action.Label)
 		if c := a.review.Action.Change; c != nil {
 			// Its name is the title over it.
@@ -149,7 +149,8 @@ func (m *consoleModel) reviewButtons() []button {
 		if isPrune(a.review.Action) {
 			label = "Remove now"
 		}
-		out = append(out, button{label: label, key: "enter", unlit: "y", press: m.confirm})
+		// While its dry run is read there is nothing to press yet.
+		out = append(out, button{label: label, key: "enter", unlit: "y", press: m.confirm, faint: reading})
 	}
 	if !m.launching() {
 		// Starting, it can no longer be cancelled.
@@ -159,7 +160,9 @@ func (m *consoleModel) reviewButtons() []button {
 		// Where the list does not show it already.
 		out = append(out, button{label: "Show dry run", key: "s", press: func() tea.Cmd { return m.openLog(logView{kind: logDryRun}) }})
 	}
-	out = append(out, button{label: "Copy command", key: "c", press: func() tea.Cmd { return m.copyLine(a.review.Action.Line) }})
+	if a.review.Action.Line != "" {
+		out = append(out, button{label: "Copy command", key: "c", press: func() tea.Cmd { return m.copyLine(a.review.Action.Line) }})
+	}
 	if a.stage == actReview && !m.placesFit() && m.drawn() {
 		label := "Show plan"
 		if a.plan {
@@ -255,7 +258,7 @@ func (m *consoleModel) reviewDetail(width int) (title, right string, lines []str
 	}
 	lines = append(lines, "")
 	switch {
-	case a.stage == actReviewing:
+	case a.stage == actReviewing, a.reviewNext:
 		lines = append(lines, p.Secondary("running its dry run"+g.more))
 	case a.stage == actChecking:
 		lines = append(lines, p.Secondary("checking the installation is still the one reviewed"+g.more))

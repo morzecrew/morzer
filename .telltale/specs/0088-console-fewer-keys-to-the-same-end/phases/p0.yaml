@@ -1,0 +1,39 @@
+# telltale: the log of spec 0088 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 88
+phase: 0
+entries:
+- n: 1
+  decision: 12
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-25T02:33:31Z"
+  attempt: 1
+  claim: |-
+    a download that finds the channel where it was says 'Up to date', though a timer may have downloaded what it points at a moment before, which is then waiting to be installed
+  evidence: internal/ui/tty/found.go
+  action: departed
+  proposal: |-
+    ASSUMED: a download that finds nothing new says 'Nothing new to download'; 'Up to date' is a check's alone
+  options:
+  - |-
+    read the status again and go on to the update's review where a timer has staged it: a second read for a case that lasts a moment, and the Release row then offers the update on u
+  lean: Nothing new to download
+- n: 2
+  decision: 9
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-25T02:33:31Z"
+  attempt: 1
+  claim: |-
+    the title says a release is ready and u reviews it, but where the row chosen has a u of its own, as an older release's 'Roll back', u does that instead, and nothing says which
+  evidence: internal/ui/tty/quiet.go
+  action: departed
+  proposal: |-
+    ASSUMED: the title says '<v> is ready  u review' where u reviews the update, and '<v> is ready' alone where a button drawn has u, which then does what it says, and while a value is typed
+  options:
+  - |-
+    u is the ready update's in every place: a button drawn with u then does something else than it says
+  lean: the button drawn keeps its key
