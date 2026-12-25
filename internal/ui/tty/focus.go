@@ -666,6 +666,10 @@ func (m *consoleModel) enter() tea.Cmd {
 	if v, ok := m.chosenValue(); ok && m.canChange(v) {
 		return m.openValue(v)
 	}
+	if m.onEditor() {
+		m.openEditor()
+		return nil
+	}
 	m.enterDetail()
 	return nil
 }
@@ -824,8 +828,13 @@ func (m *consoleModel) shownReads() []panelKind {
 	switch m.nav.view {
 	case viewOverview:
 		if m.overviewRow() == rowSync {
-			// Its detail is on the screen: r reads it first.
-			return []panelKind{panelSync, panelHistory}
+			// Its detail is on the screen: r reads it first, and then the
+			// command it copies for its authority.
+			kinds = []panelKind{panelSync}
+			if target, authority := m.syncMissing(); target || authority {
+				kinds = append(kinds, panelConfig)
+			}
+			return append(kinds, panelHistory)
 		}
 		return []panelKind{panelHistory, panelSync}
 	case viewServices:

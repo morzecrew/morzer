@@ -363,7 +363,7 @@ func (m *consoleModel) hints() string {
 			bind(km.move, map[bool]string{true: "scroll", false: "row"}[m.nav.view == viewRun])
 			if m.opens() {
 				what := "buttons"
-				if v, ok := m.chosenValue(); ok && m.canChange(v) {
+				if v, ok := m.chosenValue(); ok && m.canChange(v) || m.onEditor() {
 					what = "change it"
 				} else if m.nav.view == viewSetup {
 					what = "answer it"

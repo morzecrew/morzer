@@ -64,7 +64,7 @@ type themeSavedMsg struct {
 func (m *consoleModel) useTheme(t theme.ConsoleTheme) tea.Cmd {
 	m.choice, m.notice = t, ""
 	m.repaint()
-	n := m.choices.Add(1)
+	n := m.themes.n.Add(1)
 	if m.saveTheme == nil {
 		m.themeSaid(fmt.Sprintf("theme: %s for this session only", t), false)
 		return nil
@@ -72,32 +72,30 @@ func (m *consoleModel) useTheme(t theme.ConsoleTheme) tea.Cmd {
 	m.themeSaid("theme: "+string(t), true)
 	save := m.saveTheme
 	return func() tea.Msg {
-		m.saving.Lock()
-		defer m.saving.Unlock()
-		if m.choices.Load() != n || m.savedN == n {
-			return nil // a later choice keeps its own, or the way out kept this
+		if done, err := m.keep(&m.themes, n, func() error { return save(t) }); done {
+			return themeSavedMsg{theme: t, n: n, err: err}
 		}
-		m.savedN = n
-		return themeSavedMsg{theme: t, n: n, err: save(t)}
+		return nil
 	}
 }
 
-// flushTheme keeps the last choice when the console has ended before its
-// save ran: Bubble Tea does not wait for a command on its way out. Called
+// flushChoices keeps the last theme and editor chosen when the console has ended
+// before their save ran: Bubble Tea does not wait for a command on its way out. Called
 // once the program has returned, so the choice is no longer changing.
-func (m *consoleModel) flushTheme() {
-	m.saving.Lock()
-	defer m.saving.Unlock()
-	if n := m.choices.Load(); m.saveTheme != nil && n != m.savedN {
-		m.savedN = n
-		_ = m.saveTheme(m.choice) // nobody is left to tell
+func (m *consoleModel) flushChoices() {
+	// Nobody is left to tell.
+	if m.saveTheme != nil {
+		_, _ = m.keep(&m.themes, m.themes.n.Load(), func() error { return m.saveTheme(m.choice) })
+	}
+	if m.editor.Save != nil {
+		_, _ = m.keep(&m.editor.saves, m.editor.saves.n.Load(), func() error { return m.editor.Save(m.editor.kept) })
 	}
 }
 
 // themeSaved says whether a theme was kept, while what is said is still that
 // choice's: a later one, or anything done since, keeps its own.
 func (m *consoleModel) themeSaved(msg themeSavedMsg) {
-	if m.choices.Load() != msg.n || !strings.HasPrefix(m.outcome, themeWord) {
+	if m.themes.n.Load() != msg.n || !strings.HasPrefix(m.outcome, themeWord) {
 		return
 	}
 	if msg.err != nil {

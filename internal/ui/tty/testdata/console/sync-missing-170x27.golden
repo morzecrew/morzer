@@ -1,0 +1,27 @@
+                           │                                                                               │
+  ▬ ▬ morzer        0.26.0 │  Overview                                                                     │ Sync
+  web-1                    │                                                                               │ It needs a target and an authority before it can be on.
+                           │  ✓  Release             1.2.0                                                 │
+  All installations      1 │                                                                               │ [  Set target        e]  [  Copy command      y]
+                           │     Services                                                                  │
+  demo                   ✗ │  ●  web                 running, healthy                                      │
+▌   Overview               │  ✗  worker              exited (0)                                            │ Target    ✗ where the documents are
+    Services           ✗ 2 │                                                                               │ Authority ✗ whose keys may change this machine
+    Releases               │     Upkeep                                                                    │
+    Backups              2 │  ✓  Backup              today 09:31       12 MiB                              │ You type the authority's keys in a shell, never here: they
+    Activity               │  ✓  Config              no drift          2 files and services                │ decide who controls this machine.
+    Fleet                  │  ·  Doctor              not run                                               │
+    Config                 │  ·  Channel             none                                                  │ $ sudo morzer --product=demo config set
+                           │› ·  Sync                off                                                   │ sync.authority=<keys>
+                           │  ·  Installation                                                              │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+  Settings                 │                                                                               │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

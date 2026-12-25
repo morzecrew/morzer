@@ -412,6 +412,12 @@ func (m *consoleModel) planned() bool {
 	return r.Passed && slices.ContainsFunc(r.Steps, func(s ReviewStep) bool { return s.WillRun })
 }
 
+// drawn says the console draws the plan itself: its steps, or what a prune removes.
+func (m *consoleModel) drawn() bool {
+	r := m.acting.review
+	return m.planned() || r.Passed && r.Prune != nil
+}
+
 // reviewColumn is the plan of a review, or what the dry run printed where there is
 // no plan to draw: a command with none, or one refused.
 func (m *consoleModel) reviewColumn(r rect) []string {
@@ -424,6 +430,9 @@ func (m *consoleModel) reviewColumn(r rect) []string {
 	if a.review.Passed && a.review.Action.Change != nil {
 		// A setting's dry run has no step to list (spec 0087 row 26).
 		return append(out, "  "+m.palette.Text("No service is touched."))
+	}
+	if res := a.review.Prune; a.review.Passed && res != nil {
+		return append(out, scrolled(m.pruneLines(*res, a.review.Action.Keeps), &a.scroll, max(0, r.h-len(out)))...)
 	}
 	for _, l := range wrapped(strings.Split(strings.TrimRight(clean(a.review.Plan), "\n"), "\n"), r.w-4) {
 		lines = append(lines, "  "+m.palette.Text(l))

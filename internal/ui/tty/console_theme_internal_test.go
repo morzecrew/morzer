@@ -220,14 +220,14 @@ func TestTheLastChoiceIsKeptWhenTheConsoleEndsBeforeItsSave(t *testing.T) {
 		kept = append(kept, th)
 		return nil
 	})
-	m.flushTheme()
+	m.flushChoices()
 	assert.Empty(t, kept, "nothing chosen, nothing written")
 
 	save := pressTheme(m, theme.ThemeDark)
-	m.flushTheme()
+	m.flushChoices()
 	assert.Equal(t, []theme.ConsoleTheme{theme.ThemeDark}, kept, "kept on the way out")
 	assert.Nil(t, save(), "and not again by the command, if it runs")
-	m.flushTheme()
+	m.flushChoices()
 	assert.Len(t, kept, 1)
 }
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -116,6 +117,59 @@ func TestTheChecksDownloadsAndRestoresTheConsoleOffers(t *testing.T) {
 		labels = append(labels, a.Label)
 	}
 	assert.Equal(t, []string{"backup", "check for updates", "verify bkp_old"}, labels)
+}
+
+// Spec 0087 row 31: the removal of the old releases is offered where there are any, names
+// them, and is voided when another is old by the time it would run.
+func TestTheRemovalTheConsoleOffers(t *testing.T) {
+	status := ops.Status{InstallationID: "inst_1", CurrentRelease: &domain.ReleaseRecord{Version: version(t, "1.2.0")}}
+	releases := []ops.ReleaseEntry{{Version: version(t, "1.2.0"), Current: true}, {Version: version(t, "1.1.0")},
+		{Version: version(t, "0.9.0"), Old: true}, {Version: version(t, "1.0.0"), Old: true}}
+	removal := func(releases []ops.ReleaseEntry) []tty.ConsoleAction {
+		return slices.DeleteFunc(actionsFor(status, nil, releases, nil, []string{"--product=demo"}), func(a tty.ConsoleAction) bool { return a.Args[0] != "release" })
+	}
+	got := removal(releases)
+	require.Len(t, got, 1)
+	assert.Equal(t, "remove 2 old releases", got[0].Label)
+	assert.Equal(t, []string{"release", "prune", "--keep=1"}, got[0].Args, "how many are kept is part of what is reviewed")
+	assert.Equal(t, "morzer --product=demo release prune --keep=1", got[0].Line)
+	assert.Equal(t, []string{"1.0.0", "0.9.0"}, got[0].Removes)
+	assert.False(t, got[0].Direct, "it is reviewed")
+	var kept []string
+	for _, e := range got[0].Keeps {
+		kept = append(kept, e.Version.String())
+	}
+	assert.Equal(t, []string{"1.2.0", "1.1.0"}, kept)
+	one := removal(releases[:3])
+	assert.Equal(t, "remove 1 old release", one[0].Label)
+	assert.Empty(t, removal(releases[:2]))
+
+	review := tty.ConsoleReview{Action: got[0], Identity: identityOf(status)}
+	require.NoError(t, voided(review, status, got[0]))
+	assert.EqualError(t, voided(review, status, one[0]), "not run: which releases are old changed since the review")
+
+	review.Prune = &ops.PruneResult{Removed: []string{"1.0.0", "0.9.0"}}
+	require.NoError(t, voided(review, status, got[0]))
+	review.Prune.Removed = []string{"1.0.0"}
+	assert.EqualError(t, voided(review, status, got[0]), "not run: which releases are old changed since the review", "nor what its dry run would remove")
+}
+
+// A prune prints no event: its result is its plan, and its text what the command typed
+// prints. No other result is taken for one.
+func TestAPrunesDryRunIsRead(t *testing.T) {
+	r, ok := reviewOf([]byte(`{"ok":true,"data":{"dry_run":true,"removed":["1.0.0"],"retained":2,"images":{"removed":["a@b"],"kept":[],"skipped":""}}}`))
+	require.True(t, ok)
+	assert.Equal(t, &ops.PruneResult{DryRun: true, Removed: []string{"1.0.0"}, Retained: 2,
+		Images: ops.ImagesPrune{Removed: []string{"a@b"}, Kept: []ops.KeptImage{}}}, r.Prune)
+	assert.Equal(t, "would remove 1 release(s): [1.0.0]\nwould remove 1 image(s):\n  a@b\n", r.Plan)
+	for _, other := range []string{`{"removed":["a"]}`, `{"images":{}}`, `["wiki"]`} {
+		t.Run(other, func(t *testing.T) {
+			r, ok := reviewOf([]byte(`{"ok":true,"data":` + other + `}`))
+			require.True(t, ok)
+			assert.Nil(t, r.Prune)
+			assert.Empty(t, r.Plan)
+		})
+	}
 }
 
 // What a change of the domains re-creates is what runs, as the command has it: not a

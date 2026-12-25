@@ -175,6 +175,8 @@ func releaseState(e ops.ReleaseEntry) (level, string) {
 		return levelUpdate, "ready"
 	case e.Previous:
 		return levelIdle, "before it"
+	case e.Old:
+		return levelIdle, "old"
 	}
 	return levelIdle, "kept"
 }
@@ -247,7 +249,11 @@ func (m *consoleModel) releaseLines(r row) (string, []string) {
 			continue
 		}
 		lvl, state := releaseState(e.entry)
-		lines := []string{m.tone(lvl)(state), "", m.fact("Where", p.Text(clean(e.entry.Root)))}
+		lines := []string{m.tone(lvl)(state), ""}
+		if e.entry.Old {
+			lines = append([]string{p.Secondary("old: nothing needs it"), ""}, m.oldLines(r.product)...)
+		}
+		lines = append(lines, m.fact("Where", p.Text(clean(e.entry.Root))))
 		if e.entry.Staged {
 			if took, down, ok := m.updateCost(r.product); ok {
 				lines = append(lines, "", m.fact("Takes", p.Text("about "+clock(took))))

@@ -17,8 +17,8 @@
 ────────────────────────────────────────────────────────────────────────────────
   routing_rules   Which addresses skip the proxy
 
-  [  Reset to default      x]  [  Copy value            y]
+  [  Edit in vi            e]  [  Reset to default      x]
 
-
+  [  Copy value            y]
 
   ← → column   ↑↓ row   enter buttons   [ ] filter   / find   ctrl+p commands

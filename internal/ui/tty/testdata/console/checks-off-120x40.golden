@@ -1,0 +1,40 @@
+                           │
+  ▬ ▬ morzer      ↑ 0.26.0 │  Settings
+  web-1                    │
+                           │     morzer
+  All installations      2 │  ↑  Version             0.26.0                 0.27.0 is out
+    Overview         ✗ ! 2 │› ·  Automatic checks    off
+    Services           ✗ 3 │  ·  Runs from           /usr/local/bin/morzer
+    Releases             ↑ │
+    Backups              ! │     This console
+    Activity               │  ·  Theme               dark                   needs 256 colours
+                           │  ·  Editor              vim                    from $EDITOR
+  ! alpha                  │
+  ✗ beta                   │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Automatic checks
+                           │  off
+                           │
+                           │  [  Turn on                 ]  [  Check for updates      c]
+                           │
+                           │
+                           │  Asks GitHub for a newer morzer as this console opens. It only tells you: installing it
+                           │  stays your click.
+                           │
+                           │  Sets      manager.check  on alpha
+                           │
+                           │
+                           │
+                           │
+                           │
+▌ Settings               ↑ │
+                           │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

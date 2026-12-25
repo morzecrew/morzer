@@ -2,24 +2,24 @@
   ▬ ▬ morzer        0.26.0 │  Config   [All]  Set here   Parameters   Settings                   of 1.2.0  │ routing_rules
   web-1                    │                                                                               │ Which addresses skip the proxy
                            │  ✓  Files on disk         no drift  2 files and services                      │
-  All installations      1 │                                                                               │ [  Reset to default      x]  [  Copy value            y]
+  All installations      1 │                                                                               │ [  Edit in vi            e]  [  Reset to default      x]
                            │     Release parameters                                                        │
-  demo                   ✗ │     exit_country          de                                         default  │
-    Overview               │     http_port             8080                                      set here  │ Now       7 lines  set here
-    Services           ✗ 2 │     motto                 —                                          not set  │ Default   —
-    Releases               │›    routing_rules         # home ...  7 lines                       set here  │ Takes     text
-    Backups              2 │     tracing               off                                        default  │ Restarts  web  when it changes
-    Activity               │                                                                               │
-    Fleet                  │     Installation                                                              │ It can have many lines: `morzer config edit routing_rules`
-▌   Config                 │     installation.profile  small                                     set here  │ changes it.
-                           │                                                                               │
-                           │     Updates                                                                   │  1  # home
-                           │     retention.releases    3                                          default  │  2  192.168.0.0/16     direct
-                           │     update.channel        ghcr.io/acme/demo:stable                  set here  │  3  10.0.0.0/8         direct
-                           │     update.check          on                                        set here  │  4
-                           │                                                                               │  5  # work
-                           │     Backups                                                                   │  6  *.corp.example     direct
-                           │     backup.scheduled      on                                         default  │  7  *                  proxy
+  demo                   ✗ │     exit_country          de                                         default  │ [  Copy value            y]
+    Overview               │     http_port             8080                                      set here  │
+    Services           ✗ 2 │     motto                 —                                          not set  │
+    Releases               │›    routing_rules         # home ...  7 lines                       set here  │ Now       7 lines  set here
+    Backups              2 │     tracing               off                                        default  │ Default   —
+    Activity               │                                                                               │ Takes     text
+    Fleet                  │     Installation                                                              │ Restarts  web  when it changes
+▌   Config                 │     installation.profile  small                                     set here  │
+                           │                                                                               │  1  # home
+                           │     Updates                                                                   │  2  192.168.0.0/16     direct
+                           │     retention.releases    3                                          default  │  3  10.0.0.0/8         direct
+                           │     update.channel        ghcr.io/acme/demo:stable                  set here  │  4
+                           │     update.check          on                                        set here  │  5  # work
+                           │                                                                               │  6  *.corp.example     direct
+                           │     Backups                                                                   │  7  *                  proxy
+                           │     backup.scheduled      on                                         default  │
                            │     retention.backups     10                                        set here  │
                            │                                                                               │
                            │     Sync                                                                      │

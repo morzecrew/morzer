@@ -27,8 +27,8 @@ type ManagerFound struct {
 	// where this user cannot look. All are told beside an error too.
 	AskedBy, Unread []string
 	Partial         bool
-	// TurnOn is the command that consents, as typed for an installation here: "" with
-	// none to turn it on for, and where one has it on.
+	// TurnOn is the installation to consent for: "" with none here, and where one has it
+	// on.
 	TurnOn string
 }
 
@@ -38,6 +38,8 @@ type manager struct {
 	// askAfter is c pressed while the check at start was going: asked
 	// for, it is asked again once that one answers.
 	askAfter bool
+	// reread is who consents changed while the check was going: it is read again.
+	reread bool
 	// checked is a check that answered: newer is then what it found.
 	checked bool
 	newer   string
@@ -60,7 +62,10 @@ type managerMsg struct {
 	asked bool
 }
 
-// The morzer place's rows.
+// managerCheck is the setting that consents to a check as the console opens.
+const managerCheck = "manager.check"
+
+// The Settings place's rows.
 const (
 	managerKey = "version"
 	themeKey   = "theme"
@@ -97,7 +102,7 @@ func (m *consoleModel) managerUpdate(msg managerMsg) tea.Cmd {
 	if m.manager.askAfter && !msg.asked {
 		// The answer to a check nobody asked for is not the one c
 		// asked for: ask that one now.
-		m.manager.askAfter = false
+		m.manager.askAfter, m.manager.reread = false, false
 		return m.checkManager(true)
 	}
 	m.manager.askAfter = false
@@ -119,7 +124,17 @@ func (m *consoleModel) managerUpdate(msg managerMsg) tea.Cmd {
 			m.outcome, m.outcomeOK = "morzer "+clean(msg.found.Newer)+" is published", true
 		}
 	}
+	if m.manager.reread {
+		return m.rereadConsent()
+	}
 	return nil
+}
+
+// rereadConsent asks again who has manager.check on, once one of them changed: with it
+// on, that is a check, as when the console opens.
+func (m *consoleModel) rereadConsent() tea.Cmd {
+	m.manager.reread = m.manager.checking
+	return m.checkManager(false)
 }
 
 // managerNewer is the release Update morzer installs: what the check found,
@@ -194,7 +209,11 @@ func (m *consoleModel) managerRows() []row {
 		out = append(out, row{key: pathKey, label: "Runs from", level: levelIdle, cells: []string{p.Text("Runs from"), p.Text(clean(m.path)), ""}})
 	}
 	out = append(out, m.gap("This console")...)
-	return append(out, row{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(held)}})
+	out = append(out, row{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(held)}})
+	if m.editor.Open != nil {
+		out = append(out, m.editorRow())
+	}
+	return out
 }
 
 // checksFor says whether this console checks for a newer morzer as it opens, and for
@@ -229,12 +248,13 @@ func (m *consoleModel) managerDetail(r row) (title, right string, lines []string
 	case checksKey:
 		says, by := m.checksFor()
 		lines = []string{p.Text(strings.TrimSpace(says + " " + by)), "",
-			m.fact("Asks", p.Text("GitHub for a newer morzer, once, as this console opens")),
-			m.fact("Set by", p.Text("manager.check, on any installation here"))}
+			p.Text("Asks GitHub for a newer morzer as this console opens. It only tells you: installing it stays your click."), ""}
 		if on := m.manager.asked.TurnOn; on != "" {
-			lines = append(lines, m.fact("Turn on", p.Text(clean(on))))
+			return r.label, "", append(lines, m.fact("Sets", p.Text(managerCheck)+p.Secondary("  on "+clean(on))))
 		}
-		return r.label, "", lines
+		return r.label, "", append(lines, m.fact("Set by", p.Text(managerCheck)+p.Secondary("  on any installation here")))
+	case editorKey:
+		return r.label, "", m.editorLines()
 	case pathKey:
 		return r.label, "", []string{p.Text(clean(m.path)), "",
 			m.fact("Runs", p.Text("the commands of this console too")),
@@ -283,7 +303,9 @@ func (m *consoleModel) managerButtons(r row) []button {
 	check := button{label: "Check for updates", key: "c", press: func() tea.Cmd { return m.checkManager(true) }}
 	switch r.key {
 	case checksKey:
-		return []button{check}
+		return append(m.checksButtons(), check)
+	case editorKey:
+		return m.editorButtons()
 	case pathKey:
 		return m.copyButton("Copy path", m.path)
 	}
@@ -306,6 +328,27 @@ func (m *consoleModel) managerButtons(r row) []button {
 		out = append(out, check)
 	}
 	return append(out, button{label: "Copy version", key: "y", press: func() tea.Cmd { return m.copyLine(m.version) }})
+}
+
+// checksButtons turn the check on, for the installation its detail names, or off for each
+// that has it on (spec 0087 row 29).
+func (m *consoleModel) checksButtons() []button {
+	if m.act.Review == nil || m.act.Run == nil {
+		return nil
+	}
+	g := m.manager.asked
+	if g.TurnOn != "" {
+		return []button{m.switchButton("", g.TurnOn, managerCheck, true)}
+	}
+	var out []button
+	for _, product := range g.AskedBy {
+		of := product
+		if len(g.AskedBy) == 1 {
+			of = ""
+		}
+		out = append(out, m.switchButton(of, product, managerCheck, false))
+	}
+	return out
 }
 
 // updateMorzer is the review of self-update to the release found.

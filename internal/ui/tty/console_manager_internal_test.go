@@ -54,7 +54,7 @@ type fakeManager struct {
 
 func (f *fakeManager) read(_ context.Context, asked bool) (ManagerFound, error) {
 	f.asked = append(f.asked, asked)
-	found := ManagerFound{Unread: f.unread, Partial: f.partial, TurnOn: "morzer --product=alpha config set manager.check=true"}
+	found := ManagerFound{Unread: f.unread, Partial: f.partial, TurnOn: "alpha"}
 	if f.consent {
 		found.AskedBy, found.TurnOn = []string{"beta"}, ""
 	}
@@ -112,12 +112,13 @@ func TestMorzersPlaceSaysWhatItChecksAndWhereItRuns(t *testing.T) {
 			m := managerConsole(t, nil, tc.check)
 			assert.Equal(t, tc.row, row(m, checksKey))
 			assert.Contains(t, previewText(m), tc.detail)
+			assert.Contains(t, previewText(m), "It only tells you: installing it stays your click.")
 			if tc.check.consent {
-				assert.NotContains(t, previewText(m), "Turn on", "it is on")
+				assert.Contains(t, previewText(m), "Set by manager.check on any installation here")
 			} else {
-				assert.Contains(t, previewText(m), "morzer --product=alpha config set manager.check=true")
+				assert.Contains(t, previewText(m), "Sets manager.check on alpha")
 			}
-			assert.Equal(t, []string{"Check for updates  c"}, buttonsOf(m))
+			assert.Equal(t, []string{"Check for updates  c"}, buttonsOf(m), "a console that only observes changes nothing")
 			if name == "not read" {
 				m.goRow(int(viewMorzer), managerKey)
 				assert.Contains(t, previewText(m), "not checked: manager.check was not read for alpha", "which is not that it is off")

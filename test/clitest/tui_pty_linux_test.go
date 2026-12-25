@@ -62,7 +62,7 @@ func TestTheConsoleShowsEveryPanelAndChangesNothing(t *testing.T) {
 	console.press(t, "G")
 	console.waitFor(t, demoID)
 	console.press(t, "k")
-	console.waitFor(t, "off: this machine follows no authority")
+	console.waitFor(t, "It needs a target and an authority before it can be on.")
 	console.press(t, ":cfg")
 	console.press(t, "\r")
 	console.waitFor(t, "drifted") // never applied, so its file is not there

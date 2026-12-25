@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   row, and `x` resets it. You see what it changes from and to, what it restarts and how
   to undo it before anything runs. `sync.authority` and `release.require_signature`,
   which decide whom the machine trusts, are still set in a shell.
+- A parameter of many lines opens in your editor from the console, and what you saved is
+  reviewed before it is set. `Editor` in `Settings` chooses which, over `$VISUAL` and
+  `$EDITOR`; `morzer config edit` keeps to those.
+- `Releases` in the console marks the releases past `retention.releases` as `old`, and
+  `x` removes them with `morzer release prune`, once you have seen what goes and what
+  stays.
+- The check for a newer morzer is turned on and off in the console's `Settings`, and
+  sync in an installation's Overview, which says what is missing before it can be on.
 
 ### Changed
 
@@ -66,6 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   check. Both now say there is nothing to stage.
 - `All installations` left the console's places as soon as the machine's only
   installation was opened, and could be reached only by its name.
+- `release prune` kept the default three releases, and not the number the installed
+  release declares, where a file of that release was missing or changed.
 
 ### Removed
 

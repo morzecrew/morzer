@@ -149,6 +149,7 @@ func TestAConfigChangeIsMadeOfWhatIsDeclared(t *testing.T) {
 			assert.Equal(t, tc.args, a.Args, "its own, whatever the action named")
 			assert.Equal(t, commandLine(scope, tc.args), a.Line)
 			assert.Equal(t, tc.old, a.Change.Old, "as it is read now")
+			assert.False(t, a.Change.WasSet)
 			assert.Equal(t, tc.does, a.Does)
 			assert.Equal(t, tc.change.Unset, a.Change.Value == "", "a reset is to no value")
 		})
@@ -159,8 +160,8 @@ func TestAConfigChangeIsMadeOfWhatIsDeclared(t *testing.T) {
 	}{
 		"the authority's keys":       {tty.ConfigChange{Name: "sync.authority", Value: "RWQ"}, "decides whom this machine trusts"},
 		"whether a signature counts": {tty.ConfigChange{Name: "release.require_signature", Unset: true}, "decides whom this machine trusts"},
-		"many lines":                 {tty.ConfigChange{Name: "rules", Value: "a"}, "`morzer config edit`"},
-		"a line break":               {tty.ConfigChange{Name: "http_port", Value: "1\n2"}, "`morzer config edit`"},
+		"many lines":                 {tty.ConfigChange{Name: "rules", Value: "a"}, "so it is changed in an editor"},
+		"a line break":               {tty.ConfigChange{Name: "http_port", Value: "1\n2"}, "so it is changed in an editor"},
 		"a name not declared":        {tty.ConfigChange{Name: "nosuch", Value: "1"}, "nosuch"},
 		"a setting there is not":     {tty.ConfigChange{Name: "update.chanel", Value: "1"}, "update.chanel"},
 		"two at once":                {tty.ConfigChange{Name: "http_port=1 log_level", Value: "debug"}, "http_port=1 log_level"},
@@ -195,4 +196,10 @@ func TestAConfigChangeIsMadeOfWhatIsDeclared(t *testing.T) {
 	status, now, err := c.offered(t.Context(), "demo", scope, reviewed)
 	require.NoError(t, err)
 	assert.EqualError(t, voided(review, status, now), "not run: http_port changed since the review")
+	assert.True(t, now.Change.WasSet)
+	inst.Update.Check = true
+	require.NoError(t, store.SaveInstallation(t.Context(), inst))
+	a, err := made(tty.ConfigChange{Name: "update.check", Value: "false"})
+	require.NoError(t, err)
+	assert.True(t, a.Change.WasSet)
 }

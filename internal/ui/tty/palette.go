@@ -114,6 +114,8 @@ func commandOf(a ConsoleAction) (string, int) {
 		return "", 2
 	case arg(0) == "update":
 		return "Update", 1
+	case isPrune(a):
+		return "", 7
 	}
 	return "", 0
 }

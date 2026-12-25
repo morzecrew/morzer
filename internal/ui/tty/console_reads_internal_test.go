@@ -589,7 +589,7 @@ func TestSyncIsReachedWithNoStatus(t *testing.T) {
 	}
 	answer(m, panelSync, ops.SyncStatusReport{}, nil)
 	assert.Regexp(t, `·  Sync +off`, tableLine(t, m, "Sync"))
-	assert.Contains(t, columnText(m, panePreview), "this machine follows no authority")
+	assert.Contains(t, columnText(m, panePreview), "It needs a target and an authority before it can be on.")
 }
 
 // A narrow terminal's whole detail takes the list's place, and what its read

@@ -14,6 +14,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 )
 
@@ -92,6 +93,10 @@ type ConsoleAction struct {
 	// Change is the one value a config set or unset is of (spec 0087 row 24),
 	// nil for any other.
 	Change *ConfigChange
+	// Removes are the versions a prune takes, and Keeps the releases that stay, as they
+	// were when it was offered (spec 0087 row 31).
+	Removes []string
+	Keeps   []ops.ReleaseEntry
 	// SudoReview is a dry run that needs root too: self-update's, where the
 	// console's user cannot write the binary's directory, which its dry run
 	// checks (spec 0085 row 39). sudo -v asks before the review.
@@ -104,6 +109,11 @@ type ConsoleAction struct {
 type ConfigChange struct {
 	Name, Value, Old string
 	Unset            bool
+	// WasSet says Old was set here, which an empty one does not say itself.
+	WasSet bool
+	// File is where an editor left the value, for one of many lines (row 27): the
+	// command reads it there, and Value is what it held for the review.
+	File string
 	// Type is what its value takes, and Services what the release restarts for it.
 	Type     domain.ParameterType
 	Services []string
@@ -122,6 +132,8 @@ type ConsoleReview struct {
 	Passed bool
 	// Identity is the installation as it was read for the review.
 	Identity string
+	// Prune is what a prune's dry run would remove, nil for any other.
+	Prune *ops.PruneResult
 	// Product is the product the dry run's result names, where the
 	// command's words do not: an import's, read from its export or backup.
 	Product string
@@ -196,6 +208,9 @@ type acting struct {
 	fieldAt int
 	// queued is a check of every installation's (row 29).
 	queued bool
+	// done clears away what the command was made of, once it is not run or its run
+	// has it (spec 0087 row 27).
+	done func()
 }
 
 type offerMsg struct {
@@ -279,6 +294,9 @@ func (m *consoleModel) closeAct() {
 		m.toCheck = slices.Insert(m.toCheck, 0, a.product)
 	}
 	a.stop()
+	if a.done != nil {
+		a.done()
+	}
 	m.acting = nil
 }
 

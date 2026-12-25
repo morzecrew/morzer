@@ -32,6 +32,10 @@ type ReleaseEntry struct {
 	// Staged marks the candidate a channel poll fetched and nobody has
 	// installed yet.
 	Staged bool `json:"staged,omitempty"`
+
+	// Old marks one a `release prune` removes now, for the console alone, by
+	// MarkOld: no JSON output has it (RFC 0087 row 31).
+	Old bool `json:"-"`
 }
 
 // Exempt reports whether retention may not remove this release.
@@ -58,6 +62,27 @@ func releasesPastRetention(entries []ReleaseEntry, retain int) []ReleaseEntry {
 		pruned = append(pruned, e)
 	}
 	return pruned
+}
+
+// MarkOld marks the entries, newest first, that a `release prune` would remove now, by
+// the retention it goes by.
+func MarkOld(ctx context.Context, d *Deps, entries []ReleaseEntry) error {
+	inst, err := d.loadInstallation(ctx)
+	if err != nil {
+		return err
+	}
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil {
+		return err
+	}
+	old := map[string]bool{}
+	for _, e := range releasesPastRetention(entries, retainedOf(inst, current)) {
+		old[e.Root] = true
+	}
+	for i := range entries {
+		entries[i].Old = old[entries[i].Root]
+	}
+	return nil
 }
 
 // InstalledReleases lists the release store, newest first.
@@ -447,9 +472,16 @@ func (d *Deps) retentionReleases(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	return retainedOf(inst, current), nil
+}
+
+// retainedOf is the retention of an installation that runs current. Of the release its
+// manifest alone is read: it declares what it does whether or not every file it lists is
+// there to verify.
+func retainedOf(inst domain.Installation, current domain.ReleaseRecord) int {
 	if !current.IsZero() {
-		if rel, err := release.Load(current.Root); err == nil {
-			return inst.RetentionReleases(rel.Manifest), nil
+		if manifest, err := release.LoadManifest(filepath.Join(current.Root, release.ManifestFileName)); err == nil {
+			return inst.RetentionReleases(manifest)
 		}
 	}
 	// Still through the installation, with nothing from a manifest to read:
@@ -457,5 +489,5 @@ func (d *Deps) retentionReleases(ctx context.Context) (int, error) {
 	// declaration, so a release that will not load must not also lose them
 	// the number they configured. RetentionReleases falls through to the
 	// default on its own when no policy is set.
-	return inst.RetentionReleases(domain.Manifest{}), nil
+	return inst.RetentionReleases(domain.Manifest{})
 }

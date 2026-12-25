@@ -497,3 +497,73 @@ decisions:
   text: |-
     the commands' cursor stays on the row chosen wherever a read moves it, or, where no row opens its command any more, on the first of that command's rows. Where what was chosen is offered no more nothing is lit, the detail says so, and Enter does nothing until another is chosen.
   from: p0#3
+- id: 82
+  grade: ASSUMED
+  text: |-
+    Enter on a value of many lines goes to its buttons, with 'Edit in <editor>' first, so an editor is opened by e or a second Enter; on the Editor's row it opens the row, as on a value of Config's
+  from: p5#14
+- id: 83
+  grade: ASSUMED
+  text: |-
+    an editor that exits with an error, cannot be started, or leaves no file changes nothing: the console says which, and removes the directory; the button says 'Edit in <editor>' on e, or 'Choose an editor', which opens Settings, where there is none
+  from: p5#4
+- id: 84
+  grade: ASSUMED
+  text: |-
+    config set --set-file is offered only for a file this console made for that parameter, read again before its dry run and before its run; if what it holds is not what was reviewed, nothing runs and it says 'the edited file changed since the review'
+  from: p5#3
+- id: 85
+  grade: ASSUMED
+  text: |-
+    a console that quits while the command runs leaves the edited file's directory, mode 0700, in the temporary directory; every other end removes it
+  from: p5#5
+- id: 86
+  grade: ASSUMED
+  text: |-
+    the Editor row opens in its place as a value of Config's does, on e or its Change button: a button for each editor, the one in use first where it is none of them, then Other, which turns the row into a field; a command typed is refused where this machine has no such command. 'Reset to $EDITOR', or to default, on x takes the choice back
+  from: p5#6
+- id: 87
+  grade: ASSUMED
+  text: |-
+    with neither $VISUAL nor $EDITOR set the default is vi, as for config edit, or none; the default always has a button, though it is none of the six; Other opens its field with the editor in use, and has the light where nothing else is there to choose; a choice replaces a morzer-console.yaml that is not YAML, and leaves one it cannot read, which is said
+  from: p5#13
+- id: 88
+  grade: ASSUMED
+  text: |-
+    an editor kept in morzer-console.yaml is used only where nobody but root and the console's own user can replace that file; otherwise the default is used, and the Editor row is marked ! and says who could
+  from: p5#2
+- id: 89
+  grade: ASSUMED
+  text: |-
+    Turn on is for the first installation, by name, whose setting is read as off, named beside 'Sets manager.check'; with several on, each button says 'Turn off for <name>'; the review's title names the installation where it is not the one chosen; once such a change has run, the console asks again who has it on, and with it on checks at once, as when it opens
+  from: p5#7
+- id: 90
+  grade: ASSUMED
+  text: |-
+    Sync's first line names what is missing: 'It needs a target and an authority before it can be on.', '... a target ...' or '... an authority ...'; each is then marked with its use, as on the approved board
+  from: p5#11
+- id: 91
+  grade: ASSUMED
+  text: |-
+    while the target or the authority is missing, Sync's detail marks each that is with its use, and has no Turn on and no Open config, only 'Set target' and 'Copy command' as far as each is missing; with both there it has the interval, and Turn on first
+  from: p5#8
+- id: 92
+  grade: ASSUMED
+  text: |-
+    Config's values are read on the Overview too, while Sync's row is chosen and its target or authority is missing: 'Set target' opens the one, and the command for the other is made of them
+  from: p5#12
+- id: 93
+  grade: ASSUMED
+  text: |-
+    'Remove N old releases' is first on an old release's row and after 'Check for updates' on any other, and among the commands after 'Check for updates'; which releases are old is read again before the run, and if it changed nothing runs
+  from: p5#9
+- id: 94
+  grade: ASSUMED
+  text: |-
+    what stays is read as the removal is offered for its review, so it is the same wherever the review was opened from; the images are counted, those that go and, by reason, those that stay; with every installation chosen Releases says 'old' and offers no removal, which is one installation's; what goes is marked ✗ in the warning colour and what stays ✓, as on the approved board
+  from: p5#15
+- id: 95
+  grade: ASSUMED
+  text: |-
+    a change's Undo says 'set it back to <old>', 'unset it' where the value was empty, and 'edit it again  what it was is not kept' where it had many lines
+  from: p5#10

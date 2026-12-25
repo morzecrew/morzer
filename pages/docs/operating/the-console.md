@@ -108,7 +108,7 @@ a command prints:
 | Config | `morzer config diff`, once you open [Config](#config) or press `r` on the row |
 | Doctor | `morzer doctor`, less what reaches off the machine, when you press `d`: what failed or needs a look, and how many passed. `Read in full` lists every check |
 | Channel | the channel it follows, and when a check last ran |
-| Sync | `morzer sync status`: off, or when it last fetched, marked `!` where that fetch found something wrong |
+| Sync | `morzer sync status`: off, or when it last fetched, marked `!` where that fetch found something wrong. `Turn on` and `Turn off` review `config set sync.enabled`; while the target or the authority is missing, it says which |
 
 While the status cannot be read, as when Docker is down, the rows that do not
 need it stay, `Doctor` and `Sync` among them.
@@ -143,10 +143,13 @@ refuses stays in its row, with why, for you to mend. `x` resets a value set here
 `config unset`. One value goes at a time; [`morzer config
 apply`](changing-configuration.md) changes several.
 
-Two kinds of value are not changed here. `sync.authority` and
-`release.require_signature` decide whom this machine trusts, so their rows give you the
-command to run in a shell. A parameter of type `text` can have many lines, and `morzer
-config edit <name>` opens it in your editor.
+A parameter of type `text` can have many lines, so `Edit in <editor>`, on `e`, opens it
+in your [editor](#its-editor), which has the terminal until you leave it. What you saved
+is reviewed as any other change, as `config set --set-file`. Leave it as it was, empty
+it, or end the editor with an error, and nothing is changed.
+
+`sync.authority` and `release.require_signature` decide whom this machine trusts, so
+they are not changed here: their rows give you the command to run in a shell.
 
 ### All installations
 
@@ -186,14 +189,23 @@ a percentage: no step records how far along it is.
 | --- | --- |
 | A release | `Update to <v> u` where a newer one is ready, `Roll back to <v> z`, `Check for updates c`, `Back up now b`; in Releases `u` updates or rolls back to the row's |
 | A newer release not here yet | `Download <channel> u` |
+| In Releases, where any is `old` | `Remove <n> old releases x` |
 | A service | `Restart R`, `Read log l`, `Copy image y` |
 | A backup | `Verify v`, `Restore e`, `Back up now b`, `Copy ID y` |
 | An operation | `Copy ID y` |
 | Fleet | `Read rows f`, `Copy row y` |
-| A value in Config | `Change e`, `Reset to <default> x` where it is set here, `Copy value y` |
+| A value in Config | `Change e`, or `Edit in <editor> e` for one of many lines, `Reset to <default> x` where it is set here, `Copy value y` |
+| Sync | `Turn on` or `Turn off`, `Open config`; `Set target e` and `Copy command y` while they are missing |
 
 On an installation's Overview `u`, `z`, `c` and `b` work from any row, and `R`
 restarts the service where there is only one.
+
+A release is `old` in Releases once
+[`retention.releases`](../reference/parameters.md) keeps enough newer ones: `morzer
+release prune` removes it, and never the one that runs, the one before it, or one ready
+to install. `x` reviews that command, with `--keep` and the number kept now: the releases
+and images it removes, and what it keeps and why. Nothing stops for it, and to go back to
+a removed release you fetch it again.
 
 `l` opens the logs of the installation chosen, `morzer logs --tail 100`, or, on a
 service's row, that service's, `morzer logs <service> --tail 100`: the last
@@ -283,8 +295,8 @@ Where all of that does not fit, `Ctrl+D` and `Ctrl+U`, or the wheel over it, scr
 The console runs a backup, a restart of one service, an update to a newer
 release the installation already holds, a rollback to an older one it kept, a
 check for updates, a download of what the followed channel points at
-(`update --stage`), a verify or a restore of a backup it lists, and `config set` or
-`config unset` of one value in [Config](#config).
+(`update --stage`), a verify or a restore of a backup it lists, `release prune`, and
+`config set` or `config unset` of one value in [Config](#config).
 Their buttons review them: `u` an update, a rollback or a download, `b` a
 backup, `z` a rollback to the release before, `e` a restore of the backup
 under the cursor in Backups, and `R` the restart of the service under
@@ -386,14 +398,18 @@ a stray key never throws a review away.
 | Row | What it says | Buttons |
 | --- | --- | --- |
 | Version | the version that runs, and what the console found published | `Update morzer u` where a newer one is, `Check for updates c`, `Copy version y` |
-| Automatic checks | `on`, and for which installations, `off`, or `not read` where this user cannot read an installation's settings | `Check for updates c` |
+| Automatic checks | `on`, and for which installations, `off`, or `not read` where this user cannot read an installation's settings | `Turn on`, or `Turn off` for each that has it on; `Check for updates c` |
 | Runs from | the path of the `morzer` that runs, which also runs the console's commands | `Copy path y` |
 | Theme | [the theme](#its-theme) in use | one for each theme |
+| Editor | [the editor](#its-editor) for a value of many lines | `Change e`, `Reset to $EDITOR x` |
 
 The console asks GitHub for a newer morzer once, as it opens, and only where an
 installation on the machine has `manager.check` on, as `doctor` does (see
-[upgrading the manager](upgrading-the-manager.md)). With it on nowhere, Version says
-"not checked", and `c`, or `Check for updates` under `morzer` among the commands, asks once.
+[upgrading the manager](upgrading-the-manager.md)). `Turn on` reviews `config set
+manager.check=true` for the installation the row's detail names, and once that has run
+the console asks at once. It only tells you: a newer morzer is installed when you ask.
+With the check on nowhere, Version says "not checked", and `c`, or `Check for updates`
+under `morzer` among the commands, asks once.
 A check that fails at start shows nothing; one you asked for says why. A newer
 morzer marks the version on top of the places, and `Settings`, with `↑`.
 
@@ -506,8 +522,9 @@ The console changes at once, and keeps the theme for every later run in a file
 beside the installations it lists: `/etc/morzer-console.yaml` as root,
 `$XDG_DATA_HOME/morzer/etc/morzer-console.yaml` as
 [your own user](running-as-your-own-user.md), or the same file under `--root`.
-It holds one line, `theme: dark`. Where the console cannot write it, the theme
-holds until you quit, and a line above the list says why.
+It holds `theme: dark`, and [the editor](#its-editor) once you choose one. Where the
+console cannot write it, the choice holds until you quit, and a line above the list says
+why.
 
 Both need 256 colours. On a 16-colour terminal, or with colour off, the console
 draws on the terminal's own background, with a line between the columns. The
@@ -549,3 +566,14 @@ variable on:
 
 `sudo` keeps the variable once it is set. If it still does not arrive,
 `sudo sshd -T | grep -i acceptenv` on the server lists what `sshd` accepts.
+
+## Its editor
+
+A value of many lines opens in `$VISUAL`, or `$EDITOR`, or `vi`, as `morzer config edit`
+opens it. `Editor` in `Settings` chooses another for the console: one of `nano`, `vim`,
+`vi`, `micro`, `hx` and `emacs` that this machine has, or with `Other` a command you
+type, as `code --wait`. `morzer config edit` in a shell does not use that choice.
+
+It is kept beside the theme, as `editor: nano`, for every console on the machine. Where
+someone other than root and you could have written that file, the console does not run
+the editor it names, and the row says who could.

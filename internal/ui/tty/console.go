@@ -81,6 +81,8 @@ type ConsoleOptions struct {
 	// SaveTheme keeps a theme chosen in the palette for the next run; nil, or
 	// failing, and the choice holds for this session only, which is said.
 	SaveTheme func(theme.ConsoleTheme) error
+	// Editor is what a value of many lines is edited in; zero, none is.
+	Editor ConsoleEditor
 	// Version is morzer's own, as the morzer row in Releases shows it.
 	Version string
 	// Path is the morzer that runs, whose commands the console runs.
@@ -173,7 +175,7 @@ func Console(ctx context.Context, opts ConsoleOptions) error {
 	// cancelled before then. A Send waits for Run, or for it to end.
 	go endOnSignal(ctx, done, model.commandOwnsSignal, func() { program.Send(tea.Quit()) })
 	_, err := program.Run()
-	model.flushTheme()
+	model.flushChoices()
 	if model.restartInto != "" && opts.Restart != nil {
 		opts.Restart(model.restartInto)
 	}
@@ -280,9 +282,8 @@ type consoleModel struct {
 	// dark and profile are the terminal as last reported, choice the theme
 	// drawn on it, and saveTheme where a choice is kept. notice is said
 	// under the header until the operator's next key or click. A save runs
-	// off the update loop: saving holds one at a time, choices counts them,
-	// and savedN, under saving, is the one last written, so a save a later
-	// choice overtook writes nothing, and none writes twice.
+	// off the update loop: saving holds one at a time, the editor's too, which
+	// is kept beside the theme.
 	dark      bool
 	profile   colorprofile.Profile
 	choice    theme.ConsoleTheme
@@ -290,8 +291,8 @@ type consoleModel struct {
 	themeKept bool
 	saveTheme func(theme.ConsoleTheme) error
 	saving    sync.Mutex
-	choices   atomic.Int64
-	savedN    int64
+	themes    keeper
+	editor    chosenEditor
 	notice    string
 
 	width, height int
@@ -412,6 +413,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		settingUp: newSetup(),
 	}
 	m.startTheme(opts.LoadTheme)
+	m.startEditor(opts.Editor)
 	if opts.Select != "" {
 		m.selected = opts.Select
 	}
@@ -789,6 +791,8 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case setupRuntimesMsg, setupReleaseMsg, setupChecksMsg:
 		return m, m.setupUpdate(msg)
 
+	case editorSavedMsg, openedMsg, editedMsg:
+		return m, m.editorUpdate(msg)
 	case offerMsg, reviewMsg, handOverMsg, handedBackMsg:
 		return m, m.actUpdate(msg)
 

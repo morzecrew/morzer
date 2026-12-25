@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ui"
@@ -235,6 +237,59 @@ func (m *consoleModel) syncRow(add func(key string, lvl level, label, value, not
 	default:
 		add(rowSync, levelOK, "Sync", p.Text("on"), p.Secondary("fetched "+m.when(f.At.Time)))
 	}
+}
+
+// syncMissing says what sync lacks before it can be on (spec 0087 row 30).
+func (m *consoleModel) syncMissing() (target, authority bool) {
+	s, ok := m.peek(panelKey{m.selected, panelSync}).value.(ops.SyncStatusReport)
+	if !ok || s.Enabled {
+		return false, false
+	}
+	return s.Target == "", s.AuthorityKeyID == ""
+}
+
+// syncButtons turn sync on or off, or get what it lacks: the target typed in its row,
+// the authority's command to copy, since whom to trust is not typed here.
+func (m *consoleModel) syncButtons() []button {
+	open := button{label: "Open config", press: func() tea.Cmd { return m.openConfig("sync.enabled") }}
+	s, ok := m.peek(panelKey{m.selected, panelSync}).value.(ops.SyncStatusReport)
+	if !ok || m.act.Review == nil || m.act.Run == nil {
+		return []button{open}
+	}
+	target, authority := m.syncMissing()
+	if !target && !authority {
+		return []button{m.switchButton("", m.selected, "sync.enabled", !s.Enabled), open}
+	}
+	var out []button
+	if target {
+		out = append(out, button{label: "Set target", key: "e", press: func() tea.Cmd {
+			cmd := m.openConfig("sync.target")
+			if v, ok := m.valueNamed("sync.target"); ok {
+				m.openValue(v)
+			}
+			return cmd
+		}})
+	}
+	if v, ok := m.valueNamed("sync.authority"); ok && authority {
+		out = append(out, m.copyButton("Copy command", m.trustLine(v))...)
+	}
+	return out
+}
+
+// switchButton reviews `config set` of a setting of product's to on, or to off, and
+// names of, where there are several.
+func (m *consoleModel) switchButton(of, product, name string, on bool) button {
+	label, was, now := "Turn off", "true", "false"
+	if on {
+		label, was, now = "Turn on", now, was
+	}
+	if of != "" {
+		label += " for " + clean(of)
+	}
+	_, going := m.going()
+	return button{label: label, faint: going, press: func() tea.Cmd {
+		return m.reviewChange(product, ConfigChange{Name: name, Value: now, Old: was, Type: domain.ParamBool})
+	}}
 }
 
 // fetched says a fetch found nothing wrong: a document to apply, the one applied, or

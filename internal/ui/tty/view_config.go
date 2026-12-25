@@ -382,7 +382,7 @@ func (m *consoleModel) valueLines(v configValue, width int) []string {
 	switch {
 	case v.trust:
 		lines = append(lines, "", p.Text("It decides whom this machine trusts, so you set it in a shell:"), "", p.Secondary("$ "+clean(m.trustLine(v))))
-	case v.typ == domain.ParamText && !v.waits():
+	case v.typ == domain.ParamText && !v.waits() && !m.canEdit(v):
 		lines = append(lines, "", p.Text("It can have many lines: `morzer config edit "+clean(v.name)+"` changes it."))
 	case m.scene() == sceneValue:
 		lines = append(lines, "", p.Secondary("Nothing changes until you have seen the plan."))
@@ -440,7 +440,7 @@ func (m *consoleModel) resetButton(v configValue) []button {
 		}
 	}
 	return []button{{label: label, key: "x", press: func() tea.Cmd {
-		return m.reviewChange(ConfigChange{Name: v.name, Old: v.value, Unset: true, Type: v.typ, Services: v.services})
+		return m.reviewChange(m.selected, ConfigChange{Name: v.name, Old: v.value, Unset: true, Type: v.typ, Services: v.services})
 	}}}
 }
 
@@ -527,6 +527,8 @@ func (m *consoleModel) configButtons(r row) []button {
 	var out []button
 	if m.canChange(v) {
 		out = append(out, button{label: "Change", key: "e", press: func() tea.Cmd { return m.openValue(v) }})
+	} else if m.canEdit(v) {
+		out = append(out, m.editButton(v))
 	}
 	out = append(out, m.resetButton(v)...)
 	value := button{label: "Copy value", key: "y", press: func() tea.Cmd { return m.copyAs("copied the value of "+v.name, v.value) }}

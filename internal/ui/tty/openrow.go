@@ -175,13 +175,19 @@ type editing struct {
 	key    string
 	input  textinput.Model
 	button int
+	// other is the editor typed, not picked.
+	other bool
 	// why is what is wrong with the last value typed, as its dry run said.
 	why string
 }
 
-// edited is the value open in its row: one that went from Config closes with it.
+// edited is the value open in its row: one that went from Config closes with it. So is
+// Settings' editor.
 func (m *consoleModel) edited() (configValue, bool) {
 	e := m.nav.edit
+	if e != nil && e.key == editorKey && m.nav.view == viewMorzer {
+		return m.editorValue(), true
+	}
 	if e == nil || m.nav.view != viewConfig {
 		return configValue{}, false
 	}
@@ -238,13 +244,16 @@ func (m *consoleModel) valueButtons() []button {
 		// Its dry run is read: there is nothing to press but esc.
 		return nil
 	}
+	if v.key == editorKey && m.nav.view == viewMorzer {
+		return m.editorChoices(v)
+	}
 	shut := func() tea.Cmd { m.nav.edit = nil; return nil }
 	change := func(value string) func() tea.Cmd {
 		return func() tea.Cmd {
 			if value == v.value && v.set {
 				return shut()
 			}
-			return m.reviewChange(ConfigChange{Name: v.name, Value: value, Old: v.value, Type: v.typ, Services: v.services})
+			return m.reviewChange(m.selected, ConfigChange{Name: v.name, Value: value, Old: v.value, Type: v.typ, Services: v.services})
 		}
 	}
 	var out []button
@@ -283,6 +292,12 @@ func (m *consoleModel) openValueRow() (openRow, bool) {
 		o.right = "now " + ui.Truncate(now, 14, m.g().more)
 	} else if v.description != "" {
 		o.says = oneLine(v.description)
+	}
+	if m.nav.view == viewMorzer {
+		if o.says = "a command, as code --wait"; !o.typed {
+			_, from := m.editorNow()
+			o.right, o.says = from, "opens values of many lines"
+		}
 	}
 	switch {
 	case m.held() != nil:
@@ -333,9 +348,9 @@ func (m *consoleModel) valueType(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-// reviewChange reviews `config set` or `config unset` of one value by its own dry run
-// (row 24). The CLI makes the command and reads what the value was.
-func (m *consoleModel) reviewChange(c ConfigChange) tea.Cmd {
+// reviewChange reviews `config set` or `config unset` of one value of product's by its
+// own dry run (row 24). The CLI makes the command and reads what the value was.
+func (m *consoleModel) reviewChange(product string, c ConfigChange) tea.Cmd {
 	if m.act.Review == nil || m.oneAtATime() {
 		return nil
 	}
@@ -345,7 +360,7 @@ func (m *consoleModel) reviewChange(c ConfigChange) tea.Cmd {
 	}
 	m.closeAct()
 	m.actGen++
-	m.acting = &acting{product: m.selected, gen: m.actGen, read: true, stop: func() {}}
+	m.acting = &acting{product: product, gen: m.actGen, read: true, stop: func() {}}
 	return m.reviewAction(ConsoleAction{Label: label, Change: &c})
 }
 

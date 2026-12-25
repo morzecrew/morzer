@@ -212,6 +212,8 @@ func (m *consoleModel) runUpdate(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		if ours(msg.gen) {
+			// What it was made of goes with its run now, not with its review.
+			a.done = nil
 			m.closeAct()
 		}
 		if msg.queued {
@@ -389,6 +391,10 @@ func (m *consoleModel) finish() tea.Cmd {
 	if r.queued {
 		// One that failed does not stop the rest: its row says so.
 		return tea.Batch(m.readAgain(r.product), m.checkNext())
+	}
+	if c := r.action.Change; c != nil && c.Name == managerCheck {
+		// Failed too: it may have been saved before what failed after it.
+		return tea.Batch(m.readAgain(r.product), m.rereadConsent())
 	}
 	return m.readAgain(r.product)
 }
@@ -592,7 +598,7 @@ func (m *consoleModel) runButtons() []button {
 		return append(m.restartButtons(), read, copyLog)
 	case r.ok:
 		out := []button{closer}
-		if v, ok := m.rollbackTo(); ok && r.action.Change == nil {
+		if v, ok := m.rollbackTo(); ok && r.undoneByRollback() {
 			out = append(out, button{label: "Roll back to " + v, key: "z", press: m.runRollback})
 		}
 		return append(out, read, copyLog)
@@ -615,6 +621,10 @@ func (m *consoleModel) runError() string {
 	}
 	return f.Message
 }
+
+// undoneByRollback says a rollback may undo what the run did: a value changed and a
+// release removed it leaves as they are.
+func (r *running) undoneByRollback() bool { return r.action.Change == nil && !isPrune(r.action) }
 
 // runRollback is z on an ended run's place: the review of rolling back to the
 // release the run kept, as the Release row's z.
@@ -653,6 +663,7 @@ var runWords = map[domain.OperationType][3]string{
 	"verify":                   {"Verifying", "Verified", "Verify failed"},
 	domain.OpTypeManagerUpdate: {"Updating morzer", "Updated morzer", "Morzer update failed"},
 	domain.OpTypeConfig:        {"Changing", "Changed", "Did not finish changing"},
+	"removal":                  {"Removing old releases", "Removed old releases", "Removal failed"},
 }
 
 // where is what the run runs on: its installation, or morzer itself.
@@ -951,7 +962,7 @@ func (m *consoleModel) nowHolds() []string {
 	if b := st.LastBackup; b != nil {
 		out = append(out, m.fact("Backup", p.Text(ago(m.now().Sub(b.At.Time)))))
 	}
-	if c := st.PreviousRelease; c != nil {
+	if c := st.PreviousRelease; c != nil && r.undoneByRollback() {
 		out = append(out, m.fact("Undo", p.Text(clean(c.Version.String())+" is kept")))
 	}
 	return out

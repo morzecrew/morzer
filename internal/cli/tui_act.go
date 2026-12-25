@@ -40,8 +40,8 @@ import (
 // Spec 0085 row 32 adds update --check, update --stage, backup verify and
 // restore of a listed backup, and rows 32 and 34 self-update to the release
 // a check found (managerActions). Spec 0087 row 24 adds config set and unset of one
-// parameter the release declares, or one setting (configAction). Removal, secrets and
-// sync are not on it.
+// parameter the release declares, or one setting (configAction), and row 31 release
+// prune. Removal, secrets and sync are not on it.
 
 // consolePlanLimit bounds the dry run's output the console keeps.
 const consolePlanLimit = 64 << 10
@@ -119,7 +119,11 @@ func (c *consoleScopes) act() tty.ConsoleAct {
 			if err := voided(review, status, offered); err != nil {
 				return tty.ConsoleRun{}, err
 			}
-			return started(ctx, exe, scope(product), argsOf(offered), offered.Sudo)
+			run, err := started(ctx, exe, scope(product), argsOf(offered), offered.Sudo)
+			if ch := offered.Change; err == nil && ch != nil && ch.File != "" {
+				run = c.readsEdited(run, ch.File)
+			}
+			return run, err
 		},
 		Elevate: elevated,
 	}
@@ -245,6 +249,9 @@ func (c *consoleScopes) offer(ctx context.Context, product string, scope []strin
 		return ops.Status{}, nil, err
 	}
 	releases, err := ops.InstalledReleases(ctx, s.deps)
+	if err == nil {
+		err = ops.MarkOld(ctx, s.deps, releases)
+	}
 	if err != nil {
 		return ops.Status{}, nil, err
 	}
@@ -419,6 +426,9 @@ func (c *consoleScopes) configAction(ctx context.Context, product string, scope 
 	}
 	does := "records it; no service is touched"
 	if ops.IsSettingName(change.Name) {
+		if change.File != "" {
+			return refuse("is changed in its row, not in an editor")
+		}
 		e, err := ops.GetSetting(ctx, s.deps, change.Name)
 		switch {
 		case err != nil:
@@ -426,7 +436,7 @@ func (c *consoleScopes) configAction(ctx context.Context, product string, scope 
 		case e.Trust:
 			return refuse("decides whom this machine trusts, so it is set in a shell")
 		}
-		change.Old, change.Type, change.Services = e.Value, e.Type, nil
+		change.Old, change.WasSet, change.Type, change.Services = e.Value, e.Set, e.Type, nil
 		if change.Name == "installation.domains" || change.Name == "installation.profile" {
 			// The two settings a service is made of.
 			if does = "records it and re-creates every running service"; change.Name == "installation.profile" {
@@ -439,15 +449,24 @@ func (c *consoleScopes) configAction(ctx context.Context, product string, scope 
 		switch {
 		case err != nil:
 			return ops.Status{}, tty.ConsoleAction{}, err
+		case change.File != "" && e.Type != domain.ParamText:
+			return refuse("is changed in its row, not in an editor")
+		case change.File != "":
+			if err := c.fromEditor(change); err != nil {
+				return ops.Status{}, tty.ConsoleAction{}, err
+			}
 		case e.Type == domain.ParamText && !change.Unset, strings.Contains(change.Value, "\n"):
-			return refuse("can have many lines, so it is changed with `morzer config edit`")
+			return refuse("can have many lines, so it is changed in an editor")
 		}
-		change.Old, change.Type, change.Services = e.Value, e.Type, e.Services
+		change.Old, change.WasSet, change.Type, change.Services = e.Value, e.Source == "installation", e.Type, e.Services
 		if does = "records it; it takes effect on the next apply"; len(e.Services) > 0 {
 			does = "records it and re-creates " + strings.Join(e.Services, ", ")
 		}
 	}
 	a := tty.ConsoleAction{Label: "change " + change.Name, Args: []string{"config", "set", "--", change.Name + "=" + change.Value}, Does: does}
+	if change.File != "" {
+		a.Args = []string{"config", "set", "--set-file=" + change.Name + "=" + change.File}
+	}
 	if change.Unset {
 		change.Value = ""
 		a.Label, a.Args = "reset "+change.Name, []string{"config", "unset", "--", change.Name}
@@ -546,6 +565,32 @@ func actionsFor(status ops.Status, services []ports.ServiceState, releases []ops
 		// channel points at, which may not be what a check found.
 		add("download "+domain.ChannelName(f.Channel), "update", "--stage")
 		out[len(out)-1].Does = "fetches and verifies what " + f.Channel + " points at, without installing it"
+	}
+	var old []string
+	var kept []ops.ReleaseEntry
+	for _, r := range retained {
+		if r.Old {
+			old = append(old, r.Version.String())
+		} else {
+			kept = append(kept, r)
+		}
+	}
+	if len(old) > 0 {
+		label := "remove 1 old release"
+		if len(old) > 1 {
+			label = fmt.Sprintf("remove %d old releases", len(old))
+		}
+		// As many as are kept now, whatever the policy is by the time it runs: what is
+		// removed is what was reviewed. Where any is old, as many are kept as may be.
+		keep := 0
+		for _, r := range kept {
+			if !r.Exempt() {
+				keep++
+			}
+		}
+		add(label, "release", "prune", fmt.Sprintf("--keep=%d", keep))
+		out[len(out)-1].Removes, out[len(out)-1].Keeps = old, kept
+		out[len(out)-1].Does = "removes the releases past what retention.releases keeps, and the images only they use"
 	}
 	listed := slices.Clone(backups)
 	slices.SortFunc(listed, func(a, b ports.BackupRef) int { return b.At.Compare(a.At.Time) })
@@ -676,6 +721,11 @@ func voided(review tty.ConsoleReview, status ops.Status, offered tty.ConsoleActi
 		// What the review said it changes from, and how to undo it.
 		return fmt.Errorf("not run: %s changed since the review", now.Name)
 	}
+	if !slices.Equal(review.Action.Removes, offered.Removes) ||
+		review.Prune != nil && !slices.Equal(review.Prune.Removed, offered.Removes) {
+		// Since it was offered for its review, or since its dry run.
+		return errors.New("not run: which releases are old changed since the review")
+	}
 	if offered.Line != review.Action.Line {
 		return fmt.Errorf("not run: the command is now `%s`, not the one reviewed", offered.Line)
 	}
@@ -771,10 +821,19 @@ func reviewOf(stdout []byte) (review tty.ConsoleReview, ok bool) {
 	}
 	// A result that is not an object names no product.
 	var data struct {
-		Product string `json:"product"`
+		Product string           `json:"product"`
+		Removed *[]string        `json:"removed"`
+		Images  *ops.ImagesPrune `json:"images"`
 	}
 	if json.Unmarshal(env.Data, &data) == nil {
 		review.Product = data.Product
+		if data.Removed != nil && data.Images != nil {
+			// A prune prints no event: its result is its plan.
+			var prune ops.PruneResult
+			if json.Unmarshal(env.Data, &prune) == nil {
+				review.Prune = &prune
+			}
+		}
 	}
 	var printed strings.Builder
 	p := plain.New(&printed, false)
@@ -790,6 +849,10 @@ func reviewOf(stdout []byte) (review tty.ConsoleReview, ok bool) {
 	}
 	if env.Error != nil {
 		writeError(&printed, env.Error)
+	}
+	if review.Prune != nil {
+		// As the command typed prints it.
+		printed.WriteString(pruneSummary(*review.Prune) + "\n")
 	}
 	review.Plan = printed.String()
 	return review, true
