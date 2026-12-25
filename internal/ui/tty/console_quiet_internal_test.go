@@ -666,6 +666,17 @@ func TestACommandThatStartsLeavesAnotherRowsText(t *testing.T) {
 	require.True(t, m.run.quiet)
 	require.NotNil(t, m.nav.edit)
 	assert.Equal(t, text, m.nav.edit.input.Value())
+
+	// A change's own row closes as it starts.
+	m = goldenChange(t, "update.check")
+	land(m, m.key("enter"))
+	require.Equal(t, sceneReview, m.scene())
+	require.NotNil(t, m.nav.edit, "Esc goes back to it")
+	landRun(m, m.key("enter"))
+	require.NotNil(t, m.run)
+	require.True(t, m.run.quiet)
+	assert.Nil(t, m.nav.edit)
+	assert.Equal(t, sceneNone, m.scene())
 }
 
 // Row 3: which commands have no place: a change that re-creates a service has one.
