@@ -58,7 +58,7 @@ decisions:
 - id: 5
   grade: ASSUMED
   text: |-
-    ← → move between places, list and buttons, ↑ ↓ between rows, and in the detail they scroll its text; in the buttons ← → move between them in reading order, and ← from the first or Esc goes back to the list. Tab and Shift+Tab move as → and ←. Enter on a row goes to its first button; on a place, to its list. A letter key presses its button from any column.
+    ← → move between places, list and buttons, ↑ ↓ between rows; in the buttons ← → move between them in reading order, and ← from the first or Esc goes back to the list, while ↑ ↓ go to the row of buttons above or below, in its column, or to the end of a shorter last row, and past the first and the last row scroll the detail's text. The last row names all four arrows where there is more than one row of buttons. Tab and Shift+Tab move as → and ←. Enter on a row goes to its first button; on a place, to its list. A letter key presses its button from any column.
   paths:
   - "internal/ui/tty/**"
   history:
@@ -69,6 +69,13 @@ decisions:
     why: |-
       the owner, 2026-12-23: up and down scroll a long detail, as in the review
     from: p1#2
+  - at: "2026-12-25T00:26:07Z"
+    field: text
+    was: |-
+      ← → move between places, list and buttons, ↑ ↓ between rows, and in the detail they scroll its text; in the buttons ← → move between them in reading order, and ← from the first or Esc goes back to the list. Tab and Shift+Tab move as → and ←. Enter on a row goes to its first button; on a place, to its list. A letter key presses its button from any column.
+    why: |-
+      the author's feedback on 0.29.0, merged in #917; accepted 2026-12-25: up and down reach the buttons in the row below
+    from: p0#17
 - id: 6
   grade: ASSUMED
   text: |-
@@ -374,8 +381,16 @@ decisions:
 - id: 52
   grade: ASSUMED
   text: |-
-    in a review up and down scroll the plan, as on its approved board, and J and K the detail; where the detail does not fit the last row says so. Below 110 columns, with the detail alone, up and down scroll it.
+    in a review up and down go between the rows of buttons, and past them scroll the plan, as PgUp and PgDn do from any button, and J and K scroll the detail; the last row names what scrolls only where it does not fit. Below 110 columns, with the detail alone, they scroll it.
   from: p2#15
+  history:
+  - at: "2026-12-25T00:26:07Z"
+    field: text
+    was: |-
+      in a review up and down scroll the plan, as on its approved board, and J and K the detail; where the detail does not fit the last row says so. Below 110 columns, with the detail alone, up and down scroll it.
+    why: |-
+      the author's feedback on 0.29.0, merged in #917; accepted 2026-12-25: the same keys do the same in a review
+    from: p0#18
 - id: 53
   grade: ASSUMED
   text: |-
@@ -511,8 +526,16 @@ decisions:
 - id: 78
   grade: ASSUMED
   text: |-
-    in a typed question Enter presses the lit button, Tab goes on, Shift+Tab goes to the question before, Up and Down scroll, Esc goes to the list, and Ctrl+P opens the commands. Everywhere else on the setup the keys are any place's, the digits too, and ':setup' goes there. Supersedes spec 0085 row 22's tabs.
+    in a typed question Enter presses the lit button, Tab goes on, Shift+Tab goes to the question before, Up and Down go between the rows of its buttons before they scroll, as anywhere, Esc goes to the list, and Ctrl+P opens the commands. Everywhere else on the setup the keys are any place's, the digits too, and ':setup' goes there. Supersedes spec 0085 row 22's tabs.
   from: p3#6
+  history:
+  - at: "2026-12-25T00:26:07Z"
+    field: text
+    was: |-
+      in a typed question Enter presses the lit button, Tab goes on, Shift+Tab goes to the question before, Up and Down scroll, Esc goes to the list, and Ctrl+P opens the commands. Everywhere else on the setup the keys are any place's, the digits too, and ':setup' goes there. Supersedes spec 0085 row 22's tabs.
+    why: |-
+      the author's feedback on 0.29.0, merged in #917; accepted 2026-12-25: as on any buttons
+    from: p0#23
 - id: 79
   grade: ASSUMED
   text: |-
@@ -595,6 +618,26 @@ decisions:
       Checks for updates also says 'not read', 'for every installation, as this user', where none is known to have manager.check on and this user cannot look everywhere; it names no directory, as one may be the host's.
     why: |-
       the owner, 2026-12-24, on #915's review: say what 0.29.0 does in this case too
+- id: 90
+  grade: ASSUMED
+  text: |-
+    All installations is the first place on every machine with an installation, one or several, and Esc from an installation's places goes to it. 'Set up another' is '+ Set up another', the plus on the accent. Refines row 7.
+  from: p0#19
+- id: 91
+  grade: ASSUMED
+  text: |-
+    the last row has 'r refresh' and 'q quit' at its right end wherever both keys work: its keys two spaces apart where that makes room for them, then 'q quit' alone, then neither. Refines row 10.
+  from: p0#20
+- id: 92
+  grade: ASSUMED
+  text: |-
+    doctor's detail names what failed, what to look at and what a pass states of this machine, and counts the rest as passed; 'Read in full' lists every check. An exception to row 26, refining row 69.
+  from: p0#21
+- id: 93
+  grade: ASSUMED
+  text: |-
+    a button's label is a verb and at most its noun: Restart, Verify, Restore, Open, Read log, Copy ID, Copy version, Check for updates, Show dry run, Review. It names what it acts on only where the row does not: 'Update to 1.3.0', and in All installations 'Restart web' of a service that failed.
+  from: p0#22
 declined:
 - from: p0#3
   at: "2026-12-23T00:23:18Z"

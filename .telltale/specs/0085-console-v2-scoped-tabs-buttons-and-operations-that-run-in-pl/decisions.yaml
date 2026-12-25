@@ -502,10 +502,18 @@ decisions:
 - id: 45
   grade: ASSUMED
   text: |-
-    the console opens on the installation --product or --config named, or on the only one there is; otherwise on All installations.
+    the console opens on the installation --product or --config named, otherwise on All installations, with one installation too.
   paths:
   - "internal/ui/tty/**"
   from: p1#4
+  history:
+  - at: "2026-12-25T00:26:07Z"
+    field: text
+    was: |-
+      the console opens on the installation --product or --config named, or on the only one there is; otherwise on All installations.
+    why: |-
+      the author's feedback on 0.29.0, merged in #917; accepted 2026-12-25: one installation opens where several do
+    from: p0#33
 - id: 46
   grade: ASSUMED
   text: |-
