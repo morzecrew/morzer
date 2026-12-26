@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -235,7 +236,7 @@ func (b *Backup) Create(ctx context.Context, scope ports.Scope, labels map[strin
 	}
 
 	b.nextID++
-	id := "backup-" + itoa(b.nextID)
+	id := "backup-" + strconv.Itoa(b.nextID)
 	at := domain.NewTime(b.Now())
 
 	manifest := ports.BackupManifest{
@@ -594,20 +595,6 @@ func (r *Renderer) Render(ctx context.Context, tmpl ports.TemplateRef, data port
 	}
 	return []byte("# rendered from " + tmpl.Name + "\nversion: " +
 		data.Release.Version.String() + "\n"), nil
-}
-
-func itoa(i int) string {
-	if i == 0 {
-		return "0"
-	}
-	var b [20]byte
-	pos := len(b)
-	for i > 0 {
-		pos--
-		b[pos] = byte('0' + i%10)
-		i /= 10
-	}
-	return string(b[pos:])
 }
 
 // Supervisor is an in-memory ports.Supervisor.

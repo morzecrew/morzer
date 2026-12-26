@@ -350,7 +350,7 @@ func TestArchiveExtractionRefusesHostileEntries(t *testing.T) {
 	t.Run("entry-count bomb", func(t *testing.T) {
 		entries := make([]tarEntry, 0, 64)
 		for i := range 64 {
-			entries = append(entries, tarEntry{Name: "f" + itoa(i), Body: "x"})
+			entries = append(entries, tarEntry{Name: "f" + strconv.Itoa(i), Body: "x"})
 		}
 
 		_, err := extractFixture(t, entries, atomicfs.ExtractLimits{
@@ -488,16 +488,4 @@ func TestArchiveAndDirectoryHashIdentically(t *testing.T) {
 	// verify the archive their vendor publishes.
 	assert.Equal(t, want, got,
 		"a bundle and its archive must produce the same content digest")
-}
-
-func itoa(i int) string {
-	if i == 0 {
-		return "0"
-	}
-	var b []byte
-	for i > 0 {
-		b = append([]byte{byte('0' + i%10)}, b...)
-		i /= 10
-	}
-	return string(b)
 }
