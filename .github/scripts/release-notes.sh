@@ -154,5 +154,5 @@ routes than this page; if any differ, do not install.
 
 Release bundles are a separate artifact with their own signature and their
 own key; see
-https://morzecrew.github.io/morzer/reference/release-commands/#verification
+https://morzecrew.github.io/morzer/latest/reference/release-commands/#verification
 EOF
