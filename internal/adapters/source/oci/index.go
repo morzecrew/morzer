@@ -40,8 +40,8 @@ var _ ports.ChannelIndexReader = (*Source)(nil)
 // set, so the caller decides what that means; err is a registry that cannot be
 // reached or refused the read.
 func (s *Source) FetchIndex(ctx context.Context, ref ports.Ref) (ports.PublishedIndex, bool, error) {
-	repository, channel, err := splitReference(ref.Location)
-	if err != nil || channel == "" || ref.Location[len(repository)] == '@' {
+	repository, channel := splitReference(ref.Location)
+	if channel == "" || ref.Location[len(repository)] == '@' {
 		return ports.PublishedIndex{}, false, nil
 	}
 	// A tag a character short of the limit cannot carry ".index", so its
@@ -157,7 +157,7 @@ func (s *Source) PushIndex(ctx context.Context, ref ports.Ref, index, signature,
 	if err != nil {
 		return "", err
 	}
-	_, tag, _ := splitReference(reference)
+	_, tag := splitReference(reference)
 
 	type part struct {
 		mediaType, title string
@@ -194,10 +194,7 @@ func (s *Source) PushIndex(ctx context.Context, ref ports.Ref, index, signature,
 // indexReference is the reference of the index beside the channel ref names:
 // the same repository, under the channel's tag plus ".index".
 func indexReference(ref ports.Ref) (string, error) {
-	repository, channel, err := splitReference(ref.Location)
-	if err != nil {
-		return "", err
-	}
+	repository, channel := splitReference(ref.Location)
 	if channel == "" || ref.Location[len(repository)] == '@' {
 		return "", domain.Usage("%s names no channel tag", ports.RedactRefCredentials(ref.String())).
 			WithHint("an index sits beside a channel: pass oci://registry.example/demo/bundle:stable")

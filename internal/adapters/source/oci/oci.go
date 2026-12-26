@@ -184,10 +184,7 @@ func (s *Source) Peek(ctx context.Context, ref ports.Ref) (ports.ChannelState, e
 				"is nothing to compare against next time")
 	}
 
-	repoName, _, err := splitReference(reference)
-	if err != nil {
-		return ports.ChannelState{}, err
-	}
+	repoName, _ := splitReference(reference)
 	return ports.ChannelState{
 		UpstreamDigest: desc.Digest.String(),
 		// Addressed by digest, so what gets fetched is what was seen even
@@ -298,9 +295,7 @@ func (s *Source) reference(ref ports.Ref) (string, error) {
 	// A bare repository with no tag or digest would resolve to whatever
 	// `latest` happens to be, which for a release is the thing a content
 	// digest exists to prevent.
-	if _, tag, err := splitReference(location); err != nil {
-		return "", err
-	} else if tag == "" {
+	if _, tag := splitReference(location); tag == "" {
 		return "", domain.Usage("the oci reference %q names no version", location).
 			WithHint("add a tag or a digest, e.g. oci://%s:1.2.0", location)
 	}
@@ -308,18 +303,18 @@ func (s *Source) reference(ref ports.Ref) (string, error) {
 }
 
 // splitReference separates the repository from its tag or digest.
-func splitReference(location string) (repo, version string, err error) {
+func splitReference(location string) (repo, version string) {
 	if at := strings.LastIndex(location, "@"); at > 0 {
-		return location[:at], location[at+1:], nil
+		return location[:at], location[at+1:]
 	}
 
 	// A colon inside the last path element is a tag; one before a slash is
 	// a port on the registry host.
 	slash := strings.LastIndex(location, "/")
 	if colon := strings.LastIndex(location, ":"); colon > slash {
-		return location[:colon], location[colon+1:], nil
+		return location[:colon], location[colon+1:]
 	}
-	return location, "", nil
+	return location, ""
 }
 
 func fetchManifest(ctx context.Context, repo Registry, reference string) (ocispec.Manifest, error) {
@@ -500,11 +495,7 @@ func OpenRepository(reference string) (*remote.Repository, error) {
 }
 
 func remoteRepository(reference string) (*remote.Repository, error) {
-	repoRef, _, err := splitReference(reference)
-	if err != nil {
-		return nil, err
-	}
-
+	repoRef, _ := splitReference(reference)
 	repo, err := remote.NewRepository(repoRef)
 	if err != nil {
 		return nil, domain.Usage("invalid oci reference %q: %v", repoRef, err)
