@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -211,10 +212,8 @@ func (d *Deps) bootStepsResult(ctx context.Context, inst domain.Installation, st
 	var problems, remedies []string
 	hold := ""
 	need := func(remedy string) {
-		for _, r := range remedies {
-			if r == remedy {
-				return
-			}
+		if slices.Contains(remedies, remedy) {
+			return
 		}
 		remedies = append(remedies, remedy)
 	}

@@ -3,6 +3,7 @@ package quadlet
 import (
 	"context"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -124,10 +125,8 @@ func (b bundle) storage(env map[string]string) ports.ProjectStorage {
 }
 
 func appendOnce(list []string, s string) []string {
-	for _, have := range list {
-		if have == s {
-			return list
-		}
+	if slices.Contains(list, s) {
+		return list
 	}
 	return append(list, s)
 }

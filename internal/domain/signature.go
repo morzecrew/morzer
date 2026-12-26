@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -382,10 +383,8 @@ func JudgeSignatureSet(
 ) ([]SuiteCoverage, error) {
 	suites := []SignatureSuite{purpose.suite()}
 	add := func(s SignatureSuite) {
-		for _, have := range suites {
-			if have == s {
-				return
-			}
+		if slices.Contains(suites, s) {
+			return
 		}
 		suites = append(suites, s)
 	}
