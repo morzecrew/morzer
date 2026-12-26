@@ -34,7 +34,7 @@ func (a *App) completeValues(list valueLister) cobra.CompletionFunc {
 		ctx := cmd.Context()
 		paths, err := a.resolvePaths(ctx)
 		if err == nil {
-			err = a.wireAt(ctx, paths, a.bus, a.redactor, a.log)
+			err = a.wireAt(ctx, paths, a.bus, a.redactor)
 		}
 		if err == nil {
 			err = a.Deps.RequireInstallationChosen()

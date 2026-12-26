@@ -51,8 +51,8 @@ func TestAConfigScopeKeepsItsRowWhenTheMachineCannotBeListed(t *testing.T) {
 func TestNoReadSwapsTheDependenciesOnceTheConsoleIsClosed(t *testing.T) {
 	app := &App{Deps: &ops.Deps{}}
 	app.Flags.root, app.Flags.product = t.TempDir(), "demo"
-	logger, redactor := logging.New(logging.Options{})
-	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor, logger))
+	_, redactor := logging.New(logging.Options{})
+	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor))
 	c := newConsoleScopes(app)
 
 	done := make(chan struct{})

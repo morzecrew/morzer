@@ -308,8 +308,8 @@ func TestOneInstallationIsStillFound(t *testing.T) {
 func TestTheWiredCheckerChecksASignatureSet(t *testing.T) {
 	app := &App{Deps: &ops.Deps{}}
 	app.Flags.root, app.Flags.product = t.TempDir(), "demo"
-	logger, redactor := logging.New(logging.Options{})
-	if err := app.wire(t.Context(), events.NewBus(), redactor, logger); err != nil {
+	_, redactor := logging.New(logging.Options{})
+	if err := app.wire(t.Context(), events.NewBus(), redactor); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := app.Deps.Checker.(ports.SetChecker); !ok {
