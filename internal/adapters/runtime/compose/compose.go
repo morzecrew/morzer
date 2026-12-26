@@ -334,8 +334,7 @@ func (r *Runtime) Validate(ctx context.Context, cfg ports.RuntimeConfig) (ports.
 		// variable nothing set was otherwise reported with no cause (#298).
 		// Its last line, since Compose prints warnings before the error.
 		message := "compose configuration is invalid"
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			if last := lastLine(exitErr.Stderr); last != "" {
 				message += ": " + last
 			}
@@ -668,8 +667,7 @@ func (r *Runtime) up(ctx context.Context, cfg ports.RuntimeConfig, timeout time.
 		// the message the step line shows, and not only in the verbose log
 		// (#351). Its last line, since Compose prints progress before it.
 		message := "cannot start services"
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			if last := lastLine(exitErr.Stderr); last != "" {
 				message += ": " + last
 			}
@@ -1223,7 +1221,7 @@ func (r *Runtime) HasImage(ctx context.Context, imageRef string) (bool, error) {
 		return false, nil
 	}
 	return false, domain.RuntimeError(err, "cannot inspect %s: %s",
-		imageRef, firstLine(exitErr.Stderr))
+		imageRef, firstLineOrUnreachable(exitErr.Stderr))
 }
 
 // RemoveImage removes one name from the local store with `docker image rm`,
@@ -1265,7 +1263,7 @@ func (r *Runtime) RemoveImage(ctx context.Context, ref string) error {
 		// one prune, not a failure.
 		return nil
 	}
-	return domain.RuntimeError(err, "cannot remove %s: %s", ref, firstLine(exitErr.Stderr))
+	return domain.RuntimeError(err, "cannot remove %s: %s", ref, firstLineOrUnreachable(exitErr.Stderr))
 }
 
 // ProbeRegistry checks that an image's registry is reachable, without
@@ -1304,7 +1302,7 @@ func (r *Runtime) ProbeRegistry(ctx context.Context, imageRef string) error {
 		return domain.RuntimeError(err, "the image does not exist in the registry").
 			WithHint("the release may reference a digest that was never published")
 	default:
-		return domain.RuntimeError(err, "%s", firstLine(exitErr.Stderr))
+		return domain.RuntimeError(err, "%s", firstLineOrUnreachable(exitErr.Stderr))
 	}
 }
 
@@ -1314,7 +1312,9 @@ func lastLine(s string) string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
-func firstLine(s string) string {
+// firstLineOrUnreachable is the first line of what the CLI printed, or
+// "unreachable" when it printed nothing.
+func firstLineOrUnreachable(s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return "unreachable"

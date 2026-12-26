@@ -156,7 +156,7 @@ func (r *Runtime) checkRelay(ctx context.Context, rl relay, helper, path string)
 		if asExit(err, &exitErr) {
 			printed += exitErr.Stderr
 			if exitErr.ExitCode == 126 || exitErr.ExitCode == 127 {
-				return lacksRelayTools(helper, firstLine(printed))
+				return lacksRelayTools(helper, firstLineOrUnreachable(printed))
 			}
 		}
 		if try < relayCheckTries && checkCtx.Err() == nil {
@@ -171,7 +171,7 @@ func (r *Runtime) checkRelay(ctx context.Context, rl relay, helper, path string)
 			WithHint("asked through it for %s, the engine answered %q. The relay runs where the "+
 				"daemon does, so DOCKER_HOST, DOCKER_CONTEXT or the current context in the docker "+
 				"CLI's configuration (`docker context show`) names a daemon on another host: point "+
-				"them at this Mac's Docker Desktop", path, firstLine(printed))
+				"them at this Mac's Docker Desktop", path, firstLineOrUnreachable(printed))
 	}
 }
 
@@ -203,7 +203,7 @@ func (r *Runtime) relayState(ctx context.Context, rl relay) (running bool, print
 func relayNotStarted(err error, helper string) error {
 	var exitErr *exec.ExitError
 	if asExit(err, &exitErr) && (exitErr.ExitCode == 126 || exitErr.ExitCode == 127) {
-		return lacksRelayTools(helper, firstLine(exitErr.Stderr))
+		return lacksRelayTools(helper, firstLineOrUnreachable(exitErr.Stderr))
 	}
 	return wrapExit(err, "cannot start the relay a Mac loads a bundle's images through",
 		"it is a container on Docker Desktop's host network, which Enhanced Container Isolation "+

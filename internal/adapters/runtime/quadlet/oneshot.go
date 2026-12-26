@@ -138,7 +138,7 @@ func (r *Runtime) RunOneShot(ctx context.Context, cfg ports.RuntimeConfig, servi
 		return out, nil
 	case "exit-code":
 		if st.exitStatus == podmanFailed {
-			return out, domain.RuntimeError(runErr, "cannot run %s: %s", service, firstLine(out.Stderr)).
+			return out, domain.RuntimeError(runErr, "cannot run %s: %s", service, firstLineOrNoOutput(out.Stderr)).
 				WithHint("run `journalctl --user -u %s` for what Podman said", unit)
 		}
 		out.ExitCode = st.exitStatus

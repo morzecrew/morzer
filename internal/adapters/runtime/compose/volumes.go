@@ -470,7 +470,7 @@ func (h VolumeHelper) RemoveContainer(ctx context.Context, name string) string {
 	if strings.Contains(strings.ToLower(stderr), "no such container") {
 		return ""
 	}
-	return firstLine(stderr)
+	return firstLineOrUnreachable(stderr)
 }
 
 // VolumeSize reports an upper bound on the bytes a capture of this volume

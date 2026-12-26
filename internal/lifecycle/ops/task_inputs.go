@@ -114,8 +114,7 @@ func openRegular(path string) (*os.File, int64, error) {
 }
 
 func unwrapPathError(err error) error {
-	var pathErr *os.PathError
-	if errors.As(err, &pathErr) {
+	if pathErr, ok := errors.AsType[*os.PathError](err); ok {
 		return pathErr.Err
 	}
 	return err

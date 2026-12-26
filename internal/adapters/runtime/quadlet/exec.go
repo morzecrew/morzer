@@ -51,7 +51,7 @@ func (r *Runtime) Exec(ctx context.Context, cfg ports.RuntimeConfig, service str
 			return out, nil
 		}
 		return out, wrapExit(err, fmt.Sprintf("cannot exec in service %q: %s", service,
-			firstLine(res.Stderr)), "")
+			firstLineOrNoOutput(res.Stderr)), "")
 	}
 	return out, nil
 }

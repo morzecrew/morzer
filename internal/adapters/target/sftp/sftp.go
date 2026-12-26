@@ -560,8 +560,7 @@ func algorithmsFor(keyType string) []string {
 // target being rebuilt -- ordinary, and the operator updates the pin -- or
 // somebody between here and there, which is the case this check exists for.
 func (t *Target) handshakeError(ref ports.TargetRef, cause error) error {
-	var keyErr *knownhosts.KeyError
-	if errors.As(cause, &keyErr) {
+	if _, ok := errors.AsType[*knownhosts.KeyError](cause); ok {
 		return domain.BackupError(domain.ErrDigestMismatch,
 			"the backup target %s presented a host key that is not the pinned one", ref).
 			WithHint("if the host was rebuilt, update `known_hosts` in its credentials. " +

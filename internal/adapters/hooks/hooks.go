@@ -194,8 +194,7 @@ func (r *Runner) Run(ctx context.Context, rel domain.Release, command []string, 
 	outcome.Skipped = parsed.Skipped
 
 	if runErr != nil {
-		var exitErr *exec.ExitError
-		if errors.As(runErr, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](runErr); ok {
 			outcome.ExitCode = exitErr.ExitCode
 			if exitErr.ExitCode == ExitSkipped {
 				// Exit 2 is "nothing to do", not a failure -- but a

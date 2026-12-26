@@ -504,8 +504,7 @@ func runEditor(ctx context.Context, editor []string, path, unchanged string) err
 	// a different sentence with the same ending, and reporting the two
 	// identically leaves someone whose $EDITOR is misspelled staring at a
 	// message about an abort they did not perform.
-	var exitErr *osexec.ExitError
-	if errors.As(err, &exitErr) {
+	if _, ok := errors.AsType[*osexec.ExitError](err); ok {
 		return domain.Usage("the editor exited with an error; %s", unchanged).
 			WithHint("nothing was written. The temporary file has been removed.")
 	}

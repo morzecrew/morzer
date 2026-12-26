@@ -169,5 +169,5 @@ func engineError(stderr string) string {
 			return strings.TrimSpace(line)
 		}
 	}
-	return firstLine(stderr)
+	return firstLineOrUnreachable(stderr)
 }

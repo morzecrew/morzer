@@ -320,14 +320,12 @@ func resolveEndpoint(raw string) (endpoint string, secure bool, err error) {
 }
 
 func (t *Target) unreachable(ref ports.TargetRef, cause error) error {
-	var none *proxydial.Failed
-	if errors.As(cause, &none) {
+	if none, ok := errors.AsType[*proxydial.Failed](cause); ok {
 		return domain.BackupError(cause,
 			"no proxy of the backup target %s answered: %s", ref, strings.Join(none.Failed, "; ")).
 			WithHint("nothing was sent to the store directly; repair one of these paths and run it again")
 	}
-	var resp minio.ErrorResponse
-	if errors.As(cause, &resp) {
+	if resp, ok := errors.AsType[minio.ErrorResponse](cause); ok {
 		switch resp.Code {
 		case "InvalidAccessKeyId", "SignatureDoesNotMatch", "AccessDenied":
 			var refused error
@@ -546,8 +544,7 @@ func joinKey(parts ...string) string {
 }
 
 func notFound(err error) bool {
-	var resp minio.ErrorResponse
-	if errors.As(err, &resp) {
+	if resp, ok := errors.AsType[minio.ErrorResponse](err); ok {
 		return resp.Code == "NoSuchKey" || resp.StatusCode == http.StatusNotFound
 	}
 	return false

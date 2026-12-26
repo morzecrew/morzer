@@ -469,8 +469,7 @@ func (s *Supervisor) run(ctx context.Context, args ...string) error {
 		CaptureOutput: true,
 	})
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			hint := "this usually means the manager is not running as root"
 			if s.user {
 				hint = "check that your own systemd manager is running: `systemctl --user status`"
@@ -507,8 +506,7 @@ func (s *Supervisor) Status(ctx context.Context, unit string) (ports.UnitState, 
 		CaptureOutput: true,
 	})
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			// An unknown unit is a state to report, not a failure
 			// of the query: doctor asks about units that may never
 			// have been installed.

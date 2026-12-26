@@ -300,8 +300,9 @@ func remove(dir string, u unitFile) error {
 
 func asExit(err error, target **exec.ExitError) bool { return errors.As(err, target) }
 
-// firstLine is the first line of a tool's output, for an error message.
-func firstLine(s string) string {
+// firstLineOrNoOutput is the first line of a tool's output, for an error
+// message, or "no output" when it printed nothing.
+func firstLineOrNoOutput(s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return "no output"

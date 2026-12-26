@@ -401,8 +401,7 @@ type replaceable struct {
 func (r *replaceable) Error() string { return r.who }
 
 func unwrapReplaceable(err error) (string, error) {
-	var r *replaceable
-	if errors.As(err, &r) {
+	if r, ok := errors.AsType[*replaceable](err); ok {
 		return r.who, r.err
 	}
 	return "", err

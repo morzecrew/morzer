@@ -92,8 +92,7 @@ func summariseHTTPError(err error) string {
 	case errors.Is(err, context.Canceled):
 		return "cancelled"
 	}
-	var netErr *net.OpError
-	if errors.As(err, &netErr) {
+	if netErr, ok := errors.AsType[*net.OpError](err); ok {
 		if netErr.Op == "dial" {
 			return "connection refused"
 		}
@@ -183,8 +182,7 @@ func (p *CommandProber) Check(ctx context.Context, spec ports.CheckSpec) (ports.
 	})
 
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			// A non-zero exit is a failing check, not a broken
 			// prober.
 			return ports.HealthResult{
@@ -200,22 +198,23 @@ func (p *CommandProber) Check(ctx context.Context, spec ports.CheckSpec) (ports.
 	return ports.HealthResult{
 		Name:     spec.Name(),
 		OK:       true,
-		Message:  firstLine(res.Stdout),
+		Message:  shortFirstLine(res.Stdout),
 		Duration: time.Since(started),
 	}, nil
 }
 
 func checkMessage(stdout, stderr string, code int) string {
-	if s := firstLine(stderr); s != "" {
+	if s := shortFirstLine(stderr); s != "" {
 		return s
 	}
-	if s := firstLine(stdout); s != "" {
+	if s := shortFirstLine(stdout); s != "" {
 		return s
 	}
 	return fmt.Sprintf("exited with code %d", code)
 }
 
-func firstLine(s string) string {
+// shortFirstLine is the first line of s, cut to 200 bytes, or empty.
+func shortFirstLine(s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return ""
