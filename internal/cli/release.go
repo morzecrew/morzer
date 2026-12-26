@@ -685,7 +685,7 @@ func checkRuntimeFiles(rel domain.Release, schema domain.SecretSchema, runtimes 
 				found = append(found, fmt.Sprintf("a service runs a program of image %q, which images does not declare", image))
 			}
 		}
-		found = append(found, envFileProblems(rel, schema, read, "")...)
+		found = append(found, envFileProblems(rel, schema, read)...)
 		// A named volume is data, and the declaration must not hide it from
 		// the backup that would otherwise capture it (RFC 0063 decision 6).
 		// Asked of this runtime: another may keep the volume its own files
@@ -990,7 +990,7 @@ func envFileUnread(read ports.BundleFiles, prefix string) bool {
 // two services one variable would name, and an ENV_FILE variable no secret
 // sets; Quadlet needs none of those, since morzer's own drop-in names the file,
 // and its reader says so through NamesEnvFiles.
-func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.BundleFiles, label string) []string {
+func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.BundleFiles) []string {
 	var problems []string
 	byService := schema.EnvByService()
 	var managedEnvFiles []string
@@ -1009,15 +1009,15 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 		// not known: refused rather than accepted unread.
 		if slices.Contains(read.ExtendsUnread, service) {
 			problems = append(problems, fmt.Sprintf(
-				"%sservice %q extends a service in a file verify cannot read, outside the bundle, absolute or "+
+				"service %q extends a service in a file verify cannot read, outside the bundle, absolute or "+
 					"interpolated, whose environment could override the secrets it takes as variables",
-				label, service))
+				service))
 		}
 		for _, decl := range byService[service] {
 			if slices.Contains(read.Environment[service], decl.Env) {
 				problems = append(problems, fmt.Sprintf(
-					"%sservice %q sets %s in its environment, which wins over the env file that delivers secret %q",
-					label, service, decl.Env, decl.Name))
+					"service %q sets %s in its environment, which wins over the env file that delivers secret %q",
+					service, decl.Env, decl.Name))
 			}
 		}
 		if !read.NamesEnvFiles {
@@ -1026,7 +1026,7 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 		variable := ops.EnvFileVariable(rel.Name(), service)
 		if other, taken := named[variable]; taken {
 			problems = append(problems, fmt.Sprintf(
-				"%sservices %q and %q would both read %s", label, other, service, variable))
+				"services %q and %q would both read %s", other, service, variable))
 			continue
 		}
 		named[variable] = service
@@ -1043,23 +1043,23 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 				}
 				if entry.Raw {
 					problems = append(problems, fmt.Sprintf(
-						"%sservice %q reads %s with format: raw, which keeps the quotes the env file is written with",
-						label, service, managed))
+						"service %q reads %s with format: raw, which keeps the quotes the env file is written with",
+						service, managed))
 				}
 				if entry.Optional {
 					problems = append(problems, fmt.Sprintf(
-						"%sservice %q reads %s with required: false, which starts it without its secret "+
-							"while the file is missing", label, service, managed))
+						"service %q reads %s with required: false, which starts it without its secret "+
+							"while the file is missing", service, managed))
 				}
 			}
 		}
 		if !reads {
 			problems = append(problems, fmt.Sprintf(
-				"%sservice %q takes a secret as a variable, and no Compose file names %s as its env_file",
-				label, service, variable))
+				"service %q takes a secret as a variable, and no Compose file names %s as its env_file",
+				service, variable))
 			continue
 		}
-		problems = append(problems, laterEnvFileProblems(rel, byService, read.EnvFiles[service], service, label)...)
+		problems = append(problems, laterEnvFileProblems(rel, byService, read.EnvFiles[service], service)...)
 	}
 	if !read.NamesEnvFiles {
 		return problems
@@ -1068,7 +1068,7 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 	for _, v := range read.Variables {
 		if _, ok := named[v]; strings.HasPrefix(v, prefix) && !ok {
 			problems = append(problems, fmt.Sprintf(
-				"%s%s is interpolated, and no secret delivers a variable to that service", label, v))
+				"%s is interpolated, and no secret delivers a variable to that service", v))
 		}
 	}
 	return problems
@@ -1080,7 +1080,7 @@ func envFileProblems(rel domain.Release, schema domain.SecretSchema, read ports.
 // file delivering one from a different secret, and a file verify cannot read
 // are refused, the last since what it sets is unknown (RFC 0064 decision 14).
 func laterEnvFileProblems(rel domain.Release, byService map[string][]domain.SecretDeclaration,
-	entries []ports.EnvFileEntry, service, label string,
+	entries []ports.EnvFileEntry, service string,
 ) []string {
 	own := ops.EnvFileVariable(rel.Name(), service)
 	last := -1
@@ -1096,8 +1096,8 @@ func laterEnvFileProblems(rel domain.Release, byService map[string][]domain.Secr
 	var problems []string
 	sets := func(what, name string) {
 		problems = append(problems, fmt.Sprintf(
-			"%sservice %q reads %s after its env file, and it sets %s, which replaces secret %q",
-			label, service, what, name, delivers[name]))
+			"service %q reads %s after its env file, and it sets %s, which replaces secret %q",
+			service, what, name, delivers[name]))
 	}
 	for _, entry := range entries[last+1:] {
 		managed := false
@@ -1116,8 +1116,8 @@ func laterEnvFileProblems(rel domain.Release, byService map[string][]domain.Secr
 		case managed || namesEnvFile(entry, own):
 		case !entry.Read:
 			problems = append(problems, fmt.Sprintf(
-				"%sservice %q reads %s after its env file, which verify cannot read to see whether it sets "+
-					"a delivered variable", label, service, entry.Path))
+				"service %q reads %s after its env file, which verify cannot read to see whether it sets "+
+					"a delivered variable", service, entry.Path))
 		default:
 			for _, name := range entry.Names {
 				if _, ok := delivers[name]; ok {
