@@ -2,6 +2,8 @@ package tasksched
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"strings"
 	"time"
@@ -139,7 +141,7 @@ func (s *Supervisor) covers(j overdueJob) (bool, error) {
 func (s *Supervisor) lastRun(name, stamp string) (time.Time, bool, error) {
 	info, err := os.Stat(s.storePath(name))
 	switch {
-	case os.IsNotExist(err):
+	case errors.Is(err, fs.ErrNotExist):
 		return time.Time{}, false, nil
 	case err != nil:
 		return time.Time{}, false, domain.Internal(err, "cannot read task %s", name)
@@ -156,7 +158,7 @@ func (s *Supervisor) stampedAt(stamp string) (time.Time, bool, error) {
 	switch info, err := os.Stat(s.stamp(stamp)); {
 	case err == nil:
 		return info.ModTime(), true, nil
-	case os.IsNotExist(err):
+	case errors.Is(err, fs.ErrNotExist):
 		return time.Time{}, false, nil
 	default:
 		return time.Time{}, false, domain.Internal(err, "cannot read the stamp of the scheduled %s", stamp)

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -483,7 +484,7 @@ func (d *Deps) checkInstallationFileMatchesState() preflight.Check {
 
 			raw, err := os.ReadFile(d.Paths.InstallationFile())
 			if err != nil {
-				if os.IsNotExist(err) {
+				if errors.Is(err, fs.ErrNotExist) {
 					return preflight.Warn(
 						"run `morzer init --repair` to write it",
 						"%s is missing", d.Paths.InstallationFile())

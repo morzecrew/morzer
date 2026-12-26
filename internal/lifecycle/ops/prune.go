@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -91,7 +92,7 @@ func InstalledReleases(ctx context.Context, d *Deps) ([]ReleaseEntry, error) {
 
 	dirEntries, err := os.ReadDir(dir)
 	if err != nil {
-		if os.IsNotExist(err) {
+		if errors.Is(err, fs.ErrNotExist) {
 			return nil, nil
 		}
 		return nil, domain.InstallationError(err, "cannot list %s", dir)
@@ -422,7 +423,7 @@ func (d *Deps) referencedImages(pruned []ReleaseEntry) (map[string]bool, string)
 	for _, store := range slices.Compact(stores) {
 		entries, err := os.ReadDir(store)
 		if err != nil {
-			if os.IsNotExist(err) {
+			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
 			return nil, fmt.Sprintf("cannot list %s: %v", store, err)

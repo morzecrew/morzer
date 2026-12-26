@@ -2,6 +2,8 @@ package launchd
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
@@ -155,7 +157,7 @@ func (s *Supervisor) covers(j overdueJob) (bool, error) {
 func (s *Supervisor) lastRun(label, stamp string) (time.Time, bool, error) {
 	info, err := os.Stat(s.plistPath(label))
 	switch {
-	case os.IsNotExist(err):
+	case errors.Is(err, fs.ErrNotExist):
 		return time.Time{}, false, nil
 	case err != nil:
 		return time.Time{}, false, domain.Internal(err, "cannot read job %s", label)
@@ -173,7 +175,7 @@ func (s *Supervisor) stampedAt(stamp string) (time.Time, bool, error) {
 	switch info, err := os.Stat(s.stamp(stamp)); {
 	case err == nil:
 		return info.ModTime(), true, nil
-	case os.IsNotExist(err):
+	case errors.Is(err, fs.ErrNotExist):
 		return time.Time{}, false, nil
 	default:
 		return time.Time{}, false, domain.Internal(err, "cannot read the stamp of the scheduled %s", stamp)

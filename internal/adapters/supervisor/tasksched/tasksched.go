@@ -14,7 +14,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -296,7 +298,7 @@ func (s *Supervisor) storePath(name string) string {
 func (s *Supervisor) stored(name string) (task, []byte, bool, error) {
 	data, err := os.ReadFile(s.storePath(name)) // a task this adapter names, in the task store
 	switch {
-	case os.IsNotExist(err):
+	case errors.Is(err, fs.ErrNotExist):
 		return task{}, nil, false, nil
 	case err != nil:
 		return task{}, nil, false, domain.Internal(err, "cannot read task %s", name)
@@ -453,7 +455,7 @@ func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 			return err
 		}
 		folders[filepath.Dir(s.storePath(name))] = true
-		if _, err := os.Stat(s.storePath(name)); os.IsNotExist(err) {
+		if _, err := os.Stat(s.storePath(name)); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		// Ended first, so a run in progress does not outlive its task. /End
@@ -467,7 +469,7 @@ func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 			}
 		}
 		if err := s.schtask(ctx, "/Delete", "/TN", name, "/F"); err != nil {
-			if _, serr := os.Stat(s.storePath(name)); !os.IsNotExist(serr) {
+			if _, serr := os.Stat(s.storePath(name)); !errors.Is(serr, fs.ErrNotExist) {
 				return err
 			}
 		}
@@ -485,7 +487,7 @@ func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 func (s *Supervisor) removeEmptyFolder(ctx context.Context, dir string) error {
 	entries, err := os.ReadDir(dir)
 	switch {
-	case os.IsNotExist(err):
+	case errors.Is(err, fs.ErrNotExist):
 		return nil
 	case err != nil:
 		return domain.Internal(err, "cannot read task folder %s", dir)
@@ -534,7 +536,7 @@ func (s *Supervisor) InstalledUnits(_ context.Context, product string) ([]string
 		switch _, err := os.Stat(s.storePath(name)); {
 		case err == nil:
 			out = append(out, name)
-		case os.IsNotExist(err):
+		case errors.Is(err, fs.ErrNotExist):
 		default:
 			return nil, domain.Internal(err, "cannot read task %s", name)
 		}

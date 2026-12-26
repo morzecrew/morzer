@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -176,7 +177,7 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 		// through an error path nobody would look at. Guessing
 		// "existing" leaves a unit unenabled, which `doctor` reports and
 		// `init --repair` fixes.
-		if _, err := os.Stat(filepath.Join(s.unitDir, u.Name)); os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(s.unitDir, u.Name)); errors.Is(err, fs.ErrNotExist) {
 			fresh[u.Name] = true
 		}
 	}
@@ -285,7 +286,7 @@ func (s *Supervisor) InstalledUnit(name string) ([]byte, bool, error) {
 	path := filepath.Join(s.unitDir, name)
 	data, err := os.ReadFile(path) // a unit this adapter names, in its own directory
 	switch {
-	case os.IsNotExist(err):
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, false, nil
 	case err != nil:
 		return nil, false, domain.Internal(err, "cannot read unit %s", path)
@@ -315,7 +316,7 @@ func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 			}
 		}
 
-		if err := os.Remove(filepath.Join(s.unitDir, name)); err != nil && !os.IsNotExist(err) {
+		if err := os.Remove(filepath.Join(s.unitDir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return domain.Internal(err, "cannot remove unit %s", name)
 		}
 	}
@@ -345,7 +346,7 @@ func (s *Supervisor) InstalledUnits(ctx context.Context, product string) ([]stri
 		switch _, err := os.Stat(filepath.Join(s.unitDir, name)); {
 		case err == nil:
 			out = append(out, name)
-		case os.IsNotExist(err):
+		case errors.Is(err, fs.ErrNotExist):
 		default:
 			return nil, domain.Internal(err, "cannot read unit %s", name)
 		}
@@ -392,7 +393,7 @@ func (s *Supervisor) UnitsManagerPaths(ctx context.Context, product string) ([]s
 		for _, path := range append(files, dropIns...) {
 			data, err := os.ReadFile(path) // a unit this adapter names, or its drop-in, in its own directory
 			switch {
-			case os.IsNotExist(err):
+			case errors.Is(err, fs.ErrNotExist):
 				continue
 			case err != nil:
 				return nil, domain.Internal(err, "cannot read unit %s", path)
@@ -1578,7 +1579,7 @@ func (s *Supervisor) BootStepUnits(_ context.Context, product string) ([]string,
 		return nil, nil
 	}
 	entries, err := os.ReadDir(s.unitDir)
-	if os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
@@ -1601,7 +1602,7 @@ func (s *Supervisor) BootStepUnit(_ context.Context, name string) ([]byte, error
 		return nil, err
 	}
 	raw, err := os.ReadFile(filepath.Join(s.unitDir, name))
-	if os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {

@@ -20,7 +20,9 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"slices"
@@ -41,7 +43,7 @@ func main() {
 		// A missing input is not an error. CI merges whatever ran, and a
 		// pull request that skipped the acceptance job still has to be
 		// able to measure itself.
-		if _, err := os.Stat(path); os.IsNotExist(err) {
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 			fmt.Fprintf(os.Stderr, "covmerge: %s does not exist, skipping\n", path)
 			continue
 		}
