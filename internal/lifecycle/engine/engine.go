@@ -264,7 +264,7 @@ func (e *Engine) Run(ctx context.Context, op Operation, opts Options) (Result, e
 		return Result{Record: rec, State: st}, nil
 	}
 
-	return e.handleFailure(ctx, op, opts, st, &rec, completed, failedIdx, failure, noReturnIdx)
+	return e.handleFailure(ctx, op, st, &rec, completed, failedIdx, failure, noReturnIdx)
 }
 
 // runStep executes one step through its full lifecycle.
@@ -401,7 +401,6 @@ func interruptedErr(cause error, stepID string) error {
 func (e *Engine) handleFailure(
 	ctx context.Context,
 	op Operation,
-	opts Options,
 	st *State,
 	rec *domain.OperationRecord,
 	completed []int,

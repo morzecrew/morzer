@@ -27,7 +27,7 @@ func envRelease(services map[string]string) (domain.Release, domain.SecretSchema
 func TestTheEnvFileChecksSkipAServiceTheReadFilesDoNotDefine(t *testing.T) {
 	rel, schema := envRelease(map[string]string{"app": "PW"})
 	read := ports.BundleFiles{NamesEnvFiles: true, ServicesPartial: true, Services: []string{"db"}}
-	assert.Empty(t, envFileProblems(rel, schema, read, ""))
+	assert.Empty(t, envFileProblems(rel, schema, read))
 }
 
 // Only the whole path naming the variable is the env file the manager writes:
@@ -38,14 +38,14 @@ func TestOnlyTheExactReferenceIsTheManagedEnvFile(t *testing.T) {
 		read := ports.BundleFiles{NamesEnvFiles: true, Services: []string{"app"}, EnvFiles: map[string][]ports.EnvFileEntry{
 			"app": {{Path: path, Variables: []string{"DEMO_ENV_FILE_APP"}}},
 		}}
-		assert.Contains(t, envFileProblems(rel, schema, read, ""),
+		assert.Contains(t, envFileProblems(rel, schema, read),
 			`service "app" takes a secret as a variable, and no Compose file names DEMO_ENV_FILE_APP as its env_file`, path)
 	}
 	for _, path := range []string{"${DEMO_ENV_FILE_APP}", "$DEMO_ENV_FILE_APP"} {
 		read := ports.BundleFiles{NamesEnvFiles: true, Services: []string{"app"}, EnvFiles: map[string][]ports.EnvFileEntry{
 			"app": {{Path: path, Variables: []string{"DEMO_ENV_FILE_APP"}}},
 		}}
-		assert.Empty(t, envFileProblems(rel, schema, read, ""), path)
+		assert.Empty(t, envFileProblems(rel, schema, read), path)
 	}
 }
 
@@ -57,7 +57,7 @@ func TestARawReadOfAnotherServicesEnvFileIsRefused(t *testing.T) {
 		"app": {{Path: "${DEMO_ENV_FILE_APP}"}, {Path: "${DEMO_ENV_FILE_DB}", Raw: true}},
 		"db":  {{Path: "${DEMO_ENV_FILE_DB}"}, {Path: "${DEMO_ENV_FILE_APP}", Optional: true}},
 	}}
-	problems := envFileProblems(rel, schema, read, "")
+	problems := envFileProblems(rel, schema, read)
 	assert.Contains(t, problems, `service "app" reads DEMO_ENV_FILE_DB with format: raw, which keeps the quotes the env file is written with`)
 	assert.Contains(t, problems, `service "db" reads DEMO_ENV_FILE_APP with required: false, which starts it without its secret while the file is missing`)
 }
@@ -71,7 +71,7 @@ func TestAnUnfollowedExtendsOnAnEnvServiceIsRefused(t *testing.T) {
 		NamesEnvFiles: true, Services: []string{"app", "web"}, ExtendsUnread: []string{"app", "web"},
 		EnvFiles: map[string][]ports.EnvFileEntry{"app": {{Path: "${DEMO_ENV_FILE_APP}"}}},
 	}
-	problems := envFileProblems(rel, schema, read, "")
+	problems := envFileProblems(rel, schema, read)
 	assert.Len(t, problems, 1, "web takes no env secret, so its extends is no concern here")
 	assert.Contains(t, problems[0], `service "app" extends a service in a file verify cannot read`)
 }
@@ -87,7 +87,7 @@ func TestAnEnvFileAfterTheManagedOneMayNotSetItsVariables(t *testing.T) {
 			}, after...),
 			"db": {{Path: "${DEMO_ENV_FILE_DB}"}},
 		}}
-		return envFileProblems(rel, schema, read, "")
+		return envFileProblems(rel, schema, read)
 	}
 	assert.Empty(t, check(), "a file before the managed one loses to it")
 	assert.Empty(t, check(ports.EnvFileEntry{Path: "./after.env", Read: true, Names: []string{"LOG"}}))

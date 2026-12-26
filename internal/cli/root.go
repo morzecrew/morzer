@@ -1064,7 +1064,7 @@ func (a *App) setup(ctx context.Context) error {
 		}
 	}
 
-	return a.wire(ctx, bus, redactor, logger)
+	return a.wire(ctx, bus, redactor)
 }
 
 // eventStreamWriter returns the JSONL event destination, or nil when events
@@ -1088,7 +1088,7 @@ func apiVersionStrings() []string {
 //
 // This function is the architecture made concrete: every adapter is named
 // exactly once, and everything downstream receives interfaces.
-func (a *App) wire(ctx context.Context, bus *events.Bus, redactor *logging.Redactor, logger *slog.Logger) error {
+func (a *App) wire(ctx context.Context, bus *events.Bus, redactor *logging.Redactor) error {
 	a.redactor = redactor
 
 	paths, err := a.resolvePaths(ctx)
@@ -1101,7 +1101,7 @@ func (a *App) wire(ctx context.Context, bus *events.Bus, redactor *logging.Redac
 	if a.taskLog != nil {
 		a.taskLog.open()
 	}
-	return a.wireAt(ctx, paths, bus, redactor, logger)
+	return a.wireAt(ctx, paths, bus, redactor)
 }
 
 // wireAt builds the dependency graph against a specific path layout.
@@ -1111,7 +1111,7 @@ func (a *App) wire(ctx context.Context, bus *events.Bus, redactor *logging.Redac
 // persistent pre-run has already wired everything against a placeholder. Every
 // adapter holds its paths at construction, so correcting the layout means
 // rebuilding them, not just swapping a struct field.
-func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, redactor *logging.Redactor, logger *slog.Logger) error {
+func (a *App) wireAt(ctx context.Context, paths domain.Paths, bus *events.Bus, redactor *logging.Redactor) error {
 
 	// On a Mac every docker command runs a CLI only root can replace, and
 	// every process finds it first (RFC 0055 decisions 18, 21 and 22).
@@ -1786,7 +1786,7 @@ func (a *App) rewireForProduct(ctx context.Context, product string) error {
 	if err := domain.ValidateProductName(product); err != nil {
 		return err
 	}
-	return a.wireAt(ctx, a.pathsFor(product), a.bus, a.redactor, a.log)
+	return a.wireAt(ctx, a.pathsFor(product), a.bus, a.redactor)
 }
 
 // pathsFor is the layout product's installation has: the one this command

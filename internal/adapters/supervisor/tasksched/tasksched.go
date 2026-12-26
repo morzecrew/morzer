@@ -89,10 +89,6 @@ type Supervisor struct {
 
 type Option func(*Supervisor)
 
-// WithStore relocates the task store this adapter reads, which is what makes it
-// testable away from Windows.
-func WithStore(dir string) Option { return func(s *Supervisor) { s.store = dir } }
-
 // WithElevated says how to tell whether the process may write tasks: only an
 // elevated token or SYSTEM registers a task that runs as SYSTEM.
 func WithElevated(elevated func() bool) Option { return func(s *Supervisor) { s.elevated = elevated } }

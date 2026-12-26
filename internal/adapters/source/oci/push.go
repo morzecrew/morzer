@@ -344,10 +344,7 @@ func pushTarget(req PushRequest) (string, error) {
 		return "", domain.Usage("%s names a digest; a push publishes a version under a tag", req.Reference).
 			WithHint("pass the repository, oci://%s", req.Reference[:strings.LastIndex(req.Reference, "@")])
 	}
-	repository, tag, err := splitReference(req.Reference)
-	if err != nil {
-		return "", err
-	}
+	repository, tag := splitReference(req.Reference)
 	// Decision 2: List reads tags as versions, so a tag that is not the
 	// bundle's version is `update --check` offering one the bundle does not
 	// carry.

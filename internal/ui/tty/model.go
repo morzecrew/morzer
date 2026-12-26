@@ -141,15 +141,6 @@ type eventMsg struct {
 // tickMsg advances the elapsed clock.
 type tickMsg time.Time
 
-// Subscribe returns a sink that forwards bus events to a running program.
-//
-// The only coupling point between the engine's event stream and this package,
-// and it points one way. `p.Send` is a no-op once the program has exited, so a
-// late event from a finished operation cannot panic the sink.
-func Subscribe(p *tea.Program) events.Sink {
-	return events.SinkFunc(func(e events.Event) { p.Send(eventMsg{event: e}) })
-}
-
 func (m *Model) Init() tea.Cmd {
 	return tea.Batch(m.spinner.Tick, tick())
 }

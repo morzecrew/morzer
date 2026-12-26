@@ -179,10 +179,8 @@ func (p ParameterSpec) Parse(raw string) (string, error) {
 		return value, nil
 
 	case ParamEnum:
-		for _, allowed := range p.Values {
-			if value == allowed {
-				return value, nil
-			}
+		if slices.Contains(p.Values, value) {
+			return value, nil
 		}
 		return "", Usage("%q is not one of: %s", raw, strings.Join(p.Values, ", "))
 

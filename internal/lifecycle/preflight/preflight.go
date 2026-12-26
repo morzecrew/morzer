@@ -179,10 +179,8 @@ func Architecture(req domain.Requirements) Check {
 			if len(req.Architectures) == 0 {
 				return OK("the release states no architecture requirement")
 			}
-			for _, a := range req.Architectures {
-				if a == runtime.GOARCH {
-					return OK("%s", runtime.GOARCH)
-				}
+			if slices.Contains(req.Architectures, runtime.GOARCH) {
+				return OK("%s", runtime.GOARCH)
 			}
 			return Fail(
 				"obtain a bundle built for "+runtime.GOARCH+", or run on a supported architecture",

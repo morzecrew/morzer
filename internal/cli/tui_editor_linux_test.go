@@ -27,8 +27,8 @@ func editorScopes(t *testing.T) *consoleScopes {
 	t.Helper()
 	app := &App{Deps: &ops.Deps{}}
 	app.Flags.root, app.Flags.product = t.TempDir(), "demo"
-	logger, redactor := logging.New(logging.Options{})
-	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor, logger))
+	_, redactor := logging.New(logging.Options{})
+	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor))
 	store := state.New(domain.PathsUnder(app.Flags.root, "demo"))
 	bundle := filepath.Join(t.TempDir(), "bundle")
 	require.NoError(t, os.CopyFS(bundle, os.DirFS(filepath.Join("..", "..", "testdata", "bundle"))))

@@ -98,15 +98,6 @@ func WithHelperImage(ref string) Option {
 	}
 }
 
-// WithRuntimeDir sets the directory $XDG_RUNTIME_DIR names, for tests.
-func WithRuntimeDir(dir string) Option { return func(r *Runtime) { r.runtimeDir = dir } }
-
-// WithGenerator sets the Quadlet generator's path.
-func WithGenerator(path string) Option { return func(r *Runtime) { r.generator = path } }
-
-// WithRunID sets how a one-shot's transient unit is named, for tests.
-func WithRunID(fn func() string) Option { return func(r *Runtime) { r.runID = fn } }
-
 var (
 	_ ports.Runtime         = (*Runtime)(nil)
 	_ ports.ToolRequirer    = (*Runtime)(nil)

@@ -28,8 +28,8 @@ func TestALogIsReadFromTheInstallationASummaryFound(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir()) // quadlet's units are under it
 	app := &App{Deps: &ops.Deps{}}
 	app.Flags.root, app.Flags.product = t.TempDir(), "demo"
-	logger, redactor := logging.New(logging.Options{})
-	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor, logger))
+	_, redactor := logging.New(logging.Options{})
+	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor))
 	paths := domain.PathsUnder(app.Flags.root, "demo")
 	store := state.New(paths)
 	initialised := func(runtime, bundle string) {
@@ -59,8 +59,8 @@ func TestConfigsValuesAskNoRuntime(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	app := &App{Deps: &ops.Deps{}}
 	app.Flags.root, app.Flags.product = t.TempDir(), "demo"
-	logger, redactor := logging.New(logging.Options{})
-	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor, logger))
+	_, redactor := logging.New(logging.Options{})
+	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor))
 	store := state.New(domain.PathsUnder(app.Flags.root, "demo"))
 	require.NoError(t, store.SaveInstallation(t.Context(), domain.Installation{Product: "demo", ID: "inst_demo", Runtime: "compose",
 		Update: domain.UpdateConfig{Check: true}}))
@@ -107,8 +107,8 @@ func TestAConfigChangeIsMadeOfWhatIsDeclared(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	app := &App{Deps: &ops.Deps{}}
 	app.Flags.root, app.Flags.product = t.TempDir(), "demo"
-	logger, redactor := logging.New(logging.Options{})
-	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor, logger))
+	_, redactor := logging.New(logging.Options{})
+	require.NoError(t, app.wire(t.Context(), events.NewBus(), redactor))
 	store := state.New(domain.PathsUnder(app.Flags.root, "demo"))
 	inst := domain.Installation{Product: "demo", ID: "inst_demo", Runtime: "compose"}
 	require.NoError(t, store.SaveInstallation(t.Context(), inst))
