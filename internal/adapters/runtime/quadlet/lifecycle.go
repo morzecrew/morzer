@@ -216,10 +216,10 @@ func (r *Runtime) unitCommand(ctx context.Context, verb string, units []string) 
 	if err == nil {
 		return nil
 	}
-	detail := firstLine(res.Stderr)
+	detail := firstLineOrNoOutput(res.Stderr)
 	var exitErr *exec.ExitError
 	if asExit(err, &exitErr) {
-		detail = firstLine(res.Stderr + exitErr.Stderr)
+		detail = firstLineOrNoOutput(res.Stderr + exitErr.Stderr)
 	}
 	return wrapExit(err, fmt.Sprintf("cannot %s %s: %s", verb, strings.Join(units, ", "), detail),
 		"run `journalctl --user -u "+units[0]+"` for what the unit wrote")

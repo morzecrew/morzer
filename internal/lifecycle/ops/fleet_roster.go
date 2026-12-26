@@ -44,7 +44,7 @@ func ParseFleetRoster(raw string) (domain.FleetRoster, error) {
 		// quotes are the whole value of a refusal about a hand-written
 		// file.
 		return domain.FleetRoster{}, domain.ValidationError(nil,
-			"it is not a roster: %s", firstLine(err.Error())).
+			"it is not a roster: %s", beforeNewline(err.Error())).
 			WithHint("%s", rosterHint)
 	}
 
@@ -61,12 +61,12 @@ const rosterHint = "a roster is YAML: `schema: 2` and an `installations:` list o
 	"product, id and key, or keys -- `morzer fleet publish --dry-run --json` prints them " +
 	"on the machine itself"
 
-// firstLine keeps a decoder's error to its first line.
+// beforeNewline keeps a decoder's error to its first line.
 //
 // goccy's messages carry an excerpt of the source underneath the message, which
 // is useful in a terminal and wrong inside an error string that may itself be
 // rendered into a table cell.
-func firstLine(s string) string {
+func beforeNewline(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
 	return line
 }

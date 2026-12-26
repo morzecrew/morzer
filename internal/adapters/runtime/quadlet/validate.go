@@ -351,7 +351,7 @@ func generatorError(stderr, file string) string {
 		reasons = append(reasons, strings.TrimSpace(line))
 	}
 	if len(reasons) == 0 {
-		return firstLine(stderr)
+		return firstLineOrNoOutput(stderr)
 	}
 	return strings.Join(reasons, "; ")
 }

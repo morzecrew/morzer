@@ -224,5 +224,5 @@ func (r *Runtime) HasImage(ctx context.Context, ref string) (bool, error) {
 	if asExit(err, &exitErr) && exitErr.ExitCode == 1 {
 		return false, nil
 	}
-	return false, domain.RuntimeError(err, "cannot inspect %s: %s", ref, firstLine(res.Stderr))
+	return false, domain.RuntimeError(err, "cannot inspect %s: %s", ref, firstLineOrNoOutput(res.Stderr))
 }

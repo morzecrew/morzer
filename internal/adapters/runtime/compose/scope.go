@@ -36,7 +36,7 @@ func (r *Runtime) ProbeEngineScope(ctx context.Context) error {
 	if err != nil {
 		var exitErr *exec.ExitError
 		if asExit(err, &exitErr) {
-			return domain.RuntimeError(err, "cannot ask the Docker daemon whose it is: %s", firstLine(exitErr.Stderr))
+			return domain.RuntimeError(err, "cannot ask the Docker daemon whose it is: %s", firstLineOrUnreachable(exitErr.Stderr))
 		}
 		return domain.RuntimeError(err, "cannot ask the Docker daemon whose it is")
 	}

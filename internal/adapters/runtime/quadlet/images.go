@@ -17,9 +17,9 @@ func (r *Runtime) Pull(ctx context.Context, _ ports.RuntimeConfig, images []stri
 		res, err := r.podmanRun(ctx, 30*time.Minute, "pull", ref)
 		if err != nil {
 			var exitErr *exec.ExitError
-			detail := firstLine(res.Stderr)
+			detail := firstLineOrNoOutput(res.Stderr)
 			if asExit(err, &exitErr) {
-				detail = firstLine(res.Stderr + exitErr.Stderr)
+				detail = firstLineOrNoOutput(res.Stderr + exitErr.Stderr)
 			}
 			return wrapExit(err, "cannot pull "+domain.ShortImageRef(ref)+": "+detail,
 				"check that this machine reaches the registry, and that the user's Podman can log in to it")
@@ -47,7 +47,7 @@ func (r *Runtime) RemoveImage(ctx context.Context, ref string) error {
 	case strings.Contains(stderr, "in use"):
 		return domain.RuntimeError(domain.ErrImageInUse, "%s is in use by a container", domain.ShortImageRef(ref))
 	}
-	return domain.RuntimeError(err, "cannot remove %s: %s", ref, firstLine(exitErr.Stderr))
+	return domain.RuntimeError(err, "cannot remove %s: %s", ref, firstLineOrNoOutput(exitErr.Stderr))
 }
 
 var _ ports.RegistryProber = (*Runtime)(nil)
@@ -96,7 +96,7 @@ func (r *Runtime) ProbeRegistry(ctx context.Context, imageRef string) error {
 		return domain.RuntimeError(err, "the image does not exist in the registry").
 			WithHint("the release may reference a digest that was never published")
 	}
-	return domain.RuntimeError(err, "%s", firstLine(exitErr.Stderr))
+	return domain.RuntimeError(err, "%s", firstLineOrNoOutput(exitErr.Stderr))
 }
 
 // ServiceImages maps each service to the image its unit runs, with the

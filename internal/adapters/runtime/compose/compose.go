@@ -1222,7 +1222,7 @@ func (r *Runtime) HasImage(ctx context.Context, imageRef string) (bool, error) {
 		return false, nil
 	}
 	return false, domain.RuntimeError(err, "cannot inspect %s: %s",
-		imageRef, firstLine(exitErr.Stderr))
+		imageRef, firstLineOrUnreachable(exitErr.Stderr))
 }
 
 // RemoveImage removes one name from the local store with `docker image rm`,
@@ -1264,7 +1264,7 @@ func (r *Runtime) RemoveImage(ctx context.Context, ref string) error {
 		// one prune, not a failure.
 		return nil
 	}
-	return domain.RuntimeError(err, "cannot remove %s: %s", ref, firstLine(exitErr.Stderr))
+	return domain.RuntimeError(err, "cannot remove %s: %s", ref, firstLineOrUnreachable(exitErr.Stderr))
 }
 
 // ProbeRegistry checks that an image's registry is reachable, without
@@ -1303,7 +1303,7 @@ func (r *Runtime) ProbeRegistry(ctx context.Context, imageRef string) error {
 		return domain.RuntimeError(err, "the image does not exist in the registry").
 			WithHint("the release may reference a digest that was never published")
 	default:
-		return domain.RuntimeError(err, "%s", firstLine(exitErr.Stderr))
+		return domain.RuntimeError(err, "%s", firstLineOrUnreachable(exitErr.Stderr))
 	}
 }
 
@@ -1313,7 +1313,9 @@ func lastLine(s string) string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
-func firstLine(s string) string {
+// firstLineOrUnreachable is the first line of what the CLI printed, or
+// "unreachable" when it printed nothing.
+func firstLineOrUnreachable(s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return "unreachable"
