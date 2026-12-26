@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -149,7 +148,7 @@ func sortedScaffoldPaths(files map[string]string) []string {
 	// Sorted so the existence check and the write visit the same order,
 	// and so a failure reports the same file twice in a row rather than a
 	// different one each run.
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -147,7 +148,7 @@ func (m *host) installOn(product, address string, hostPort int, patches ...func(
 	if inst.Parameters == nil {
 		inst.Parameters = map[string]string{}
 	}
-	inst.Parameters["http_port"] = itoa(hostPort)
+	inst.Parameters["http_port"] = strconv.Itoa(hostPort)
 	require.NoError(m.t, store.SaveInstallation(ctx, inst))
 }
 
@@ -219,7 +220,7 @@ func (r *perProjectRuntime) Status(ctx context.Context, cfg ports.RuntimeConfig)
 
 	out := make([]ports.ServiceState, 0, r.Total[cfg.Product])
 	for i := range r.Total[cfg.Product] {
-		s := ports.ServiceState{Name: "svc" + itoa(i), State: "exited"}
+		s := ports.ServiceState{Name: "svc" + strconv.Itoa(i), State: "exited"}
 		if i < r.Running[cfg.Product] {
 			s.State = "running"
 		}
@@ -305,7 +306,7 @@ func TestAnInstallationFromTheFutureIsReportedRatherThanInterpreted(t *testing.T
 
 	broken := entryFor(t, entries, "sandbox")
 	assert.Contains(t, broken.Problem, "newer manager")
-	assert.Contains(t, broken.Problem, itoa(domain.InstallationSchemaVersion+40),
+	assert.Contains(t, broken.Problem, strconv.Itoa(domain.InstallationSchemaVersion+40),
 		"the problem does not name the version, so nobody can tell how far ahead it is")
 	assert.Zero(t, broken.SchemaVersion)
 	assert.Empty(t, string(broken.Mode), "a mode this manager did not validate was reported as fact")

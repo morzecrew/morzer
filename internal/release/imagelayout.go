@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -100,7 +100,7 @@ func ImageLayoutDigests(dir string) ([]string, error) {
 		}
 		digests = append(digests, m.Digest.String())
 	}
-	sort.Strings(digests)
+	slices.Sort(digests)
 	return digests, nil
 }
 

@@ -685,11 +685,11 @@ func TestARemovalWithBackupResumesPastTheReleases(t *testing.T) {
 	}
 	h, inst := removable(t)
 	ctx := context.Background()
-	require.NoError(t, os.Chmod(h.Paths.EtcDir, 0o555)) //nolint:gosec // the point is a directory nobody may write
+	require.NoError(t, os.Chmod(h.Paths.EtcDir, 0o555)) // the point is a directory nobody may write
 	_, err := ops.Remove(ctx, h.Deps, ops.RemoveOptions{
 		Options: ops.Options{Force: true}, ConfirmedInstallationID: inst.ID, Backup: true,
 	})
-	require.NoError(t, os.Chmod(h.Paths.EtcDir, 0o750)) //nolint:gosec // restored
+	require.NoError(t, os.Chmod(h.Paths.EtcDir, 0o750)) // restored
 	require.Error(t, err)
 	_, err = os.Stat(h.Paths.ReleasesDir())
 	require.ErrorIs(t, err, os.ErrNotExist, "the removal stopped before the releases went, so this proves nothing")

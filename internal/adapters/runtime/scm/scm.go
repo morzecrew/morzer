@@ -113,7 +113,7 @@ func executable(exe func() (string, error)) (program, error) {
 	if err != nil {
 		return program{}, domain.Internal(err, "cannot find morzer's own program")
 	}
-	f, err := os.Open(path) //nolint:gosec // morzer's own program
+	f, err := os.Open(path) // morzer's own program
 	if err != nil {
 		return program{}, domain.Internal(err, "cannot read %s", path)
 	}
@@ -144,7 +144,7 @@ func (r *Runtime) ReadBundle(_, root string, files []string) (ports.BundleFiles,
 	// adapter.
 	parsed := make([]nativeplan.File, 0, len(files))
 	for _, name := range files {
-		data, err := os.ReadFile(filepath.Join(root, name)) //nolint:gosec // a file of the release being verified
+		data, err := os.ReadFile(filepath.Join(root, name)) // a file of the release being verified
 		if err != nil {
 			return ports.BundleFiles{}, domain.ValidationError(err, "cannot read the service file %s", name)
 		}
@@ -233,7 +233,7 @@ func (r *Runtime) runnerCopy(p domain.Paths) func(write bool) (string, error) {
 func (r *Runtime) plan(cfg ports.RuntimeConfig) (nativeplan.Plan, error) {
 	files := make([]nativeplan.File, len(cfg.Files))
 	for i, path := range cfg.Files {
-		data, err := os.ReadFile(path) //nolint:gosec // a file of the release, which the manager verified
+		data, err := os.ReadFile(path) // a file of the release, which the manager verified
 		if err != nil {
 			return nativeplan.Plan{}, domain.ValidationError(err, "cannot read the service file %s", path)
 		}

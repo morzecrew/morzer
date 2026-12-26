@@ -2,7 +2,9 @@ package scm
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"slices"
 
@@ -112,8 +114,8 @@ func (r *Runtime) DefinitionDrift(_ context.Context, cfg ports.RuntimeConfig) ([
 		}
 		path := m.definitionPath(name)
 		d := ports.ServiceDefinition{Service: name, Declared: driftDigest(data, command(copyPath, path), account)}
-		onDisk, err := os.ReadFile(path) //nolint:gosec // the installation's own definition
-		if err != nil && !os.IsNotExist(err) {
+		onDisk, err := os.ReadFile(path) // the installation's own definition
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, domain.Internal(err, "cannot read %s", path)
 		}
 		st, exists, err := m.host.Query(m.name(name))

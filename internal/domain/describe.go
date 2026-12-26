@@ -3,7 +3,7 @@ package domain
 import (
 	"maps"
 	"reflect"
-	"sort"
+	"slices"
 )
 
 // KindInstallationDocument is the document kind of a declarative description.
@@ -155,7 +155,7 @@ var installationFieldsNotDescribed = map[string]string{
 // completeness test run without a store.
 func (i Installation) Describe(release DescribedRelease, secretNames []string) InstallationDocument {
 	names := append([]string(nil), secretNames...)
-	sort.Strings(names)
+	slices.Sort(names)
 
 	return InstallationDocument{
 		APIVersion:     APIVersionV1Alpha1,
@@ -262,8 +262,8 @@ func accountFields(installation, document []string, reasons map[string]string) (
 			unaccounted = append(unaccounted, name)
 		}
 	}
-	sort.Strings(carried)
-	sort.Strings(unaccounted)
+	slices.Sort(carried)
+	slices.Sort(unaccounted)
 	return carried, excluded, unaccounted
 }
 

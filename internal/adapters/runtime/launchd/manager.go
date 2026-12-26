@@ -139,7 +139,7 @@ func (m *manager) services() (map[string]bool, error) {
 // the log it names, and a job loaded from elsewhere by its plist's path.
 func (m *manager) holder(label string, props map[string]string) (string, bool, error) {
 	boot := filepath.Join(m.daemonDir, label+".plist")
-	data, err := os.ReadFile(boot) //nolint:gosec // a plist of a label morzer writes
+	data, err := os.ReadFile(boot) // a plist of a label morzer writes
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", false, domain.Internal(err, "cannot read %s", boot)
 	}
@@ -325,7 +325,7 @@ func (m *manager) jobs(ctx context.Context) ([]job, error) {
 		}
 		// Write records the program of every definition, which collection
 		// reads, so a record naming none is not what Write wrote either.
-		if data, err := os.ReadFile(path); err != nil || digest(data) != r.Plist || r.Program == "" { //nolint:gosec // a plist of the installation's own
+		if data, err := os.ReadFile(path); err != nil || digest(data) != r.Plist || r.Program == "" { // a plist of the installation's own
 			i.Digest = "" // not what Write wrote, so written again
 		}
 		if i.Running {

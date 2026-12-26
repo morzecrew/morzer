@@ -420,7 +420,7 @@ func readBoundedFile(path string, limit int64) ([]byte, error) {
 	// Read through the limit as well as checked against it: the stat is only
 	// what the file said a moment ago. It may have grown or been replaced
 	// since, and a procfs file reports a size of zero for megabytes.
-	f, err := os.Open(path) //nolint:gosec // stat-checked immediately above
+	f, err := os.Open(path) // stat-checked immediately above
 	if err != nil {
 		return nil, domain.Usage("cannot read %s: %s", path, domain.AsError(err).Message)
 	}
@@ -716,7 +716,7 @@ func resolveExpectedKey(value string) (string, error) {
 		return "", domain.Usage("%s is too large to be a key file", value)
 	}
 
-	body, err := os.ReadFile(value) //nolint:gosec // stat-checked immediately above
+	body, err := os.ReadFile(value) // stat-checked immediately above
 	if err != nil {
 		// The case the first version of this guard missed: `Stat`
 		// succeeds on a file the process may not read, so the old code

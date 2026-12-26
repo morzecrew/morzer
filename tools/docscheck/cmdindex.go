@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -221,7 +221,7 @@ func commandEntries(root *cobra.Command, pages []page) ([]indexEntry, []string) 
 		})
 	})
 
-	sort.Strings(problems)
+	slices.Sort(problems)
 	return entries, problems
 }
 

@@ -13,7 +13,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -396,9 +398,9 @@ func (s *Supervisor) InstalledUnit(name string) ([]byte, bool, error) {
 	if err := validateLabel(name); err != nil {
 		return nil, false, err
 	}
-	data, err := os.ReadFile(s.plistPath(name)) //nolint:gosec // a job this adapter names, in its own directory
+	data, err := os.ReadFile(s.plistPath(name)) // a job this adapter names, in its own directory
 	switch {
-	case os.IsNotExist(err):
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, false, nil
 	case err != nil:
 		return nil, false, domain.Internal(err, "cannot read job %s", s.plistPath(name))
@@ -458,7 +460,7 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 			return err
 		}
 		switch old, err := os.ReadFile(s.plistPath(u.Name)); {
-		case os.IsNotExist(err):
+		case errors.Is(err, fs.ErrNotExist):
 			fresh[u.Name] = true
 		case err != nil:
 			changed[u.Name] = true
@@ -496,7 +498,7 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 			_ = s.bootstrap(ctx, label)
 		}
 		switch {
-		case os.IsNotExist(confErr):
+		case errors.Is(confErr, fs.ErrNotExist):
 			_ = os.Remove(s.newsyslogConf())
 		case confErr == nil:
 			_ = atomicfs.WriteFile(s.newsyslogConf(), oldConf, 0o644)
@@ -607,11 +609,11 @@ func (s *Supervisor) RemoveUnits(ctx context.Context, names []string) error {
 				return err
 			}
 		}
-		if err := os.Remove(s.plistPath(label)); err != nil && !os.IsNotExist(err) {
+		if err := os.Remove(s.plistPath(label)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return domain.Internal(err, "cannot remove job %s", label)
 		}
 		if label == Label(s.product) {
-			if err := os.Remove(s.newsyslogConf()); err != nil && !os.IsNotExist(err) {
+			if err := os.Remove(s.newsyslogConf()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return domain.Internal(err, "cannot remove %s", s.newsyslogConf())
 			}
 		}
@@ -630,7 +632,7 @@ func (s *Supervisor) InstalledUnits(_ context.Context, product string) ([]string
 		switch _, err := os.Stat(s.plistPath(label)); {
 		case err == nil:
 			out = append(out, label)
-		case os.IsNotExist(err):
+		case errors.Is(err, fs.ErrNotExist):
 		default:
 			return nil, domain.Internal(err, "cannot read job %s", label)
 		}
@@ -653,7 +655,7 @@ func (s *Supervisor) UnitsManagerPaths(ctx context.Context, product string) ([]s
 	}
 	for _, label := range Labels(product) {
 		path := s.plistPath(label)
-		if _, err := os.Stat(path); os.IsNotExist(err) {
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		// plutil reads a plist in any of its formats, an operator's edit
@@ -719,7 +721,7 @@ func (s *Supervisor) Status(ctx context.Context, label string) (ports.UnitState,
 	}
 	contents, err := os.ReadFile(s.plistPath(label))
 	switch {
-	case os.IsNotExist(err):
+	case errors.Is(err, fs.ErrNotExist):
 		return ports.UnitState{Name: label}, nil
 	case err != nil:
 		return ports.UnitState{}, domain.Internal(err, "cannot read job %s", label)

@@ -612,7 +612,7 @@ func signSupportArchive(
 	// over what this function *believes* is on disk is a signature that
 	// stops matching the moment those two drift. What a recipient verifies
 	// is the file, so the file is what gets signed.
-	body, err := os.ReadFile(path) //nolint:gosec // the archive this command just wrote
+	body, err := os.ReadFile(path) // the archive this command just wrote
 	if err != nil {
 		return "", "", domain.Internal(err, "cannot read the archive back to sign it")
 	}
@@ -1375,7 +1375,7 @@ func writeSupportArchive(
 // received it would learn that the operator sent something rather than that
 // they sent nothing. A rename is atomic, so the file is either absent or whole.
 func encryptSupportArchive(plain, path string, recipients []string) error {
-	in, err := os.Open(plain) //nolint:gosec // this function's own staging file
+	in, err := os.Open(plain) // this function's own staging file
 	if err != nil {
 		return domain.Internal(err, "cannot read the staged support bundle")
 	}

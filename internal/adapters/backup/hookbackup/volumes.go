@@ -8,7 +8,6 @@ import (
 	"math"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -727,7 +726,7 @@ func (e *Engine) refuseOccupiedVolumes(
 	details := make([]string, 0, len(names))
 	for _, service := range names {
 		mounted := blockers[service]
-		sort.Strings(mounted)
+		slices.Sort(mounted)
 		holder := service
 		if occupied[service].OneOff {
 			holder = fmt.Sprintf("a one-off run of %s, %s,", service, occupied[service].Container)

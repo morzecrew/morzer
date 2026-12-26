@@ -217,7 +217,7 @@ func TestAnImportsSudoIsHeldToTheProductItsReviewNames(t *testing.T) {
 	require.NoError(t, os.WriteFile(envelope, []byte(`{"ok":true,"command":"installation import",`+
 		`"data":{"installation_id":"inst_1","product":"wiki"},"exit_code":0}`), 0o600))
 	exe := filepath.Join(root, "morzer")
-	require.NoError(t, os.WriteFile(exe, []byte("#!/bin/sh\ncat '"+envelope+"'\n"), 0o700)) //nolint:gosec // a stand-in executable
+	require.NoError(t, os.WriteFile(exe, []byte("#!/bin/sh\ncat '"+envelope+"'\n"), 0o700)) // a stand-in executable
 	review, err := c.reviewSetup(context.Background(), exe, action)
 	require.NoError(t, err)
 	require.True(t, review.Passed)

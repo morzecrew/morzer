@@ -112,7 +112,7 @@ func unitProducts(dir, root string) []string {
 }
 
 func startsTheManager(path string, paths domain.Paths) bool {
-	f, err := os.Open(path) //nolint:gosec // a unit file in the directory named above
+	f, err := os.Open(path) // a unit file in the directory named above
 	if err != nil {
 		return false
 	}

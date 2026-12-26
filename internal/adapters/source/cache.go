@@ -3,6 +3,7 @@ package source
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -61,7 +62,7 @@ func (c *TempCache) Reserve() (string, error) {
 		}
 		c.dir = dir
 	}
-	return filepath.Join(c.dir, "bundle-"+itoa(len(c.paths))+".tar.zst"), nil
+	return filepath.Join(c.dir, "bundle-"+strconv.Itoa(len(c.paths))+".tar.zst"), nil
 }
 
 // NamedAfter rewrites a refusal about a downloaded archive to name the reference
@@ -110,16 +111,4 @@ func (c *TempCache) Close() error {
 	err := atomicfs.RemoveAll(c.dir)
 	c.dir, c.paths = "", map[string]string{}
 	return err
-}
-
-func itoa(i int) string {
-	if i == 0 {
-		return "0"
-	}
-	var b []byte
-	for i > 0 {
-		b = append([]byte{byte('0' + i%10)}, b...)
-		i /= 10
-	}
-	return string(b)
 }

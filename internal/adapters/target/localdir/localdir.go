@@ -23,7 +23,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/adapters/target/blob"
@@ -368,7 +368,7 @@ func (s *dirStore) Keys(ctx context.Context, prefix string) ([]string, error) {
 		return nil, s.target.unreachable(s.ref, err)
 	}
 
-	sort.Strings(out)
+	slices.Sort(out)
 	return out, nil
 }
 

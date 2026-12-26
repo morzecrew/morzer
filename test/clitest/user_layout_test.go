@@ -248,7 +248,7 @@ func TestInitOfAUserInstallationAsksTheEngineOfItsRuntime(t *testing.T) {
 		rest = "exec '" + real + "' \"$@\"\n"
 	}
 	podman := "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'podman version 5.7.0'; exit 0; fi\n" + rest
-	if err := os.WriteFile(r.Path("bin", "podman"), []byte(podman), 0o755); err != nil { //nolint:gosec // a stand-in podman
+	if err := os.WriteFile(r.Path("bin", "podman"), []byte(podman), 0o755); err != nil { // a stand-in podman
 		t.Fatal(err)
 	}
 	manifest := filepath.Join(r.Bundle, "manifest.yaml")

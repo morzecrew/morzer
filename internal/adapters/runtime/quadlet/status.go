@@ -143,7 +143,7 @@ func (r *Runtime) Status(ctx context.Context, cfg ports.RuntimeConfig) ([]ports.
 			runs = append(runs, name)
 		}
 	}
-	sort.Strings(runs)
+	slices.Sort(runs)
 	for _, name := range runs {
 		service, _ := b.runOf(name)
 		st := fromContainer(ports.ServiceState{

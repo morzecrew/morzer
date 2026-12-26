@@ -159,7 +159,7 @@ func TestALengthDamagedLongerKeepsTheEntryItRunsOver(t *testing.T) {
 			var length [8]byte
 			_, err = f.ReadAt(length[:], info.Size()+8)
 			require.NoError(t, err)
-			left := uint64(whole.Size() - info.Size() - 16) //nolint:gosec // a few hundred bytes
+			left := uint64(whole.Size() - info.Size() - 16) // a few hundred bytes
 			binary.LittleEndian.PutUint64(length[:], longer(binary.LittleEndian.Uint64(length[:]), left))
 			_, err = f.WriteAt(length[:], info.Size()+8)
 			require.NoError(t, err)

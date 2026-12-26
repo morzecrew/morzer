@@ -9,7 +9,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 
@@ -683,7 +682,7 @@ func outsideWindow(
 // them: every companion, then the document, in both layouts (decision 10).
 func removalOrder(name string, keys []string) []string {
 	out := slices.Clone(keys)
-	sort.Strings(out)
+	slices.Sort(out)
 	document := func(key string) int {
 		if path.Base(key) == name {
 			return 1
@@ -731,7 +730,7 @@ func localStatements(dir string) ([]string, error) {
 		}
 		out = append(out, filepath.Join(dir, e.Name()))
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out, nil
 }
 

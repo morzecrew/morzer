@@ -6,7 +6,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -326,7 +326,7 @@ func (s SecretSchema) RequiredNames() []string {
 			out = append(out, d.Name)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -339,7 +339,7 @@ func (s SecretSchema) Missing(set SecretSet) []string {
 			out = append(out, d.Name)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -364,7 +364,7 @@ func (s SecretSchema) ServicesFor(names []string) []string {
 			}
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -441,7 +441,7 @@ func (s SecretSchema) OwnedBy(uid, gid int) SecretSchema {
 	if uid < 0 || uid > maxOwnerID || gid < 0 || gid > maxOwnerID {
 		return s
 	}
-	owner := SecretOwner{UID: uint32(uid), GID: uint32(gid), HasGID: true, Set: true} //nolint:gosec // in range, checked above
+	owner := SecretOwner{UID: uint32(uid), GID: uint32(gid), HasGID: true, Set: true} // in range, checked above
 	owned := s
 	owned.Secrets = make([]SecretDeclaration, len(s.Secrets))
 	for i, d := range s.Secrets {
@@ -462,7 +462,7 @@ func (s SecretSchema) Validate() error {
 
 	seen := map[string]bool{}
 	for i, d := range s.Secrets {
-		field := "secrets[" + itoa(i) + "]"
+		field := "secrets[" + strconv.Itoa(i) + "]"
 		switch {
 		case d.Name == "":
 			v.add(field+".name", "is required")
@@ -520,19 +520,4 @@ func (s SecretSchema) Validate() error {
 	}
 
 	return v.err()
-}
-
-// itoa avoids pulling strconv into this file for one call site.
-func itoa(i int) string {
-	if i == 0 {
-		return "0"
-	}
-	var b [20]byte
-	pos := len(b)
-	for i > 0 {
-		pos--
-		b[pos] = byte('0' + i%10)
-		i /= 10
-	}
-	return string(b[pos:])
 }

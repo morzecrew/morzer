@@ -26,7 +26,7 @@ import (
 	"net"
 	"os"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -882,7 +882,7 @@ func (s *sftpStore) Keys(ctx context.Context, prefix string) ([]string, error) {
 		out = append(out, key)
 	}
 
-	sort.Strings(out)
+	slices.Sort(out)
 	return out, nil
 }
 

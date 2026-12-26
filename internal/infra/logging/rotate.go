@@ -45,7 +45,7 @@ func OpenRotated(path string) (*Rotated, error) {
 }
 
 func (r *Rotated) open() error {
-	f, err := os.OpenFile(r.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600) //nolint:gosec // a log in a tree its caller checked
+	f, err := os.OpenFile(r.path, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o600) // a log in a tree its caller checked
 	if err != nil {
 		return err
 	}

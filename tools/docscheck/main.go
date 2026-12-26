@@ -157,7 +157,7 @@ func (r *report) print(w *os.File) {
 	total := 0
 	for _, g := range groups {
 		items := r.problems[g]
-		sort.Strings(items)
+		slices.Sort(items)
 		total += len(items)
 		fmt.Fprintf(w, "\n%s\n", g)
 		for _, it := range items {
@@ -526,7 +526,7 @@ func domainConsts(root string) (codes []string, exits map[string]int, err error)
 			"the checker's assumptions about how they are declared have gone stale",
 			len(codes), len(exits))
 	}
-	sort.Strings(codes)
+	slices.Sort(codes)
 	return codes, exits, nil
 }
 
@@ -634,7 +634,7 @@ func checkHookEnv(rep *report, pages []page) {
 	for full := range vars {
 		keys = append(keys, strings.TrimPrefix(full, "PRODUCT_"))
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 
 	for _, key := range keys {
 		if !namedWithPrefix(pages, key) {

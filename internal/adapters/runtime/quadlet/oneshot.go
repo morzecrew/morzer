@@ -6,7 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -216,7 +216,7 @@ func (p runPaths) write(u unitFile, name string, env map[string]string, opts por
 	for name := range opts.Env {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	for _, name := range names {
 		c.WriteString("Environment=" + systemdWord(name+"="+opts.Env[name]) + "\n")
 	}

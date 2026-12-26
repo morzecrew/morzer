@@ -3,6 +3,7 @@ package quadlet
 import (
 	"context"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -111,12 +112,12 @@ func (b bundle) storage(env map[string]string) ports.ProjectStorage {
 
 	var out ports.ProjectStorage
 	for _, v := range named {
-		sort.Strings(v.Services)
+		slices.Sort(v.Services)
 		out.Volumes = append(out.Volumes, *v)
 	}
 	sort.Slice(out.Volumes, func(i, j int) bool { return out.Volumes[i].Name < out.Volumes[j].Name })
 	for _, m := range binds {
-		sort.Strings(m.Services)
+		slices.Sort(m.Services)
 		out.Binds = append(out.Binds, *m)
 	}
 	sort.Slice(out.Binds, func(i, j int) bool { return out.Binds[i].Source < out.Binds[j].Source })

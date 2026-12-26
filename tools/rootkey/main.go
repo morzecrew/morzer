@@ -178,7 +178,7 @@ func checkRoot(sums, raw []byte, root domain.PublicKey) error {
 // writeSeed creates path, which must not exist, holding seed at 0400. A
 // write that fails takes the file away, so no partial seed is left to keep.
 func writeSeed(path string, seed []byte) (err error) {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o400) //nolint:gosec // the path the maintainer names
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o400) // the path the maintainer names
 	if err != nil {
 		return err
 	}
@@ -207,7 +207,7 @@ func writeSeed(path string, seed []byte) (err error) {
 
 // syncDir flushes the directory holding a file just created.
 func syncDir(path string) error {
-	d, err := os.Open(path) //nolint:gosec // the directory the operator named
+	d, err := os.Open(path) // the directory the operator named
 	if err != nil {
 		return err
 	}

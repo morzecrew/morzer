@@ -142,8 +142,8 @@ func TestAUserInstallationsMetricsDirectoryIsAskedAsItsUser(t *testing.T) {
 		t.Skip("root can write a directory whatever its mode")
 	}
 	dir := t.TempDir()
-	require.NoError(t, os.Chmod(dir, 0o555))       //nolint:gosec // a directory nobody may write is the case under test
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) }) //nolint:gosec // so the test's own cleanup can remove it
+	require.NoError(t, os.Chmod(dir, 0o555))       // a directory nobody may write is the case under test
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) }) // so the test's own cleanup can remove it
 
 	metrics := func(h *harness) events.CheckResult {
 		inst := h.install()

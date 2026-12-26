@@ -283,7 +283,7 @@ func readCredentialsFile(path string) (ports.TargetCredentials, error) {
 		return ports.TargetCredentials{}, nil
 	}
 
-	data, err := os.ReadFile(path) //nolint:gosec // a path the operator named
+	data, err := os.ReadFile(path) // a path the operator named
 	if err != nil {
 		return ports.TargetCredentials{}, domain.Usage(
 			"cannot read the credentials file %s: %v", path, err)

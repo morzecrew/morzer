@@ -201,7 +201,7 @@ const maxSignatureSize = 64 << 10
 // readSignature reads the signature at path, refusing one past
 // maxSignatureSize rather than reading it whole or checking what fits.
 func readSignature(path string) (gominisign.Signature, error) {
-	f, err := os.Open(path) //nolint:gosec // the bundle's own signature
+	f, err := os.Open(path) // the bundle's own signature
 	if err != nil {
 		return gominisign.Signature{}, unreadableSignature(err, path)
 	}

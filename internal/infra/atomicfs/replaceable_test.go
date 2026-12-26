@@ -54,7 +54,7 @@ func TestReplaceableByNonRoot(t *testing.T) {
 			t.Skip("root owns every file it creates")
 		}
 		path := filepath.Join(resolvedTempDir(t), "morzer")
-		require.NoError(t, os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // a stand-in binary
+		require.NoError(t, os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755)) // a stand-in binary
 		who, err := atomicfs.ReplaceableByNonRoot(path)
 		require.NoError(t, err)
 		assert.Contains(t, who, "not root")

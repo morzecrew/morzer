@@ -56,7 +56,7 @@ func (a *App) readParameterFiles(set map[string]string, assignments []string) (v
 		if path == "-" {
 			data, err = io.ReadAll(a.Stream.In)
 		} else {
-			data, err = os.ReadFile(path) //nolint:gosec // the operator names the file
+			data, err = os.ReadFile(path) // the operator names the file
 		}
 		if err != nil {
 			return nil, nil, domain.ValidationError(err, "cannot read the value of parameter %q from %s: %v",

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,7 +76,7 @@ func (d *Deps) startupHoldFile() string { return filepath.Join(d.Paths.ManagerDi
 // read still stands: the record exists to stop a loop.
 func (d *Deps) startupHeld() (string, bool) {
 	data, err := os.ReadFile(d.startupHoldFile())
-	if os.IsNotExist(err) {
+	if errors.Is(err, fs.ErrNotExist) {
 		return "", false
 	}
 	return strings.TrimSpace(string(data)), true
@@ -110,7 +111,7 @@ func (d *Deps) recordStartup(opts Options, err error) {
 			d.warnf("cannot record the exit 12, so %s: %s", d.startsAgain(), domain.AsError(werr).Message)
 		}
 	case !opts.Startup && err == nil:
-		if rerr := os.Remove(d.startupHoldFile()); rerr != nil && !os.IsNotExist(rerr) {
+		if rerr := os.Remove(d.startupHoldFile()); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
 			d.warnf("cannot release the start at boot, which stays held: %s", rerr)
 		}
 	}

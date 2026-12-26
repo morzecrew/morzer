@@ -327,14 +327,14 @@ func TestRemovingTheInstallationRemovesItsMetricsFiles(t *testing.T) {
 	_, err := ops.SetSettings(ctx, h.Deps, ops.SetSettingsOptions{Set: map[string]string{"metrics.textfile": dir}})
 	require.NoError(t, err)
 	for _, name := range []string{"morzer-status-demo.prom", "morzer-doctor-demo.prom", "node.prom"} {
-		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("x 1\n"), 0o644)) //nolint:gosec // a collector reads it
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("x 1\n"), 0o644)) // a collector reads it
 	}
 
 	// A directory that cannot be searched is not proof the files are gone.
 	if os.Geteuid() != 0 {
 		require.NoError(t, os.Chmod(dir, 0o000))
 		_, err = ops.Remove(ctx, h.Deps, ops.RemoveOptions{ConfirmedInstallationID: inst.ID, Options: ops.Options{Force: true}})
-		require.NoError(t, os.Chmod(dir, 0o755)) //nolint:gosec // restored for the rest of the test
+		require.NoError(t, os.Chmod(dir, 0o755)) // restored for the rest of the test
 		require.Error(t, err, "a removal that could not look reported the files gone")
 	}
 

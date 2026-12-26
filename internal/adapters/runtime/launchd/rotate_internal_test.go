@@ -32,7 +32,7 @@ func TestRotateLogsCopiesAsideAndTruncatesInPlace(t *testing.T) {
 	pastBound(t, path, "first\n")
 	before, err := os.Stat(path)
 	require.NoError(t, err)
-	w, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0) //nolint:gosec // the test's own file
+	w, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0) // the test's own file
 	require.NoError(t, err)
 	defer func() { _ = w.Close() }()
 
@@ -42,7 +42,7 @@ func TestRotateLogsCopiesAsideAndTruncatesInPlace(t *testing.T) {
 
 	_, err = w.WriteString("after\n")
 	require.NoError(t, err)
-	live, err := os.ReadFile(path) //nolint:gosec // the test's own file
+	live, err := os.ReadFile(path) // the test's own file
 	require.NoError(t, err)
 	assert.Equal(t, "after\n", string(live), "the writer's next line is not at the old offset")
 	after, err := os.Stat(path)
@@ -55,7 +55,7 @@ func TestRotateLogsCopiesAsideAndTruncatesInPlace(t *testing.T) {
 	assert.Equal(t, int64(logBound+1), info.Size())
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 	head := make([]byte, 6)
-	f, err := os.Open(gen) //nolint:gosec // the test's own file
+	f, err := os.Open(gen) // the test's own file
 	require.NoError(t, err)
 	_, err = f.Read(head)
 	require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestRotateLogsKeepsFiveGenerations(t *testing.T) {
 	}
 	for i := range logKeep {
 		data := make([]byte, 6)
-		f, err := os.Open(fmt.Sprintf("%s.%d", path, i)) //nolint:gosec // the test's own file
+		f, err := os.Open(fmt.Sprintf("%s.%d", path, i)) // the test's own file
 		require.NoError(t, err)
 		_, err = f.Read(data)
 		require.NoError(t, err)
@@ -116,7 +116,7 @@ func TestRotateLogsThatCannotCopyKeepsEveryGeneration(t *testing.T) {
 	_, err := h.r.RotateLogs(ctx, h.cfg)
 	require.Error(t, err)
 	for i := range logKeep {
-		data, err := os.ReadFile(fmt.Sprintf("%s.%d", path, i)) //nolint:gosec // the test's own file
+		data, err := os.ReadFile(fmt.Sprintf("%s.%d", path, i)) // the test's own file
 		require.NoError(t, err, "generation %d is gone", i)
 		assert.Equal(t, fmt.Sprintf("old-%d\n", i), string(data), "generation %d moved", i)
 	}

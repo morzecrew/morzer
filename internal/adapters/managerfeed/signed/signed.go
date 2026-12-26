@@ -360,7 +360,7 @@ func ReadSignatureSet(path string) ([]byte, error) {
 
 // readBounded reads a file no larger than limit; what names it in an error.
 func readBounded(path, what string, limit int64) ([]byte, error) {
-	f, err := os.Open(path) //nolint:gosec // the release directory this command was given
+	f, err := os.Open(path) // the release directory this command was given
 	if err != nil {
 		return nil, domain.ValidationError(err, "cannot read %s", what)
 	}
@@ -413,7 +413,7 @@ func lastLine(s string) string {
 // copyFile writes src, no larger than limit, to dst, which must not exist,
 // and syncs it.
 func copyFile(src, dst string, mode os.FileMode, limit int64) error {
-	in, err := os.Open(src) //nolint:gosec // a release file this command was given, or one this package unpacked
+	in, err := os.Open(src) // a release file this command was given, or one this package unpacked
 	if err != nil {
 		return domain.ValidationError(err, "cannot read %s", src)
 	}
@@ -424,7 +424,7 @@ func copyFile(src, dst string, mode os.FileMode, limit int64) error {
 // writeBounded writes r, no larger than limit, to dst, which must not exist,
 // and syncs it; src names what r reads, for a message.
 func writeBounded(in io.Reader, dst string, mode os.FileMode, limit int64, src string) error {
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // the binary is an executable, which is the point
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) // the binary is an executable, which is the point
 	if err != nil {
 		return domain.Internal(err, "cannot write %s", dst)
 	}

@@ -20,11 +20,12 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -41,7 +42,7 @@ func main() {
 		// A missing input is not an error. CI merges whatever ran, and a
 		// pull request that skipped the acceptance job still has to be
 		// able to measure itself.
-		if _, err := os.Stat(path); os.IsNotExist(err) {
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
 			fmt.Fprintf(os.Stderr, "covmerge: %s does not exist, skipping\n", path)
 			continue
 		}
@@ -128,7 +129,7 @@ func write(path string, blocks map[string]block) error {
 	keys := slices.Collect(maps.Keys(blocks))
 	// Sorted so the output is byte-identical between runs, which is what
 	// makes a diff of two profiles readable.
-	sort.Strings(keys)
+	slices.Sort(keys)
 
 	f, err := os.Create(path)
 	if err != nil {

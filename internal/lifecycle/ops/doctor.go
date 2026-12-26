@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -483,7 +483,7 @@ func (d *Deps) checkInstallationFileMatchesState() preflight.Check {
 
 			raw, err := os.ReadFile(d.Paths.InstallationFile())
 			if err != nil {
-				if os.IsNotExist(err) {
+				if errors.Is(err, fs.ErrNotExist) {
 					return preflight.Warn(
 						"run `morzer init --repair` to write it",
 						"%s is missing", d.Paths.InstallationFile())
@@ -586,7 +586,7 @@ func differingKeys(a, b map[string]string) []string {
 			}
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -3245,7 +3245,7 @@ func (d *Deps) checkVolumeCoverage(inst domain.Installation, rel domain.Release)
 					phantom = append(phantom, name)
 				}
 			}
-			sort.Strings(phantom)
+			slices.Sort(phantom)
 			if len(phantom) > 0 {
 				notes = append(notes, fmt.Sprintf(
 					"the release declares backup.volumes for %s, which this project "+

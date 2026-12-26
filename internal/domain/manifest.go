@@ -10,7 +10,6 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -3201,6 +3200,6 @@ func (v *validationErrors) err() error {
 	if len(v.problems) == 0 {
 		return nil
 	}
-	sort.Strings(v.problems)
+	slices.Sort(v.problems)
 	return ValidationError(nil, "manifest is invalid:\n  - %s", strings.Join(v.problems, "\n  - "))
 }

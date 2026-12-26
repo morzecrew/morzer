@@ -255,7 +255,7 @@ func TestMorzersUpdateIsReviewedAndRunAsOffered(t *testing.T) {
 	writable = func(dir string) bool { return dir != filepath.Dir(c.machine.ManagerPath) }
 
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "sudo"), []byte(fakeSudo), 0o700)) //nolint:gosec // a stand-in
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sudo"), []byte(fakeSudo), 0o700)) // a stand-in
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "cached"), nil, 0o600))
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FAKE_SUDO", dir)
@@ -263,7 +263,7 @@ func TestMorzersUpdateIsReviewedAndRunAsOffered(t *testing.T) {
 	exe, err := os.Executable()
 	require.NoError(t, err)
 	calls := func() string {
-		b, _ := os.ReadFile(filepath.Join(dir, "calls")) //nolint:gosec // the stand-in's
+		b, _ := os.ReadFile(filepath.Join(dir, "calls")) // the stand-in's
 		return string(b)
 	}
 	// Opened with --config, whose tree the update locks.
@@ -358,9 +358,9 @@ func TestAReplaceableBinaryIsNotRunWithSudo(t *testing.T) {
 		t.Skip("root owns what it checks against")
 	}
 	dir := t.TempDir()
-	require.NoError(t, os.Chmod(dir, 0o777)) //nolint:gosec // the layout under test
+	require.NoError(t, os.Chmod(dir, 0o777)) // the layout under test
 	exe := filepath.Join(dir, "morzer")
-	require.NoError(t, os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // as above
+	require.NoError(t, os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755)) // as above
 	ctx := context.Background()
 	_, err := dryRun(ctx, exe, nil, []string{"update"}, true)
 	require.Error(t, err)

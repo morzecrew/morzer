@@ -302,7 +302,7 @@ func readRosterFile(path string) (domain.FleetRoster, error) {
 		return domain.FleetRoster{}, nil
 	}
 
-	data, err := os.ReadFile(path) //nolint:gosec // a path the operator named
+	data, err := os.ReadFile(path) // a path the operator named
 	if err != nil {
 		return domain.FleetRoster{}, domain.Usage(
 			"cannot read the roster %s: %v", path, err)

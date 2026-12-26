@@ -51,7 +51,7 @@ func main() {
 	dir := filepath.Join(root, schema.Dir)
 	// 0755: these are published artifacts a vendor reads, checked into the
 	// repository and shipped in the release archive.
-	if err := os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // a public schema directory
+	if err := os.MkdirAll(dir, 0o755); err != nil { // a public schema directory
 		fail(err)
 	}
 

@@ -223,7 +223,7 @@ func loadVendorKeys(ctx context.Context, paths []string) (vendorKeys, error) {
 // `<suite>-seed:` prefix. It reads no further, so a wrong path is not read
 // whole.
 func keyFileSuite(path string) (domain.SignatureSuite, error) {
-	f, err := os.Open(path) //nolint:gosec // the key path the vendor names
+	f, err := os.Open(path) // the key path the vendor names
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", domain.Usage("no key at %s", path).
 			WithHint("`morzer release key generate %s` makes an ML-DSA key there", path)

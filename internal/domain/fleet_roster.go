@@ -1,7 +1,7 @@
 package domain
 
 import (
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -151,7 +151,7 @@ func (r FleetRoster) Unkeyed() []string {
 			out = append(out, e.Product+"/"+e.ID)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

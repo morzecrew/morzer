@@ -19,7 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -745,7 +745,7 @@ func structSchema(t reflect.Type) map[string]any {
 		props[name] = schemaFor(f.Type)
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 
 	out := map[string]any{
 		"type":       "object",
