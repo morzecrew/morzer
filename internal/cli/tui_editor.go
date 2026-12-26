@@ -101,7 +101,7 @@ func (c *consoleScopes) openInEditor(ctx context.Context, product, name, editor 
 	}
 	return tty.EditedFile{
 		Path: file, Was: entry.Value,
-		//nolint:gosec // the operator's own editor, as `config edit` runs it
+		// the operator's own editor, as `config edit` runs it
 		Edit: &editorRun{exec.Command(argv[0], append(argv[1:], file)...)},
 		Read: func() (string, error) {
 			value, err := editedValue(file)
@@ -122,7 +122,7 @@ func (c *consoleScopes) openInEditor(ctx context.Context, product, name, editor 
 
 // editedValue is what the file at path holds, as a text parameter takes it.
 func editedValue(path string) (string, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // a file the console made
+	data, err := os.ReadFile(path) // a file the console made
 	if err != nil {
 		return "", err
 	}

@@ -117,7 +117,7 @@ for name in $names; do
 	fi
 done
 exit $status
-`), 0o755)) //nolint:gosec // a tool the probe runs
+`), 0o755)) // a tool the probe runs
 	dir := t.TempDir()
 	etc, sealed := filepath.Join(dir, "etc"), filepath.Join(dir, "sealed")
 	for _, d := range []string{etc, sealed} {

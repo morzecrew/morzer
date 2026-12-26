@@ -29,7 +29,7 @@ func TestALingeringAccountIsTheOneWhoseUnitsOutliveALogout(t *testing.T) {
 	assert.Equal(t, events.CheckWarn, result.Status)
 	assert.Contains(t, result.Remedy, "loginctl enable-linger "+u.Username)
 
-	require.NoError(t, os.WriteFile(filepath.Join(dir, u.Username), nil, 0o644)) //nolint:gosec // logind's own mode
+	require.NoError(t, os.WriteFile(filepath.Join(dir, u.Username), nil, 0o644)) // logind's own mode
 	assert.Equal(t, events.CheckOK, run().Status)
 }
 

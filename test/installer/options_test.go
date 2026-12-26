@@ -506,7 +506,7 @@ func assertEmptyDir(t *testing.T, dir string) {
 
 func copyFile(t *testing.T, from, to string) {
 	t.Helper()
-	body, err := os.ReadFile(from) //nolint:gosec // the fixture's own file
+	body, err := os.ReadFile(from) // the fixture's own file
 	if err != nil {
 		t.Fatal(err)
 	}

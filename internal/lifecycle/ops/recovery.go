@@ -928,7 +928,7 @@ type replacedFile struct {
 func keepReplaced(paths ...string) (replacedFiles, error) {
 	kept := make(replacedFiles, len(paths))
 	for _, path := range paths {
-		data, err := os.ReadFile(path) //nolint:gosec // one of the installation's own files
+		data, err := os.ReadFile(path) // one of the installation's own files
 		if errors.Is(err, fs.ErrNotExist) {
 			kept[path] = nil
 			continue

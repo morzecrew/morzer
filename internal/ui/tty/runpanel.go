@@ -319,7 +319,7 @@ func (m *consoleModel) tail(r *running) tea.Cmd {
 // where it is not a log record either, something the command said.
 func readStream(r *running, path string, offset int64, partial []byte) runTailMsg {
 	msg := runTailMsg{run: r, offset: offset, partial: partial}
-	f, err := os.Open(path) //nolint:gosec // the file the console made for this run
+	f, err := os.Open(path) // the file the console made for this run
 	if err != nil {
 		return msg
 	}
@@ -427,7 +427,7 @@ func resultOf(path string, exit error, said []string, label string) (bool, *doma
 		Error *domain.Error   `json:"error"`
 		Data  json.RawMessage `json:"data"`
 	}
-	if f, err := os.Open(path); err == nil { //nolint:gosec // the file the console made for this run
+	if f, err := os.Open(path); err == nil { // the file the console made for this run
 		_ = json.NewDecoder(&limited{f: f, n: runResult}).Decode(&env)
 		_ = f.Close()
 	}

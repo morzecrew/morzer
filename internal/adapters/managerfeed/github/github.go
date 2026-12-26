@@ -139,7 +139,7 @@ var errNotPublished = errors.New("not published")
 // lists reports whether a sums file has a line for name, read as the signed
 // unpacker reads it.
 func lists(sums, name string) bool {
-	f, err := os.Open(sums) //nolint:gosec // a file Download wrote, in a directory its caller made
+	f, err := os.Open(sums) // a file Download wrote, in a directory its caller made
 	if err != nil {
 		return false
 	}
@@ -163,7 +163,7 @@ func (f *Feed) download(ctx context.Context, url, dst string) error {
 	}
 	defer func() { _ = body.Close() }()
 
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // a name this adapter chose, in a directory its caller made
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // a name this adapter chose, in a directory its caller made
 	if err != nil {
 		return domain.Internal(err, "cannot write %s", dst)
 	}

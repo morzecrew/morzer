@@ -22,7 +22,7 @@ var ErrPastBound = errors.New("larger than its bound")
 // distinguishes an absent file from one that cannot be read, which is never
 // absent.
 func ReadBounded(path string, limit int64) ([]byte, error) {
-	f, err := os.Open(path) //nolint:gosec // a bundle's own file, named by the caller
+	f, err := os.Open(path) // a bundle's own file, named by the caller
 	if err != nil {
 		return nil, err
 	}

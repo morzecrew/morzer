@@ -151,7 +151,7 @@ func (r *Runtime) manager(cfg ports.RuntimeConfig) *manager {
 func (r *Runtime) plan(cfg ports.RuntimeConfig) (nativeplan.Plan, error) {
 	files := make([]nativeplan.File, len(cfg.Files))
 	for i, path := range cfg.Files {
-		data, err := os.ReadFile(path) //nolint:gosec // a file of the release, which the manager verified
+		data, err := os.ReadFile(path) // a file of the release, which the manager verified
 		if err != nil {
 			return nativeplan.Plan{}, domain.ValidationError(err, "cannot read the service file %s", path)
 		}

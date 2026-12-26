@@ -86,7 +86,7 @@ func serveCredentialed(t *testing.T, handler func(w http.ResponseWriter, r *http
 	transport := base.Clone()
 	// Every name reaches this one server, whose certificate names none of
 	// them: what is under test is which request carries what.
-	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // a test server
+	transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} // a test server
 	addr := srv.Listener.Addr().String()
 	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, addr)

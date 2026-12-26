@@ -34,7 +34,7 @@ func (r *Runtime) ExecInteractive(
 	}
 	full := append(r.args(cfg, append(rest, service)...), argv...)
 
-	cmd := osexec.CommandContext(ctx, full[0], full[1:]...) //nolint:gosec // the operator's own command, by design
+	cmd := osexec.CommandContext(ctx, full[0], full[1:]...) // the operator's own command, by design
 	cmd.Dir = cfg.WorkingDir
 	cmd.Env = exec.FilteredEnv(exec.PassthroughEnv, envFor(cfg, full))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.Stdin, streams.Stdout, streams.Stderr

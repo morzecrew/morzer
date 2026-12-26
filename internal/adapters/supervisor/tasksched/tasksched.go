@@ -294,7 +294,7 @@ func (s *Supervisor) storePath(name string) string {
 // stored reads a task's definition from the store, and false when there is
 // none: a definite absence, which schtasks' exit code is not (p4#4).
 func (s *Supervisor) stored(name string) (task, []byte, bool, error) {
-	data, err := os.ReadFile(s.storePath(name)) //nolint:gosec // a task this adapter names, in the task store
+	data, err := os.ReadFile(s.storePath(name)) // a task this adapter names, in the task store
 	switch {
 	case os.IsNotExist(err):
 		return task{}, nil, false, nil

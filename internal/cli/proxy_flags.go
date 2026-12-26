@@ -93,7 +93,7 @@ func readProxyLogins(paths []string) ([]ops.ProxyLogin, error) {
 // readProxyLoginFile reads a login file through a limit, as it is read rather
 // than by its size, so a pipe is read as a file is.
 func readProxyLoginFile(path string, position int) (string, error) {
-	f, err := os.Open(path) //nolint:gosec // a path the operator named
+	f, err := os.Open(path) // a path the operator named
 	if err != nil {
 		return "", domain.Usage("cannot read the proxy login file %s: %v", path, err)
 	}

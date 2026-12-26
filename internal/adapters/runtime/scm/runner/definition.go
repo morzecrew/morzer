@@ -51,7 +51,7 @@ type Definition struct {
 // Load reads the definition at path, refusing a field it does not know and
 // one that is missing or not absolute.
 func Load(path string) (Definition, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // the service's own definition, in a folder the runner checked
+	data, err := os.ReadFile(path) // the service's own definition, in a folder the runner checked
 	if err != nil {
 		return Definition{}, domain.Internal(err, "cannot read the service's definition %s", path)
 	}

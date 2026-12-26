@@ -25,7 +25,7 @@ func TestUnitsNeverRunABinaryAnotherUserCanReplace(t *testing.T) {
 		t.Skip("root owns every file it creates")
 	}
 	own := filepath.Join(t.TempDir(), "morzer")
-	require.NoError(t, os.WriteFile(own, []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // a stand-in binary
+	require.NoError(t, os.WriteFile(own, []byte("#!/bin/sh\n"), 0o755)) // a stand-in binary
 
 	production := &Deps{Paths: domain.DefaultPaths("demo"), ManagerPath: own, ManagerVersion: domain.MustParseVersion("0.16.0")}
 	err := production.checkManagerBinary()
@@ -61,7 +61,7 @@ func TestDoctorFailsUnitsThatRunABinaryAnotherUserCanReplace(t *testing.T) {
 		t.Skip("root owns every file it creates")
 	}
 	own := filepath.Join(t.TempDir(), "morzer")
-	require.NoError(t, os.WriteFile(own, []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // a stand-in binary
+	require.NoError(t, os.WriteFile(own, []byte("#!/bin/sh\n"), 0o755)) // a stand-in binary
 	supervisor := fakes.NewSupervisor()
 	supervisor.Present = true
 	d := &Deps{Paths: domain.DefaultPaths("demo"), Supervisor: supervisor, ManagerVersion: domain.MustParseVersion("0.16.0")}
@@ -101,7 +101,7 @@ func TestAUserInstallationsUnitsMayRunTheUsersOwnBinary(t *testing.T) {
 		t.Skipf("the temporary directory is not one only this user can write: %s %v", who, err)
 	}
 	own := filepath.Join(dir, "morzer")
-	require.NoError(t, os.WriteFile(own, []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // a stand-in binary
+	require.NoError(t, os.WriteFile(own, []byte("#!/bin/sh\n"), 0o755)) // a stand-in binary
 	supervisor := fakes.NewSupervisor()
 	supervisor.Present = true
 	supervisor.ManagerPaths = map[string][]string{"demo": {own}}
@@ -116,7 +116,7 @@ func TestAUserInstallationsUnitsMayRunTheUsersOwnBinary(t *testing.T) {
 	require.NoError(t, d.checkManagerBinary())
 	assert.Equal(t, events.CheckOK, run().Status)
 
-	require.NoError(t, os.Chmod(own, 0o775)) //nolint:gosec // a group that can write it is the case under test
+	require.NoError(t, os.Chmod(own, 0o775)) // a group that can write it is the case under test
 	err := d.checkManagerBinary()
 	require.ErrorIs(t, err, domain.ErrPreflight)
 	assert.Contains(t, err.Error(), fmt.Sprintf("as uid %d", os.Geteuid()))

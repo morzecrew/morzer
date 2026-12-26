@@ -181,7 +181,7 @@ func (r *Runtime) DefinitionDrift(_ context.Context, cfg ports.RuntimeConfig) ([
 			if atBoot {
 				path = m.bootPlist(name)
 			}
-			onDisk, err := os.ReadFile(path) //nolint:gosec // a plist of the installation's own
+			onDisk, err := os.ReadFile(path) // a plist of the installation's own
 			if err != nil {
 				return nil, domain.Internal(err, "cannot read %s", path)
 			}

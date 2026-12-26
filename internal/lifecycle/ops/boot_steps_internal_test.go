@@ -80,7 +80,7 @@ func TestATreeUnderRootIsNotToldToInstallItsBootSteps(t *testing.T) {
 			`min_manager_version: "`+domain.BootMinManagerVersion+`"`, 1))
 		raw = append(raw, "\nboot:\n  - name: modules\n    stage: before-services\n    command: [hooks/boot-step]\n"...)
 		require.NoError(t, os.WriteFile(manifest, raw, 0o644))
-		require.NoError(t, os.WriteFile(filepath.Join(dir, "hooks", "boot-step"), []byte("#!/bin/sh\n"), 0o755)) //nolint:gosec // a hook
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "hooks", "boot-step"), []byte("#!/bin/sh\n"), 0o755)) // a hook
 	})
 	sup := fakes.NewSupervisor()
 	sup.Present = false

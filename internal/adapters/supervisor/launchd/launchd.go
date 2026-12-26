@@ -396,7 +396,7 @@ func (s *Supervisor) InstalledUnit(name string) ([]byte, bool, error) {
 	if err := validateLabel(name); err != nil {
 		return nil, false, err
 	}
-	data, err := os.ReadFile(s.plistPath(name)) //nolint:gosec // a job this adapter names, in its own directory
+	data, err := os.ReadFile(s.plistPath(name)) // a job this adapter names, in its own directory
 	switch {
 	case os.IsNotExist(err):
 		return nil, false, nil

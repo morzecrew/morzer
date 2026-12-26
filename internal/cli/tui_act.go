@@ -755,9 +755,9 @@ func changed(was, now string) string {
 func delegated(exe string, scope, args []string, sudo bool) *exec.Cmd {
 	argv := append(slices.Clip(scope), args...)
 	if sudo {
-		return exec.Command("sudo", append([]string{"-n", exe}, argv...)...) //nolint:gosec // an allowlisted argv for this executable, under sudo (decision 12)
+		return exec.Command("sudo", append([]string{"-n", exe}, argv...)...) // an allowlisted argv for this executable, under sudo (decision 12)
 	}
-	return exec.Command(exe, argv...) //nolint:gosec // an allowlisted argv for this executable
+	return exec.Command(exe, argv...) // an allowlisted argv for this executable
 }
 
 // dryRun is the review: the command's own --dry-run, with nothing on its
@@ -774,13 +774,13 @@ func delegated(exe string, scope, args []string, sudo bool) *exec.Cmd {
 // as it was printed.
 func dryRun(ctx context.Context, exe string, scope, args []string, sudo bool) (tty.ConsoleReview, error) {
 	argv := append(append(slices.Clip(scope), "--dry-run", "--json", "--verbose"), args...)
-	cmd := exec.CommandContext(ctx, exe, argv...) //nolint:gosec // as delegated
+	cmd := exec.CommandContext(ctx, exe, argv...) // as delegated
 	if sudo {
 		if err := elevatable(exe); err != nil {
 			return tty.ConsoleReview{}, err
 		}
 		// sudo -v has asked already (spec 0085 row 39).
-		cmd = exec.CommandContext(ctx, "sudo", append([]string{"-n", exe}, argv...)...) //nolint:gosec // as delegated
+		cmd = exec.CommandContext(ctx, "sudo", append([]string{"-n", exe}, argv...)...) // as delegated
 	}
 	out, errs := &capped{limit: consoleEnvelopeLimit}, &capped{limit: consolePlanLimit}
 	cmd.Stdout, cmd.Stderr = out, errs

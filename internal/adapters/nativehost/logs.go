@@ -140,7 +140,7 @@ func tailFrom(path string, n int) (int64, error) {
 	if n <= 0 {
 		return 0, nil
 	}
-	f, err := os.Open(path) //nolint:gosec // a service's log file, under the installation's log directory
+	f, err := os.Open(path) // a service's log file, under the installation's log directory
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
@@ -191,7 +191,7 @@ type framer struct {
 // (.telltale/specs/0074-a-native-service-runtime-launchd-on-macos-and-scm-on-windows/logs/rfc-0074.md, the log
 // framing entry from the review of #641).
 func (fr framer) frame(path string, from, scan int64, name string, flush bool) (int64, int64, error) {
-	f, err := os.Open(path) //nolint:gosec // a service's log file, under the installation's log directory
+	f, err := os.Open(path) // a service's log file, under the installation's log directory
 	if errors.Is(err, fs.ErrNotExist) {
 		return from, 0, nil
 	}

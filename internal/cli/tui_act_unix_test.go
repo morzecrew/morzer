@@ -65,7 +65,7 @@ func waitFor(t *testing.T, path string) string {
 	t.Helper()
 	var said []byte
 	require.Eventually(t, func() bool {
-		said, _ = os.ReadFile(path) //nolint:gosec // the test's own
+		said, _ = os.ReadFile(path) // the test's own
 		return len(said) > 0
 	}, 10*time.Second, 20*time.Millisecond, "the stand-in console started nothing")
 	return string(said)
@@ -73,7 +73,7 @@ func waitFor(t *testing.T, path string) string {
 
 // gone says pid has exited: no process, or one waiting to be reaped.
 func gone(pid int) bool {
-	out, _ := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output() //nolint:gosec // a pid
+	out, _ := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output() // a pid
 	stat := strings.TrimSpace(string(out))
 	return stat == "" || strings.HasPrefix(stat, "Z")
 }
@@ -99,12 +99,12 @@ exit 2
 // starts as sudo -n. A refused sudo -v ends with sudo's own words.
 func TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "sudo"), []byte(fakeSudo), 0o700))                                               //nolint:gosec // a stand-in
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "morzer"), []byte("#!/bin/sh\necho \"$*\" >&2\necho '{\"ok\":true}'\n"), 0o700)) //nolint:gosec // a stand-in
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sudo"), []byte(fakeSudo), 0o700))                                               // a stand-in
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "morzer"), []byte("#!/bin/sh\necho \"$*\" >&2\necho '{\"ok\":true}'\n"), 0o700)) // a stand-in
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FAKE_SUDO", dir)
 	calls := func() string {
-		b, _ := os.ReadFile(filepath.Join(dir, "calls")) //nolint:gosec // the stand-in's
+		b, _ := os.ReadFile(filepath.Join(dir, "calls")) // the stand-in's
 		return string(b)
 	}
 
@@ -147,7 +147,7 @@ func TestAConsoleGoneStartsNothing(t *testing.T) {
 	t.Setenv("TMPDIR", dir)
 	mark := filepath.Join(dir, "ran")
 	script := filepath.Join(t.TempDir(), "morzer")
-	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+mark+"'\n"), 0o700)) //nolint:gosec // a stand-in
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\ntouch '"+mark+"'\n"), 0o700)) // a stand-in
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err := started(ctx, script, nil, []string{"backup"}, false)
@@ -161,7 +161,7 @@ func TestAConsoleGoneStartsNothing(t *testing.T) {
 // A console gone while sudo -n true ran hands no terminal to sudo -v.
 func TestAConsoleGoneAsksSudoForNothing(t *testing.T) {
 	dir := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "sudo"), []byte(fakeSudo), 0o700)) //nolint:gosec // a stand-in
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "sudo"), []byte(fakeSudo), 0o700)) // a stand-in
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FAKE_SUDO", dir)
 	ctx, cancel := context.WithCancel(context.Background())

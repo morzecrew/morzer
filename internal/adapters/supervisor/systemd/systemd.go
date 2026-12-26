@@ -283,7 +283,7 @@ func (s *Supervisor) InstalledUnit(name string) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	path := filepath.Join(s.unitDir, name)
-	data, err := os.ReadFile(path) //nolint:gosec // a unit this adapter names, in its own directory
+	data, err := os.ReadFile(path) // a unit this adapter names, in its own directory
 	switch {
 	case os.IsNotExist(err):
 		return nil, false, nil
@@ -390,7 +390,7 @@ func (s *Supervisor) UnitsManagerPaths(ctx context.Context, product string) ([]s
 			return nil, domain.Internal(err, "cannot list the drop-ins of %s", name)
 		}
 		for _, path := range append(files, dropIns...) {
-			data, err := os.ReadFile(path) //nolint:gosec // a unit this adapter names, or its drop-in, in its own directory
+			data, err := os.ReadFile(path) // a unit this adapter names, or its drop-in, in its own directory
 			switch {
 			case os.IsNotExist(err):
 				continue

@@ -164,7 +164,7 @@ func (s *Signer) publicKeyAt(path string) (domain.PublicKey, error) {
 // says there is no key, and refusing a file that is not a seed of the
 // signer's suite.
 func (s *Signer) load(path string) (*mldsa.PrivateKey, error) {
-	raw, err := os.ReadFile(path) //nolint:gosec // the key path the caller names
+	raw, err := os.ReadFile(path) // the key path the caller names
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, domain.NoSigningKey(nil, "no %s key at %s", s.suite, path)
 	}

@@ -50,7 +50,7 @@ func CopyProgram(dir, src string) (Program, error) {
 		return Program{}, domain.Internal(err, "cannot stage a copy of %s", src)
 	}
 	defer func() { _ = os.RemoveAll(staging) }()
-	if err := os.Chmod(staging, 0o755); err != nil { //nolint:gosec // a program's directory, which every service user reads
+	if err := os.Chmod(staging, 0o755); err != nil { // a program's directory, which every service user reads
 		return Program{}, domain.Internal(err, "cannot set %s to 0755", staging)
 	}
 	if err := copyFile(src, filepath.Join(staging, name), sum); err != nil {
@@ -89,7 +89,7 @@ func ProgramAt(dir, src string) (Program, error) {
 }
 
 func fileDigest(path string) (string, error) {
-	f, err := os.Open(path) //nolint:gosec // a release file, or a copy under the store
+	f, err := os.Open(path) // a release file, or a copy under the store
 	if err != nil {
 		return "", err
 	}
@@ -105,12 +105,12 @@ func fileDigest(path string) (string, error) {
 // digest is still sum: a release file changed between the two reads is not
 // the program the definition names.
 func copyFile(src, dst, sum string) error {
-	in, err := os.Open(src) //nolint:gosec // a release file
+	in, err := os.Open(src) // a release file
 	if err != nil {
 		return domain.ValidationError(err, "cannot read the program %s", src)
 	}
 	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o755) //nolint:gosec // a program, run by its service's user
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o755) // a program, run by its service's user
 	if err != nil {
 		return domain.Internal(err, "cannot create %s", dst)
 	}
@@ -129,7 +129,7 @@ func copyFile(src, dst, sum string) error {
 	if hex.EncodeToString(h.Sum(nil)) != sum {
 		return domain.ValidationError(nil, "the program %s changed while it was copied", src)
 	}
-	return os.Chmod(dst, 0o755) //nolint:gosec // a program, run by its service's user
+	return os.Chmod(dst, 0o755) // a program, run by its service's user
 }
 
 // CollectPrograms removes each copy under dir whose digest keep does not

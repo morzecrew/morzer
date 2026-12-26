@@ -252,7 +252,7 @@ func recorded(dir, record string) (Payload, bool, error) {
 }
 
 func readRecord(path string) (digest.Digest, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // a record in the store, named by a digest
+	data, err := os.ReadFile(path) // a record in the store, named by a digest
 	if err != nil {
 		return "", err
 	}
@@ -478,7 +478,7 @@ func (p pull) download(ctx context.Context, layer ocispec.Descriptor, path strin
 	}
 	defer func() { _ = rc.Close() }()
 
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) //nolint:gosec // inside the staging directory
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // inside the staging directory
 	if err != nil {
 		return domain.Internal(err, "cannot create %s", path)
 	}

@@ -50,7 +50,7 @@ func ReadOutput(stdout, stderr string, redact []string) ports.ExitResult {
 // stream is scrubbed as it is read, before a bound cuts it or its lines are
 // kept, so no part of a value is.
 func ReadStream(path string, redact []string) (text string, tail []string, truncated bool) {
-	f, err := os.Open(path) //nolint:gosec // a file of the run's own, under the installation's log directory
+	f, err := os.Open(path) // a file of the run's own, under the installation's log directory
 	if err != nil {
 		return "", nil, false
 	}

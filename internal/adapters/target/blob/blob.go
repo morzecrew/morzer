@@ -452,7 +452,7 @@ func readManifest(ctx context.Context, s Store, key string) (ports.BackupManifes
 }
 
 func putFile(ctx context.Context, s Store, key, localPath string, size int64) error {
-	f, err := os.Open(localPath) //nolint:gosec // a path under the manager's own backup directory
+	f, err := os.Open(localPath) // a path under the manager's own backup directory
 	if err != nil {
 		return domain.BackupError(err, "cannot read %s", localPath)
 	}
@@ -485,7 +485,7 @@ func getFile(ctx context.Context, s Store, key, localPath string) error {
 	// 0600 and created before anything is written: a fetched backup holds
 	// the same ciphertext the local one does and is never briefly readable
 	// by anyone else.
-	f, err := os.OpenFile(localPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) //nolint:gosec // caller-owned destination
+	f, err := os.OpenFile(localPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // caller-owned destination
 	if err != nil {
 		return domain.BackupError(err, "cannot create %s", localPath)
 	}
@@ -525,7 +525,7 @@ func safeDestination(destDir, component string) (string, error) {
 
 // readLocalManifest reads the manifest of a backup about to be pushed.
 func readLocalManifest(path string) (ports.BackupManifest, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // the manager's own backup directory
+	data, err := os.ReadFile(path) // the manager's own backup directory
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return ports.BackupManifest{}, domain.BackupError(domain.ErrNotFound,

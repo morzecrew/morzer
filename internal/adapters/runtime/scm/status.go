@@ -112,7 +112,7 @@ func (r *Runtime) DefinitionDrift(_ context.Context, cfg ports.RuntimeConfig) ([
 		}
 		path := m.definitionPath(name)
 		d := ports.ServiceDefinition{Service: name, Declared: driftDigest(data, command(copyPath, path), account)}
-		onDisk, err := os.ReadFile(path) //nolint:gosec // the installation's own definition
+		onDisk, err := os.ReadFile(path) // the installation's own definition
 		if err != nil && !os.IsNotExist(err) {
 			return nil, domain.Internal(err, "cannot read %s", path)
 		}

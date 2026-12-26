@@ -583,7 +583,7 @@ echo '{"ok":true}'
 func TestAStandInDrivesTheRun(t *testing.T) {
 	m, f := reviewed(t, ConsoleReview{Plan: "would run", Passed: true, Steps: backupPlan})
 	script, gate := f.dir+"/morzer", f.dir+"/go-on"
-	require.NoError(t, os.WriteFile(script, []byte(standIn), 0o700)) //nolint:gosec // a stand-in
+	require.NoError(t, os.WriteFile(script, []byte(standIn), 0o700)) // a stand-in
 	var child *exec.Cmd
 	m.act.Run = func(context.Context, string, ConsoleReview) (ConsoleRun, error) {
 		run := f.files()
@@ -591,7 +591,7 @@ func TestAStandInDrivesTheRun(t *testing.T) {
 		require.NoError(t, err)
 		stream, err := os.OpenFile(run.Stream, os.O_WRONLY, 0)
 		require.NoError(t, err)
-		child = exec.Command(script, gate) //nolint:gosec // the stand-in
+		child = exec.Command(script, gate) // the stand-in
 		child.Stdout, child.Stderr = out, stream
 		require.NoError(t, child.Start())
 		_ = out.Close()

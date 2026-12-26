@@ -380,7 +380,7 @@ func MkdirListable(path string) error {
 	}
 	// The last is the ancestor that already existed.
 	for _, dir := range created[:max(len(created)-1, 0)] {
-		if err := os.Chmod(dir, 0o755); err != nil { //nolint:gosec // above a layout, listable by design
+		if err := os.Chmod(dir, 0o755); err != nil { // above a layout, listable by design
 			return domain.Internal(err, "cannot set mode 0755 on %s", dir)
 		}
 	}

@@ -96,7 +96,7 @@ func (m *manager) logPath(service string) string {
 
 func (m *manager) read(service string) record {
 	var r record
-	if data, err := os.ReadFile(m.recordPath(service)); err == nil { //nolint:gosec // the installation's own record
+	if data, err := os.ReadFile(m.recordPath(service)); err == nil { // the installation's own record
 		_ = json.Unmarshal(data, &r) // one that does not read is empty, as missing
 	}
 	return r
@@ -205,7 +205,7 @@ func (m *manager) refuseHeld(p nativeplan.Plan, runs ...string) error {
 // it: its definition the one recorded, run by the copy recorded, as the
 // account recorded.
 func (m *manager) registeredAs(service string, r record, st status) bool {
-	data, err := os.ReadFile(m.definitionPath(service)) //nolint:gosec // the installation's own definition
+	data, err := os.ReadFile(m.definitionPath(service)) // the installation's own definition
 	return err == nil && digest(data) == r.Definition && r.Program != "" &&
 		st.Config.Command == command(r.Runner, m.definitionPath(service)) && st.Config.Account == r.Account
 }

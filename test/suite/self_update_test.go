@@ -42,7 +42,7 @@ func managerScript(reports string) []byte {
 func publishManager(t *testing.T, sk gominisign.PrivateKey, version, reports string) string {
 	t.Helper()
 	dir, bin := t.TempDir(), t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "morzer"), managerScript(reports), 0o755)) //nolint:gosec // an executable stand-in
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "morzer"), managerScript(reports), 0o755)) // an executable stand-in
 	archive := ports.ManagerArchive(domain.MustParseVersion(version))
 	require.NoError(t, atomicfs.WriteTarZst(filepath.Join(dir, archive), bin, []string{"morzer"}, time.Unix(0, 0)))
 	digest, err := atomicfs.DigestFile(filepath.Join(dir, archive))
@@ -78,7 +78,7 @@ func newSelfUpdateHost(t *testing.T, running string) *selfUpdateHost {
 	bin := filepath.Join(t.TempDir(), "bin")
 	require.NoError(t, os.MkdirAll(bin, 0o755))
 	path := filepath.Join(bin, "morzer")
-	require.NoError(t, os.WriteFile(path, managerScript(running), 0o755)) //nolint:gosec // an executable stand-in
+	require.NoError(t, os.WriteFile(path, managerScript(running), 0o755)) // an executable stand-in
 	resolved, err := filepath.EvalSymlinks(path)
 	require.NoError(t, err)
 
@@ -97,7 +97,7 @@ func (s *selfUpdateHost) replacedWhileLocking(t *testing.T, reports string) {
 	t.Helper()
 	next := s.Deps.LockerFor
 	s.Deps.LockerFor = func(p domain.Paths) ports.Locker {
-		require.NoError(t, os.WriteFile(s.Deps.ManagerPath, managerScript(reports), 0o755)) //nolint:gosec // the stand-in binary
+		require.NoError(t, os.WriteFile(s.Deps.ManagerPath, managerScript(reports), 0o755)) // the stand-in binary
 		return next(p)
 	}
 }
@@ -133,7 +133,7 @@ func TestSelfUpdateReplacesTheManagerAndJournalsEveryInstallation(t *testing.T) 
 	s := newSelfUpdateHost(t, "0.12.0")
 	ctx := context.Background()
 
-	lingering := osexec.Command(s.Deps.ManagerPath, "linger") //nolint:gosec // the stand-in binary
+	lingering := osexec.Command(s.Deps.ManagerPath, "linger") // the stand-in binary
 	stdout, err := lingering.StdoutPipe()
 	require.NoError(t, err)
 	require.NoError(t, lingering.Start())
@@ -327,7 +327,7 @@ type replacingUnpacker struct {
 }
 
 func (u replacingUnpacker) Target(dir string) (domain.Version, error) {
-	if err := os.WriteFile(u.path, managerScript(u.reports), 0o755); err != nil { //nolint:gosec // the stand-in binary
+	if err := os.WriteFile(u.path, managerScript(u.reports), 0o755); err != nil { // the stand-in binary
 		return domain.Version{}, err
 	}
 	return u.ManagerUnpacker.Target(dir)
@@ -354,7 +354,7 @@ func TestSelfUpdateNeverEscalates(t *testing.T) {
 	}
 	s := newSelfUpdateHost(t, "0.12.0")
 	dir := filepath.Dir(s.Deps.ManagerPath)
-	require.NoError(t, os.Chmod(dir, 0o555)) //nolint:gosec // the point is a directory nobody may write
+	require.NoError(t, os.Chmod(dir, 0o555)) // the point is a directory nobody may write
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
 	_, err := ops.SelfUpdate(context.Background(), s.Deps, ops.SelfUpdateOptions{To: "0.13.0"})

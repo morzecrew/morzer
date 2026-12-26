@@ -54,7 +54,7 @@ func BootJobProducts(dir, root string) []string {
 // cut short is not a job launchd loads, and one that names a Program runs that
 // rather than its first argument, so neither is the job Units writes.
 func programArguments(path string) ([]string, error) {
-	f, err := os.Open(path) //nolint:gosec // a plist in the directory named above
+	f, err := os.Open(path) // a plist in the directory named above
 	if err != nil {
 		return nil, err
 	}

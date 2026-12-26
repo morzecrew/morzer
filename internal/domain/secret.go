@@ -441,7 +441,7 @@ func (s SecretSchema) OwnedBy(uid, gid int) SecretSchema {
 	if uid < 0 || uid > maxOwnerID || gid < 0 || gid > maxOwnerID {
 		return s
 	}
-	owner := SecretOwner{UID: uint32(uid), GID: uint32(gid), HasGID: true, Set: true} //nolint:gosec // in range, checked above
+	owner := SecretOwner{UID: uint32(uid), GID: uint32(gid), HasGID: true, Set: true} // in range, checked above
 	owned := s
 	owned.Secrets = make([]SecretDeclaration, len(s.Secrets))
 	for i, d := range s.Secrets {

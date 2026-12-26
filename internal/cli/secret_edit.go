@@ -482,7 +482,7 @@ func editorCommand() ([]string, error) {
 func runEditor(ctx context.Context, editor []string, path, unchanged string) error {
 	argv := append(append([]string{}, editor...), path)
 
-	cmd := osexec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // the operator's own $EDITOR
+	cmd := osexec.CommandContext(ctx, argv[0], argv[1:]...) // the operator's own $EDITOR
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
