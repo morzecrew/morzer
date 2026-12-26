@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -1346,7 +1345,7 @@ func SetSettings(ctx context.Context, d *Deps, opts SetSettingsOptions) (Result,
 	// what changed: a plan is the only caller that can be, because it takes
 	// no lock and so has nothing fresher to compare against. The real run
 	// recomputes the list under the lock.
-	sort.Strings(changed)
+	slices.Sort(changed)
 	if err := checkSignaturePolicy(inst, next); err != nil {
 		return Result{}, err
 	}
@@ -1417,7 +1416,7 @@ func SetSettings(ctx context.Context, d *Deps, opts SetSettingsOptions) (Result,
 				changed = append(changed, name)
 			}
 		}
-		sort.Strings(changed)
+		slices.Sort(changed)
 		if err := checkSignaturePolicy(prior, fresh); err != nil {
 			return err
 		}
@@ -1648,7 +1647,7 @@ func (d *Deps) runningServices(
 			out = append(out, st.Name)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out, nil
 }
 

@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -266,7 +266,7 @@ func (b bundle) started() []string {
 			out = append(out, u.service)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1406,7 +1407,7 @@ func sameComponents(listed, staged ports.BackupManifest) error {
 		return nil
 	}
 
-	sort.Strings(problems)
+	slices.Sort(problems)
 	return domain.BackupError(domain.ErrDigestMismatch,
 		"the backup %s changed on the target while it was being fetched: %s",
 		listed.ID, strings.Join(problems, "; ")).

@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -424,8 +424,8 @@ func DiscoverProducts(root string) (Inventory, error) {
 		inv.Products = append(inv.Products, e.Name())
 	}
 
-	sort.Strings(inv.Products)
-	sort.Strings(inv.Undecidable)
+	slices.Sort(inv.Products)
+	slices.Sort(inv.Undecidable)
 	return inv, nil
 }
 

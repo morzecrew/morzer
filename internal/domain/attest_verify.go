@@ -408,7 +408,7 @@ func expectedDigests(attested map[string]AttestedImage) string {
 	for d := range attested {
 		out = append(out, short(d))
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return strings.Join(out, ", ")
 }
 

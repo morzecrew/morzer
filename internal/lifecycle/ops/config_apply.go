@@ -5,7 +5,6 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -892,7 +891,7 @@ func changeSummary(run changeRun, dryRun bool) string {
 
 func sortedStrings(names []string) []string {
 	out := slices.Clone(names)
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -905,6 +904,6 @@ func sortedUnion(lists ...[]string) []string {
 			}
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }

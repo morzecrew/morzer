@@ -5,7 +5,6 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -46,7 +45,7 @@ func (r *Runtime) ReadBundle(product, root string, files []string) (ports.Bundle
 			out.Environment[u.service] = names
 		}
 	}
-	sort.Strings(out.Services)
+	slices.Sort(out.Services)
 	seen := map[string]bool{}
 	for _, u := range b.units {
 		for _, e := range u.entries {
@@ -58,7 +57,7 @@ func (r *Runtime) ReadBundle(product, root string, files []string) (ports.Bundle
 			}
 		}
 	}
-	sort.Strings(out.Variables)
+	slices.Sort(out.Variables)
 	for _, v := range b.storage(nil).Volumes {
 		out.Volumes = append(out.Volumes, v.Name)
 	}
@@ -89,7 +88,7 @@ func (u unitFile) environmentNames() []string {
 			}
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

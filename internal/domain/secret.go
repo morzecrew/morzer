@@ -6,7 +6,6 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -327,7 +326,7 @@ func (s SecretSchema) RequiredNames() []string {
 			out = append(out, d.Name)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -340,7 +339,7 @@ func (s SecretSchema) Missing(set SecretSet) []string {
 			out = append(out, d.Name)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -365,7 +364,7 @@ func (s SecretSchema) ServicesFor(names []string) []string {
 			}
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

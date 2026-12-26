@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-	"sort"
+	"slices"
 
 	"github.com/morzecrew/morzer/internal/domain"
 )
@@ -152,6 +152,6 @@ func TemplateFields() []string {
 	for i := range t.NumMethod() {
 		out = append(out, t.Method(i).Name)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }

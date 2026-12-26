@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -57,7 +57,7 @@ func variables(text []byte) []string {
 	for name := range seen {
 		out = append(out, name)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -92,7 +92,7 @@ func environmentFile(env map[string]string) ([]byte, error) {
 	for name := range env {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	var b strings.Builder
 	escape := strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`)
 	for _, name := range names {

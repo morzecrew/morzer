@@ -9,7 +9,6 @@ import (
 	osexec "os/exec"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -349,9 +348,9 @@ func (a *App) applySecretEdits(ctx context.Context, before, after map[string]str
 			removed = append(removed, name)
 		}
 	}
-	sort.Strings(changed)
-	sort.Strings(added)
-	sort.Strings(removed)
+	slices.Sort(changed)
+	slices.Sort(added)
+	slices.Sort(removed)
 
 	if len(changed)+len(added)+len(removed) == 0 {
 		a.finish(ops.Result{Summary: "no secrets changed"})

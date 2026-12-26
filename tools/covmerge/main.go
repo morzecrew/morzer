@@ -26,7 +26,6 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -130,7 +129,7 @@ func write(path string, blocks map[string]block) error {
 	keys := slices.Collect(maps.Keys(blocks))
 	// Sorted so the output is byte-identical between runs, which is what
 	// makes a diff of two profiles readable.
-	sort.Strings(keys)
+	slices.Sort(keys)
 
 	f, err := os.Create(path)
 	if err != nil {

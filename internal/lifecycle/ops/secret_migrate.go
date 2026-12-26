@@ -5,7 +5,7 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -445,8 +445,8 @@ func (d *Deps) migrationReport(ctx context.Context, plan *migrationPlan, pending
 			r.Reset = append(r.Reset, m.Name)
 		}
 	}
-	sort.Strings(r.Rotate)
-	sort.Strings(r.Reset)
+	slices.Sort(r.Rotate)
+	slices.Sort(r.Reset)
 	return nil
 }
 

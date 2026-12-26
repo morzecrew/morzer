@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -109,7 +108,7 @@ func ConfigList(ctx context.Context, d *Deps) (ConfigReport, error) {
 			out.Stale = append(out.Stale, name)
 		}
 	}
-	sort.Strings(out.Stale)
+	slices.Sort(out.Stale)
 
 	if inst.Pending != nil {
 		out.Pending = &ConfigPending{Release: inst.Pending.Release.String()}
@@ -327,7 +326,7 @@ func mergeParameters(
 			WithHint("give it a value with `morzer config set %s=<value>`", missing[0])
 	}
 
-	sort.Strings(changed)
+	slices.Sort(changed)
 	return next, changed, nil
 }
 
@@ -455,7 +454,7 @@ func affectedServices(rel domain.Release, changed []string) []string {
 			}
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

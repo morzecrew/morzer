@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -907,7 +906,7 @@ func restoreConfigBackups(st *engine.State, keepCreated bool) error {
 	// previous release is brought back up after this, and
 	// must not be started against the new release's files.
 	st.Set(keyConfigNotRestored, true)
-	sort.Strings(failed)
+	slices.Sort(failed)
 	return domain.InstallationError(nil,
 		"could not put back %s", strings.Join(failed, ", "))
 }

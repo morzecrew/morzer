@@ -20,7 +20,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -428,7 +428,7 @@ func (s *bucketStore) Keys(ctx context.Context, prefix string) ([]string, error)
 		out = append(out, key)
 	}
 
-	sort.Strings(out)
+	slices.Sort(out)
 	return out, nil
 }
 

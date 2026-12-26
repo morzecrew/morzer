@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -56,7 +55,7 @@ func checkBundle(cfg ports.RuntimeConfig) (bundle, error) {
 		for k := range cfg.Options {
 			keys = append(keys, k)
 		}
-		sort.Strings(keys)
+		slices.Sort(keys)
 		return bundle{}, domain.ValidationError(nil,
 			"runtimes.quadlet.options sets %s, and the Quadlet runtime takes no options",
 			strings.Join(keys, ", "))

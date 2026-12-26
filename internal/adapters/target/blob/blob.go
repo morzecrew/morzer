@@ -29,6 +29,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -128,7 +129,7 @@ func Push(ctx context.Context, s Store, ref ports.TargetRef, localDir, id string
 	}
 	// Sorted so a failed push fails at the same file twice, which is what
 	// makes one reproducible from a log.
-	sort.Strings(names)
+	slices.Sort(names)
 
 	for _, name := range names {
 		// The same guard Fetch applies, for the same reason and in the

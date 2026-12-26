@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -241,8 +240,8 @@ func (m *migration) Verify(ctx context.Context, suite string, schema domain.Secr
 	for key := range annotations.Recipients {
 		intended = append(intended, key)
 	}
-	sort.Strings(named)
-	sort.Strings(intended)
+	slices.Sort(named)
+	slices.Sort(intended)
 	if !slices.Equal(named, intended) {
 		return domain.SecretsError(nil, "the staged secret state names %d keys, and the staged sidecar %d",
 			len(named), len(intended))

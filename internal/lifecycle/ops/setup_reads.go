@@ -3,7 +3,7 @@ package ops
 import (
 	"context"
 	"path/filepath"
-	"sort"
+	"slices"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
@@ -96,6 +96,6 @@ func UnsetSecrets(ctx context.Context, d *Deps) ([]string, error) {
 			unset = append(unset, s.Name)
 		}
 	}
-	sort.Strings(unset)
+	slices.Sort(unset)
 	return unset, nil
 }

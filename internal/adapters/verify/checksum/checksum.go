@@ -14,7 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/adapters/verify"
@@ -255,7 +255,7 @@ func agree(sums map[string]string, pq []byte) []string {
 			problems = append(problems, fmt.Sprintf("%s: listed in %s but not in %s", name, ports.PQSumsFileName, SumsFileName))
 		}
 	}
-	sort.Strings(problems)
+	slices.Sort(problems)
 	return problems
 }
 

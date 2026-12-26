@@ -19,7 +19,6 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -277,7 +276,7 @@ func checkOptions(options map[string]string) error {
 	if len(unknown) == 0 {
 		return nil
 	}
-	sort.Strings(unknown)
+	slices.Sort(unknown)
 
 	names := slices.Sorted(maps.Keys(known))
 

@@ -33,7 +33,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -134,7 +134,7 @@ func reconcile(found []Finding, known map[string]Entry) (unexpected []Finding, s
 				strings.ReplaceAll(key, "\x00", ": "), e.Count(), seen[key]))
 		}
 	}
-	sort.Strings(stale)
+	slices.Sort(stale)
 	return unexpected, stale
 }
 

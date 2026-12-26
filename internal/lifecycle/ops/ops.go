@@ -1863,7 +1863,7 @@ func (d *Deps) checkRuntimeOptions(inst domain.Installation, declared map[string
 	if len(changed) == 0 {
 		return nil
 	}
-	sort.Strings(changed)
+	slices.Sort(changed)
 
 	return domain.IncompatibleError(nil,
 		"this release changes runtime options this installation was created with: %s",
