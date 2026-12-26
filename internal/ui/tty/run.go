@@ -92,6 +92,8 @@ func Run(opts Options, work func()) {
 		show(opts, q, handOver)
 	}()
 
+	// The only coupling between the engine's event stream and this package,
+	// and it points one way.
 	unsubscribe := opts.Subscribe(events.SinkFunc(q.push))
 	work()
 	unsubscribe()
