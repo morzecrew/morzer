@@ -335,8 +335,7 @@ func (r *Runtime) Validate(ctx context.Context, cfg ports.RuntimeConfig) (ports.
 		// variable nothing set was otherwise reported with no cause (#298).
 		// Its last line, since Compose prints warnings before the error.
 		message := "compose configuration is invalid"
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			if last := lastLine(exitErr.Stderr); last != "" {
 				message += ": " + last
 			}
@@ -669,8 +668,7 @@ func (r *Runtime) up(ctx context.Context, cfg ports.RuntimeConfig, timeout time.
 		// the message the step line shows, and not only in the verbose log
 		// (#351). Its last line, since Compose prints progress before it.
 		message := "cannot start services"
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			if last := lastLine(exitErr.Stderr); last != "" {
 				message += ": " + last
 			}

@@ -296,8 +296,7 @@ func withoutCredentials(err error, target string) error {
 	// signed URL, and its path any spelling of what the server was sent,
 	// so a URL whose path is not the one requested is quoted by its server
 	// alone.
-	var quoted *url.Error
-	if errors.As(err, &quoted) {
+	if quoted, ok := errors.AsType[*url.Error](err); ok {
 		quoted.URL = source.Shown(quoted.URL)
 		if q, qerr := url.Parse(quoted.URL); qerr == nil && q.EscapedPath() != u.EscapedPath() {
 			quoted.URL = (&url.URL{Scheme: q.Scheme, Host: q.Host}).String()
@@ -341,8 +340,7 @@ func (s *Source) attemptFetch(ctx context.Context, target, shown, path string) e
 	if err != nil {
 		// A refusal this package raised itself -- a downgrade redirect,
 		// too many hops -- travels back through the client unchanged.
-		var typed *domain.Error
-		if errors.As(err, &typed) {
+		if typed, ok := errors.AsType[*domain.Error](err); ok {
 			return typed
 		}
 		// What the client quotes is the server's to choose, so it is

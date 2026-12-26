@@ -117,8 +117,7 @@ func ParseRef(s string) (Ref, error) {
 		}
 		// url.Error repeats the whole reference; its inner error names
 		// only what does not parse.
-		var uerr *url.Error
-		if errors.As(err, &uerr) {
+		if uerr, ok := errors.AsType[*url.Error](err); ok {
 			err = uerr.Err
 		}
 		return Ref{}, domain.Usage("invalid release reference %q: %v", shown, err)

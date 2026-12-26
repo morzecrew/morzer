@@ -448,8 +448,7 @@ func registryError(err error, reference string) error {
 			WithHint("check the reference; a tag may have been moved or removed")
 	}
 
-	var response *errcode.ErrorResponse
-	if errors.As(err, &response) {
+	if response, ok := errors.AsType[*errcode.ErrorResponse](err); ok {
 		switch response.StatusCode {
 		case http.StatusNotFound:
 			return missing()

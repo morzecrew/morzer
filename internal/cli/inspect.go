@@ -207,8 +207,7 @@ func endOfStream(ctx context.Context, err error) error {
 	}
 	// Already the runtime's own account of what failed. Wrapping it would
 	// replace that message with this one, which is all an operator reads.
-	var structured *domain.Error
-	if errors.As(err, &structured) {
+	if _, ok := errors.AsType[*domain.Error](err); ok {
 		return err
 	}
 	return domain.RuntimeError(err, "the log stream ended early")
@@ -655,8 +654,7 @@ func (e exitStatus) Unwrap() error { return e.cause }
 
 // exitCodeFor is domain.ExitCode, with the one case that outranks the table.
 func exitCodeFor(err error) int {
-	var status exitStatus
-	if errors.As(err, &status) {
+	if status, ok := errors.AsType[exitStatus](err); ok {
 		return status.code
 	}
 	return domain.ExitCode(err)

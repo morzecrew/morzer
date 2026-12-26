@@ -92,8 +92,7 @@ func summariseHTTPError(err error) string {
 	case errors.Is(err, context.Canceled):
 		return "cancelled"
 	}
-	var netErr *net.OpError
-	if errors.As(err, &netErr) {
+	if netErr, ok := errors.AsType[*net.OpError](err); ok {
 		if netErr.Op == "dial" {
 			return "connection refused"
 		}
@@ -183,8 +182,7 @@ func (p *CommandProber) Check(ctx context.Context, spec ports.CheckSpec) (ports.
 	})
 
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			// A non-zero exit is a failing check, not a broken
 			// prober.
 			return ports.HealthResult{

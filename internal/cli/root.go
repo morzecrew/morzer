@@ -551,8 +551,7 @@ func classifyCLIError(err error) error {
 		return nil
 	}
 	// A typed error already knows its own exit code.
-	var typed *domain.Error
-	if errors.As(err, &typed) {
+	if _, ok := errors.AsType[*domain.Error](err); ok {
 		return err
 	}
 

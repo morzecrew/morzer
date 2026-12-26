@@ -1402,8 +1402,7 @@ func (a *App) releaseRoot(ctx context.Context, args []string) (string, error) {
 			if _, verr := domain.ParseVersion(args[0]); verr != nil {
 				// The reason alone: a PathError repeats the path.
 				reason := err
-				var pathErr *fs.PathError
-				if errors.As(err, &pathErr) {
+				if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 					reason = pathErr.Err
 				}
 				return "", domain.ValidationError(err, "cannot read %q: %v", args[0], reason)

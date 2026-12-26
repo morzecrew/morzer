@@ -428,8 +428,7 @@ func (r *runner) Run(ctx context.Context, cmd Command) (Result, error) {
 	}
 
 	if waitErr != nil {
-		var exitErr *osexec.ExitError
-		if errors.As(waitErr, &exitErr) {
+		if _, ok := errors.AsType[*osexec.ExitError](waitErr); ok {
 			return result, &ExitError{
 				Argv:     safeArgv,
 				ExitCode: result.ExitCode,

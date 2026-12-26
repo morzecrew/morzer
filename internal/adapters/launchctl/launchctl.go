@@ -39,8 +39,7 @@ func (c Client) Run(ctx context.Context, args ...string) error {
 		CaptureOutput: true,
 	})
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			return domain.Internal(err, "launchctl %s failed: %s",
 				strings.Join(args, " "), firstLine(exitErr.Stderr)).
 				WithHint("this usually means the manager is not running as root")
@@ -53,8 +52,7 @@ func (c Client) Run(ctx context.Context, args ...string) error {
 // ExitCode is the code launchctl exited with under err, or -1 when err is not
 // an exit.
 func ExitCode(err error) int {
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exitErr.ExitCode
 	}
 	return -1
@@ -99,8 +97,7 @@ func (c Client) Print(ctx context.Context, label string) (map[string]string, boo
 		CaptureOutput: true,
 	})
 	if err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
 			return nil, false, nil
 		}
 		return nil, false, domain.Internal(err, "cannot ask launchd about %s", label)

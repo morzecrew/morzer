@@ -287,8 +287,7 @@ func (s *LogStream) Lines(yield func(ports.LogLine) error) error {
 				WithHint("`morzer logs` without --json streams it unchanged")
 		}
 		// The runtime's own account of what failed, kept as it is.
-		var structured *domain.Error
-		if errors.As(err, &structured) {
+		if _, ok := errors.AsType[*domain.Error](err); ok {
 			return err
 		}
 		return domain.RuntimeError(err, "the log stream ended early")

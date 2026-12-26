@@ -170,8 +170,7 @@ func failed(out io.Writer, err error) (bool, uint32) {
 	if out != nil {
 		_, _ = fmt.Fprintf(out, "morzer: %v\n", err)
 	}
-	var errno syscall.Errno
-	if errors.As(err, &errno) {
+	if errno, ok := errors.AsType[syscall.Errno](err); ok {
 		return false, uint32(errno)
 	}
 	return false, uint32(windows.ERROR_BAD_CONFIGURATION)
