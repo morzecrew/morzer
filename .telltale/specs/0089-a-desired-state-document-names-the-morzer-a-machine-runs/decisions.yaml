@@ -98,4 +98,11 @@ decisions:
 - id: 15
   grade: ASSUMED
   text: |-
-    A morzer that is not a release, `0.0.0` or a build between two tags such as `0.32.0-5-gabc1234`, is never updated by a document and reports `refused`, `dev-build`: its version reads as older than the release it came after.
+    A morzer that is not a release, `0.0.0` or a build between two tags such as `0.32.0-5-gabc1234`, is never updated by a document. Where its version reads as `min_version` or newer it has nothing to do and reports `installed`, as a release does; otherwise it reports `refused`, `dev-build`, since its version reads as older than the release it came after.
+  history:
+  - at: "2026-12-27T09:53:46Z"
+    field: text
+    was: |-
+      A morzer that is not a release, `0.0.0` or a build between two tags such as `0.32.0-5-gabc1234`, is never updated by a document and reports `refused`, `dev-build`: its version reads as older than the release it came after.
+    why: |-
+      review of #932: the cycle finds a satisfied min_version before it looks at the build, so 0.32.0-5-gabc1234 meets 0.31.0

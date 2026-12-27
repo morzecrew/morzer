@@ -199,7 +199,7 @@ message:
 | `pending` | `locked` | an operation held an installation's lock |
 | `pending` | `unreachable` | the release, or a target the proof needs, could not be reached |
 | `refused` | `not-allowed` | an installation on the machine has `sync.allow_manager` off |
-| `refused` | `dev-build` | the running morzer is not a release, so its version cannot be compared |
+| `refused` | `dev-build` | the running morzer is not a release, and its version reads as older than `min_version` |
 | `refused` | `not-writable` | the user the sync runs as cannot replace the binary |
 | `refused` | `not-published` | that version has no archive for this platform |
 | `refused` | `bad-signature` | the download did not verify |
@@ -244,7 +244,8 @@ decision, as for a release (0068 decision 9).
 - With an unchanged hint, and with an unchanged git ref: a pending update is
   tried again, and the document is applied after the swap.
 - An installation with no release yet passes the proof, and a build between two
-  tags is refused as `dev-build`.
+  tags is refused as `dev-build` for the release it came after, and is
+  `installed` for an older one.
 - Two installations, one without the switch, one with another authority.
 - On each system, a scheduled sync that replaces the binary it runs from.
 
@@ -276,7 +277,7 @@ The decision rows are in [decisions.yaml](decisions.yaml).
 
 ## 10. Phasing
 
-- **P1 — the proof.** The hidden command and its answer. Nothing calls it, so
-  the release before P2's can already be the target of a P2 machine.
+- **P1 — the proof.** The hidden command and its answer. Nothing calls it yet:
+  a P2 machine only updates forward, to releases that all answer it.
 - **P2 — the section, the switch and the cycle**, with the outcomes in state
   and in the row, the docs, and 0046 decision 10 amended. Needs #931.
