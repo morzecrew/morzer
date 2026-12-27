@@ -480,7 +480,7 @@ func isUntaggedBuild(v domain.Version) bool {
 }
 
 // NeedsManagerError is the cause of a refusal by min_manager_version, and names
-// the release refused, as its manifest writes its version.
+// the release refused by its version, as Version.String writes it.
 type NeedsManagerError struct{ Version string }
 
 func (e *NeedsManagerError) Error() string {
@@ -534,7 +534,12 @@ func checkManagerVersion(data []byte, source string) error {
 		return nil
 	}
 
-	return domain.IncompatibleError(&NeedsManagerError{Version: strings.TrimSpace(p.Metadata.Version)},
+	// Written one way, so it compares with the version a document names.
+	version := strings.TrimSpace(p.Metadata.Version)
+	if v, err := domain.ParseVersion(version); err == nil {
+		version = v.String()
+	}
+	return domain.IncompatibleError(&NeedsManagerError{Version: version},
 		"%s requires morzer %s or newer, and this is %s",
 		source, required, managerVersion).
 		WithHint("upgrade the manager, or install a release built for this version. " +

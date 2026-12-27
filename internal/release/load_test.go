@@ -650,6 +650,22 @@ func TestAManifestForANewerManagerSaysSo(t *testing.T) {
 	}
 }
 
+// The refusal names the release's version as versions are written, so a manifest that
+// says v1.3.0 is the release a document calls 1.3.0. One that is no version is kept as
+// it is.
+func TestTheNewerManagerRefusalNamesTheReleasesVersion(t *testing.T) {
+	t.Cleanup(func() { release.SetManagerVersion(domain.Version{}) })
+	release.SetManagerVersion(domain.MustParseVersion("1.2.0"))
+	for written, want := range map[string]string{"1.3.0": "1.3.0", "v1.3.0": "1.3.0", "soon": "soon"} {
+		_, err := release.ParseManifest([]byte("metadata:\n  version: "+written+"\n"+
+			"compatibility:\n  min_manager_version: 2.0.0\n"), "manifest.yaml")
+		needs, ok := errors.AsType[*release.NeedsManagerError](err)
+		if !ok || needs.Version != want {
+			t.Errorf("version %s: got %v from %v, want %s", written, needs, err, want)
+		}
+	}
+}
+
 // TestTheManagerVersionCheckIsSkippedWhenUnknown.
 //
 // A build with no stamped version -- `go run`, a test binary -- must behave

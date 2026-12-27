@@ -243,8 +243,7 @@ type UpdateCandidate struct {
 	RefusedBy string `json:"refused_by,omitempty"`
 
 	// NeedsManager is the version of a refused release whose own
-	// min_manager_version is above the manager that read it, as its manifest
-	// writes it. Empty for any other refusal.
+	// min_manager_version is above the manager that read it. Empty for any other refusal.
 	NeedsManager string `json:"needs_manager,omitempty"`
 }
 
