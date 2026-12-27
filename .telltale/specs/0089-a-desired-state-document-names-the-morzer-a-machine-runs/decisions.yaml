@@ -1,0 +1,68 @@
+# telltale: the graded decision rows of spec 0089. Written only by the telltale command
+# (telltale row add|grade|amend|decline, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand. LOCKED: code that contradicts the row halts the builder, who
+# asks the owner. ASSUMED: depart if building proves it wrong, and log it. OPEN: decide, and log it.
+spec: 89
+decisions:
+- id: 1
+  grade: LOCKED
+  text: |-
+    A document names only a version, and the machine installs it as `self-update --to` does: verified with the embedded key and the signature required (0046 decision 6), never an older target. It never names a URL, a source or a digest, so a compromised authority key can only choose among newer published morzer releases.
+- id: 2
+  grade: LOCKED
+  text: |-
+    `sync.allow_manager` is `off` or `on`, `off` by default, a machine setting no document can change. Every installation on the machine must have it on, one that does not sync included, and a directory that cannot be read counts as `off`: one binary serves them all.
+- id: 3
+  grade: ASSUMED
+  text: |-
+    The section is `manager`, with the one key `min_version`, a release version. A prerelease, another key or an empty section makes the document invalid. It is needed beside `release` too: the authority chooses the version, and can update morzer without a release.
+- id: 4
+  grade: ASSUMED
+  text: |-
+    `manager` is read before the rest of the document and leniently, as `checkManagerVersion` reads a manifest, so a morzer that cannot parse a newer section still learns that it must be updated first.
+- id: 5
+  grade: ASSUMED
+  text: |-
+    The update installs exactly `min_version`, never the newest release published. A machine on that version or a newer one has nothing to do, and a lower `min_version` changes nothing.
+- id: 6
+  grade: ASSUMED
+  text: |-
+    morzer is updated before anything else of the document is applied. The cycle that swaps the binary ends there, applies nothing and does not record the serial, and the next sync, on the new morzer, applies the whole document.
+- id: 7
+  grade: ASSUMED
+  text: |-
+    Before the swap the old binary runs the new one as `morzer manager-proof --json`, which changes nothing and takes no lock. For each installation it loads the state migrated in memory, loads the installed release, and for one that syncs fetches, verifies, decrypts and parses the newest document, applied or not. One `failed` refuses the update as `proof`, one `unreachable` leaves it pending, and past 5 minutes it failed.
+- id: 8
+  grade: ASSUMED
+  text: |-
+    A refused `manager` refuses that section alone: the rest of the document applies on the running morzer, and one it cannot parse is refused whole, as today.
+- id: 9
+  grade: OPEN
+  text: |-
+    What a pending `manager` (a held lock, an unreachable download) does to the rest of the document.
+  options:
+  - |-
+    The document waits, at most until it expires: nothing is applied in the wrong order, and a machine that cannot reach GitHub gets no configuration from a document with `manager`
+  - |-
+    The rest applies at once when the running morzer can read it: configuration never waits, but the serial is then applied, so `manager` needs its own retry and the proof a document it would otherwise not fetch
+  lean: The document waits, at most until it expires
+- id: 10
+  grade: ASSUMED
+  text: |-
+    A pending update is tried at every sync tick while its document has not expired. A refused one is not tried again under its serial; a newer document is a new decision.
+- id: 11
+  grade: ASSUMED
+  text: |-
+    The outcome is `sync.manager` in installation state and in the fleet row, with `version`, `serial`, `state` (`installed`, `updated`, `pending`, `refused`), `cause` (`locked`, `unreachable`), `class` (`not-allowed`, `dev-build`, `not-writable`, `not-published`, `bad-signature`, `proof`, `failed`) and `at`. The message stays local. It takes the next installation schema and the next fleet row schema.
+- id: 12
+  grade: ASSUMED
+  text: |-
+    A stopped installation does not hold the update back, as it does not hold back an operator's `self-update`. With several authorities on one machine each acts when its own document is read, so the highest `min_version` wins.
+- id: 13
+  grade: ASSUMED
+  text: |-
+    It never escalates: a sync that runs as a user who cannot replace the binary, as a rootless installation's does where root owns it, reports `refused`, `not-writable`.
+- id: 14
+  grade: ASSUMED
+  text: |-
+    Amends 0046 decision 10: a scheduled sync may run `self-update`, only for a document's `manager` on a machine with `sync.allow_manager` on. No timer updates morzer on its own.
