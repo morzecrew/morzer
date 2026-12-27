@@ -201,3 +201,7 @@ entries:
   at: "2026-12-27T17:20:28Z"
   note: |-
     Settled while building, none against a row: a cycle that ends at manager also skips the retry of the older document's pending release; sync status says a pending update whose document expired is no longer tried; not-allowed and dev-build are judged afresh if the document is read again under its serial; the old binary waits 30 s past the proof's own 5 minutes; an installation the proof leaves out, or a result word it does not know, counts as failed; min_version takes a leading v and refuses build metadata. 0046's prose keeps its non-goal, as prose is not amended; its row 10 says what changed.
+- n: 14
+  at: "2026-12-27T17:23:17Z"
+  review: |-
+    25 findings: 9 fixed (own lock held, a refusal lost to a lock now costs one more try at most, own failures, self-update docs, five missing tests, expired status), 9 logged (p2#10-13), 7 already logged
