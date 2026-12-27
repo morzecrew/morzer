@@ -148,7 +148,8 @@ with the embedded key (0046 decision 6), whatever the installation's policy.
 2. Read `manager` (§5.1). Absent, or satisfied by the running morzer: go on, as
    today, with the outcome `installed` recorded when the section is present.
 3. Otherwise judge it, in this order: `not-allowed`; `dev-build`, for a morzer
-   with no release version; `failed`, when this serial's attempt already
+   with no release version or built between two tags, whose version reads as
+   older than the release it came after (`isUntaggedBuild`); `failed`, when this serial's attempt already
    failed.
 4. Accepted: run the self-update with the target `min_version`, the proof of
    §5.4 between its `run` and `lock` steps.
@@ -168,7 +169,8 @@ The old binary runs the new one, staged beside it and not yet swapped, as
 takes no lock. For each installation on the machine it:
 
 - loads the state, migrated in memory;
-- loads the installed release's bundle and checks it as an operation does;
+- loads the installed release's bundle and checks it as an operation does, where
+  one is installed: an installation with none yet has nothing to load;
 - for one that syncs, reaches its target, and fetches, verifies, decrypts and
   parses the newest document, whether or not it was applied already.
 
@@ -193,14 +195,19 @@ message:
 | `pending` | `locked` | an operation held an installation's lock |
 | `pending` | `unreachable` | the release, or a target the proof needs, could not be reached |
 | `refused` | `not-allowed` | an installation on the machine has `sync.allow_manager` off |
-| `refused` | `dev-build` | the running morzer has no release version to compare |
+| `refused` | `dev-build` | the running morzer is not a release, so its version cannot be compared |
 | `refused` | `not-writable` | the user the sync runs as cannot replace the binary |
 | `refused` | `not-published` | that version has no archive for this platform |
 | `refused` | `bad-signature` | the download did not verify |
 | `refused` | `proof` | the new binary did not run, or could not carry on from this machine's state |
 | `refused` | `failed` | the swap failed |
 
-A pending update is tried at every tick while its document has not expired. A
+A pending update is tried at every tick while its document has not expired, and
+an `updated` one has its document read at the next. Both on a tick that would
+otherwise skip the target: `syncCycle` skips the listing while the hint is
+unchanged, and `gitCycle` the read while the ref is, so each reads on while
+`sync.manager` is `pending` or `updated`, as `mustReadAgain` does for a pending
+release. A
 refused one is not tried again under its serial; a newer document is a new
 decision, as for a release (0068 decision 9).
 
@@ -228,6 +235,10 @@ decision, as for a release (0068 decision 9).
 - The proof: a binary that cannot read the state, one that hangs, one that
   answers with fields the old one does not know, and one that writes nothing
   under the root.
+- With an unchanged hint, and with an unchanged git ref: a pending update is
+  tried again, and the document is applied after the swap.
+- An installation with no release yet passes the proof, and a build between two
+  tags is refused as `dev-build`.
 - Two installations, one without the switch, one with another authority.
 - On each system, a scheduled sync that replaces the binary it runs from.
 

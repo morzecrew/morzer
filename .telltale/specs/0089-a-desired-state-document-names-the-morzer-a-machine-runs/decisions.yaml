@@ -31,7 +31,13 @@ decisions:
 - id: 7
   grade: ASSUMED
   text: |-
-    Before the swap the old binary runs the new one as `morzer manager-proof --json`, which changes nothing and takes no lock. For each installation it loads the state migrated in memory, loads the installed release, and for one that syncs fetches, verifies, decrypts and parses the newest document, applied or not. One `failed` refuses the update as `proof`, one `unreachable` leaves it pending, and past 5 minutes it failed.
+    Before the swap the old binary runs the new one as `morzer manager-proof --json`, which changes nothing and takes no lock. For each installation it loads the state migrated in memory, loads the installed release where there is one, and for one that syncs fetches, verifies, decrypts and parses the newest document, applied or not. One `failed` refuses the update as `proof`, one `unreachable` leaves it pending, and past 5 minutes it failed.
+  history:
+  - at: "2026-12-27T06:29:25Z"
+    field: text
+    was: |-
+      Before the swap the old binary runs the new one as `morzer manager-proof --json`, which changes nothing and takes no lock. For each installation it loads the state migrated in memory, loads the installed release, and for one that syncs fetches, verifies, decrypts and parses the newest document, applied or not. One `failed` refuses the update as `proof`, one `unreachable` leaves it pending, and past 5 minutes it failed.
+    why: "review of #932: an installation with no release yet has none to load"
 - id: 8
   grade: ASSUMED
   text: |-
@@ -49,7 +55,14 @@ decisions:
 - id: 10
   grade: ASSUMED
   text: |-
-    A pending update is tried at every sync tick while its document has not expired. A refused one is not tried again under its serial; a newer document is a new decision.
+    A pending update is tried at every sync tick while its document has not expired, and after a swap the next tick reads the document, in both cases though the hint or the git ref is unchanged. A refused one is not tried again under its serial; a newer document is a new decision.
+  history:
+  - at: "2026-12-27T06:29:25Z"
+    field: text
+    was: |-
+      A pending update is tried at every sync tick while its document has not expired. A refused one is not tried again under its serial; a newer document is a new decision.
+    why: |-
+      review of #932: a tick that finds the hint or the ref unchanged reads nothing, so neither would have happened
 - id: 11
   grade: ASSUMED
   text: |-
@@ -66,3 +79,7 @@ decisions:
   grade: ASSUMED
   text: |-
     Amends 0046 decision 10: a scheduled sync may run `self-update`, only for a document's `manager` on a machine with `sync.allow_manager` on. No timer updates morzer on its own.
+- id: 15
+  grade: ASSUMED
+  text: |-
+    A morzer that is not a release, `0.0.0` or a build between two tags such as `0.32.0-5-gabc1234`, is never updated by a document and reports `refused`, `dev-build`: its version reads as older than the release it came after.
