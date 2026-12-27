@@ -830,6 +830,13 @@ func TestAnUpdateOfMorzerThatWaitsForATargetIsDownloadedOncePerInterval(t *testi
 	r.syncOK(t)
 	assert.Equal(t, 3, r.feed.downloads, "an operator's sync did not try at once")
 
+	// Without a hint the timer ticks at the interval itself, and one that
+	// fires a little early does not wait for the next.
+	r.change(t, func(i *domain.Installation) { i.Sync.Hint = "" })
+	at(31*time.Minute - time.Second)
+	assert.Equal(t, 4, r.feed.downloads)
+	r.change(t, func(i *domain.Installation) { i.Sync.Hint = hintName })
+
 	// A newer document is a new decision.
 	r.release(t, proofOf("demo ok"))
 	r.publish(t, 11, named32)
