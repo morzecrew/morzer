@@ -60,3 +60,89 @@ entries:
     Only the timer's: `sync now` names the command to run, and applies nothing until the timer runs
   - "Any cycle: one path for both, as a named release has"
   lean: "Any cycle; the owner chose it on 2026-12-27"
+- n: 4
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T17:12:03Z"
+  attempt: 1
+  claim: |-
+    Row 9 ends a cycle whose morzer was updated or waits, and does not say what last_fetch then holds; a new result word there would reach older readers of the fleet row
+  evidence: internal/domain/sync.go:747-752
+  action: departed
+  proposal: |-
+    ASSUMED: A cycle that ends at `manager` leaves `last_fetch` as it was and records `last_reached`. Its own report, `sync now --json`, has the result `manager`, which is never persisted.
+  options:
+  - |-
+    Record it as last_fetch: a word older managers do not know, in a row they read
+  - Leave last_fetch alone
+  lean: Leave last_fetch alone
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-27T17:12:03Z"
+  attempt: 1
+  claim: |-
+    A manager before 0.31.0 refuses a document carrying `manager` whole, and `state publish` would write one for it
+  evidence: internal/lifecycle/ops/state.go
+  action: decided
+  proposal: |-
+    ASSUMED: `state publish` refuses a document carrying `manager` for a machine whose fleet row shows a morzer older than 0.31.0, a build after 0.30.0 included, as it refuses one that machine cannot read for other sections.
+  options:
+  - "Publish it: the machine refuses the whole document"
+  - Refuse at publish
+  lean: Refuse at publish
+- n: 6
+  decision: 23
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-27T17:12:04Z"
+  attempt: 1
+  claim: |-
+    Row 23 compares each installation's state under the locks, but another installation's sync writes last_fetch, last_reached, the hint, the ref and its manager outcome at every tick, as often as every 10 s, so a proof that takes longer would never find it unchanged
+  evidence: internal/lifecycle/ops/sync_manager.go
+  action: departed
+  proposal: |-
+    ASSUMED: The second look under the locks compares each installation whole and its current release, but for `sync.last_fetch`, `last_reached`, `hint_seen`, `ref_seen` and `manager`, which a tick that applies nothing writes.
+  options:
+  - |-
+    Compare everything: a machine with two syncing installations may never update
+  - Leave out what a tick writes
+  lean: Leave out what a tick writes
+- n: 7
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T17:12:04Z"
+  attempt: 1
+  claim: |-
+    Row 10 has a pending document wait at most until it expires, and nothing in state says when that is while the document is not applied
+  evidence: internal/domain/sync.go:131-137
+  action: departed
+  proposal: |-
+    ASSUMED: State's `sync.manager` also holds the document's `expires_at` and `authority_key_id`, never sent to the fleet row. Past the expiry, or under another authority, nothing waits.
+  options:
+  - "Wait until a newer document: the hint would be ignored for ever"
+  - Record the expiry
+  lean: Record the expiry
+- n: 8
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T17:12:04Z"
+  attempt: 1
+  claim: |-
+    Rows 8 and 9 class every failure as the release's or the document's; a full temporary disk or an unreadable machine is neither
+  evidence: internal/lifecycle/ops/sync_manager.go
+  action: departed
+  proposal: |-
+    ASSUMED: A failure of the machine's own, such as a directory it cannot download or unpack into, records nothing: the cycle fails, and the next tick tries again. A newer morzer that another update put in place meanwhile is `pending` (`locked`).
+  options:
+  - "Refuse it as failed: a full disk would refuse the update for good"
+  - Record nothing and try again
+  lean: Record nothing and try again
+- n: 9
+  at: "2026-12-27T17:12:04Z"
+  note: |-
+    No doctor check for a pending or refused morzer: the plan named doctor.go, and sync status, the console's sync panel and the cycle's own line show it. Row 10 needs no condition on the git ref: a cycle that ends at manager never records the ref as seen.

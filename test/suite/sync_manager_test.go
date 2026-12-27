@@ -205,6 +205,17 @@ func TestEachRefusalOfAMorzerLeavesItAndAppliesTheRest(t *testing.T) {
 			},
 			class: domain.ManagerNotAllowed, says: "other, which cannot be read",
 		},
+		"another installation this user cannot look for": {
+			given: func(t *testing.T, r *managerRig) {
+				if os.Geteuid() == 0 {
+					t.Skip("root reads anything")
+				}
+				dir := r.addOther(t, domain.AllowManagerOn).EtcDir
+				require.NoError(t, os.Chmod(dir, 0))
+				t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+			},
+			class: domain.ManagerNotAllowed, says: "other, which cannot be read",
+		},
 		"a dev build": {
 			given: func(_ *testing.T, r *managerRig) { r.h.Deps.ManagerVersion = domain.MustParseVersion("0.0.0") },
 			class: domain.ManagerDevBuild,
@@ -471,13 +482,13 @@ func TestAFailedUpdateOfMorzerIsTriedOncePerSerial(t *testing.T) {
 // A dry run downloads nothing and says morzer would be updated first.
 func TestADryRunOfANamedMorzerUpdatesNothing(t *testing.T) {
 	r := newManagerRig(t)
-	r.feed.err = errors.New("a dry run downloaded")
 	r.publish(t, 10, named32)
 	before := fakes.Tree(t, r.h.Paths.Root())
 	report, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Options: ops.Options{DryRun: true}})
 	require.NoError(t, err)
 	assert.Equal(t, "would update morzer to 0.32.0 first; the sync after it applies desired-state document 10", report.Summary())
 	assert.Equal(t, before, fakes.Tree(t, r.h.Paths.Root()))
+	assert.Zero(t, r.feed.downloads, "a dry run downloaded")
 }
 
 // An unchanged hint does not skip a document that waits for morzer, before
@@ -497,6 +508,9 @@ func TestAnUnchangedHintDoesNotSkipADocumentThatWaitsForMorzer(t *testing.T) {
 	r.feed.err = errors.New("no route")
 	require.Equal(t, domain.ManagerPending, r.tick(t).Manager.State)
 	assert.Equal(t, domain.SyncManagerFirst, r.tick(t).Result, "the hint skipped a pending update")
+	r.h.Deps.Hints = fakes.NewHints()
+	assert.Equal(t, domain.SyncManagerFirst, r.tick(t).Result, "a hint nobody could read skipped a pending update")
+	r.h.Deps.Hints = hints
 	r.feed.err = nil
 	require.Equal(t, domain.ManagerUpdated, r.tick(t).Manager.State)
 	r.restarted(t)

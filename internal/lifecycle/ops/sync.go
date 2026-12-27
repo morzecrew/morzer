@@ -283,13 +283,14 @@ func (r SyncReport) concluded() bool {
 // mustReadAgain says an unchanged ref is read anyway (§5.4, decision 6):
 // the last read did not conclude, as an outage leaves it; the document in
 // force left a named release pending, which RFC 0068 retries at every tick;
-// a document waits for morzer (spec 0089 row 10); or the applied document has
-// expired and no cycle has said so yet.
+// or the applied document has expired and no cycle has said so yet. One that
+// waits for morzer needs no word here: its cycle did not conclude, so the ref
+// it read was never recorded as seen (spec 0089 row 10).
 func mustReadAgain(cfg domain.SyncConfig, now domain.Time) bool {
 	if last := cfg.LastFetch; last == nil || last.Result == domain.SyncUnreachable || last.Result == domain.SyncFailed {
 		return true
 	}
-	if cfg.ManagerWaits(now.Time) || cfg.Release != nil && cfg.Release.State == domain.ReleasePending && cfg.ReleaseInForce(now.Time) {
+	if cfg.Release != nil && cfg.Release.State == domain.ReleasePending && cfg.ReleaseInForce(now.Time) {
 		return true
 	}
 	// One cycle after the expiry is enough, whatever it found: a newer
