@@ -43,15 +43,31 @@ decisions:
   text: |-
     A refused `manager` refuses that section alone: the rest of the document applies on the running morzer, and one it cannot parse is refused whole, as today.
 - id: 9
-  grade: OPEN
+  grade: ASSUMED
   text: |-
-    What a pending `manager` (a held lock, an unreachable download) does to the rest of the document.
-  options:
-  - |-
-    The document waits, at most until it expires: nothing is applied in the wrong order, and a machine that cannot reach GitHub gets no configuration from a document with `manager`
-  - |-
-    The rest applies at once when the running morzer can read it: configuration never waits, but the serial is then applied, so `manager` needs its own retry and the proof a document it would otherwise not fetch
-  lean: The document waits, at most until it expires
+    While `manager` is pending (a held lock, an unreachable download or sync target), nothing else of the document is applied and its serial is not recorded, at most until the document expires. An authority that cannot wait publishes a document without `manager`.
+  history:
+  - at: "2026-12-27T06:31:21Z"
+    field: grade
+    was: OPEN
+    why: "the owner, 2026-12-27: the document waits, at most until it expires"
+  - at: "2026-12-27T06:31:21Z"
+    field: options
+    was:
+    - |-
+      The document waits, at most until it expires: nothing is applied in the wrong order, and a machine that cannot reach GitHub gets no configuration from a document with `manager`
+    - |-
+      The rest applies at once when the running morzer can read it: configuration never waits, but the serial is then applied, so `manager` needs its own retry and the proof a document it would otherwise not fetch
+    why: "the owner, 2026-12-27: the document waits, at most until it expires"
+  - at: "2026-12-27T06:31:21Z"
+    field: lean
+    was: The document waits, at most until it expires
+    why: "the owner, 2026-12-27: the document waits, at most until it expires"
+  - at: "2026-12-27T06:31:21Z"
+    field: text
+    was: |-
+      What a pending `manager` (a held lock, an unreachable download) does to the rest of the document.
+    why: "the owner, 2026-12-27: the document waits, at most until it expires"
 - id: 10
   grade: ASSUMED
   text: |-

@@ -1,6 +1,7 @@
 # Spec 0089 — A desired-state document names the morzer a machine runs
 
-- **Status:** 📝 Draft — proposed 2026-12-27 from #930; nothing is ruled.
+- **Status:** 📝 Draft — proposed 2026-12-27 from #930. Row 9 is ruled by the
+  author, the same day; the rest are proposals.
 - **Scope:** Lets an authority's desired-state document carry a `manager`
   section naming the least morzer its machine runs. A machine on an older one,
   whose operator allowed it, updates itself to exactly that version through
@@ -156,7 +157,10 @@ with the embedded key (0046 decision 6), whatever the installation's policy.
 5. Swapped: record `updated`, publish the row and end the cycle. The document
    is not applied and its serial not recorded, so the next sync, on the new
    morzer, reads it again and applies it whole.
-6. Refused: go on and apply the rest of the document on the running morzer. One
+6. Pending: record why, publish the row and end the cycle. Nothing else of the
+   document is applied, at most until it expires (row 9), so nothing lands in
+   the wrong order.
+7. Refused: go on and apply the rest of the document on the running morzer. One
    it cannot parse is refused whole, as today.
 
 The process that swaps the binary never applies the document. What it would
@@ -230,6 +234,8 @@ decision, as for a release (0068 decision 9).
   the release installed after two cycles, and with nothing applied after one.
 - Each class and cause of §5.5, with the binary unchanged for every one but
   `updated`.
+- While the update is pending, no value of the document is applied; once it
+  expires, nothing is.
 - The lenient read: a document with a section this morzer does not know is
   accepted for `manager`, and refused whole once `manager` is refused.
 - The proof: a binary that cannot read the state, one that hangs, one that
