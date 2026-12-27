@@ -136,3 +136,13 @@ decisions:
   text: |-
     The proof also answers `failed` for an installation whose recorded runtime the new binary cannot drive on this host.
   from: p1#7
+- id: 22
+  grade: ASSUMED
+  text: |-
+    In the proof, a newest document older than the serial the installation applied or refused is not read and is `ok`, as one recorded as refused is: no sync would read it.
+  from: p0#1
+- id: 23
+  grade: ASSUMED
+  text: |-
+    Under the locks and before the swap, the old binary reads every installation again: one added or gone, one with `sync.allow_manager` no longer on, or one whose state or current release differs from what it was before the proof leaves the update `pending`, `locked`, and nothing is swapped.
+  from: p0#2
