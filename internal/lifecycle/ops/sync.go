@@ -108,7 +108,7 @@ func (r *syncRefusal) Unwrap() error { return r.err }
 type fetchedDocument struct {
 	serial    int64
 	digest    string
-	expiresAt domain.Time
+	expiresAt time.Time // as written, for the comparison; recorded to the second
 	change    ConfigChange
 	release   *DesiredRelease
 	intervals *DesiredIntervals
@@ -413,7 +413,7 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 				return errSyncStale
 			}
 			after.Sync.Applied = &domain.SyncDocument{
-				Serial: doc.serial, AuthorityKeyID: keyID, At: now, ExpiresAt: doc.expiresAt,
+				Serial: doc.serial, AuthorityKeyID: keyID, At: now, ExpiresAt: domain.NewTime(doc.expiresAt),
 				FleetSchema: doc.fleetSchema,
 			}
 			after.Sync.LastFetch = &domain.SyncFetch{At: now, Result: domain.SyncOK, Proxy: via()}
@@ -536,6 +536,28 @@ func (d *Deps) fetchDesiredState(
 		return doc, domain.SyncReplay, nil
 	}
 
+	doc, outcome, err := d.readDesiredState(ctx, inst, checker, target, serial)
+	if outcome != "" || err != nil {
+		return doc, outcome, err
+	}
+	if !now.Before(doc.expiresAt) {
+		return doc, "", &syncRefusal{
+			result: domain.SyncExpired, step: "check", class: string(domain.SyncExpired),
+			names: documentNames(doc.change),
+			err:   domain.Usage("the document expired at %s", domain.NewTime(doc.expiresAt).Format("2006-01-02T15:04:05Z07:00")),
+		}
+	}
+	return doc, "", nil
+}
+
+// readDesiredState reads the pair at serial: fetched, verified, decrypted,
+// parsed, and its envelope checked against the signature's. Whether it has
+// expired is the caller's to judge.
+func (d *Deps) readDesiredState(
+	ctx context.Context, inst domain.Installation, checker ports.CommentChecker, target ports.TargetRef, serial int64,
+) (fetchedDocument, domain.SyncOutcome, error) {
+	doc := fetchedDocument{serial: serial}
+	cfg := inst.Sync
 	docKey, sigKey := domain.DesiredStateKeys(inst.Product, inst.ID, serial)
 	sig, err := d.Objects.GetObject(ctx, target, sigKey)
 	var body []byte
@@ -598,15 +620,8 @@ func (d *Deps) fetchDesiredState(
 				env.Product, env.Installation, env.Serial),
 		}
 	}
-	doc.change, doc.expiresAt, doc.release = change, domain.NewTime(env.ExpiresAt), env.Release
+	doc.change, doc.expiresAt, doc.release = change, env.ExpiresAt, env.Release
 	doc.intervals, doc.fleetSchema = env.Intervals, env.FleetSchema
-	if !now.Before(env.ExpiresAt) {
-		return doc, "", &syncRefusal{
-			result: domain.SyncExpired, step: "check", class: string(domain.SyncExpired),
-			names: documentNames(change),
-			err:   domain.Usage("the document expired at %s", doc.expiresAt.Format("2006-01-02T15:04:05Z07:00")),
-		}
-	}
 	return doc, "", nil
 }
 

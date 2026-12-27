@@ -106,3 +106,43 @@ decisions:
       A morzer that is not a release, `0.0.0` or a build between two tags such as `0.32.0-5-gabc1234`, is never updated by a document and reports `refused`, `dev-build`: its version reads as older than the release it came after.
     why: |-
       review of #932: the cycle finds a satisfied min_version before it looks at the build, so 0.32.0-5-gabc1234 meets 0.31.0
+- id: 16
+  grade: ASSUMED
+  text: |-
+    In the proof, a newest document that is expired but reads is `ok`, an installation whose authority has published none is `ok`, and one whose serial the installation has recorded as refused is not read and is `ok`. Any other that does not verify, decrypt or parse is `failed`.
+  from: p1#2
+- id: 17
+  grade: ASSUMED
+  text: |-
+    `manager-proof --json` answers in the envelope's `data` as `{"installations": [{"product", "result", "message"}]}`, `result` one of `ok`, `unreachable` and `failed`, `message` left out for `ok`. It exits 0 whenever it could answer, whatever the results; any other exit means the binary could not run its proof. Without `--json` it is refused as a usage error.
+  from: p1#3
+- id: 18
+  grade: ASSUMED
+  text: |-
+    In the proof, a sync target that cannot be resolved on the machine, such as one whose credential is missing or whose secret store does not decrypt, is `failed`; only a target that was asked and did not answer is `unreachable`.
+  from: p1#4
+- id: 19
+  grade: ASSUMED
+  text: |-
+    The proof leaves out a directory discovery cannot read; row 2 refuses the update for one before the proof runs.
+  from: p1#5
+- id: 20
+  grade: ASSUMED
+  text: |-
+    In the proof, any error from listing or fetching at a resolved sync target is `unreachable`, whatever its cause, as a cycle records it, so a rejected credential leaves the update pending until the document expires.
+  from: p1#6
+- id: 21
+  grade: ASSUMED
+  text: |-
+    The proof also answers `failed` for an installation whose recorded runtime the new binary cannot drive on this host.
+  from: p1#7
+- id: 22
+  grade: ASSUMED
+  text: |-
+    In the proof, a newest document older than the serial the installation applied or refused is not read and is `ok`, as one recorded as refused is: no sync would read it.
+  from: p0#1
+- id: 23
+  grade: ASSUMED
+  text: |-
+    Under the locks and before the swap, the old binary reads every installation again: one added or gone, one with `sync.allow_manager` no longer on, or one whose state or current release differs from what it was before the proof leaves the update `pending`, `locked`, and nothing is swapped.
+  from: p0#2

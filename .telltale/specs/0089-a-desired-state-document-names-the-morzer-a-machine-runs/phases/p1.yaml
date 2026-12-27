@@ -1,0 +1,139 @@
+# telltale: the log of phase 1 of spec 0089: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 89
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-27T12:45:47Z"
+  plan: |-
+    Files:
+    - internal/lifecycle/ops/manager_proof.go (new): ProveManager, which takes a function giving each discovered installation's own dependencies, and the answer's types.
+    - internal/lifecycle/ops/sync.go: the part of fetchDesiredState that reads one pair (fetch, verify, decrypt, parse, envelope) becomes a function of its own, called by the cycle and the proof; no behaviour changes.
+    - internal/cli/commands.go, root.go: the hidden, machine-scoped command manager-proof, wiring each installation as the console does (wireAt, the command's own Deps put back after).
+    - tools/docscheck: hidden commands are left out of the command index, if they are not already.
+    - test/suite/manager_proof_test.go and test/clitest: the proof tests of section 6 that need no caller.
+
+    Rows: 7 governs what is proved, the 5 minutes and that nothing is written or locked; 2 and 12 mean every discovered installation is asked, stopped ones included; 4, 5, 6, 8 to 11 and 13 to 15 are P2's. No path, key or signature rule changes (row 1).
+
+    How: the installed release through resolveCurrentRelease, which verifies its digest, then canDrive for its runtime. The document through the same reader as a cycle, the newest complete pair whatever the watermark says.
+
+    Not settled by the spec:
+    1. (load-bearing) A document that says nothing about the new binary. Another installation's may be long expired, or one the running morzer has refused already. Lean: expired but readable is ok, no document is ok, and one whose serial is recorded as refused is not held against the binary.
+    2. (load-bearing) The answer. Lean: the --json envelope's data is {"installations":[{"product","result","message"}]}, result one of ok, unreachable, failed; exit 0 whenever it could answer, whatever the results, so a non-zero exit means the binary could not run its proof.
+    3. A sync target that cannot be resolved here, such as a missing credential. Lean: failed, not unreachable, since no network was asked and waiting changes nothing.
+    4. A directory discovery cannot read. Lean: left out of the answer; row 2 already refuses the update for it.
+    5. The 5 minutes. Lean: held inside the command, so an installation not finished answers failed; P2 bounds the process as well.
+- n: 2
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:46:27Z"
+  attempt: 1
+  claim: |-
+    a document can fail to be used for reasons that say nothing about the new binary: it has expired, or the running morzer refused it already; the row lets either refuse the update
+  evidence: internal/lifecycle/ops/sync.go:528-537
+  action: departed
+  proposal: |-
+    ASSUMED: In the proof, a newest document that is expired but reads is `ok`, an installation whose authority has published none is `ok`, and one whose serial the installation has recorded as refused is not read and is `ok`. Any other that does not verify, decrypt or parse is `failed`.
+  options:
+  - |-
+    expired or already refused is ok: one bad document holds back nobody else's update
+  - |-
+    only expired or none is ok: a refused document stops the machine's updates until its authority publishes a good one
+  - |-
+    only the asking installation's document is read: another's may be unreadable to the new binary, unseen
+  lean: expired or already refused is ok, which the owner chose on 2026-12-27
+- n: 3
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:46:27Z"
+  attempt: 1
+  claim: |-
+    the row names the answer's words and not its shape or its exit code, which an older binary reads
+  evidence: internal/ui/jsonout/jsonout.go:30-56
+  action: departed
+  proposal: |-
+    ASSUMED: `manager-proof --json` answers in the envelope's `data` as `{"installations": [{"product", "result", "message"}]}`, `result` one of `ok`, `unreachable` and `failed`, `message` left out for `ok`. It exits 0 whenever it could answer, whatever the results; any other exit means the binary could not run its proof. Without `--json` it is refused as a usage error.
+  options:
+  - |-
+    exit 0 with a list: an installation's failure is told from a binary that does not work
+  - |-
+    exit non-zero when one failed: the caller must read the output to tell the two apart
+  lean: exit 0 with a list, which the owner chose on 2026-12-27
+- n: 4
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:46:27Z"
+  attempt: 1
+  claim: |-
+    a sync target that cannot be resolved on the machine, such as one whose credential is missing, is recorded by a cycle as unreachable; in the proof that would leave the update pending though no network was asked
+  evidence: internal/lifecycle/ops/sync.go:506-512
+  action: departed
+  proposal: |-
+    ASSUMED: In the proof, a sync target that cannot be resolved on the machine, such as one whose credential is missing or whose secret store does not decrypt, is `failed`; only a target that was asked and did not answer is `unreachable`.
+  options:
+  - "failed: refused once, and the rest of the document applies"
+  - |-
+    unreachable, as a cycle records it: tried at every tick until the document expires
+  lean: failed
+- n: 5
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:46:27Z"
+  attempt: 1
+  claim: |-
+    discovery may meet a directory it cannot read, about which the proof can say nothing
+  evidence: internal/lifecycle/ops/list.go:341-358
+  action: departed
+  proposal: |-
+    ASSUMED: The proof leaves out a directory discovery cannot read; row 2 refuses the update for one before the proof runs.
+  options:
+  - "left out: the caller discovers the same directories itself"
+  - |-
+    answered as failed: the host's own unreadable directories in /etc would refuse every update a user's morzer makes
+  lean: left out
+- n: 6
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:54:59Z"
+  attempt: 1
+  claim: |-
+    a listing or a fetch may fail for a reason that is not the network, such as a rejected credential, and nothing below this layer tells them apart
+  evidence: internal/lifecycle/ops/sync.go:516-521
+  action: departed
+  proposal: |-
+    ASSUMED: In the proof, any error from listing or fetching at a resolved sync target is `unreachable`, whatever its cause, as a cycle records it, so a rejected credential leaves the update pending until the document expires.
+  options:
+  - every such error is unreachable, as in a cycle
+  - |-
+    tell a rejection from an outage: every target adapter must classify its errors first
+  lean: every such error is unreachable
+- n: 7
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:54:59Z"
+  attempt: 1
+  claim: |-
+    a state can load and its release verify in a binary that has no adapter for the installation's runtime on this host, and then no operation runs
+  evidence: internal/lifecycle/ops/ops.go:1563-1573
+  action: departed
+  proposal: |-
+    ASSUMED: The proof also answers `failed` for an installation whose recorded runtime the new binary cannot drive on this host.
+  options:
+  - "check the runtime: one comparison, nothing run"
+  - "leave it to the next operation: the swap is done by then"
+  lean: check the runtime
+- n: 8
+  at: "2026-12-27T12:54:59Z"
+  note: |-
+    The 5 minutes are one budget for the whole proof, spent in name order, so a slow installation fails those after it as well; one failed refuses the update either way. A document removed between the listing and the fetch is ok, as none published is. Deliberately not applied: the runtime-option check apply makes, which compares two releases, and here there is one.
+- n: 9
+  at: "2026-12-27T12:58:27Z"
+  review: |-
+    16 findings: 5 fixed (a late end, a release only the link names, tests for an older schema, an unreadable directory and the real command with sync), 3 logged (p1#6, p1#7, p1#8), 7 already logged or in the plan, 1 not part of the change (uncommitted local files)

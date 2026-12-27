@@ -791,6 +791,7 @@ func newRootCommand(app *App) *cobra.Command {
 		grouped(groupMachine, machineScope(newStateCommand(app))),
 		grouped(groupMachine, machineScope(newVersionCommand(app))),
 		grouped(groupMachine, machineScope(newSelfUpdateCommand(app))),
+		machineScope(newManagerProofCommand(app)),
 	)
 
 	// `completion install` hangs off the command cobra generates, which

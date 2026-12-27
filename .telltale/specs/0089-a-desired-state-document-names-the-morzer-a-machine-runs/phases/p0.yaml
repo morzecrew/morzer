@@ -1,0 +1,43 @@
+# telltale: the log of spec 0089 outside any phase: rows the code contradicted when audited
+# (telltale audit), and what a fix made straight from an issue departed from. Written only by the telltale
+# command (telltale log add|note, telltale audit, from the Claude Code plugin github.com/morzecrew/telltale);
+# never edit this file by hand.
+spec: 89
+phase: 0
+entries:
+- n: 1
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T13:27:46Z"
+  attempt: 1
+  claim: |-
+    a target may list only a document older than what the installation applied or refused; a sync calls it a replay and never reads it, so its failing says nothing about the new binary either
+  evidence: internal/lifecycle/ops/sync.go:531-537
+  action: departed
+  proposal: |-
+    ASSUMED: In the proof, a newest document older than the serial the installation applied or refused is not read and is `ok`, as one recorded as refused is: no sync would read it.
+  options:
+  - "not read, ok: only what a sync would read counts"
+  - |-
+    read all the same: a target restored from an old copy refuses the whole machine's update
+  lean: not read, ok
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-27T13:27:46Z"
+  attempt: 1
+  claim: |-
+    the proof runs before the locks are taken, so an operation that ends in between changes what was proved, or turns sync.allow_manager off, and the swap still happens
+  evidence: internal/lifecycle/ops/self_update.go:297-345
+  action: decided
+  proposal: |-
+    ASSUMED: Under the locks and before the swap, the old binary reads every installation again: one added or gone, one with `sync.allow_manager` no longer on, or one whose state or current release differs from what it was before the proof leaves the update `pending`, `locked`, and nothing is swapped.
+  options:
+  - |-
+    read them again under the locks: a few file reads, and the next tick tries again
+  - |-
+    run the proof under the locks: every operation waits up to 5 minutes for it
+  - "accept the gap: a later sync finds out, once the binary is replaced"
+  lean: read them again under the locks
