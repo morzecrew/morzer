@@ -97,7 +97,9 @@ downloaded. An unchanged channel therefore costs a few kilobytes at most,
 whatever the size of the release.
 
 A bundle the poll refuses, because its signature, digest or version does not
-pass, is remembered, and not downloaded again until the tag moves. A poll that
+pass, is remembered, and not downloaded again until the tag moves or morzer itself is
+updated: a release that needs a newer morzer is staged at the first poll after
+[`self-update`](upgrading-the-manager.md). A poll that
 fails for a reason the next need not repeat is not: a registry that does not
 answer or answers with a server error, a download cancelled, or a full,
 read-only or failing disk. The next poll fetches the bundle again.

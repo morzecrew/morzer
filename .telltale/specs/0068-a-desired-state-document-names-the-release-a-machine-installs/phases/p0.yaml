@@ -7,3 +7,19 @@ entries:
 - n: 1
   at: "2026-12-13T00:54:45Z"
   audit: "2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 2
+  decision: 30
+  grade: ASSUMED
+  class: drift
+  at: "2026-12-27T06:18:12Z"
+  attempt: 1
+  claim: |-
+    a named release whose min_manager_version is above the running manager was reported not-offered, since its staging is refused before the upgrade-from check; the suite did not see it because no test set the manager version the manifest reader compares
+  evidence: internal/lifecycle/ops/sync_release.go:105-125
+  action: departed
+  proposal: |-
+    ASSUMED: a named release refused at staging for its own min_manager_version reports upgrade-from, before not-offered; a refusal of another version than the one named stays not-offered
+  options:
+  - |-
+    keep not-offered and correct the reference: an authority cannot tell a machine that needs a newer manager from one whose channel lacks the release
+  lean: report upgrade-from

@@ -297,6 +297,10 @@ func (d *Deps) stageUnderLock(
 		// its successes would re-download this bundle every tick forever
 		// to reach the same refusal.
 		candidate.Refused = domain.AsError(stageErr).Message
+		candidate.RefusedBy = d.ManagerVersion.String()
+		if needs, ok := errors.AsType[*release.NeedsManagerError](stageErr); ok {
+			candidate.NeedsManager = needs.Version
+		}
 		if errors.Is(stageErr, errIndexDisagrees) {
 			// Looked at again once another index is accepted, as a
 			// vendor who moved the tag before re-signing will do

@@ -22,3 +22,20 @@ entries:
   - |-
     keep the refusal and leave it out of status: update --stage and the first scheduled poll still fail
   lean: refuse nothing
+- n: 2
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-27T06:18:25Z"
+  attempt: 1
+  claim: |-
+    a refusal recorded on the update candidate outlives the manager that made it: a release refused for min_manager_version stayed refused after self-update until the channel moved
+  evidence: internal/lifecycle/ops/channel_marks.go:145-170
+  action: decided
+  proposal: |-
+    ASSUMED: a refusal recorded on the update candidate names the version of the manager that made it, and a poll by another version, or one that finds no version named, looks at the channel again once
+  options:
+  - |-
+    look again only when the running manager satisfies the recorded min_manager_version: fewer fetches, and a refusal by 0.30.0 or older stays
+  - "look again whenever the version differs: one fetch per manager update"
+  lean: look again whenever the version differs

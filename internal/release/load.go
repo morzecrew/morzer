@@ -454,7 +454,10 @@ func DeclaredBundleSize(manifest []byte) (int64, error) {
 // UnmarshalYAML the current build happens to have. Parsing is done afterwards,
 // by hand, on values this build understands.
 type manifestPreamble struct {
-	APIVersion    string `yaml:"api_version"`
+	APIVersion string `yaml:"api_version"`
+	Metadata   struct {
+		Version string `yaml:"version"`
+	} `yaml:"metadata"`
 	Compatibility struct {
 		MinManagerVersion string `yaml:"min_manager_version"`
 	} `yaml:"compatibility"`
@@ -474,6 +477,14 @@ var untaggedBuild = regexp.MustCompile(`^[0-9]+-g[0-9a-f]{7,}(-dirty)?$`)
 // between tags, and so cannot be honestly compared against anything.
 func isUntaggedBuild(v domain.Version) bool {
 	return untaggedBuild.MatchString(v.Prerelease())
+}
+
+// NeedsManagerError is the cause of a refusal by min_manager_version, and names
+// the release refused by its version, as Version.String writes it.
+type NeedsManagerError struct{ Version string }
+
+func (e *NeedsManagerError) Error() string {
+	return "release " + e.Version + " needs a newer manager"
 }
 
 // checkManagerVersion refuses a manifest that declares it needs a newer
@@ -523,7 +534,12 @@ func checkManagerVersion(data []byte, source string) error {
 		return nil
 	}
 
-	return domain.IncompatibleError(nil,
+	// Written one way, so it compares with the version a document names.
+	version := strings.TrimSpace(p.Metadata.Version)
+	if v, err := domain.ParseVersion(version); err == nil {
+		version = v.String()
+	}
+	return domain.IncompatibleError(&NeedsManagerError{Version: version},
 		"%s requires morzer %s or newer, and this is %s",
 		source, required, managerVersion).
 		WithHint("upgrade the manager, or install a release built for this version. " +
