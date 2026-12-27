@@ -142,6 +142,7 @@ func TestTheManagerProofOfAnInstallation(t *testing.T) {
 		"no release installed yet": {
 			given: func(t *testing.T, r *syncRig) {
 				require.NoError(t, r.h.Deps.State.SetCurrentRelease(context.Background(), domain.ReleaseRecord{}))
+				require.NoError(t, os.Remove(r.h.Paths.CurrentLink()))
 			},
 			result: ops.ProofOK,
 		},
