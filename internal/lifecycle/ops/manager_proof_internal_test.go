@@ -76,11 +76,25 @@ func TestAManagerProofThatEndsLateFails(t *testing.T) {
 
 	d := proofMachine(t, "demo")
 	d.State = lateState{}
+	targets := &closingTargets{}
+	d.Targets = targets
 	proof, err := ProveManager(context.Background(), d, func(context.Context, string) (*Deps, error) { return d, nil })
 	require.NoError(t, err)
 	require.Len(t, proof.Installations, 1)
 	assert.Equal(t, ProofFailed, proof.Installations[0].Result)
 	assert.Contains(t, proof.Installations[0].Message, "did not finish")
+	assert.True(t, targets.closed, "the installation's targets were left open")
+}
+
+// closingTargets is a registry that says whether it was closed.
+type closingTargets struct {
+	ports.BackupTarget
+	closed bool
+}
+
+func (c *closingTargets) Close() error {
+	c.closed = true
+	return nil
 }
 
 // lateState answers only once the proof's time is up, and answers well.

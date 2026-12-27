@@ -1018,3 +1018,15 @@ func TestASyncLeaksNoSecretIntoANotificationOrAStatement(t *testing.T) {
 		}
 	}
 }
+
+// A document is in force to the end of the second it expires in: its expiry
+// is compared as written, though it is recorded to the second.
+func TestADocumentThatExpiresWithinTheSecondStillApplies(t *testing.T) {
+	r := newSyncRig(t)
+	now := r.h.Deps.Now().UTC().Truncate(time.Second)
+	header := strings.Replace(r.envelope(230), "2026-08-10T11:00:00Z", now.Format("2006-01-02T15:04:05")+".900Z", 1)
+	require.Contains(t, header, ".900Z")
+	r.put(t, 230, r.seal(t, header+"parameters:\n  log_level: debug\n", r.recipient), r.authority,
+		domain.DesiredStateComment(r.inst.Product, r.inst.ID, 230))
+	assert.Equal(t, domain.SyncOK, r.syncOK(t).Result)
+}

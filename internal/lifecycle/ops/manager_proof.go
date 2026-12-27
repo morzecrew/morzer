@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"time"
 
@@ -69,6 +70,10 @@ func ProveManager(
 		own, err := scoped(bounded, product)
 		if err == nil {
 			err = own.proveInstallation(bounded)
+			// Its own registry, whose SSH connection nothing else ends.
+			if c, ok := own.Targets.(io.Closer); ok {
+				_ = c.Close()
+			}
 		}
 		if ctx.Err() != nil {
 			return ManagerProof{}, ctx.Err()
@@ -125,7 +130,8 @@ func (d *Deps) proveInstallation(ctx context.Context) error {
 // proveSync reads the newest document, applied or not, so one this manager
 // cannot read is found while the older one is still in place. An expired one
 // was read, which is all it is asked; one the installation has recorded as
-// refused says nothing about this manager, and is not.
+// refused, or one older than what it applied or refused, says nothing about
+// this manager, since no sync would read it, and is not.
 func (d *Deps) proveSync(ctx context.Context, inst domain.Installation) error {
 	checker, ok := d.Checker.(ports.CommentChecker)
 	if !ok || d.Objects == nil {
@@ -143,7 +149,8 @@ func (d *Deps) proveSync(ctx context.Context, inst domain.Installation) error {
 		return unreachableProof("cannot list the sync target: %s", domain.AsError(err).Message)
 	}
 	serial, found := newestCompletePair(prefix, keys)
-	if _, refused := syncSerials(inst.Sync, inst.Sync.Authority.KeyID()); !found || serial == refused {
+	applied, refused := syncSerials(inst.Sync, inst.Sync.Authority.KeyID())
+	if !found || serial < applied || serial <= refused {
 		return nil
 	}
 	_, outcome, err := d.readDesiredState(ctx, inst, checker, target, serial)

@@ -87,6 +87,17 @@ func TestTheManagerProofOfAnInstallation(t *testing.T) {
 			},
 			result: ops.ProofOK,
 		},
+		// The target lost the applied one and kept an older: a cycle calls
+		// it a replay, and never reads it.
+		"a document older than the applied one": {
+			given: func(t *testing.T, r *syncRig) {
+				r.publish(t, 11, good)
+				require.Equal(t, domain.SyncOK, r.syncOK(t).Result)
+				require.NoError(t, os.RemoveAll(r.offsite))
+				r.publish(t, 10, "from_a_newer_morzer: {}\n")
+			},
+			result: ops.ProofOK,
+		},
 		"a document that does not parse": {
 			given:  func(t *testing.T, r *syncRig) { r.publish(t, 10, "from_a_newer_morzer: {}\n") },
 			result: ops.ProofFailed, says: "from_a_newer_morzer",
