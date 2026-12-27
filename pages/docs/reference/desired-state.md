@@ -433,7 +433,7 @@ that one cannot parse it.
 | --- | --- | --- |
 | `installed` | | the machine runs `min_version` or newer |
 | `updated` | | the new binary is in place; the next sync applies the document |
-| `pending` | `locked` | an operation held an installation's lock, or changed one while the new binary was being checked |
+| `pending` | `locked` | an operation held an installation's lock, or changed one while the new binary was being downloaded or checked |
 | `pending` | `unreachable` | the release could not be downloaded, or a sync target did not answer the new binary |
 | `refused` | `not-allowed` | an installation on the machine has `sync.allow_manager` off, or cannot be read |
 | `refused` | `dev-build` | the running morzer is not a release |

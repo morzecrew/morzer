@@ -711,3 +711,32 @@ func TestAnUpdateOfMorzerThatWaitsForATargetIsDownloadedOncePerInterval(t *testi
 	r.publish(t, 11, named32)
 	assert.Equal(t, domain.ManagerUpdated, r.tick(t).Manager.State)
 }
+
+// duringDownload runs change while the release downloads.
+type duringDownload struct {
+	ports.ManagerFeed
+	change func()
+}
+
+func (f duringDownload) Download(ctx context.Context, v domain.Version, dir string) error {
+	f.change()
+	return f.ManagerFeed.Download(ctx, v, dir)
+}
+
+// What the document was read under holds until the swap: an authority replaced,
+// or sync turned off, while the release downloads stops it (row 23).
+func TestAnAuthorityReplacedWhileMorzerDownloadsStopsTheSwap(t *testing.T) {
+	for name, change := range map[string]map[string]string{
+		"another authority": {"sync.authority": authorityKey2},
+		"sync turned off":   {"sync.enabled": "false"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newManagerRig(t)
+			r.publish(t, 10, named32)
+			r.h.Deps.ManagerFeed = duringDownload{r.feed, func() { require.NoError(t, setSettings(t, r.h, change)) }}
+			report, err := r.sync(t)
+			require.NoError(t, err)
+			assert.Equal(t, "0.31.0", r.reports(t), "%s", report.Summary())
+		})
+	}
+}

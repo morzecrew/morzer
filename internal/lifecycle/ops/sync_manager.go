@@ -176,8 +176,10 @@ func managerFingerprint(ctx context.Context, state ports.StateStore, inst domain
 // operator's: the new binary's proof before the locks, a second look under
 // them, and the outcome recorded before they are free.
 type documentUpdate struct {
-	product string
-	record  func(ctx context.Context) error
+	// inst is the installation the document was read for, as it was then:
+	// its authority trusted the document, and its operator had sync on.
+	inst   domain.Installation
+	record func(ctx context.Context) error
 
 	// seen is each installation as it was before the proof.
 	seen map[string]string
@@ -201,11 +203,15 @@ var errManagerMachine = errors.New("this machine could not be read")
 // leaves out, or answers with a word this manager does not know, it did not
 // prove.
 func (u *documentUpdate) prove(ctx context.Context, d *Deps, staged string) error {
-	seen, off, err := d.managerMachine(ctx, u.product)
+	seen, off, err := d.managerMachine(ctx, u.inst.Product)
+	if err != nil {
+		return errors.Join(errManagerMachine, err)
+	}
+	asked, err := managerFingerprint(ctx, d.State, u.inst)
 	switch {
 	case err != nil:
 		return errors.Join(errManagerMachine, err)
-	case len(off) > 0:
+	case len(off) > 0 || seen[u.inst.Product] != asked:
 		return u.moved()
 	}
 	u.seen = seen
@@ -246,7 +252,7 @@ func (u *documentUpdate) prove(ctx context.Context, d *Deps, staged string) erro
 
 // unchanged looks again under the locks, which the proof ran without (row 23).
 func (u *documentUpdate) unchanged(ctx context.Context, d *Deps) error {
-	seen, off, err := d.managerMachine(ctx, u.product)
+	seen, off, err := d.managerMachine(ctx, u.inst.Product)
 	switch {
 	case err != nil:
 		return errors.Join(errManagerMachine, err)
@@ -257,7 +263,7 @@ func (u *documentUpdate) unchanged(ctx context.Context, d *Deps) error {
 }
 
 func (u *documentUpdate) moved() error {
-	return domain.Locked("an installation on this machine changed while the new morzer was being checked")
+	return domain.Locked("an installation on this machine changed while the new morzer was being downloaded and checked")
 }
 
 // updateManager runs the update, and says in out what became of it. recorded
@@ -265,12 +271,12 @@ func (u *documentUpdate) moved() error {
 func (d *Deps) updateManager(
 	ctx context.Context, inst domain.Installation, opts SyncOptions, want domain.Version, out *domain.SyncManager,
 ) (recorded bool, err error) {
-	doc := &documentUpdate{product: inst.Product, stopped: -1}
+	doc := &documentUpdate{inst: inst, stopped: -1}
 	doc.record = func(ctx context.Context) error {
 		done := *out
 		done.State = domain.ManagerUpdated
 		now, err := d.loadInstallation(ctx)
-		if err != nil || !slices.Equal(now.Sync.Authority, inst.Sync.Authority) {
+		if err != nil {
 			return err
 		}
 		now.Sync.Manager = &done
