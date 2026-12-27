@@ -673,3 +673,41 @@ func TestEitherAuthorityNamesTheMorzerBothInstallationsRun(t *testing.T) {
 	assert.Equal(t, domain.SyncOK, r.syncOK(t).Result)
 	assert.Equal(t, domain.ManagerInstalled, r.state(t).Manager.State)
 }
+
+// While a sync target does not answer the proof, the timer downloads the
+// release once per sync.interval, though a hint has it tick more often; an
+// operator's sync tries at once (row 10).
+func TestAnUpdateOfMorzerThatWaitsForATargetIsDownloadedOncePerInterval(t *testing.T) {
+	r := newManagerRig(t)
+	hints := fakes.NewHints()
+	hints.Set(hintName, "serial=1")
+	r.h.Deps.Hints = hints
+	r.change(t, func(i *domain.Installation) { i.Sync.Hint, i.Sync.HintSpread, i.Sync.Interval = hintName, "0s", "15m" })
+	r.release(t, proofOf("demo unreachable no answer"))
+	r.publish(t, 10, named32)
+	start := r.h.Deps.Now()
+	at := func(after time.Duration) {
+		r.h.Deps.Now = func() time.Time { return start.Add(after) }
+		report := r.tick(t)
+		assert.Equal(t, domain.SyncManagerFirst, report.Result)
+		assert.Equal(t, domain.ManagerUnreachable, report.Manager.Cause)
+	}
+
+	at(0)
+	at(time.Minute)
+	at(13 * time.Minute)
+	assert.Equal(t, 1, r.feed.downloads, "a tick within the interval downloaded the release again")
+	at(15*time.Minute - time.Second)
+	assert.Equal(t, 2, r.feed.downloads)
+	at(16 * time.Minute)
+	assert.Equal(t, 2, r.feed.downloads, "the second try did not move the next one")
+	assert.True(t, r.state(t).Manager.At.Equal(start), "a try that found the same moved when it was reached")
+
+	r.syncOK(t)
+	assert.Equal(t, 3, r.feed.downloads, "an operator's sync did not try at once")
+
+	// A newer document is a new decision.
+	r.release(t, proofOf("demo ok"))
+	r.publish(t, 11, named32)
+	assert.Equal(t, domain.ManagerUpdated, r.tick(t).Manager.State)
+}

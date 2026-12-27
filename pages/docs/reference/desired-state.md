@@ -444,7 +444,9 @@ that one cannot parse it.
 | `refused` | `failed` | the new binary could not be put in place |
 
 A pending update is tried at every tick, one the hint or an unmoved git ref
-would skip included. A failed one is not tried again under its serial; a newer
+would skip included, except one whose new binary found a sync target down: each
+try downloads the release, so the timer tries it again only once `sync.interval`
+has passed, and `sync now` at once. A failed one is not tried again under its serial; a newer
 document naming it is tried. `sync status` shows the outcome and its full text,
 and `sync now --json` carries it as `manager`. Morzer never goes back to an
 older version: an older one refuses state a newer one saved.

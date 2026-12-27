@@ -71,7 +71,7 @@ decisions:
 - id: 10
   grade: ASSUMED
   text: |-
-    A pending update is tried at every sync tick while its document has not expired, and after a swap the next tick reads the document, in both cases though the hint or the git ref is unchanged. A refused one is not tried again under its serial; a newer document is a new decision.
+    A pending update is tried at every sync tick while its document has not expired, and after a swap the next tick reads the document, in both cases though the hint or the git ref is unchanged. It asks for every installation's locks before it downloads, and lets them go again, so a held one costs no download; this installation's own lock held is reported as `pending` (`locked`) and not recorded, since state is written under it. One left pending because a sync target did not answer the proof is tried again by the timer only once `sync.interval` has passed, hint or not; an operator's `sync now` tries at once. A refused one is not tried again under its serial; a newer document is a new decision.
   history:
   - at: "2026-12-27T06:29:25Z"
     field: text
@@ -79,6 +79,13 @@ decisions:
       A pending update is tried at every sync tick while its document has not expired. A refused one is not tried again under its serial; a newer document is a new decision.
     why: |-
       review of #932: a tick that finds the hint or the ref unchanged reads nothing, so neither would have happened
+  - at: "2026-12-27T17:25:29Z"
+    field: text
+    was: |-
+      A pending update is tried at every sync tick while its document has not expired, and after a swap the next tick reads the document, in both cases though the hint or the git ref is unchanged. A refused one is not tried again under its serial; a newer document is a new decision.
+    why: |-
+      the owner, 2026-12-27: each try downloads the release, about 12 MB, which with a hint is up to 4 GB an hour while a target is down
+    from: p2#10
 - id: 11
   grade: ASSUMED
   text: |-
@@ -146,3 +153,48 @@ decisions:
   text: |-
     Under the locks and before the swap, the old binary reads every installation again: one added or gone, one with `sync.allow_manager` no longer on, or one whose state or current release differs from what it was before the proof leaves the update `pending`, `locked`, and nothing is swapped.
   from: p0#2
+- id: 24
+  grade: ASSUMED
+  text: |-
+    Fleet row schema 11 adds `sync.manager`, with row 11's fields but the message. The release that ships this phase reads schema 11 and states it in the documents it publishes; machines write it from the release after (0076 decision 2). Until then a row shows `manager_version` alone, and the outcome is in `sync status`.
+  from: p2#2
+- id: 25
+  grade: ASSUMED
+  text: |-
+    Any sync cycle runs the update a document's `manager` asks for, an operator's `sync now` as the timer's. `sync now --dry-run` judges it, downloads nothing and says it would update.
+  from: p2#3
+- id: 26
+  grade: ASSUMED
+  text: |-
+    A cycle that ends at `manager` leaves `last_fetch` as it was and records `last_reached`. Its own report, `sync now --json`, has the result `manager`, which is never persisted.
+  from: p2#4
+- id: 27
+  grade: ASSUMED
+  text: |-
+    `state publish` refuses a document carrying `manager` for a machine whose fleet row shows a morzer older than 0.31.0, a build after 0.30.0 included, as it refuses one that machine cannot read for other sections.
+  from: p2#5
+- id: 28
+  grade: ASSUMED
+  text: |-
+    The second look under the locks compares each installation whole and its current release, but for `sync.last_fetch`, `last_reached`, `hint_seen`, `ref_seen` and `manager`, which a tick that applies nothing writes.
+  from: p2#6
+- id: 29
+  grade: ASSUMED
+  text: |-
+    State's `sync.manager` also holds the document's `expires_at` and `authority_key_id`, never sent to the fleet row. Past the expiry, or under another authority, nothing waits.
+  from: p2#7
+- id: 30
+  grade: ASSUMED
+  text: |-
+    A failure of the machine's own, such as a directory it cannot download or unpack into, records nothing: the cycle fails, and the next tick tries again. A newer morzer that another update put in place meanwhile is `pending` (`locked`).
+  from: p2#8
+- id: 31
+  grade: ASSUMED
+  text: |-
+    The early read of `manager` ignores every other error in the document, another key in `manager` included, since a newer morzer may know it. It needs only a valid `min_version` and `expires_at`, and the product, installation and serial its signature names.
+  from: p2#11
+- id: 32
+  grade: ASSUMED
+  text: |-
+    No test runs a scheduled sync that replaces the real binary: the cycle is tested over a stand-in binary on Linux, and the swap of a running binary by its own tests on Windows. The first release a machine updates to by document is checked by hand on each system.
+  from: p2#12

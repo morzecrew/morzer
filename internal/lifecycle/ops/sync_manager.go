@@ -43,7 +43,11 @@ func (d *Deps) managerCycle(
 	if err := d.judgeManager(ctx, inst, want, &out); err != nil {
 		return nil, false, err
 	}
-	if out.State == domain.ManagerPending && !opts.DryRun {
+	if m := inst.Sync.Manager; m != nil && opts.Tick && out.State == domain.ManagerPending &&
+		m.Serial == out.Serial && m.AuthorityKeyID == out.AuthorityKeyID &&
+		m.State == domain.ManagerPending && now.Before(m.RetryAt.Time) {
+		out = *m
+	} else if out.State == domain.ManagerPending && !opts.DryRun {
 		recorded, err = d.updateManager(ctx, inst, opts, want, &out)
 		if err != nil {
 			return nil, false, err
@@ -53,11 +57,13 @@ func (d *Deps) managerCycle(
 	switch {
 	case opts.DryRun || recorded:
 		return &out, news, nil
-	case !news:
+	case !news && out.RetryAt == inst.Sync.Manager.RetryAt:
 		// As a tick that read nothing does: the target answered, and
 		// doctor hears it.
 		d.recordReached(ctx, inst, opts, now)
 		return &out, false, nil
+	case !news:
+		out.At = inst.Sync.Manager.At
 	}
 	_, err = d.updateSync(ctx, inst.Sync.Authority, opts, func(s *domain.SyncConfig) { s.Manager, s.LastReached = &out, now })
 	if errors.Is(err, domain.ErrLocked) && out.Cause == domain.ManagerLocked {
@@ -290,6 +296,12 @@ func (d *Deps) updateManager(
 		return false, err
 	case domain.ManagerPending:
 		out.Cause = why
+		if errors.Is(err, errManagerUnreachable) {
+			// A tenth short of the interval, so a timer that fires a
+			// little early does not wait for the one after.
+			every := inst.Sync.SyncInterval()
+			out.RetryAt = domain.NewTime(out.At.Add(every - every/10))
+		}
 	default:
 		out.Class = why
 	}

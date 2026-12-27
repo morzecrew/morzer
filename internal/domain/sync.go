@@ -146,6 +146,10 @@ type SyncManager struct {
 	Cause string `yaml:"cause,omitempty" json:"cause,omitempty"`
 	At    Time   `yaml:"at" json:"at"`
 
+	// RetryAt is when the timer may try a pending update again that waits
+	// for a sync target: each try downloads the release (row 10). Local.
+	RetryAt Time `yaml:"retry_at,omitempty" json:"retry_at,omitzero"`
+
 	// Message is the reason's own text, redacted, for `sync status`. Local
 	// only, as SyncRelease's is.
 	Message string `yaml:"message,omitempty" json:"message,omitempty"`
