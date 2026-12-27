@@ -133,3 +133,7 @@ entries:
   at: "2026-12-27T12:54:59Z"
   note: |-
     The 5 minutes are one budget for the whole proof, spent in name order, so a slow installation fails those after it as well; one failed refuses the update either way. A document removed between the listing and the fetch is ok, as none published is. Deliberately not applied: the runtime-option check apply makes, which compares two releases, and here there is one.
+- n: 9
+  at: "2026-12-27T12:58:27Z"
+  review: |-
+    16 findings: 5 fixed (a late end, a release only the link names, tests for an older schema, an unreadable directory and the real command with sync), 3 logged (p1#6, p1#7, p1#8), 7 already logged or in the plan, 1 not part of the change (uncommitted local files)
