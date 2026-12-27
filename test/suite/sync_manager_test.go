@@ -375,7 +375,7 @@ func TestAPendingMorzerHoldsTheDocumentUntilItExpires(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newManagerRig(t)
-			lift := tc.given(t, r)
+			tc.given(t, r)
 			r.publish(t, 10, named32)
 
 			report := r.syncOK(t)
@@ -398,7 +398,7 @@ func TestAPendingMorzerHoldsTheDocumentUntilItExpires(t *testing.T) {
 
 			// Another machine, whose wait ends before the document does.
 			r = newManagerRig(t)
-			lift = tc.given(t, r)
+			lift := tc.given(t, r)
 			r.publish(t, 10, named32)
 			r.syncOK(t)
 			lift()
@@ -519,4 +519,26 @@ func TestAnUnchangedGitRefDoesNotSkipADocumentThatWaitsForMorzer(t *testing.T) {
 	r.restarted(t)
 	assert.Equal(t, domain.SyncOK, r.tick(t).Result)
 	assert.Equal(t, "ref unchanged", r.tick(t).Skipped)
+}
+
+// A document this morzer cannot parse updates it only when it names the
+// installation and serial its signature does.
+func TestAMorzerNamedForAnotherInstallationUpdatesNothing(t *testing.T) {
+	r := newManagerRig(t)
+	body := strings.Replace(r.envelope(10), r.inst.ID, "inst_other", 1) + named32 + "from_a_newer_morzer: {}\n"
+	r.put(t, 10, r.seal(t, body, r.recipient), r.authority, domain.DesiredStateComment(r.inst.Product, r.inst.ID, 10))
+	assert.Equal(t, domain.SyncInvalid, r.syncOK(t).Result)
+	assert.Equal(t, "0.31.0", r.reports(t))
+	assert.Nil(t, r.state(t).Manager)
+}
+
+// Another authority starts without what the last one named.
+func TestAnotherAuthorityDropsTheMorzerTheLastOneNamed(t *testing.T) {
+	r := newManagerRig(t)
+	r.feed.err = errors.New("no route")
+	r.publish(t, 10, named32)
+	r.syncOK(t)
+	require.NotNil(t, r.state(t).Manager)
+	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.authority": authorityKey2}))
+	assert.Nil(t, r.state(t).Manager)
 }

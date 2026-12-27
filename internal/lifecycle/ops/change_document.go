@@ -387,20 +387,27 @@ func managerRelease(text string) (domain.Version, bool) {
 // peekManager reads a document's `manager` and its expiry before anything
 // else of it, and leniently, as a manifest's min_manager_version is read
 // (spec 0089 row 4): a section this morzer does not know must not hide that
-// the document asks for a newer one. Nil when it cannot tell, and
-// ParseDesiredState then reports whatever is really wrong.
-func peekManager(data []byte) (*DesiredManager, time.Time) {
+// the document asks for a newer one. Nil when it cannot tell, or when the
+// document names another installation or serial than its signature does:
+// what is really wrong is reported once the whole of it is parsed.
+func peekManager(data []byte, inst domain.Installation, serial int64) (*DesiredManager, time.Time) {
 	data, err := decompressedDocument(data)
 	if err != nil || len(data) > ChangeDocumentLimit {
 		return nil, time.Time{}
 	}
 	var p struct {
-		ExpiresAt string `yaml:"expires_at"`
-		Manager   struct {
+		Product      string `yaml:"product"`
+		Installation string `yaml:"installation"`
+		Serial       int64  `yaml:"serial"`
+		ExpiresAt    string `yaml:"expires_at"`
+		Manager      struct {
 			MinVersion string `yaml:"min_version"`
 		} `yaml:"manager"`
 	}
 	if err := yaml.Unmarshal(data, &p); err != nil {
+		return nil, time.Time{}
+	}
+	if p.Product != inst.Product || p.Installation != inst.ID || p.Serial != serial {
 		return nil, time.Time{}
 	}
 	v, ok := managerRelease(p.Manager.MinVersion)

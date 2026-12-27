@@ -697,6 +697,7 @@ var settings = map[string]setting{
 		Clear: func(i *domain.Installation) {
 			if len(i.Sync.Authority) > 0 {
 				i.Sync.Applied, i.Sync.Refused, i.Sync.RefSeen, i.Sync.Intervals = nil, nil, nil, nil
+				i.Sync.Manager = nil
 			}
 			i.Sync.Authority = nil
 		},
@@ -936,6 +937,7 @@ func repinAuthority(s *domain.SyncConfig, keys domain.AuthorityKeys) {
 	switch {
 	case keys.KeyID() != s.Authority.KeyID():
 		s.Applied, s.Refused, s.RefSeen, s.Intervals = nil, nil, nil, nil
+		s.Manager = nil
 	case !slices.Equal(keys, s.Authority):
 		s.RefSeen = nil
 	}

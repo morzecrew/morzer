@@ -659,7 +659,7 @@ func (d *Deps) readDesiredState(
 			result: domain.SyncUndecryptable, step: "decrypt", class: string(domain.SyncUndecryptable), err: err,
 		}
 	}
-	doc.manager, doc.expiresAt = peekManager(plain.Bytes())
+	doc.manager, doc.expiresAt = peekManager(plain.Bytes(), inst, serial)
 	env, change, err := ParseDesiredState(plain.Bytes())
 	if err != nil {
 		return doc, "", &syncRefusal{result: domain.SyncInvalid, step: "parse", class: "invalid", err: err}

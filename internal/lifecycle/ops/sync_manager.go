@@ -274,7 +274,7 @@ func (d *Deps) updateManager(
 		// Not a failure when nothing was swapped either: judged older a
 		// moment ago, so only a manager that moved on answers so.
 		out.State = domain.ManagerUpdated
-		return true, nil
+		return res.Updated, nil
 	}
 	if ctx.Err() != nil {
 		return false, err
