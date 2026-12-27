@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A release the update channel offered, refused because it needs a newer morzer, is
+  staged at the first poll after morzer is updated. It stayed refused until the channel
+  moved, so a machine could not follow its vendor past a raised `min_manager_version`
+  without `update --to` and the release's address. A refusal an older morzer recorded is
+  looked at again too.
+- A release an authority's document names, which needs a newer morzer than the machine
+  runs, is reported as `upgrade-from`, as documented, not as `not-offered`.
+
 ## [0.30.0] - 2026-12-25
 
 The console changes an installation's configuration, and takes fewer keys. `Config`

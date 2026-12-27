@@ -143,10 +143,11 @@ func (d *Deps) lowerFollowedMark(inst domain.Installation, v domain.Version) err
 	return d.saveChannelMarks(marks)
 }
 
-// refusalOutdated reports whether a recorded refusal predates its channel's
-// mark, which happens only when the mark was lowered or replaced since. The
-// refusal was then made against a mark that no longer stands, and the poll
-// looks again instead of skipping the unmoved channel. Not before rather than
+// refusalOutdated reports whether a recorded refusal no longer stands, so that
+// the poll looks again instead of skipping the unmoved channel. Either another
+// version of the manager made it, one that may not read what this one does, or
+// it predates its channel's mark, which happens only when the mark was lowered
+// or replaced since. The mark's time is compared as not before rather than
 // after, because times are kept to the second: two polls in one second cost a
 // fetch, where the other way a lowering in the same second as the refusal
 // would be lost.
@@ -156,6 +157,9 @@ func (d *Deps) lowerFollowedMark(inst domain.Installation, v domain.Version) err
 func (d *Deps) refusalOutdated(candidate domain.UpdateCandidate) (bool, error) {
 	if candidate.Refused == "" {
 		return false, nil
+	}
+	if candidate.RefusedBy != d.ManagerVersion.String() {
+		return true, nil
 	}
 	marks, err := d.channelMarks()
 	if err != nil {
