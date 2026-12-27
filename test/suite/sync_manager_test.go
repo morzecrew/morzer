@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -614,6 +616,128 @@ func TestAMachinesOwnFailureRefusesNoMorzer(t *testing.T) {
 	assert.Equal(t, domain.ManagerUpdated, r.syncOK(t).Manager.State)
 }
 
+// What the system answers, a full disk say, is this machine's own too, at
+// whichever step it answers it; what the release holds is not.
+func TestAFullDiskRefusesNoMorzer(t *testing.T) {
+	full := &fs.PathError{Op: "write", Path: "morzer", Err: syscall.ENOSPC}
+	for name, tc := range map[string]struct {
+		unpack, version, prove error
+		class                  string
+	}{
+		"unpacking":                   {unpack: domain.ValidationError(full, "cannot write")},
+		"starting it":                 {version: domain.ValidationError(domain.Internal(nil, "cannot open a pipe"), "does not run")},
+		"proving it":                  {prove: domain.ValidationError(domain.RuntimeError(syscall.EMFILE, "cannot start"), "cannot prove")},
+		"a file the release lacks":    {unpack: domain.ValidationError(fs.ErrNotExist, "no binary"), class: domain.ManagerBadSignature},
+		"one this machine cannot run": {version: domain.ValidationError(syscall.ENOEXEC, "does not run"), class: domain.ManagerProofFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newManagerRig(t)
+			r.publish(t, 10, named32)
+			good := r.h.Deps.ManagerUnpacker
+			r.h.Deps.ManagerUnpacker = failingUnpacker{good, tc.unpack, tc.version, tc.prove}
+			_, err := r.sync(t)
+			if tc.class != "" {
+				require.NoError(t, err)
+				assert.Equal(t, tc.class, r.state(t).Manager.Class)
+				return
+			}
+			require.Error(t, err)
+			assert.Nil(t, r.state(t).Manager)
+			assert.NotEqual(t, "debug", r.logLevel(t))
+			r.h.Deps.ManagerUnpacker = good
+			assert.Equal(t, domain.ManagerUpdated, r.syncOK(t).Manager.State)
+		})
+	}
+}
+
+// failingUnpacker fails the steps given an error.
+type failingUnpacker struct {
+	ports.ManagerUnpacker
+	unpack, version, prove error
+}
+
+func (u failingUnpacker) Unpack(ctx context.Context, dir string, v domain.Version, dst string) error {
+	if u.unpack != nil {
+		return u.unpack
+	}
+	return u.ManagerUnpacker.Unpack(ctx, dir, v, dst)
+}
+
+func (u failingUnpacker) Version(ctx context.Context, path string) (domain.Version, error) {
+	if u.version != nil {
+		return domain.Version{}, u.version
+	}
+	return u.ManagerUnpacker.Version(ctx, path)
+}
+
+func (u failingUnpacker) Prove(ctx context.Context, path, root string) ([]ports.InstallationProof, error) {
+	if u.prove != nil {
+		return nil, u.prove
+	}
+	return u.ManagerUnpacker.Prove(ctx, path, root)
+}
+
+// An installation added after the swap listed what it locks is not proved and
+// then left unlocked.
+func TestAnInstallationTheSwapWouldNotLockStopsIt(t *testing.T) {
+	r := newManagerRig(t)
+	r.release(t, proofOf("demo ok", "other ok"))
+	r.publish(t, 10, named32)
+	added := false
+	r.h.Deps.Supervisor = listingUnits{fakes.NewSupervisor(), func() {
+		if !added {
+			added = true
+			r.addOther(t, domain.AllowManagerOn)
+		}
+	}}
+	report := r.syncOK(t)
+	assert.True(t, added)
+	assert.Equal(t, domain.ManagerPending, report.Manager.State)
+	assert.Equal(t, "0.31.0", r.reports(t))
+	assert.Equal(t, domain.ManagerUpdated, r.syncOK(t).Manager.State)
+}
+
+// listingUnits runs change once the installations to lock are listed.
+type listingUnits struct {
+	ports.Supervisor
+	change func()
+}
+
+func (s listingUnits) UnitsManagerPaths(ctx context.Context, product string) ([]string, error) {
+	s.change()
+	return s.Supervisor.UnitsManagerPaths(ctx, product)
+}
+
+// A document that expires while the release downloads or proves itself no
+// longer updates morzer: nothing would apply it afterwards.
+func TestADocumentThatExpiresDuringTheProofUpdatesNoMorzer(t *testing.T) {
+	r := newManagerRig(t)
+	r.publish(t, 10, named32)
+	before := r.h.Deps.Now
+	r.h.Deps.ManagerUnpacker = duringProof{r.h.Deps.ManagerUnpacker, func() {
+		r.h.Deps.Now = func() time.Time { return before().AddDate(1, 0, 0) }
+	}}
+	report := r.syncOK(t)
+	assert.Equal(t, domain.ManagerPending, report.Manager.State)
+	assert.Contains(t, report.Manager.Message, "the document expired")
+	assert.Equal(t, "0.31.0", r.reports(t))
+	assert.Equal(t, domain.SyncExpired, r.syncOK(t).Result)
+}
+
+// An update a newer document passed over is said to be, not to have expired.
+func TestAPendingMorzerSaysWhatEndedItsWait(t *testing.T) {
+	r := newManagerRig(t)
+	r.feed.err = errors.New("no route")
+	r.publish(t, 10, named32)
+	r.syncOK(t)
+	r.publish(t, 11, "from_a_newer_morzer: {}\n")
+	require.Equal(t, domain.SyncInvalid, r.syncOK(t).Result)
+	status, err := ops.SyncStatus(context.Background(), r.h.Deps)
+	require.NoError(t, err)
+	require.NotNil(t, status.Manager)
+	assert.Contains(t, status.Manager.Message, "a newer document")
+}
+
 // One document names the morzer and the release that needs it, with a value
 // only that release declares: nothing of it applies in the first cycle, and
 // all of it in the second (row 9).
@@ -695,9 +819,9 @@ func TestAnUpdateOfMorzerThatWaitsForATargetIsDownloadedOncePerInterval(t *testi
 
 	at(0)
 	at(time.Minute)
-	at(13 * time.Minute)
-	assert.Equal(t, 1, r.feed.downloads, "a tick within the interval downloaded the release again")
 	at(15*time.Minute - time.Second)
+	assert.Equal(t, 1, r.feed.downloads, "a tick within the interval downloaded the release again")
+	at(15 * time.Minute)
 	assert.Equal(t, 2, r.feed.downloads)
 	at(16 * time.Minute)
 	assert.Equal(t, 2, r.feed.downloads, "the second try did not move the next one")

@@ -96,7 +96,7 @@ func syncStatus(w io.Writer, r ops.SyncStatusReport) {
 		}
 	}
 	if r.AllowManager == domain.AllowManagerOn {
-		line("morzer", "may be updated by the authority")
+		line("morzer", "may be updated by the authority, once every installation here allows it")
 	}
 	if m := r.Manager; m != nil {
 		line("manager", fmt.Sprintf("document %d at %s: %s", m.Serial, at(m.At), m.Describe()))

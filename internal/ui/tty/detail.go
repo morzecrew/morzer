@@ -202,6 +202,9 @@ func (m *consoleModel) syncLines(s ops.SyncStatusReport) []string {
 			lines = append(lines, "", p.Secondary("$ "+clean(m.trustLine(v))))
 		}
 	}
+	// Shown with sync off too: one installation without it holds every
+	// document's update of morzer back.
+	add("Morzer", s.AllowManager)
 	if target || authority {
 		return lines
 	}
@@ -220,7 +223,13 @@ func (m *consoleModel) syncLines(s ops.SyncStatusReport) []string {
 	}
 	add("Releases", s.AllowRelease)
 	add("Intervals", s.AllowIntervals)
-	add("Morzer", s.AllowManager)
+	if u := s.Manager; u != nil {
+		value := u.Describe()
+		if u.Message != "" {
+			value += ": " + u.Message
+		}
+		add("Update", value)
+	}
 	if s.UnitsPending {
 		add("Units", "a change waits to be written to the timers")
 	}

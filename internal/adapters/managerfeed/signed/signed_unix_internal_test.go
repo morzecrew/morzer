@@ -40,8 +40,6 @@ func TestAProofThatHangsIsEnded(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "morzer")
 	require.NoError(t, os.WriteFile(path, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755)) // the binary to run
 
-	started := time.Now()
 	_, err := New(exec.New()).Prove(context.Background(), path, "")
-	require.Error(t, err)
-	assert.Less(t, time.Since(started), 15*time.Second)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 }

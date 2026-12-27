@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/ports"
@@ -43,7 +46,8 @@ func (d *Deps) managerCycle(
 	if err := d.judgeManager(ctx, inst, want, &out); err != nil {
 		return nil, false, err
 	}
-	if m := inst.Sync.Manager; m != nil && opts.Tick && out.State == domain.ManagerPending &&
+	// Only a hint has the timer tick more often than sync.interval.
+	if m := inst.Sync.Manager; m != nil && opts.Tick && inst.Sync.Hint != "" && out.State == domain.ManagerPending &&
 		m.Serial == out.Serial && m.AuthorityKeyID == out.AuthorityKeyID &&
 		m.State == domain.ManagerPending && now.Before(m.RetryAt.Time) {
 		out = *m
@@ -178,8 +182,9 @@ func managerFingerprint(ctx context.Context, state ports.StateStore, inst domain
 type documentUpdate struct {
 	// inst is the installation the document was read for, as it was then:
 	// its authority trusted the document, and its operator had sync on.
-	inst   domain.Installation
-	record func(ctx context.Context) error
+	inst      domain.Installation
+	expiresAt time.Time
+	record    func(ctx context.Context) error
 
 	// seen is each installation as it was before the proof.
 	seen map[string]string
@@ -202,7 +207,7 @@ var errManagerMachine = errors.New("this machine could not be read")
 // prove has the staged binary answer for every installation (row 7). One it
 // leaves out, or answers with a word this manager does not know, it did not
 // prove.
-func (u *documentUpdate) prove(ctx context.Context, d *Deps, staged string) error {
+func (u *documentUpdate) prove(ctx context.Context, d *Deps, staged string, products []string) error {
 	seen, off, err := d.managerMachine(ctx, u.inst.Product)
 	if err != nil {
 		return errors.Join(errManagerMachine, err)
@@ -211,7 +216,10 @@ func (u *documentUpdate) prove(ctx context.Context, d *Deps, staged string) erro
 	switch {
 	case err != nil:
 		return errors.Join(errManagerMachine, err)
-	case len(off) > 0 || seen[u.inst.Product] != asked:
+	case len(off) > 0 || seen[u.inst.Product] != asked,
+		// products are those the swap locks: one added since they were
+		// listed would be proved and never locked.
+		!slices.Equal(slices.Sorted(maps.Keys(seen)), slices.Sorted(slices.Values(products))):
 		return u.moved()
 	}
 	u.seen = seen
@@ -258,6 +266,8 @@ func (u *documentUpdate) unchanged(ctx context.Context, d *Deps) error {
 		return errors.Join(errManagerMachine, err)
 	case len(off) > 0 || !maps.Equal(seen, u.seen):
 		return u.moved()
+	case !d.now().Before(u.expiresAt):
+		return domain.Locked("the document expired while the new morzer was being downloaded and checked")
 	}
 	return nil
 }
@@ -271,7 +281,7 @@ func (u *documentUpdate) moved() error {
 func (d *Deps) updateManager(
 	ctx context.Context, inst domain.Installation, opts SyncOptions, want domain.Version, out *domain.SyncManager,
 ) (recorded bool, err error) {
-	doc := &documentUpdate{inst: inst, stopped: -1}
+	doc := &documentUpdate{inst: inst, expiresAt: out.ExpiresAt.Time, stopped: -1}
 	doc.record = func(ctx context.Context) error {
 		done := *out
 		done.State = domain.ManagerUpdated
@@ -303,10 +313,7 @@ func (d *Deps) updateManager(
 	case domain.ManagerPending:
 		out.Cause = why
 		if errors.Is(err, errManagerUnreachable) {
-			// A tenth short of the interval, so a timer that fires a
-			// little early does not wait for the one after.
-			every := inst.Sync.SyncInterval()
-			out.RetryAt = domain.NewTime(out.At.Add(every - every/10))
+			out.RetryAt = domain.NewTime(out.At.Add(inst.Sync.SyncInterval()))
 		}
 	default:
 		out.Class = why
@@ -320,7 +327,7 @@ func (d *Deps) updateManager(
 // this machine's own failure.
 func managerOutcome(stopped int, err error) (state, why string) {
 	switch {
-	case errors.Is(err, errManagerMachine):
+	case errors.Is(err, errManagerMachine), ownFailure(stopped, err):
 		return "", ""
 	case errors.Is(err, errManagerNotWritable):
 		return domain.ManagerRefused, domain.ManagerNotWritable
@@ -334,14 +341,9 @@ func managerOutcome(stopped int, err error) (state, why string) {
 		return domain.ManagerRefused, domain.ManagerProofFailed
 	}
 	switch stopped {
-	case stepDownload, stepVerify:
-		// A directory to download or unpack into that cannot be written.
-		if errors.Is(err, domain.ErrInternal) {
-			return "", ""
-		}
-		if stopped == stepDownload {
-			return domain.ManagerPending, domain.ManagerUnreachable
-		}
+	case stepDownload:
+		return domain.ManagerPending, domain.ManagerUnreachable
+	case stepVerify:
 		return domain.ManagerRefused, domain.ManagerBadSignature
 	case stepRun:
 		return domain.ManagerRefused, domain.ManagerProofFailed
@@ -349,6 +351,25 @@ func managerOutcome(stopped int, err error) (state, why string) {
 		return domain.ManagerRefused, domain.ManagerFailed
 	}
 	return "", ""
+}
+
+// ownFailure reports a failure before the locks that is this machine's own: a
+// full disk, or a process it cannot start for want of memory or files. It says
+// nothing about the release, so it refuses nothing.
+func ownFailure(stopped int, err error) bool {
+	switch stopped {
+	case stepDownload, stepRun:
+		return errors.Is(err, domain.ErrInternal) || slices.ContainsFunc(
+			[]error{syscall.ENOSPC, syscall.EDQUOT, syscall.EROFS, syscall.EIO, syscall.ENOMEM, syscall.EMFILE, syscall.ENFILE, syscall.EAGAIN},
+			func(short error) bool { return errors.Is(err, short) })
+	case stepVerify:
+		// Whatever the release holds, the system refuses it nothing: it
+		// answers for the directories it is unpacked in. A file the
+		// release lacks is the release's.
+		var refused syscall.Errno
+		return errors.Is(err, domain.ErrInternal) || errors.As(err, &refused) && !errors.Is(err, fs.ErrNotExist)
+	}
+	return false
 }
 
 // managerSummary is a cycle that ended at `manager`, in one line.

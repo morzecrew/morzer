@@ -408,10 +408,12 @@ func TestADocumentWaitsForMorzer(t *testing.T) {
 		"another authority's":   {func(c *domain.SyncConfig) { c.Manager.AuthorityKeyID = "other" }, false},
 		"no document named one": {func(c *domain.SyncConfig) { c.Manager = nil }, false},
 	} {
-		c := domain.SyncConfig{Authority: domain.AuthorityKeys{key}, Manager: &domain.SyncManager{
-			Serial: 10, AuthorityKeyID: keyID, State: domain.ManagerPending, ExpiresAt: domain.NewTime(now.Add(time.Hour)),
-		}}
-		tc.change(&c)
-		assert.Equal(t, tc.waits, c.ManagerWaits(now), name)
+		t.Run(name, func(t *testing.T) {
+			c := domain.SyncConfig{Authority: domain.AuthorityKeys{key}, Manager: &domain.SyncManager{
+				Serial: 10, AuthorityKeyID: keyID, State: domain.ManagerPending, ExpiresAt: domain.NewTime(now.Add(time.Hour)),
+			}}
+			tc.change(&c)
+			assert.Equal(t, tc.waits, c.ManagerWaits(now))
+		})
 	}
 }

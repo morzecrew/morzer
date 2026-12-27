@@ -419,6 +419,11 @@ func TestSyncsRow(t *testing.T) {
 	}{
 		{ops.SyncStatusReport{Target: "s3://acme", AuthorityKeyID: "A1B2", Interval: "15m0s"}, `·  Sync +off`,
 			"off: this machine follows no authority Target s3://acme Key A1B2 Every 15m0s"},
+		{ops.SyncStatusReport{Target: "s3://acme", AuthorityKeyID: "A1B2", AllowManager: domain.AllowManagerOff}, `·  Sync +off`, "Morzer off"},
+		{ops.SyncStatusReport{AllowManager: domain.AllowManagerOff}, `·  Sync +off`, "Morzer off"},
+		{ops.SyncStatusReport{Enabled: true, AllowManager: domain.AllowManagerOn, Manager: &domain.SyncManager{
+			Version: "0.32.0", State: domain.ManagerPending, Cause: domain.ManagerLocked, Message: "a backup runs"}},
+			`·  Sync +on`, "Update morzer 0.32.0 pending (locked): a backup runs"},
 		{ops.SyncStatusReport{Enabled: true}, `·  Sync +on +not fetched yet`, "follows what its authority signs"},
 		{ops.SyncStatusReport{Enabled: true, LastFetch: fetch(domain.SyncCurrent), Interval: "15m0s"}, `✓  Sync +on +fetched today 09:31`, "Every 15m0s"},
 		{ops.SyncStatusReport{Enabled: true, LastFetch: fetch(domain.SyncAbsent)}, `✓  Sync +on`, "follows what its authority signs"},

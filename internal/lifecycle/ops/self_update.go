@@ -291,7 +291,7 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 	}
 
 	if opts.document != nil {
-		if err := opts.document.prove(ctx, d, staged); err != nil {
+		if err := opts.document.prove(ctx, d, staged, inv.Products); err != nil {
 			return out, err
 		}
 	}

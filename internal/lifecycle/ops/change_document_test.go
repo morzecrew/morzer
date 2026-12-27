@@ -386,9 +386,11 @@ func TestADocumentNamesTheLeastMorzer(t *testing.T) {
 		{"null", "manager:\n", "manager holds no min_version"},
 		{"not a mapping", "manager: 0.32.0\n", "manager is a mapping"},
 	} {
-		_, _, err := ops.ParseDesiredState([]byte(envelope + tc.body))
-		require.Error(t, err, tc.name)
-		assert.Contains(t, err.Error(), tc.want, tc.name)
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := ops.ParseDesiredState([]byte(envelope + tc.body))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+		})
 	}
 
 	_, err = ops.ParseConfigChange([]byte("manager:\n  min_version: 0.32.0\n"))

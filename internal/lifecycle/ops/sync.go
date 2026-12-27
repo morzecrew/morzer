@@ -1101,6 +1101,9 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 		// Nothing rewrites the record once its document lapsed.
 		lapsed := *manager
 		lapsed.Message = "no longer tried: the document has expired"
+		if d.now().Before(lapsed.ExpiresAt.Time) {
+			lapsed.Message = "no longer tried: the authority published a newer document"
+		}
 		manager = &lapsed
 	}
 	return SyncStatusReport{
