@@ -1,0 +1,26 @@
+# telltale: the log of phase 1 of spec 0089: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 89
+phase: 1
+entries:
+- n: 1
+  at: "2026-12-27T12:45:47Z"
+  plan: |-
+    Files:
+    - internal/lifecycle/ops/manager_proof.go (new): ProveManager, which takes a function giving each discovered installation's own dependencies, and the answer's types.
+    - internal/lifecycle/ops/sync.go: the part of fetchDesiredState that reads one pair (fetch, verify, decrypt, parse, envelope) becomes a function of its own, called by the cycle and the proof; no behaviour changes.
+    - internal/cli/commands.go, root.go: the hidden, machine-scoped command manager-proof, wiring each installation as the console does (wireAt, the command's own Deps put back after).
+    - tools/docscheck: hidden commands are left out of the command index, if they are not already.
+    - test/suite/manager_proof_test.go and test/clitest: the proof tests of section 6 that need no caller.
+
+    Rows: 7 governs what is proved, the 5 minutes and that nothing is written or locked; 2 and 12 mean every discovered installation is asked, stopped ones included; 4, 5, 6, 8 to 11 and 13 to 15 are P2's. No path, key or signature rule changes (row 1).
+
+    How: the installed release through resolveCurrentRelease, which verifies its digest, then canDrive for its runtime. The document through the same reader as a cycle, the newest complete pair whatever the watermark says.
+
+    Not settled by the spec:
+    1. (load-bearing) A document that says nothing about the new binary. Another installation's may be long expired, or one the running morzer has refused already. Lean: expired but readable is ok, no document is ok, and one whose serial is recorded as refused is not held against the binary.
+    2. (load-bearing) The answer. Lean: the --json envelope's data is {"installations":[{"product","result","message"}]}, result one of ok, unreachable, failed; exit 0 whenever it could answer, whatever the results, so a non-zero exit means the binary could not run its proof.
+    3. A sync target that cannot be resolved here, such as a missing credential. Lean: failed, not unreachable, since no network was asked and waiting changes nothing.
+    4. A directory discovery cannot read. Lean: left out of the answer; row 2 already refuses the update for it.
+    5. The 5 minutes. Lean: held inside the command, so an installation not finished answers failed; P2 bounds the process as well.
