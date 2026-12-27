@@ -43,7 +43,13 @@ decisions:
 - id: 10
   grade: ASSUMED
   text: |-
-    No unit and no timer runs `self-update`; it is an operator's command only.
+    No unit and no timer runs `self-update` on its own; it is an operator's command. One exception: a scheduled sync runs it for a document's `manager`, on a machine where every installation has `sync.allow_manager` on (0089 decision 14).
+  history:
+  - at: "2026-12-27T17:14:58Z"
+    field: text
+    was: |-
+      No unit and no timer runs `self-update`; it is an operator's command only.
+    why: "0089 row 14, accepted by the owner, amends it; built in 0089 phase 2"
 - id: 11
   grade: ASSUMED
   text: |-
