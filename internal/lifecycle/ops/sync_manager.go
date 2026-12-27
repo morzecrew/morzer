@@ -60,6 +60,11 @@ func (d *Deps) managerCycle(
 		return &out, false, nil
 	}
 	_, err = d.updateSync(ctx, inst.Sync.Authority, opts, func(s *domain.SyncConfig) { s.Manager, s.LastReached = &out, now })
+	if errors.Is(err, domain.ErrLocked) && out.Cause == domain.ManagerLocked {
+		// The lock it waits for is this installation's own, which state
+		// is written under too: reported, and recorded by a later tick.
+		return &out, false, nil
+	}
 	return &out, news, err
 }
 
@@ -322,8 +327,10 @@ func managerOutcome(stopped int, err error) (state, why string) {
 		return domain.ManagerRefused, domain.ManagerBadSignature
 	case stepRun:
 		return domain.ManagerRefused, domain.ManagerProofFailed
+	case stepSwap:
+		return domain.ManagerRefused, domain.ManagerFailed
 	}
-	return domain.ManagerRefused, domain.ManagerFailed
+	return "", ""
 }
 
 // managerSummary is a cycle that ended at `manager`, in one line.

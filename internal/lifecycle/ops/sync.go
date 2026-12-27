@@ -1096,12 +1096,19 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 		schema := inst.FleetRowSchema(d.machineRecipient(ctx))
 		fleetRow = &schema
 	}
+	manager := s.Manager
+	if manager != nil && manager.State == domain.ManagerPending && !s.ManagerWaits(d.now()) {
+		// Nothing rewrites the record once its document lapsed.
+		lapsed := *manager
+		lapsed.Message = "no longer tried: the document has expired"
+		manager = &lapsed
+	}
 	return SyncStatusReport{
 		Enabled: s.Enabled, Target: s.Target, AuthorityKeyID: s.Authority.KeyID(),
 		Interval: s.SyncInterval().String(),
 		Applied:  s.Applied, Refused: s.Refused, LastFetch: s.LastFetch, LastReached: s.LastReached,
 		AllowRelease: settings["sync.allow_release"].Read(inst), Release: s.Release,
-		AllowManager: settings["sync.allow_manager"].Read(inst), Manager: s.Manager,
+		AllowManager: settings["sync.allow_manager"].Read(inst), Manager: manager,
 		AllowIntervals: settings["sync.allow_intervals"].Read(inst), InForce: intervalStatuses(inst),
 		Intervals: inst.IntervalsVerdict(), UnitsPending: s.UnitsPending, Rewrite: d.syncNowCommand(),
 		FleetRow: fleetRow,

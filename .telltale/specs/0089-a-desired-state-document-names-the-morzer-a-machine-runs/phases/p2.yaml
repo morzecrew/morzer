@@ -146,3 +146,58 @@ entries:
   at: "2026-12-27T17:12:04Z"
   note: |-
     No doctor check for a pending or refused morzer: the plan named doctor.go, and sync status, the console's sync panel and the cycle's own line show it. Row 10 needs no condition on the git ref: a cycle that ends at manager never records the ref as seen.
+- n: 10
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T17:20:27Z"
+  attempt: 1
+  claim: |-
+    A pending update is tried at every tick, as often as every 10 s with a hint, and each try downloaded the release before it found a lock held; one that waits for an unreachable sync target still downloads it at each tick
+  evidence: internal/lifecycle/ops/self_update.go
+  action: departed
+  proposal: |-
+    ASSUMED: A document's update asks for every installation's locks before it downloads, and lets them go again, so a held one costs no download. This installation's own lock held is reported as `pending` (`locked`) and not recorded, since state is written under it. One pending as `unreachable` after the proof downloads the release again at each tick.
+  options:
+  - |-
+    Keep the downloaded release between ticks: no repeated download, one more file to verify again and clean up
+  - "Try an unreachable one at sync.interval only: slower to recover"
+  - Ask for the locks first, and download again for the rest
+  lean: Ask for the locks first, and download again for the rest
+- n: 11
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T17:20:28Z"
+  attempt: 1
+  claim: |-
+    Row 3 makes a document with another key in manager invalid, and row 4 reads manager leniently before the parse, so such a document still updates morzer and is judged by the new one
+  evidence: internal/lifecycle/ops/change_document.go
+  action: departed
+  proposal: |-
+    ASSUMED: The early read of `manager` ignores every other error in the document, another key in `manager` included, since a newer morzer may know it. It needs only a valid `min_version` and `expires_at`, and the product, installation and serial its signature names.
+  options:
+  - |-
+    Refuse another key in manager early: a later key would stop older machines from updating
+  - Ignore it, and let the new morzer judge
+  lean: Ignore it, and let the new morzer judge
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-27T17:20:28Z"
+  attempt: 1
+  claim: |-
+    Section 6 asks for a scheduled sync that replaces the binary it runs from on each system. A build verifies a release only with its embedded key (0046 row 6, LOCKED), so no test can publish one a real morzer accepts
+  evidence: test/suite/sync_manager_test.go
+  action: decided
+  proposal: |-
+    ASSUMED: No test runs a scheduled sync that replaces the real binary: the cycle is tested over a stand-in binary on Linux, and the swap of a running binary by its own tests on Windows. The first release a machine updates to by document is checked by hand on each system.
+  options:
+  - "A build with a test key: a switch 0046 row 6 forbids"
+  - Test the cycle and the swap apart, and check the first one by hand
+  lean: Test the cycle and the swap apart, and check the first one by hand
+- n: 13
+  at: "2026-12-27T17:20:28Z"
+  note: |-
+    Settled while building, none against a row: a cycle that ends at manager also skips the retry of the older document's pending release; sync status says a pending update whose document expired is no longer tried; not-allowed and dev-build are judged afresh if the document is read again under its serial; the old binary waits 30 s past the proof's own 5 minutes; an installation the proof leaves out, or a result word it does not know, counts as failed; min_version takes a leading v and refuses build metadata. 0046's prose keeps its non-goal, as prose is not amended; its row 10 says what changed.

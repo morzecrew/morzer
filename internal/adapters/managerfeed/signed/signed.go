@@ -68,8 +68,8 @@ func RootKey() domain.PublicKey {
 const versionTimeout = 30 * time.Second
 
 // proofTimeout bounds a binary's proof. The proof bounds itself at 5 minutes
-// and answers then; this ends one that does not.
-const proofTimeout = 5*time.Minute + 30*time.Second
+// and answers then; this ends one that does not. A variable for the test.
+var proofTimeout = 5*time.Minute + 30*time.Second
 
 // Bounds on what a `--from` directory can hand this package, which reads it
 // before anything in it is verified. A release's SHA256SUMS is a few lines and

@@ -212,6 +212,22 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 			WithHint("%s", d.elevationHint(opts, target))
 	}
 
+	if opts.document != nil {
+		// A document's update that finds a lock held is tried again at
+		// the next tick, as soon as ten seconds later: asked before the
+		// download too, so a long operation does not have each tick
+		// download the release.
+		inv, err := DiscoverProducts(d.Paths.Root())
+		if err != nil {
+			return out, err
+		}
+		release, err := d.lockForSwap(ctx, inv.Products, nil, d.now(), opts, target)
+		if err != nil {
+			return out, err
+		}
+		release()
+	}
+
 	src := opts.From
 	if src == "" {
 		work, err := os.MkdirTemp("", "morzer-self-update-")
@@ -299,13 +315,7 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 		opIDs[product] = d.newOpID()
 	}
 	started := d.now()
-	release, err := d.lockEveryInstallation(ctx, inv.Products, opIDs, started)
-	if errors.Is(err, fs.ErrPermission) {
-		// An installation's locks are root's, and a user who installed
-		// a copy of their own reaches them before anything says why.
-		return out, domain.ValidationError(errors.Join(errManagerNotWritable, err), "this user cannot take the locks of the installations on this machine").
-			WithHint("%s", d.elevationHint(opts, target))
-	}
+	release, err := d.lockForSwap(ctx, inv.Products, opIDs, started, opts, target)
 	if err != nil {
 		return out, err
 	}
@@ -368,6 +378,22 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 		}
 	}
 	return out, nil
+}
+
+// lockForSwap is lockEveryInstallation, saying what a user who cannot take the
+// locks may run instead.
+func (d *Deps) lockForSwap(
+	ctx context.Context, products []string, opIDs map[string]string, started time.Time, opts SelfUpdateOptions, target domain.Version,
+) (func(), error) {
+	release, err := d.lockEveryInstallation(ctx, products, opIDs, started)
+	if errors.Is(err, fs.ErrPermission) {
+		// An installation's locks are root's, and a user who installed
+		// a copy of their own reaches them before anything says why.
+		return release, domain.ValidationError(errors.Join(errManagerNotWritable, err),
+			"this user cannot take the locks of the installations on this machine").
+			WithHint("%s", d.elevationHint(opts, target))
+	}
+	return release, err
 }
 
 // errManagerNotWritable marks a self-update this user may not make.

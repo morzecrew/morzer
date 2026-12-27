@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/adapters/managerfeed/signed"
+	signer "github.com/morzecrew/morzer/internal/adapters/sign/minisign"
 	"github.com/morzecrew/morzer/internal/domain"
 	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
 	"github.com/morzecrew/morzer/internal/infra/lock"
@@ -41,12 +42,13 @@ func provingScript(reports, answer string) []byte {
 		strings.TrimPrefix(string(managerScript(reports)), "#!/bin/sh\n"))
 }
 
-// proofOf answers for each installation given as "product result message".
+// proofOf answers for each installation given as "product result message", with
+// a field this morzer does not know.
 func proofOf(entries ...string) string {
 	var items []string
 	for _, e := range entries {
 		f := strings.SplitN(e+"  ", " ", 3)
-		items = append(items, fmt.Sprintf(`{"product":"%s","result":"%s","message":"%s"}`, f[0], f[1], strings.TrimSpace(f[2])))
+		items = append(items, fmt.Sprintf(`{"product":"%s","result":"%s","message":"%s","later":[1]}`, f[0], f[1], strings.TrimSpace(f[2])))
 	}
 	return `echo '{"data":{"installations":[` + strings.Join(items, ",") + `]}}'`
 }
@@ -285,6 +287,21 @@ func TestEachRefusalOfAMorzerLeavesItAndAppliesTheRest(t *testing.T) {
 	}
 }
 
+// A swap that fails is refused as failed. Windows moves the running binary
+// aside first, to a name something else holds here; the document names nothing
+// more, since the release installed is not one for Windows.
+func TestASwapOfMorzerThatFailsIsRefused(t *testing.T) {
+	r := newManagerRig(t)
+	r.h.Deps.Platform = "windows"
+	require.NoError(t, os.MkdirAll(filepath.Join(r.binary+".old", "x"), 0o755))
+	r.publish(t, 10, "manager:\n  min_version: 0.32.0\n")
+	assert.Equal(t, domain.SyncOK, r.syncOK(t).Result)
+	m := r.state(t).Manager
+	assert.Equal(t, domain.ManagerFailed, m.Class)
+	assert.Contains(t, m.Message, "cannot remove")
+	assert.Equal(t, "0.31.0", r.reports(t))
+}
+
 // A user who cannot replace the binary refuses it, and nothing escalates
 // (row 13).
 func TestAMorzerThisUserCannotReplaceIsRefused(t *testing.T) {
@@ -406,6 +423,9 @@ func TestAPendingMorzerHoldsTheDocumentUntilItExpires(t *testing.T) {
 			r.h.Deps.Now = func() time.Time { return before().AddDate(1, 0, 0) }
 			assert.Equal(t, domain.SyncExpired, r.syncOK(t).Result)
 			assert.NotEqual(t, "debug", r.logLevel(t))
+			status, err := ops.SyncStatus(context.Background(), r.h.Deps)
+			require.NoError(t, err)
+			assert.Contains(t, status.Manager.Message, "the document has expired")
 
 			// Another machine, whose wait ends before the document does.
 			r = newManagerRig(t)
@@ -555,4 +575,101 @@ func TestAnotherAuthorityDropsTheMorzerTheLastOneNamed(t *testing.T) {
 	require.NotNil(t, r.state(t).Manager)
 	require.NoError(t, setSettings(t, r.h, map[string]string{"sync.authority": authorityKey2}))
 	assert.Nil(t, r.state(t).Manager)
+}
+
+// This installation's own lock held: said, not downloaded for, and nothing is
+// written under a lock another operation has. The next tick updates.
+func TestAnUpdateOfMorzerWaitsForThisInstallationsLock(t *testing.T) {
+	r := newManagerRig(t)
+	r.publish(t, 10, named32)
+	release, err := r.h.Deps.Locker.Acquire(context.Background(), "deployment", ports.LockOptions{})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = release() })
+
+	for range 2 {
+		report := r.syncOK(t)
+		assert.Equal(t, domain.SyncManagerFirst, report.Result)
+		assert.Equal(t, domain.ManagerLocked, report.Manager.Cause)
+	}
+	assert.Zero(t, r.feed.downloads, "a tick downloaded the release to find a lock held")
+	assert.Nil(t, r.state(t).Manager)
+
+	require.NoError(t, release())
+	assert.Equal(t, domain.ManagerUpdated, r.syncOK(t).Manager.State)
+}
+
+// This machine's own failure is not the document's: nothing is recorded, and
+// the next tick tries again.
+func TestAMachinesOwnFailureRefusesNoMorzer(t *testing.T) {
+	r := newManagerRig(t)
+	r.publish(t, 10, named32)
+	feed := r.h.Deps.ManagerFeed
+	r.h.Deps.ManagerFeed = nil
+	_, err := r.sync(t)
+	require.Error(t, err)
+	assert.Nil(t, r.state(t).Manager)
+	assert.NotEqual(t, "debug", r.logLevel(t))
+
+	r.h.Deps.ManagerFeed = feed
+	assert.Equal(t, domain.ManagerUpdated, r.syncOK(t).Manager.State)
+}
+
+// One document names the morzer and the release that needs it, with a value
+// only that release declares: nothing of it applies in the first cycle, and
+// all of it in the second (row 9).
+func TestADocumentNamesMorzerAndTheReleaseThatNeedsIt(t *testing.T) {
+	sync := newReleaseRig(t, domain.AllowReleaseGated, func(t *testing.T, dir string) {
+		t.Helper()
+		patchManifest(t, dir, `min_manager_version: "0.16.0"`, `min_manager_version: "0.32.0"`)
+	})
+	require.NoError(t, os.MkdirAll(sync.h.Paths.EtcDir, 0o755))
+	require.NoError(t, os.WriteFile(sync.h.Paths.InstallationFile(), nil, 0o600))
+	r := managerRigOn(t, sync)
+	r.publish(t, 40, "manager:\n  min_version: 0.32.0\n"+namesRelease("1.3.0"))
+
+	require.Equal(t, domain.ManagerUpdated, r.syncOK(t).Manager.State)
+	assert.Equal(t, "1.2.0", currentVersion(t, r.h))
+	assert.NotContains(t, installation(t, r.h).Parameters, "admin_email")
+
+	r.restarted(t)
+	report := r.syncOK(t)
+	require.Equal(t, domain.SyncOK, report.Result, report.Summary())
+	assert.Equal(t, "1.3.0", currentVersion(t, r.h), report.Summary())
+	assert.Equal(t, adminEmail, installation(t, r.h).Parameters["admin_email"])
+}
+
+// Two installations with an authority each: either may name the morzer both
+// run, and the other's document then finds it installed (row 12).
+func TestEitherAuthorityNamesTheMorzerBothInstallationsRun(t *testing.T) {
+	r := newManagerRig(t)
+	paths := r.addOther(t, domain.AllowManagerOn)
+	r.release(t, proofOf("demo ok", "other ok"))
+	r.publish(t, 10, strings.Replace(named32, "0.32.0", "0.31.0", 1))
+
+	second := *r.syncRig
+	h := *r.h
+	d := *r.h.Deps
+	h.Deps, second.h = &d, &h
+	h.Paths, d.Paths, d.State, d.Locker = paths, paths, d.StateFor(paths), d.LockerFor(paths)
+	second.authority = signer.New(filepath.Join(t.TempDir(), "second.key"), "second")
+	pub, err := second.authority.EnsureKey(context.Background())
+	require.NoError(t, err)
+	second.inst, err = d.State.LoadInstallation(context.Background())
+	require.NoError(t, err)
+	second.inst.Sync.Target, second.inst.Sync.Enabled = "file://"+r.offsite, true
+	second.inst.Sync.Authority = domain.AuthorityKeys{pub.Line}
+	require.NoError(t, d.State.SaveInstallation(context.Background(), second.inst))
+	identity, err := os.ReadFile(r.h.Paths.AgeIdentityFile())
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(filepath.Dir(paths.AgeIdentityFile()), 0o700))
+	require.NoError(t, os.WriteFile(paths.AgeIdentityFile(), identity, 0o600))
+	second.publish(t, 7, named32)
+
+	assert.Equal(t, domain.ManagerUpdated, second.syncOK(t).Manager.State)
+	assert.Equal(t, "0.32.0", r.reports(t))
+	assert.Nil(t, r.state(t).Manager, "the other installation's document was recorded here")
+
+	r.restarted(t)
+	assert.Equal(t, domain.SyncOK, r.syncOK(t).Result)
+	assert.Equal(t, domain.ManagerInstalled, r.state(t).Manager.State)
 }
