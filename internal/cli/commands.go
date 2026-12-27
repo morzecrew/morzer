@@ -1513,6 +1513,41 @@ func newSelfUpdateCommand(app *App) *cobra.Command {
 	return cmd
 }
 
+// newManagerProofCommand is what a manager runs on the one that would replace
+// it, before the swap (spec 0089 §5.4). Hidden, since no operator has a use
+// for it, and its answer is a contract with older managers: fields are only
+// ever added.
+func newManagerProofCommand(app *App) *cobra.Command {
+	return &cobra.Command{
+		Use:    "manager-proof",
+		Short:  "Say whether this manager can carry on from this machine's state",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if app.json == nil {
+				return domain.Usage("manager-proof answers another manager, and only with --json")
+			}
+			res, err := ops.ProveManager(cmd.Context(), app.Deps, app.depsFor)
+			if err != nil {
+				return err
+			}
+			return app.render(res)
+		},
+	}
+}
+
+// depsFor is what a command pointed at product would hold. This command's own
+// are put back after.
+func (a *App) depsFor(ctx context.Context, product string) (*ops.Deps, error) {
+	saved := a.Deps
+	defer func() { a.Deps = saved }()
+	if err := a.rewireForProduct(ctx, product); err != nil {
+		return nil, err
+	}
+	a.Deps.ProductNamed = true
+	return a.Deps, nil
+}
+
 // parseComponents validates --component values, naming what is accepted rather
 // than silently ignoring a typo.
 func parseComponents(names []string) ([]ports.Component, error) {

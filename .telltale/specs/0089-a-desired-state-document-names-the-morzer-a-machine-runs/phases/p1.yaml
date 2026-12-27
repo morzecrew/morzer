@@ -24,3 +24,75 @@ entries:
     3. A sync target that cannot be resolved here, such as a missing credential. Lean: failed, not unreachable, since no network was asked and waiting changes nothing.
     4. A directory discovery cannot read. Lean: left out of the answer; row 2 already refuses the update for it.
     5. The 5 minutes. Lean: held inside the command, so an installation not finished answers failed; P2 bounds the process as well.
+- n: 2
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:46:27Z"
+  attempt: 1
+  claim: |-
+    a document can fail to be used for reasons that say nothing about the new binary: it has expired, or the running morzer refused it already; the row lets either refuse the update
+  evidence: internal/lifecycle/ops/sync.go:528-537
+  action: departed
+  proposal: |-
+    ASSUMED: In the proof, a newest document that is expired but reads is `ok`, an installation whose authority has published none is `ok`, and one whose serial the installation has recorded as refused is not read and is `ok`. Any other that does not verify, decrypt or parse is `failed`.
+  options:
+  - |-
+    expired or already refused is ok: one bad document holds back nobody else's update
+  - |-
+    only expired or none is ok: a refused document stops the machine's updates until its authority publishes a good one
+  - |-
+    only the asking installation's document is read: another's may be unreadable to the new binary, unseen
+  lean: expired or already refused is ok, which the owner chose on 2026-12-27
+- n: 3
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:46:27Z"
+  attempt: 1
+  claim: |-
+    the row names the answer's words and not its shape or its exit code, which an older binary reads
+  evidence: internal/ui/jsonout/jsonout.go:30-56
+  action: departed
+  proposal: |-
+    ASSUMED: `manager-proof --json` answers in the envelope's `data` as `{"installations": [{"product", "result", "message"}]}`, `result` one of `ok`, `unreachable` and `failed`, `message` left out for `ok`. It exits 0 whenever it could answer, whatever the results; any other exit means the binary could not run its proof. Without `--json` it is refused as a usage error.
+  options:
+  - |-
+    exit 0 with a list: an installation's failure is told from a binary that does not work
+  - |-
+    exit non-zero when one failed: the caller must read the output to tell the two apart
+  lean: exit 0 with a list, which the owner chose on 2026-12-27
+- n: 4
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:46:27Z"
+  attempt: 1
+  claim: |-
+    a sync target that cannot be resolved on the machine, such as one whose credential is missing, is recorded by a cycle as unreachable; in the proof that would leave the update pending though no network was asked
+  evidence: internal/lifecycle/ops/sync.go:506-512
+  action: departed
+  proposal: |-
+    ASSUMED: In the proof, a sync target that cannot be resolved on the machine, such as one whose credential is missing or whose secret store does not decrypt, is `failed`; only a target that was asked and did not answer is `unreachable`.
+  options:
+  - "failed: refused once, and the rest of the document applies"
+  - |-
+    unreachable, as a cycle records it: tried at every tick until the document expires
+  lean: failed
+- n: 5
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:46:27Z"
+  attempt: 1
+  claim: |-
+    discovery may meet a directory it cannot read, about which the proof can say nothing
+  evidence: internal/lifecycle/ops/list.go:341-358
+  action: departed
+  proposal: |-
+    ASSUMED: The proof leaves out a directory discovery cannot read; row 2 refuses the update for one before the proof runs.
+  options:
+  - "left out: the caller discovers the same directories itself"
+  - |-
+    answered as failed: the host's own unreadable directories in /etc would refuse every update a user's morzer makes
+  lean: left out
