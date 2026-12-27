@@ -387,6 +387,71 @@ as `held`, and otherwise that the release would be staged and installed. Since n
 staged, a value only an unstaged release lists plans as `unmanageable`, though
 the real cycle stages first and applies it.
 
+## Naming the least morzer
+
+```yaml
+manager:
+  min_version: 0.32.0   # update morzer to this, unless it is newer already
+```
+
+A document may name the least morzer its machine runs, on a machine whose
+operator lets it with
+[`sync.allow_manager`](parameters.md#installation-settings-are-not-parameters),
+`off` by default. One binary serves every installation on a machine, so each of
+them must have it `on`, one that does not sync included. A machine on an older
+morzer installs exactly that version, never the newest, as
+[`self-update --to`](commands.md#self-update) does: verified with the key the
+running binary embeds, and never an older one. A document names no address, no
+digest and no key.
+
+`manager` holds `min_version` alone, a release's version such as `0.32.0`. A
+prerelease, another key or an empty section makes the document invalid. A
+manager before 0.31.0 refuses a document carrying `manager` whole, so
+`state publish` refuses to write one for a machine whose row shows an older
+one: update that machine by hand once.
+
+**It comes before anything else in the document**, in this order:
+
+1. The cycle reads `manager`, even in a document with a section this morzer
+   does not know.
+2. It downloads the release, checks its signature, and runs the new binary once
+   to prove it can carry on from this machine's state: that it reads each
+   installation, its release, and the newest document its authority published.
+   That changes nothing and takes at most 5 minutes.
+3. It takes every installation's lock, looks again that nothing changed, and
+   puts the new binary in place. The cycle ends there.
+4. The next sync runs on the new morzer and applies the whole document, a
+   release that needs that morzer included.
+
+So `manager` and `release` can be in one document. While the update waits,
+nothing else in the document is applied, at most until the document expires. An
+authority that cannot wait publishes one without `manager`. A refusal refuses
+`manager` alone: the rest applies on the running morzer, or is refused whole if
+that one cannot parse it.
+
+| `state` | `class` or `cause` | Why |
+| --- | --- | --- |
+| `installed` | | the machine runs `min_version` or newer |
+| `updated` | | the new binary is in place; the next sync applies the document |
+| `pending` | `locked` | an operation held an installation's lock, or changed one while the new binary was being checked |
+| `pending` | `unreachable` | the release could not be downloaded, or a sync target did not answer the new binary |
+| `refused` | `not-allowed` | an installation on the machine has `sync.allow_manager` off, or cannot be read |
+| `refused` | `dev-build` | the running morzer is not a release |
+| `refused` | `not-writable` | the user the sync runs as cannot replace the binary, as a rootless installation's cannot replace root's |
+| `refused` | `not-published` | that version is not published, or has no archive for this platform |
+| `refused` | `bad-signature` | the download did not verify |
+| `refused` | `proof` | the new binary did not run, or cannot carry on from this machine's state |
+| `refused` | `failed` | the new binary could not be put in place |
+
+A pending update is tried at every tick, one the hint or an unmoved git ref
+would skip included. A failed one is not tried again under its serial; a newer
+document naming it is tried. `sync status` shows the outcome and its full text,
+and `sync now --json` carries it as `manager`. Morzer never goes back to an
+older version: an older one refuses state a newer one saved.
+
+An operator's `sync now` updates morzer as the timer's does. `sync now
+--dry-run` downloads nothing, and says that it would.
+
 ## Setting the intervals
 
 ```yaml
@@ -479,6 +544,7 @@ hold to a bound, and changes nothing.
 | `invalid` | the document does not parse, names another installation inside, or a value is refused | yes |
 | `unmanageable` | it names what the release does not let be managed | yes |
 | `failed` | its operation failed and was undone | yes |
+| `manager` | the cycle ended at the document's [`manager`](#naming-the-least-morzer): morzer was updated, or its update waits. In `sync now --json` only, never in `last_fetch` | no |
 
 A refusal records the **step** it stopped at, a **class** and the **names**
 involved, and never the error's text, which can quote the value refused. The
@@ -520,7 +586,8 @@ Prints the target, the authority's key id, each interval in force and, once
 with any bound it was held to. Then the last document
 applied and when it expires, the last refused with its step, class, names and
 full text, what the last cycle found, and what became of the release the
-applied document named, with a refusal's full text. Once the applied document
+applied document named, and of the morzer a document named, with a refusal's
+full text. Once the applied document
 stated `fleet_schema`, a `fleet row:` line says which schema the row is written
 in and, when that is newer than the authority reads, a line under it names each
 field that needs it. Its JSON carries `intervals_in_force`, each with `name`,
@@ -762,7 +829,9 @@ or backup and notify targets. Its `release` section is not a setting: it names
 a release only on a machine whose operator set `sync.allow_release`, and only
 one that machine's own channel offers. Its `sync` and `fleet` sections are not
 settings either: they set intervals only on a machine whose operator set
-`sync.allow_intervals`, and only within its bounds. Changing `sync.authority` is a local act, and it
+`sync.allow_intervals`, and only within its bounds. Its `manager` section
+updates morzer only on a machine whose operator set `sync.allow_manager` on
+every installation, and only to a release this project signed. Changing `sync.authority` is a local act, and it
 clears the serials the machine applied and refused, so a new authority starts a
 watermark of its own.
 

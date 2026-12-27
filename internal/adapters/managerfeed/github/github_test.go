@@ -173,6 +173,7 @@ func TestDownloadRefusesAReleaseWithNoArchiveForThisMachine(t *testing.T) {
 	err := github.At(srv.URL, srv.URL, srv.Client()).Download(context.Background(), v, t.TempDir())
 
 	require.ErrorIs(t, err, domain.ErrValidation)
+	require.ErrorIs(t, err, ports.ErrManagerNotPublished)
 	assert.Equal(t, "release 0.13.0 publishes no archive for "+runtime.GOOS+"/"+runtime.GOARCH, domain.AsError(err).Message)
 	assert.Contains(t, domain.AsError(err).Hint, "--to")
 }

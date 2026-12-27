@@ -41,8 +41,14 @@ func managerScript(reports string) []byte {
 // its line and one for an architecture nothing runs, and sk's signature over that.
 func publishManager(t *testing.T, sk gominisign.PrivateKey, version, reports string) string {
 	t.Helper()
+	return publishManagerBinary(t, sk, version, managerScript(reports))
+}
+
+// publishManagerBinary is publishManager with the binary's content given.
+func publishManagerBinary(t *testing.T, sk gominisign.PrivateKey, version string, binary []byte) string {
+	t.Helper()
 	dir, bin := t.TempDir(), t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "morzer"), managerScript(reports), 0o755)) // an executable stand-in
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "morzer"), binary, 0o755)) // an executable stand-in
 	archive := ports.ManagerArchive(domain.MustParseVersion(version))
 	require.NoError(t, atomicfs.WriteTarZst(filepath.Join(dir, archive), bin, []string{"morzer"}, time.Unix(0, 0)))
 	digest, err := atomicfs.DigestFile(filepath.Join(dir, archive))

@@ -364,3 +364,34 @@ func TestACompressedDesiredStateDocumentReadsWithinItsBound(t *testing.T) {
 		})
 	}
 }
+
+// A document's `manager` holds min_version alone, a release's version, and is
+// no section of a local change (spec 0089 row 3).
+func TestADocumentNamesTheLeastMorzer(t *testing.T) {
+	const envelope = "api_version: selfhost/v1alpha1\nkind: desired-state\nproduct: demo\ninstallation: inst_01\n" +
+		"serial: 7\nissued_at: 2026-08-03T11:00:00Z\nexpires_at: 2026-08-10T11:00:00Z\n"
+	env, _, err := ops.ParseDesiredState([]byte(envelope + "manager:\n  min_version: 0.32.0\n"))
+	require.NoError(t, err)
+	require.NotNil(t, env.Manager)
+	assert.Equal(t, "0.32.0", env.Manager.MinVersion.String())
+
+	for _, tc := range []struct{ name, body, want string }{
+		{"a prerelease", "manager:\n  min_version: 0.32.0-rc.1\n", `min_version "0.32.0-rc.1" is not a morzer release's version`},
+		{"build metadata", "manager:\n  min_version: 0.32.0+local\n", "is not a morzer release's version"},
+		{"a minor line", "manager:\n  min_version: 0.32\n", `min_version "0.32" is not`},
+		{"not a version", "manager:\n  min_version: latest\n", `min_version "latest" is not`},
+		{"a list", "manager:\n  min_version: [0.32.0]\n", "min_version is not a single value"},
+		{"another key", "manager:\n  min_version: 0.32.0\n  source: x\n", "manager.source is not a key manager takes"},
+		{"empty", "manager: {}\n", "manager holds no min_version"},
+		{"null", "manager:\n", "manager holds no min_version"},
+		{"not a mapping", "manager: 0.32.0\n", "manager is a mapping"},
+	} {
+		_, _, err := ops.ParseDesiredState([]byte(envelope + tc.body))
+		require.Error(t, err, tc.name)
+		assert.Contains(t, err.Error(), tc.want, tc.name)
+	}
+
+	_, err = ops.ParseConfigChange([]byte("manager:\n  min_version: 0.32.0\n"))
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Hint, "sync.allow_manager")
+}

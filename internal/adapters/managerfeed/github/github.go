@@ -117,13 +117,13 @@ func (f *Feed) Download(ctx context.Context, v domain.Version, dir string) error
 		// acceptance record does, is told from one not published
 		// (.telltale/logs/macos-host.md). Unpack checks them against the signature.
 		if name == archive && !lists(filepath.Join(dir, ports.SumsFileName), archive) {
-			return domain.ValidationError(nil, "release %s publishes no archive for %s/%s", v, runtime.GOOS, runtime.GOARCH).
+			return domain.ValidationError(ports.ErrManagerNotPublished, "release %s publishes no archive for %s/%s", v, runtime.GOOS, runtime.GOARCH).
 				WithHint("name a release that does with --to; the releases are listed at https://github.com/morzecrew/morzer/releases")
 		}
 		err := f.download(ctx, f.downloads+"/v"+v.String()+"/"+name, filepath.Join(dir, name))
 		// A release from before RFC 0078 publishes no signature set, and
 		// only a 404 says so: a rate limit is never no signature (D13).
-		if name == ports.ManagerSignaturesFileName && errors.Is(err, errNotPublished) {
+		if name == ports.ManagerSignaturesFileName && errors.Is(err, ports.ErrManagerNotPublished) {
 			continue
 		}
 		if err != nil {
@@ -132,9 +132,6 @@ func (f *Feed) Download(ctx context.Context, v domain.Version, dir string) error
 	}
 	return nil
 }
-
-// errNotPublished is a 404: what was asked for is not there.
-var errNotPublished = errors.New("not published")
 
 // lists reports whether a sums file has a line for name, read as the signed
 // unpacker reads it.
@@ -204,7 +201,7 @@ func (f *Feed) get(ctx context.Context, url, what string) (io.ReadCloser, error)
 		_ = resp.Body.Close()
 		var cause error
 		if resp.StatusCode == http.StatusNotFound {
-			cause = errNotPublished
+			cause = ports.ErrManagerNotPublished
 		}
 		e := domain.ValidationError(cause, "%s answered %s", what, resp.Status)
 		switch resp.StatusCode {

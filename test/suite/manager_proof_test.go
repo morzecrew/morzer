@@ -15,6 +15,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/test/fakes"
 )
 
@@ -30,7 +31,7 @@ func newProofRig(t *testing.T) *syncRig {
 
 // prove is the rig's one installation's part of the proof, which must write
 // nothing under the root.
-func (r *syncRig) prove(t *testing.T) ops.InstallationProof {
+func (r *syncRig) prove(t *testing.T) ports.InstallationProof {
 	t.Helper()
 	before := fakes.Tree(t, r.h.Paths.Root())
 	proof, err := ops.ProveManager(context.Background(), r.h.Deps,
@@ -58,9 +59,9 @@ func TestTheManagerProofOfAnInstallation(t *testing.T) {
 		result string
 		says   string
 	}{
-		"nothing published": {given: func(*testing.T, *syncRig) {}, result: ops.ProofOK},
+		"nothing published": {given: func(*testing.T, *syncRig) {}, result: ports.ProofOK},
 		"a document not applied yet": {
-			given: func(t *testing.T, r *syncRig) { r.publish(t, 10, good) }, result: ops.ProofOK,
+			given: func(t *testing.T, r *syncRig) { r.publish(t, 10, good) }, result: ports.ProofOK,
 		},
 		// Published again under the applied serial, as something this
 		// manager cannot read: a cycle would never fetch it.
@@ -70,7 +71,7 @@ func TestTheManagerProofOfAnInstallation(t *testing.T) {
 				require.Equal(t, domain.SyncOK, r.syncOK(t).Result)
 				r.publish(t, 10, "from_a_newer_morzer: {}\n")
 			},
-			result: ops.ProofFailed, says: "from_a_newer_morzer",
+			result: ports.ProofFailed, says: "from_a_newer_morzer",
 		},
 		"an expired document that reads": {
 			given: func(t *testing.T, r *syncRig) {
@@ -78,14 +79,14 @@ func TestTheManagerProofOfAnInstallation(t *testing.T) {
 				later := r.h.Deps.Now().AddDate(1, 0, 0)
 				r.h.Deps.Now = func() time.Time { return later }
 			},
-			result: ops.ProofOK,
+			result: ports.ProofOK,
 		},
 		"a document already refused": {
 			given: func(t *testing.T, r *syncRig) {
 				r.publish(t, 10, "from_a_newer_morzer: {}\n")
 				require.Equal(t, domain.SyncInvalid, r.syncOK(t).Result)
 			},
-			result: ops.ProofOK,
+			result: ports.ProofOK,
 		},
 		// The target lost the applied one and kept an older: a cycle calls
 		// it a replay, and never reads it.
@@ -96,61 +97,61 @@ func TestTheManagerProofOfAnInstallation(t *testing.T) {
 				require.NoError(t, os.RemoveAll(r.offsite))
 				r.publish(t, 10, "from_a_newer_morzer: {}\n")
 			},
-			result: ops.ProofOK,
+			result: ports.ProofOK,
 		},
 		"a document that does not parse": {
 			given:  func(t *testing.T, r *syncRig) { r.publish(t, 10, "from_a_newer_morzer: {}\n") },
-			result: ops.ProofFailed, says: "from_a_newer_morzer",
+			result: ports.ProofFailed, says: "from_a_newer_morzer",
 		},
 		"a document another key signed": {
 			given: func(t *testing.T, r *syncRig) {
 				r.put(t, 10, r.seal(t, r.envelope(10)+good, r.recipient), r.authority, "another comment")
 			},
-			result: ops.ProofFailed, says: "document 10 is not signed by sync.authority",
+			result: ports.ProofFailed, says: "document 10 is not signed by sync.authority",
 		},
 		"a target that does not list": {
 			given: func(t *testing.T, r *syncRig) {
 				r.h.Deps.Objects = failingObjects{ObjectStore: r.h.Deps.Objects, list: errors.New("no route to host")}
 			},
-			result: ops.ProofUnreachable, says: "cannot list the sync target: no route to host",
+			result: ports.ProofUnreachable, says: "cannot list the sync target: no route to host",
 		},
 		"a target that does not serve the document": {
 			given: func(t *testing.T, r *syncRig) {
 				r.publish(t, 10, good)
 				r.h.Deps.Objects = failingObjects{ObjectStore: r.h.Deps.Objects, get: errors.New("no route to host")}
 			},
-			result: ops.ProofUnreachable, says: "cannot fetch desired-state document 10",
+			result: ports.ProofUnreachable, says: "cannot fetch desired-state document 10",
 		},
 		"a target whose credential is missing": {
 			given: func(t *testing.T, r *syncRig) {
 				save(t, r, func(i *domain.Installation) { i.Sync.Credentials = "sync_s3_never_set" })
 			},
-			result: ops.ProofFailed, says: "sync_s3_never_set",
+			result: ports.ProofFailed, says: "sync_s3_never_set",
 		},
 		"an installation that does not sync asks no target": {
 			given: func(t *testing.T, r *syncRig) {
 				save(t, r, func(i *domain.Installation) { i.Sync.Enabled = false })
 				r.h.Deps.Objects = failingObjects{ObjectStore: r.h.Deps.Objects, list: errors.New("asked")}
 			},
-			result: ops.ProofOK,
+			result: ports.ProofOK,
 		},
 		"a state this manager cannot read": {
 			given: func(t *testing.T, r *syncRig) {
 				require.NoError(t, os.WriteFile(r.h.Paths.InstallationState(), []byte("{ not state"), 0o600))
 			},
-			result: ops.ProofFailed, says: "not valid JSON",
+			result: ports.ProofFailed, says: "not valid JSON",
 		},
 		"an installed release that changed": {
 			given: func(t *testing.T, r *syncRig) {
 				require.NoError(t, os.WriteFile(filepath.Join(r.h.Release.Root, "stray"), nil, 0o600))
 			},
-			result: ops.ProofFailed, says: "no longer matches the digest",
+			result: ports.ProofFailed, says: "no longer matches the digest",
 		},
 		"a runtime this manager does not drive": {
 			given: func(t *testing.T, r *syncRig) {
 				save(t, r, func(i *domain.Installation) { i.Runtime = "quadlet" })
 			},
-			result: ops.ProofFailed, says: "cannot drive the quadlet runtime",
+			result: ports.ProofFailed, says: "cannot drive the quadlet runtime",
 		},
 		// apply finds the release through the link, and so must this.
 		"a release only the current link names": {
@@ -158,7 +159,7 @@ func TestTheManagerProofOfAnInstallation(t *testing.T) {
 				require.NoError(t, r.h.Deps.State.SetCurrentRelease(context.Background(), domain.ReleaseRecord{}))
 				require.NoError(t, os.WriteFile(filepath.Join(r.h.Release.Root, "manifest.yaml"), []byte("{"), 0o600))
 			},
-			result: ops.ProofFailed, says: "manifest",
+			result: ports.ProofFailed, says: "manifest",
 		},
 		// Read as it is migrated, and left as it was.
 		"a state an older manager wrote": {
@@ -171,14 +172,14 @@ func TestTheManagerProofOfAnInstallation(t *testing.T) {
 				old := strings.ReplaceAll(string(raw), now, `"schema_version": 28`)
 				require.NoError(t, os.WriteFile(path, []byte(old), 0o600))
 			},
-			result: ops.ProofOK,
+			result: ports.ProofOK,
 		},
 		"no release installed yet": {
 			given: func(t *testing.T, r *syncRig) {
 				require.NoError(t, r.h.Deps.State.SetCurrentRelease(context.Background(), domain.ReleaseRecord{}))
 				require.NoError(t, os.Remove(r.h.Paths.CurrentLink()))
 			},
-			result: ops.ProofOK,
+			result: ports.ProofOK,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

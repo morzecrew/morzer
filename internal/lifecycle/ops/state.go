@@ -145,6 +145,17 @@ func readsCompressedDocuments(managerVersion string) bool {
 	return err == nil && !v.LessThan(firstManagerReadingCompressed)
 }
 
+// firstManagerReadingManager is the first release whose parser reads a
+// document's `manager` section; an older one refuses the document whole.
+var firstManagerReadingManager = domain.MustParseVersion("0.31.0")
+
+// readsManager reports whether a row's manager reads `manager`. A version
+// that does not parse, and a build before that release, are taken not to.
+func readsManager(managerVersion string) bool {
+	v, err := domain.ParseVersion(managerVersion)
+	return err == nil && !v.LessThan(firstManagerReadingManager)
+}
+
 // StatePublish encrypts a document to one installation and writes it, with its
 // signature, where that installation looks.
 func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (StatePublishReport, error) {
@@ -255,6 +266,16 @@ func StatePublish(ctx context.Context, d *Deps, opts StatePublishOptions) (State
 		return report, domain.Usage("the row of %s %s is schema %d, from a manager that refuses the sync and fleet sections",
 			opts.Product, opts.InstallationID, row.Schema).
 			WithHint("upgrade that machine, or leave the sections out of this document")
+	}
+	if body.Manager != nil && !readsManager(row.ManagerVersion) {
+		running := row.ManagerVersion
+		if running == "" {
+			running = "unknown"
+		}
+		return report, domain.Usage("the row of %s %s is from morzer %s, which refuses the manager section",
+			opts.Product, opts.InstallationID, running).
+			WithHint("update morzer on that machine to %s or later by hand once, or leave manager out of this document",
+				firstManagerReadingManager)
 	}
 	report.Recipient = row.AgeRecipient
 	// The schema it reads, so the machine writes its row in it (#551): only

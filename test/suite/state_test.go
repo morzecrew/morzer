@@ -151,6 +151,27 @@ func TestStatePublishAddressesOnlyAMachineTheRosterVouchesFor(t *testing.T) {
 	}
 }
 
+// A document names morzer only for a machine whose row shows a morzer that
+// reads it: an older one refuses the document whole.
+func TestStatePublishNamesMorzerOnlyToOneThatReadsIt(t *testing.T) {
+	a := newAuthorityRig(t)
+	const doc = "manager:\n  min_version: 0.32.0\n"
+	runs := func(version string) {
+		a.h.Deps.ManagerVersion = domain.MustParseVersion(version)
+		_, err := ops.FleetPublish(context.Background(), a.h.Deps, ops.FleetPublishOptions{})
+		require.NoError(t, err)
+	}
+	for _, older := range []string{"0.30.0", "0.30.0-5-gabc1234"} {
+		runs(older)
+		_, err := a.statePublish(t, a.publishOpts(doc))
+		require.Error(t, err, older)
+		assert.Contains(t, domain.AsError(err).Message, "is from morzer "+older+", which refuses the manager section")
+	}
+	runs("0.31.0")
+	_, err := a.statePublish(t, a.publishOpts(doc))
+	require.NoError(t, err)
+}
+
 // A machine whose row shows 0.26.0 or later gets its document compressed, and
 // applies it; one on an older manager gets it plain (#726).
 func TestAMachineThatReadsCompressedDocumentsAppliesOne(t *testing.T) {

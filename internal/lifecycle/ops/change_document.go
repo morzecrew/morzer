@@ -75,6 +75,12 @@ type DesiredRelease struct {
 	Hold    bool
 }
 
+// DesiredManager is a document's `manager` section: the least morzer its
+// machine runs (spec 0089 §5.1).
+type DesiredManager struct {
+	MinVersion domain.Version
+}
+
 // DesiredStateEnvelope is what a desired-state document says about itself,
 // around the change it carries (RFC 0057 §5.2).
 type DesiredStateEnvelope struct {
@@ -88,6 +94,9 @@ type DesiredStateEnvelope struct {
 
 	// Release is the document's `release` section, nil when it has none.
 	Release *DesiredRelease
+
+	// Manager is the document's `manager` section, nil when it has none.
+	Manager *DesiredManager
 
 	// Intervals is the document's `sync` and `fleet` sections, nil when it
 	// has neither (RFC 0070 §5.1).
@@ -239,6 +248,13 @@ func parseChangeDocument(data []byte, env *DesiredStateEnvelope, envelope bool) 
 						"on a machine whose operator set sync.allow_release")
 			}
 			env.Release, err = readRelease(entry.Value)
+		case "manager":
+			if env == nil {
+				return change, seen, lineError(entry.Key, "%q is not a section of a change document", key).
+					WithHint("the morzer a machine runs is named by the authority's desired-state document, " +
+						"on a machine whose operator set sync.allow_manager; locally, `morzer self-update`")
+			}
+			env.Manager, err = readManager(entry.Value)
 		case "sync", "fleet":
 			if env == nil {
 				return change, seen, lineError(entry.Key, "%q is not a section of a change document", key).
@@ -256,7 +272,7 @@ func parseChangeDocument(data []byte, env *DesiredStateEnvelope, envelope bool) 
 			}
 			hint := "the sections are settings, parameters, secrets and unset"
 			if env != nil {
-				hint = "the sections are settings, parameters, secrets, unset, release, sync and fleet"
+				hint = "the sections are settings, parameters, secrets, unset, release, manager, sync and fleet"
 			}
 			return change, seen, lineError(entry.Key, "%q is not a section of a change document", key).
 				WithHint("%s", hint)
@@ -322,6 +338,77 @@ func readRelease(node ast.Node) (*DesiredRelease, error) {
 		return nil, lineError(node, "release holds exactly one of version or hold")
 	}
 	return rel, nil
+}
+
+// readManager reads a `manager` section: min_version alone, a release's
+// version, so neither a prerelease nor one with build metadata.
+func readManager(node ast.Node) (*DesiredManager, error) {
+	m, err := mappingOf(node, "manager")
+	if err != nil {
+		return nil, err
+	}
+	if m == nil || len(m.Values) == 0 {
+		return nil, lineError(node, "manager holds no min_version")
+	}
+	// A key written twice is refused by the parser, before this.
+	out := &DesiredManager{}
+	for _, entry := range m.Values {
+		key, err := keyOf(entry)
+		if err != nil {
+			return nil, err
+		}
+		if key != "min_version" {
+			return nil, lineError(entry.Key, "manager.%s is not a key manager takes", key).
+				WithHint("manager takes min_version")
+		}
+		text, ok := scalarText(entry.Value)
+		if !ok {
+			return nil, lineError(entry.Value, "manager.min_version is not a single value")
+		}
+		if out.MinVersion, ok = managerRelease(text); !ok {
+			return nil, lineError(entry.Value, "manager.min_version %q is not a morzer release's version", text).
+				WithHint("name a published release, such as 0.32.0")
+		}
+	}
+	return out, nil
+}
+
+// managerRelease is text as the version of a morzer release: whole, with no
+// prerelease and no build metadata, which compares equal to the release it
+// decorates.
+func managerRelease(text string) (domain.Version, bool) {
+	v, err := domain.ParseVersion(text)
+	if err != nil || v.Prerelease() != "" || v.Metadata() != "" || strings.TrimPrefix(text, "v") != v.String() {
+		return domain.Version{}, false
+	}
+	return v, true
+}
+
+// peekManager reads a document's `manager` and its expiry before anything
+// else of it, and leniently, as a manifest's min_manager_version is read
+// (spec 0089 row 4): a section this morzer does not know must not hide that
+// the document asks for a newer one. Nil when it cannot tell, and
+// ParseDesiredState then reports whatever is really wrong.
+func peekManager(data []byte) (*DesiredManager, time.Time) {
+	data, err := decompressedDocument(data)
+	if err != nil || len(data) > ChangeDocumentLimit {
+		return nil, time.Time{}
+	}
+	var p struct {
+		ExpiresAt string `yaml:"expires_at"`
+		Manager   struct {
+			MinVersion string `yaml:"min_version"`
+		} `yaml:"manager"`
+	}
+	if err := yaml.Unmarshal(data, &p); err != nil {
+		return nil, time.Time{}
+	}
+	v, ok := managerRelease(p.Manager.MinVersion)
+	expires, err := time.Parse(time.RFC3339, p.ExpiresAt)
+	if !ok || err != nil {
+		return nil, time.Time{}
+	}
+	return &DesiredManager{MinVersion: v}, expires
 }
 
 // readIntervals reads a `sync` section, which takes interval and

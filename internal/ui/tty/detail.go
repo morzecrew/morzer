@@ -220,6 +220,7 @@ func (m *consoleModel) syncLines(s ops.SyncStatusReport) []string {
 	}
 	add("Releases", s.AllowRelease)
 	add("Intervals", s.AllowIntervals)
+	add("Morzer", s.AllowManager)
 	if s.UnitsPending {
 		add("Units", "a change waits to be written to the timers")
 	}

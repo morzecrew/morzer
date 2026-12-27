@@ -258,6 +258,7 @@ as a machine whose authority says nothing always does, and `sync status` and
 | 8 | an `age_recipient` longer than 300 bytes, a hybrid key | `backup.attestations` |
 | 9 | nothing; written only for an authority that states 9 | `signing_keys`, `sync.authority_keys` |
 | 10 | nothing; written only for an authority that states 10 | `heartbeat`; the keys stay in the row, with no `identity.json` |
+| 11 | read, and not written yet | `sync.manager`, what became of the morzer a document [named](desired-state.md#naming-the-least-morzer) |
 
 Schema 9 goes further: a machine writes it, and the `.sigs` beside its row and
 its facts, only for an authority whose document states 9 or later. One that
@@ -265,7 +266,7 @@ states less, or nothing, may run a manager that lists a `.sigs` as a row of
 its own, broken, so it gets schema 8 and no set, whatever keys the machine
 holds. Schema 10 is written only for an authority that states 10, since a
 manager before 0.26 lists `identity.json` as a broken row. This manager states
-schema 10, the newest it reads, and writes it. A machine writes no
+schema 11, the newest it reads, and writes 10. A machine writes no
 schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
 that does not is left out of an older row, as the manager that wrote that

@@ -890,6 +890,32 @@ var settings = map[string]setting{
 			}
 		},
 	},
+	// Whether the authority's document may name the least morzer this machine
+	// runs (spec 0089 row 2); local, as every sync.* setting is. Set on an
+	// installation that does not sync too: one binary serves them all.
+	"sync.allow_manager": {
+		Type: domain.ParamEnum, Values: []string{domain.AllowManagerOff, domain.AllowManagerOn},
+		Description: "let an authority's document update morzer on this machine to the release it names: " +
+			"off or on; every installation on the machine must have it on",
+		Read: func(i domain.Installation) string {
+			if i.Sync.AllowManager == "" {
+				return domain.AllowManagerOff
+			}
+			return i.Sync.AllowManager
+		},
+		Apply: func(_ context.Context, _ *Deps, i *domain.Installation, raw string) error {
+			switch v := strings.TrimSpace(raw); v {
+			case domain.AllowManagerOff:
+				i.Sync.AllowManager = ""
+			case domain.AllowManagerOn:
+				i.Sync.AllowManager = v
+			default:
+				return domain.Usage("%q is not off or on", raw)
+			}
+			return nil
+		},
+		Clear: func(i *domain.Installation) { i.Sync.AllowManager = "" },
+	},
 	"sync.interval_min": intervalBoundSetting("sync.interval", "min", domain.DefaultSyncIntervalMin,
 		func(i *domain.Installation) *string { return &i.Sync.IntervalMin }),
 	"sync.interval_max": intervalBoundSetting("sync.interval", "max", domain.DefaultSyncIntervalMax,

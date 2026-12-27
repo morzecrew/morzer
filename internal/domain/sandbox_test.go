@@ -163,6 +163,8 @@ func sandboxClassification() map[string]sandboxVerdict {
 		"Sync.HintIntervalMax":  keep("cleared with sync.target by the same drop: nothing to follow"),
 		"Sync.Intervals":        keep("cleared with sync.target by the same drop: production's record"),
 		"Sync.UnitsPending":     keep("cleared with sync.target by the same drop: production's record"),
+		"Sync.AllowManager":     keep("cleared with sync.target by the same drop: nothing to follow"),
+		"Sync.Manager":          keep("cleared with sync.target by the same drop: production's record"),
 
 		"Sources": keep("how this machine fetches releases from its vendor; a read, " +
 			"reaching nothing production owns"),

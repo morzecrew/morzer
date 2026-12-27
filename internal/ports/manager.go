@@ -2,6 +2,7 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"runtime"
 
@@ -23,9 +24,15 @@ type ManagerFeed interface {
 	// Download writes the three files of release v that a self-update
 	// reads into dir: this platform's archive, SumsFileName and
 	// SignatureFileName. It proves nothing about them; ManagerUnpacker
-	// does.
+	// does. A release that is not published, or carries no archive for this
+	// platform, is ErrManagerNotPublished.
 	Download(ctx context.Context, v domain.Version, dir string) error
 }
+
+// ErrManagerNotPublished marks a release of the manager that this platform
+// cannot install: there is none by that version, or it carries no archive for
+// it. A feed that did not answer is any other error.
+var ErrManagerNotPublished = errors.New("not published")
 
 // ManagerRelease is one published release of the manager.
 type ManagerRelease struct {
@@ -74,8 +81,36 @@ type ManagerUnpacker interface {
 	// Version runs the binary at path and returns the version it reports.
 	Version(ctx context.Context, path string) (domain.Version, error)
 
+	// Prove runs the binary at path as `manager-proof --json`, over the
+	// installations under root when it is not empty, and returns what it
+	// made of each (spec 0089 §5.4). An error is a binary that did not
+	// answer.
+	Prove(ctx context.Context, path, root string) ([]InstallationProof, error)
+
 	// Keys are the keys a manager release is verified against, as text
 	// domain.ParsePublicKey reads: the minisign key this binary embeds,
 	// then any ML-DSA root.
 	Keys() []string
+}
+
+// What a manager's proof makes of one installation.
+const (
+	// ProofOK is an installation that manager can carry on.
+	ProofOK = "ok"
+
+	// ProofUnreachable is one whose sync target did not answer, which says
+	// nothing about the manager.
+	ProofUnreachable = "unreachable"
+
+	// ProofFailed is one that manager cannot carry on.
+	ProofFailed = "failed"
+)
+
+// InstallationProof is one installation's part of a manager's proof.
+type InstallationProof struct {
+	Product string `json:"product"`
+	Result  string `json:"result"`
+
+	// Message says why, for any result but ok.
+	Message string `json:"message,omitempty"`
 }

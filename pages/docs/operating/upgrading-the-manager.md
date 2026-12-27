@@ -156,6 +156,13 @@ morzer --product <product> apply --startup
 the units would go on running the old one. `doctor`'s remedy and
 `version --check` both name the directory of the binary that ran them.
 
+## Let an authority do it
+
+A machine that follows an authority's documents can be updated by one:
+`morzer config set sync.allow_manager=on` on each installation lets a document
+[name the least morzer](../reference/desired-state.md#naming-the-least-morzer)
+the machine runs. No timer updates morzer without such a document.
+
 ## What happens to what is running
 
 - **The units need nothing.** They name the path, which is unchanged, so the

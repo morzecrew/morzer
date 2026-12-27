@@ -1,0 +1,522 @@
+package suite
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	gominisign "github.com/jedisct1/go-minisign"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/morzecrew/morzer/internal/adapters/managerfeed/signed"
+	"github.com/morzecrew/morzer/internal/domain"
+	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/infra/lock"
+	"github.com/morzecrew/morzer/internal/infra/state"
+	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/test/fakes"
+)
+
+// managerRig is a machine on morzer 0.31.0 that follows an authority and lets
+// its document update morzer; 0.32.0 is published, and proves itself.
+type managerRig struct {
+	*syncRig
+	sk     gominisign.PrivateKey
+	feed   *fakeManagerFeed
+	binary string
+}
+
+const named32 = "manager:\n  min_version: 0.32.0\nparameters:\n  log_level: debug\n"
+
+// provingScript is a stand-in manager that answers its proof with answer.
+func provingScript(reports, answer string) []byte {
+	return []byte("#!/bin/sh\nif [ \"$1\" = manager-proof ]; then\n" + answer + "\nexit 0\nfi\n" +
+		strings.TrimPrefix(string(managerScript(reports)), "#!/bin/sh\n"))
+}
+
+// proofOf answers for each installation given as "product result message".
+func proofOf(entries ...string) string {
+	var items []string
+	for _, e := range entries {
+		f := strings.SplitN(e+"  ", " ", 3)
+		items = append(items, fmt.Sprintf(`{"product":"%s","result":"%s","message":"%s"}`, f[0], f[1], strings.TrimSpace(f[2])))
+	}
+	return `echo '{"data":{"installations":[` + strings.Join(items, ",") + `]}}'`
+}
+
+func newManagerRig(t *testing.T) *managerRig {
+	t.Helper()
+	return managerRigOn(t, newProofRig(t))
+}
+
+func managerRigOn(t *testing.T, sync *syncRig) *managerRig {
+	t.Helper()
+	sk, key := minisignKeypair(t)
+	r := &managerRig{syncRig: sync, sk: sk, binary: filepath.Join(t.TempDir(), "bin", "morzer")}
+	require.NoError(t, os.MkdirAll(filepath.Dir(r.binary), 0o755))
+	require.NoError(t, os.WriteFile(r.binary, managerScript("0.31.0"), 0o755)) // an executable stand-in
+	d := r.h.Deps
+	r.feed = &fakeManagerFeed{newest: "0.33.0"}
+	r.release(t, proofOf("demo ok"))
+	d.ManagerFeed, d.ManagerUnpacker = r.feed, signed.ForKey(key, infraexec.New())
+	d.ManagerPath, d.ManagerVersion = r.binary, domain.MustParseVersion("0.31.0")
+	d.LockerFor = func(p domain.Paths) ports.Locker { return lock.New(p.LockDir()) }
+	d.Locker = d.LockerFor(d.Paths)
+	d.StateFor = func(p domain.Paths) ports.StateStore { return state.New(p) }
+	r.change(t, func(i *domain.Installation) { i.Sync.AllowManager = domain.AllowManagerOn })
+	return r
+}
+
+// release publishes 0.32.0 with the proof given.
+func (r *managerRig) release(t *testing.T, proof string) {
+	t.Helper()
+	r.feed.dir = publishManagerBinary(t, r.sk, "0.32.0", provingScript("0.32.0", proof))
+}
+
+func (r *managerRig) change(t *testing.T, change func(*domain.Installation)) {
+	t.Helper()
+	inst := installation(t, r.h)
+	change(&inst)
+	require.NoError(t, r.h.Deps.State.SaveInstallation(context.Background(), inst))
+}
+
+func (r *managerRig) reports(t *testing.T) string {
+	t.Helper()
+	v, err := r.h.Deps.ManagerUnpacker.Version(context.Background(), r.binary)
+	require.NoError(t, err)
+	return v.String()
+}
+
+// restarted is the next process, which runs the binary now at the path.
+func (r *managerRig) restarted(t *testing.T) {
+	t.Helper()
+	r.h.Deps.ManagerVersion = domain.MustParseVersion(r.reports(t))
+}
+
+func (r *managerRig) logLevel(t *testing.T) any {
+	t.Helper()
+	return installation(t, r.h).Parameters["log_level"]
+}
+
+// addOther puts a second installation on the machine, which does not sync.
+func (r *managerRig) addOther(t *testing.T, allow string) domain.Paths {
+	t.Helper()
+	paths := r.h.Paths.For("other")
+	for _, dir := range paths.ManagedDirs() {
+		require.NoError(t, os.MkdirAll(dir.Path, os.FileMode(dir.Mode)))
+	}
+	require.NoError(t, os.WriteFile(paths.InstallationFile(), nil, 0o600))
+	inst := installation(t, r.h)
+	inst.Product, inst.ID = "other", "inst_other"
+	inst.Sync = domain.SyncConfig{AllowManager: allow}
+	require.NoError(t, state.New(paths).SaveInstallation(context.Background(), inst))
+	return paths
+}
+
+// duringProof runs change while the new binary proves itself.
+type duringProof struct {
+	ports.ManagerUnpacker
+	change func()
+}
+
+func (u duringProof) Prove(ctx context.Context, path, root string) ([]ports.InstallationProof, error) {
+	u.change()
+	return u.ManagerUnpacker.Prove(ctx, path, root)
+}
+
+// A document naming a newer morzer updates it and applies nothing; the next
+// sync, on the new morzer, applies the whole document (spec 0089 rows 5, 6
+// and 9). It installs exactly the version named, not the newest.
+func TestADocumentUpdatesMorzerBeforeAnythingElse(t *testing.T) {
+	r := newManagerRig(t)
+	r.publish(t, 10, named32)
+
+	report := r.syncOK(t)
+	assert.Equal(t, domain.SyncManagerFirst, report.Result)
+	assert.Equal(t, "updated morzer to 0.32.0; the next sync applies desired-state document 10", report.Summary())
+	assert.Equal(t, "0.32.0", r.reports(t))
+	assert.Zero(t, r.feed.asked, "a named version asked what the newest is")
+	assert.NotEqual(t, "debug", r.logLevel(t), "the morzer that was replaced applied the document")
+	s := r.state(t)
+	assert.Nil(t, s.Applied, "the document's serial was recorded")
+	require.NotNil(t, s.Manager)
+	assert.Equal(t, domain.ManagerUpdated, s.Manager.State)
+	assert.EqualValues(t, 10, s.Manager.Serial)
+	recs, err := r.h.Deps.State.Operations(context.Background(), ports.Filter{Type: domain.OpTypeManagerUpdate})
+	require.NoError(t, err)
+	assert.Len(t, recs, 1)
+
+	r.restarted(t)
+	report = r.syncOK(t)
+	assert.Equal(t, domain.SyncOK, report.Result)
+	assert.Equal(t, "debug", r.logLevel(t))
+	s = r.state(t)
+	assert.EqualValues(t, 10, s.Applied.Serial)
+	assert.Equal(t, domain.ManagerInstalled, s.Manager.State)
+
+	// A document that names none leaves none recorded.
+	r.publish(t, 11, "parameters:\n  log_level: info\n")
+	r.syncOK(t)
+	assert.Nil(t, r.state(t).Manager)
+}
+
+// A morzer at min_version or newer has nothing to do, whatever the switch
+// says (row 5).
+func TestAMorzerNewEnoughHasNothingToDo(t *testing.T) {
+	for _, running := range []string{"0.32.0", "0.40.0", "0.32.1-5-gabc1234"} {
+		r := newManagerRig(t)
+		r.change(t, func(i *domain.Installation) { i.Sync.AllowManager = "" })
+		r.h.Deps.ManagerVersion = domain.MustParseVersion(running)
+		r.publish(t, 10, named32)
+		assert.Equal(t, domain.SyncOK, r.syncOK(t).Result, running)
+		assert.Equal(t, domain.ManagerInstalled, r.state(t).Manager.State, running)
+		assert.Equal(t, "0.31.0", r.reports(t), running)
+	}
+}
+
+// Each refusal names its class, leaves the binary alone and refuses the
+// section alone: the rest applies on the running morzer (row 8).
+func TestEachRefusalOfAMorzerLeavesItAndAppliesTheRest(t *testing.T) {
+	for name, tc := range map[string]struct {
+		given       func(t *testing.T, r *managerRig)
+		class, says string
+	}{
+		"the switch off": {
+			given: func(t *testing.T, r *managerRig) {
+				r.change(t, func(i *domain.Installation) { i.Sync.AllowManager = "" })
+			},
+			class: domain.ManagerNotAllowed, says: "not on for demo",
+		},
+		"another installation's switch off": {
+			given: func(t *testing.T, r *managerRig) { r.addOther(t, "") },
+			class: domain.ManagerNotAllowed, says: "not on for other",
+		},
+		"another installation that cannot be read": {
+			given: func(t *testing.T, r *managerRig) {
+				paths := r.addOther(t, domain.AllowManagerOn)
+				require.NoError(t, os.WriteFile(filepath.Join(paths.VarDir, "manager", "installation.json"), []byte("{"), 0o600))
+			},
+			class: domain.ManagerNotAllowed, says: "other, which cannot be read",
+		},
+		"a dev build": {
+			given: func(_ *testing.T, r *managerRig) { r.h.Deps.ManagerVersion = domain.MustParseVersion("0.0.0") },
+			class: domain.ManagerDevBuild,
+		},
+		"a build after the release named": {
+			given: func(_ *testing.T, r *managerRig) {
+				r.h.Deps.ManagerVersion = domain.MustParseVersion("0.32.0-5-gabc1234")
+			},
+			class: domain.ManagerDevBuild,
+		},
+		"not published": {
+			given: func(_ *testing.T, r *managerRig) {
+				r.feed.err = domain.ValidationError(ports.ErrManagerNotPublished, "no such release")
+			},
+			class: domain.ManagerNotPublished, says: "no such release",
+		},
+		"another key's signature": {
+			given: func(t *testing.T, r *managerRig) {
+				r.sk, _ = minisignKeypair(t)
+				r.release(t, proofOf("demo ok"))
+			},
+			class: domain.ManagerBadSignature,
+		},
+		"a binary that does not run": {
+			given: func(t *testing.T, r *managerRig) {
+				r.feed.dir = publishManagerBinary(t, r.sk, "0.32.0", []byte("#!/bin/sh\nexit 3\n"))
+			},
+			class: domain.ManagerProofFailed,
+		},
+		"a proof that fails, beside one unreachable": {
+			given: func(t *testing.T, r *managerRig) {
+				r.addOther(t, domain.AllowManagerOn)
+				r.release(t, proofOf("demo unreachable no answer", "other failed cannot read it"))
+			},
+			class: domain.ManagerProofFailed, says: "other: cannot read it",
+		},
+		"a proof that leaves an installation out": {
+			given: func(t *testing.T, r *managerRig) {
+				r.addOther(t, domain.AllowManagerOn)
+			},
+			class: domain.ManagerProofFailed, says: "other: the new morzer did not answer for it",
+		},
+		"a proof that answers nothing it can read": {
+			given: func(t *testing.T, r *managerRig) { r.release(t, "echo hello") },
+			class: domain.ManagerProofFailed,
+		},
+		"a binary with no proof to run": {
+			given: func(t *testing.T, r *managerRig) { r.release(t, "exit 2") },
+			class: domain.ManagerProofFailed,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newManagerRig(t)
+			tc.given(t, r)
+			r.publish(t, 10, named32)
+			report := r.syncOK(t)
+			assert.Equal(t, domain.SyncOK, report.Result)
+			assert.Contains(t, report.Summary(), "morzer 0.32.0 refused ("+tc.class+")")
+			assert.Equal(t, "debug", r.logLevel(t), "the rest of the document did not apply")
+			assert.Equal(t, "0.31.0", r.reports(t))
+			m := r.state(t).Manager
+			require.NotNil(t, m)
+			assert.Equal(t, domain.ManagerRefused, m.State)
+			assert.Equal(t, tc.class, m.Class, m.Message)
+			assert.Contains(t, m.Message, tc.says)
+		})
+	}
+}
+
+// A user who cannot replace the binary refuses it, and nothing escalates
+// (row 13).
+func TestAMorzerThisUserCannotReplaceIsRefused(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes anywhere")
+	}
+	r := newManagerRig(t)
+	dir := filepath.Dir(r.binary)
+	require.NoError(t, os.Chmod(dir, 0o555))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	r.publish(t, 10, named32)
+	assert.Equal(t, domain.SyncOK, r.syncOK(t).Result)
+	assert.Equal(t, domain.ManagerNotWritable, r.state(t).Manager.Class)
+}
+
+// While the update waits nothing of the document is applied, it is tried
+// again at the next sync, and past the document's expiry nothing is tried or
+// applied (rows 9 and 10).
+func TestAPendingMorzerHoldsTheDocumentUntilItExpires(t *testing.T) {
+	for name, tc := range map[string]struct {
+		given func(t *testing.T, r *managerRig) (lift func())
+		cause string
+	}{
+		"a feed that does not answer": {
+			given: func(_ *testing.T, r *managerRig) func() {
+				r.feed.err = domain.ValidationError(errors.New("no route"), "cannot reach the release")
+				return func() { r.feed.err = nil }
+			},
+			cause: domain.ManagerUnreachable,
+		},
+		"a sync target the proof could not reach": {
+			given: func(t *testing.T, r *managerRig) func() {
+				r.release(t, proofOf("demo unreachable no answer"))
+				return func() { r.release(t, proofOf("demo ok")) }
+			},
+			cause: domain.ManagerUnreachable,
+		},
+		"another installation's lock": {
+			given: func(t *testing.T, r *managerRig) func() {
+				paths := r.addOther(t, domain.AllowManagerOn)
+				r.release(t, proofOf("demo ok", "other ok"))
+				release, err := lock.New(paths.LockDir()).Acquire(context.Background(), "deployment", ports.LockOptions{})
+				require.NoError(t, err)
+				// Reachable to the end: a lock whose file is collected is free.
+				t.Cleanup(func() { _ = release() })
+				return func() { require.NoError(t, release()) }
+			},
+			cause: domain.ManagerLocked,
+		},
+		// Row 23: the locks were not held while the new binary proved itself.
+		"a switch turned off meanwhile": {
+			given: func(t *testing.T, r *managerRig) func() {
+				paths := r.addOther(t, domain.AllowManagerOn)
+				r.release(t, proofOf("demo ok", "other ok"))
+				store := state.New(paths)
+				set := func(allow string) {
+					inst, err := store.LoadInstallation(context.Background())
+					require.NoError(t, err)
+					inst.Sync.AllowManager = allow
+					require.NoError(t, store.SaveInstallation(context.Background(), inst))
+				}
+				unpacker := r.h.Deps.ManagerUnpacker
+				r.h.Deps.ManagerUnpacker = duringProof{unpacker, func() { set("") }}
+				return func() { r.h.Deps.ManagerUnpacker = unpacker; set(domain.AllowManagerOn) }
+			},
+			cause: domain.ManagerLocked,
+		},
+		"an installation changed meanwhile": {
+			given: func(t *testing.T, r *managerRig) func() {
+				unpacker := r.h.Deps.ManagerUnpacker
+				r.h.Deps.ManagerUnpacker = duringProof{unpacker, func() {
+					r.change(t, func(i *domain.Installation) { i.Policy.RetainReleases = 7 })
+				}}
+				return func() { r.h.Deps.ManagerUnpacker = unpacker }
+			},
+			cause: domain.ManagerLocked,
+		},
+		"an installation added meanwhile": {
+			given: func(t *testing.T, r *managerRig) func() {
+				unpacker := r.h.Deps.ManagerUnpacker
+				r.h.Deps.ManagerUnpacker = duringProof{unpacker, func() { r.addOther(t, domain.AllowManagerOn) }}
+				return func() { r.h.Deps.ManagerUnpacker = unpacker; r.release(t, proofOf("demo ok", "other ok")) }
+			},
+			cause: domain.ManagerLocked,
+		},
+		"another self-update finished first": {
+			given: func(t *testing.T, r *managerRig) func() {
+				unpacker := r.h.Deps.ManagerUnpacker
+				r.h.Deps.ManagerUnpacker = duringProof{unpacker, func() {
+					require.NoError(t, os.WriteFile(r.binary, managerScript("0.32.0"), 0o755)) // the stand-in binary
+				}}
+				return func() {
+					r.h.Deps.ManagerUnpacker = unpacker
+					require.NoError(t, os.WriteFile(r.binary, managerScript("0.31.0"), 0o755)) // the stand-in binary
+				}
+			},
+			cause: domain.ManagerLocked,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newManagerRig(t)
+			lift := tc.given(t, r)
+			r.publish(t, 10, named32)
+
+			report := r.syncOK(t)
+			assert.Equal(t, domain.SyncManagerFirst, report.Result)
+			assert.Equal(t, "desired-state document 10 waits for morzer 0.32.0 pending ("+tc.cause+"); nothing of it was applied",
+				report.Summary())
+			assert.NotEqual(t, "debug", r.logLevel(t))
+			s := r.state(t)
+			assert.Nil(t, s.Applied)
+			assert.Nil(t, s.Refused)
+			assert.Nil(t, s.LastFetch, "a result no older manager knows was recorded")
+			assert.False(t, s.LastReached.IsZero(), "the target answered, and nothing says so")
+			require.NotNil(t, s.Manager)
+			assert.Equal(t, domain.ManagerPending, s.Manager.State)
+
+			before := r.h.Deps.Now
+			r.h.Deps.Now = func() time.Time { return before().AddDate(1, 0, 0) }
+			assert.Equal(t, domain.SyncExpired, r.syncOK(t).Result)
+			assert.NotEqual(t, "debug", r.logLevel(t))
+
+			// Another machine, whose wait ends before the document does.
+			r = newManagerRig(t)
+			lift = tc.given(t, r)
+			r.publish(t, 10, named32)
+			r.syncOK(t)
+			lift()
+			assert.Equal(t, domain.ManagerUpdated, r.syncOK(t).Manager.State)
+			assert.Equal(t, "0.32.0", r.reports(t))
+		})
+	}
+}
+
+// What another installation's timer writes at each tick is not a change that
+// stops the swap: it may tick faster than a proof takes.
+func TestAnotherInstallationsTickDoesNotStopTheSwap(t *testing.T) {
+	r := newManagerRig(t)
+	r.h.Deps.ManagerUnpacker = duringProof{r.h.Deps.ManagerUnpacker, func() {
+		r.change(t, func(i *domain.Installation) {
+			at := domain.NewTime(r.h.Deps.Now())
+			i.Sync.LastReached, i.Sync.LastFetch = at, &domain.SyncFetch{At: at, Result: domain.SyncCurrent}
+			i.Sync.RefSeen = &domain.SyncRef{Tip: "abc", At: at}
+		})
+	}}
+	r.publish(t, 10, named32)
+	assert.Equal(t, domain.ManagerUpdated, r.syncOK(t).Manager.State)
+}
+
+// A document this morzer cannot parse still updates it, and is refused whole
+// once its `manager` is refused (rows 4 and 8).
+func TestADocumentForANewerMorzerIsReadForItsManagerFirst(t *testing.T) {
+	const newer = named32 + "from_a_newer_morzer: {}\n"
+	r := newManagerRig(t)
+	r.publish(t, 10, newer)
+	assert.Equal(t, domain.ManagerUpdated, r.syncOK(t).Manager.State)
+	assert.Nil(t, r.state(t).Refused)
+
+	r = newManagerRig(t)
+	r.change(t, func(i *domain.Installation) { i.Sync.AllowManager = "" })
+	r.publish(t, 10, newer)
+	assert.Equal(t, domain.SyncInvalid, r.syncOK(t).Result)
+	s := r.state(t)
+	assert.EqualValues(t, 10, s.Refused.Serial)
+	assert.Equal(t, domain.ManagerNotAllowed, s.Manager.Class)
+	assert.NotEqual(t, "debug", r.logLevel(t))
+
+	// Expired, it updates nothing.
+	r = newManagerRig(t)
+	before := r.h.Deps.Now
+	r.h.Deps.Now = func() time.Time { return before().AddDate(1, 0, 0) }
+	r.publish(t, 10, newer)
+	assert.Equal(t, domain.SyncInvalid, r.syncOK(t).Result)
+	assert.Equal(t, "0.31.0", r.reports(t))
+}
+
+// An attempt that failed is not made again under its serial, though the lock
+// kept the rest of the document from being recorded (row 10).
+func TestAFailedUpdateOfMorzerIsTriedOncePerSerial(t *testing.T) {
+	r := newManagerRig(t)
+	r.publish(t, 10, named32)
+	r.change(t, func(i *domain.Installation) {
+		i.Sync.Manager = &domain.SyncManager{
+			Serial: 10, AuthorityKeyID: i.Sync.Authority.KeyID(), Version: "0.32.0",
+			State: domain.ManagerRefused, Class: domain.ManagerProofFailed,
+		}
+	})
+	assert.Equal(t, domain.SyncOK, r.syncOK(t).Result)
+	assert.Equal(t, "0.31.0", r.reports(t), "a failed update was tried again under its serial")
+
+	r.publish(t, 11, named32)
+	assert.Equal(t, domain.ManagerUpdated, r.syncOK(t).Manager.State, "a newer document is a new decision")
+}
+
+// A dry run downloads nothing and says morzer would be updated first.
+func TestADryRunOfANamedMorzerUpdatesNothing(t *testing.T) {
+	r := newManagerRig(t)
+	r.feed.err = errors.New("a dry run downloaded")
+	r.publish(t, 10, named32)
+	before := fakes.Tree(t, r.h.Paths.Root())
+	report, err := ops.SyncNow(context.Background(), r.h.Deps, ops.SyncOptions{Options: ops.Options{DryRun: true}})
+	require.NoError(t, err)
+	assert.Equal(t, "would update morzer to 0.32.0 first; the sync after it applies desired-state document 10", report.Summary())
+	assert.Equal(t, before, fakes.Tree(t, r.h.Paths.Root()))
+}
+
+// An unchanged hint does not skip a document that waits for morzer, before
+// the swap or after it (row 10).
+func TestAnUnchangedHintDoesNotSkipADocumentThatWaitsForMorzer(t *testing.T) {
+	r := newManagerRig(t)
+	hints := fakes.NewHints()
+	hints.Set(hintName, "serial=1")
+	r.h.Deps.Hints = hints
+	r.change(t, func(i *domain.Installation) { i.Sync.Hint, i.Sync.HintSpread = hintName, "0s" })
+	r.publish(t, 9, "parameters:\n  log_level: info\n")
+	require.Equal(t, domain.SyncOK, r.tick(t).Result)
+	require.Contains(t, r.tick(t).Skipped, "hint unchanged")
+
+	r.publish(t, 10, named32)
+	hints.Set(hintName, "serial=2")
+	r.feed.err = errors.New("no route")
+	require.Equal(t, domain.ManagerPending, r.tick(t).Manager.State)
+	assert.Equal(t, domain.SyncManagerFirst, r.tick(t).Result, "the hint skipped a pending update")
+	r.feed.err = nil
+	require.Equal(t, domain.ManagerUpdated, r.tick(t).Manager.State)
+	r.restarted(t)
+	assert.Equal(t, domain.SyncOK, r.tick(t).Result, "the hint skipped the document after the swap")
+	assert.Contains(t, r.tick(t).Skipped, "hint unchanged")
+}
+
+// Nor does an unchanged git ref.
+func TestAnUnchangedGitRefDoesNotSkipADocumentThatWaitsForMorzer(t *testing.T) {
+	sync, _ := newGitSyncRig(t)
+	require.NoError(t, os.MkdirAll(sync.h.Paths.EtcDir, 0o755))
+	require.NoError(t, os.WriteFile(sync.h.Paths.InstallationFile(), nil, 0o600))
+	r := managerRigOn(t, sync)
+	r.publish(t, 10, named32)
+	r.feed.err = errors.New("no route")
+	require.Equal(t, domain.ManagerPending, r.tick(t).Manager.State)
+	assert.Nil(t, r.state(t).RefSeen, "a read that ended at manager was taken as concluded")
+	r.feed.err = nil
+	require.Equal(t, domain.ManagerUpdated, r.tick(t).Manager.State)
+	r.restarted(t)
+	assert.Equal(t, domain.SyncOK, r.tick(t).Result)
+	assert.Equal(t, "ref unchanged", r.tick(t).Skipped)
+}

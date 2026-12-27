@@ -231,6 +231,33 @@ operator set `sync.allow_release=gated` installs only what its update timer's
 gate would pass; `ungated` lifts that gate. Whether it may is the operator's
 decision, made on the machine.
 
+## Updating morzer in waves
+
+On machines whose operator set `sync.allow_manager=on` for every installation,
+a document can [name the least morzer](../reference/desired-state.md#naming-the-least-morzer)
+the machine runs, and the release that needs it beside it:
+
+```yaml
+manager:
+  min_version: 0.32.0
+release:
+  version: 1.4.0
+```
+
+1. Update the manager you publish with, and each machine once by hand, to
+   0.31.0 or later: an older one refuses a document carrying `manager`.
+2. Publish the document to the first wave. Each machine updates morzer at its
+   next sync, and applies the rest at the one after.
+3. Read the wave's rows. `manager_version` shows which machines are through; on
+   one that is not, `morzer sync status` says whether the update waits or was
+   refused, and why.
+4. Publish it to the next wave.
+
+The new morzer proves it can carry on from the machine's state before it is
+swapped in, which finds one that cannot read it. It cannot find every fault, and
+morzer never goes back to an older version by itself, so send the first wave to
+machines you can reach another way.
+
 ## Watching a machine more closely for a while
 
 On machines whose operator set `sync.allow_intervals=bounded`, a document can

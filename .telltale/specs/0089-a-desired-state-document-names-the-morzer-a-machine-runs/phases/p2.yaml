@@ -1,0 +1,62 @@
+# telltale: the log of phase 2 of spec 0089: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 89
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-27T16:55:04Z"
+  plan: |-
+    Files:
+    - internal/lifecycle/ops/change_document.go: the strict `manager` section (row 3), and a lenient read of it and the envelope's expiry before the strict parse (row 4).
+    - internal/lifecycle/ops/sync_manager.go (new): judge `manager`, run the update, class or cause of its outcome, record it (rows 5, 6, 8, 9, 10, 11, 12, 13, 15).
+    - internal/lifecycle/ops/sync.go: listCycle calls it between the fetch and judgeRelease; syncCycle and gitCycle read on while it is pending or updated (row 10); the report and `sync status` carry it.
+    - internal/lifecycle/ops/self_update.go: an unattended caller's proof between `run` and `lock`, the second look under the locks, and `updated` recorded while they are held (rows 1, 2, 7, 23). An operator's self-update is unchanged.
+    - internal/ports/manager.go, internal/adapters/managerfeed: run the staged binary's manager-proof; errors that tell not published, unreachable and a bad signature apart.
+    - internal/release/load.go: export isUntaggedBuild (row 15).
+    - internal/domain: SyncConfig.AllowManager and Manager, installation schema 33 and its migration, the fleet row's sync.manager in schema 11 (row 11).
+    - internal/lifecycle/ops/settings.go, doctor.go, state.go, the sync views and the console's sync panel: sync.allow_manager, the outcome, and state publish.
+    - pages/docs (desired-state, parameters, fleet, managing-from-elsewhere, commands), CHANGELOG.md, 0046 row 10 amended (row 14).
+    - test/suite/sync_manager_test.go and the tests of section 6.
+
+    Not settled by the spec:
+    1. LOAD-BEARING. Row 11 takes the next fleet row schema, and 0076 row 2 (LOCKED) calls a writer that lands with its reader a defect. Writing schema 11 in this release, even only to an authority that states 11, needs the owner. Put to the owner.
+    2. LOAD-BEARING. Row 14 speaks of a scheduled sync; whether an operator's own `sync now` runs the update too. Put to the owner.
+    3. What a cycle that ends at `manager` leaves in last_fetch: nothing new, only last_reached, since a new result word would reach older readers of the row; `sync now --json` says so in its own report.
+    4. `state publish` refuses `manager` for a machine whose row shows a morzer too old to read it, as it does for `sync` and `fleet`.
+    5. A dry run judges `manager` without downloading, and says it would update.
+- n: 2
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T16:57:30Z"
+  attempt: 1
+  claim: |-
+    Row 11 gives the outcome the next fleet row schema without saying when it is written, and 0076 row 2 (LOCKED) has a reader ship a release before its writer, as fleet schemas 9 and 10 did
+  evidence: internal/domain/fleet.go:65-70
+  action: departed
+  proposal: |-
+    ASSUMED: Fleet row schema 11 adds `sync.manager`, with row 11's fields but the message. The release that ships this phase reads schema 11 and states it in the documents it publishes; machines write it from the release after (0076 decision 2). Until then a row shows `manager_version` alone, and the outcome is in `sync status`.
+  options:
+  - |-
+    Write it in the same release, only to an authority that states 11: refusals are visible at once, against a LOCKED row
+  - |-
+    Read it now, write it a release later: refusals stay on the machine for one release
+  lean: "Read it now, write it a release later; the owner chose it on 2026-12-27"
+- n: 3
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T16:57:30Z"
+  attempt: 1
+  claim: |-
+    Row 14 lets a scheduled sync run the update and does not say whether an operator's own `sync now` does
+  evidence: internal/lifecycle/ops/sync.go:119-126
+  action: departed
+  proposal: |-
+    ASSUMED: Any sync cycle runs the update a document's `manager` asks for, an operator's `sync now` as the timer's. `sync now --dry-run` judges it, downloads nothing and says it would update.
+  options:
+  - |-
+    Only the timer's: `sync now` names the command to run, and applies nothing until the timer runs
+  - "Any cycle: one path for both, as a named release has"
+  lean: "Any cycle; the owner chose it on 2026-12-27"
