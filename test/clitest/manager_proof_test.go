@@ -1,4 +1,4 @@
-package clitest
+package clitest_test
 
 import (
 	"testing"
@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/test/clitest"
 	"github.com/morzecrew/morzer/test/fakes"
 )
 
@@ -13,7 +14,7 @@ import (
 // proved with its own state, one that fails does not fail the command, and
 // nothing on the machine changes (spec 0089 §5.4).
 func TestManagerProofAnswersForEveryInstallation(t *testing.T) {
-	r := NewInstalled(t)
+	r := clitest.NewInstalled(t)
 	r.Run("init", "--product", "wiki", "--no-recovery-recipient", "--domain", "wiki.example",
 		"--install-units=false").ExitCode(0)
 	r.Corrupt("var", "lib", "wiki", "manager", "installation.json")
@@ -33,7 +34,7 @@ func TestManagerProofAnswersForEveryInstallation(t *testing.T) {
 }
 
 func TestManagerProofIsNotForAnOperator(t *testing.T) {
-	r := New(t)
+	r := clitest.New(t)
 	r.Run("--help").ExitCode(0).NoOutputContains("manager-proof")
 	r.Run("manager-proof").ExitCode(2).StderrContains("only with --json")
 }

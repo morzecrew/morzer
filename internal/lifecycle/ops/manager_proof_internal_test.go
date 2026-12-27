@@ -2,6 +2,8 @@ package ops
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // proofMachine is a root discovery finds each product under.
@@ -61,5 +64,52 @@ func TestAManagerProofOfABareMachine(t *testing.T) {
 	proof, err := ProveManager(context.Background(), proofMachine(t), hangs)
 	require.NoError(t, err)
 	assert.NotNil(t, proof.Installations)
+	assert.Empty(t, proof.Installations)
+}
+
+// Reading files does not stop at the deadline, so one that ends well past it
+// failed all the same.
+func TestAManagerProofThatEndsLateFails(t *testing.T) {
+	was := managerProofTimeout
+	managerProofTimeout = time.Millisecond
+	t.Cleanup(func() { managerProofTimeout = was })
+
+	d := proofMachine(t, "demo")
+	d.State = lateState{}
+	proof, err := ProveManager(context.Background(), d, func(context.Context, string) (*Deps, error) { return d, nil })
+	require.NoError(t, err)
+	require.Len(t, proof.Installations, 1)
+	assert.Equal(t, ProofFailed, proof.Installations[0].Result)
+	assert.Contains(t, proof.Installations[0].Message, "did not finish")
+}
+
+// lateState answers only once the proof's time is up, and answers well.
+type lateState struct{ ports.StateStore }
+
+func (lateState) InstallationExists(ctx context.Context) (bool, error) {
+	<-ctx.Done()
+	return true, nil
+}
+
+func (lateState) LoadInstallation(context.Context) (domain.Installation, error) {
+	return domain.Installation{}, nil
+}
+
+func (lateState) CurrentRelease(context.Context) (domain.ReleaseRecord, error) {
+	return domain.ReleaseRecord{}, nil
+}
+
+// A directory this process cannot read is left out of the answer: the
+// manager that asks refuses the update for it itself.
+func TestAManagerProofLeavesOutWhatItCannotRead(t *testing.T) {
+	d := proofMachine(t, "demo")
+	etc := d.Paths.EtcDir
+	require.NoError(t, os.Chmod(etc, 0))
+	t.Cleanup(func() { _ = os.Chmod(etc, 0o755) }) // so the directory can be removed
+	if _, err := os.Stat(filepath.Join(etc, domain.InstallationFileName)); !errors.Is(err, fs.ErrPermission) {
+		t.Skip("this user reads any directory")
+	}
+	proof, err := ProveManager(context.Background(), d, hangs)
+	require.NoError(t, err)
 	assert.Empty(t, proof.Installations)
 }

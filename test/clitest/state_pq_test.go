@@ -6,7 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+
 	"github.com/morzecrew/morzer/test/clitest"
+	"github.com/morzecrew/morzer/test/fakes"
 )
 
 // An authority's keys (RFC 0078 D1): `state key generate` writes a minisign
@@ -83,6 +86,21 @@ func TestStatePublishSignsWithBothKeysAndTheMachineApplies(t *testing.T) {
 	}
 	r.Run("config", "set", "sync.enabled=true").ExitCode(0)
 	r.Run("--json", "sync", "now").ExitCode(0).FieldEquals("data.result", "ok")
+
+	// The proof reads the applied document again, with the keys and the
+	// target of the installation it was published to, on a machine with
+	// another beside it (spec 0089 §5.4).
+	r.Run("init", "--product", "wiki", "--no-recovery-recipient", "--install-units=false").ExitCode(0)
+	before := fakes.Tree(t, r.Root)
+	proof := r.Run("--json", "manager-proof").ExitCode(0).FieldLen("data.installations", 2)
+	assert.Equal(t, before, fakes.Tree(t, r.Root), "the proof changed the machine")
+	ok := map[string]any{"product": "demo", "result": "ok"}
+	assert.Contains(t, proof.Field("data.installations"), ok)
+	if err := os.WriteFile(strings.TrimSuffix(sets[0], ".sigs"), []byte("not the authority's"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	proof = r.Run("--json", "manager-proof").ExitCode(0)
+	assert.NotContains(t, proof.Field("data.installations"), ok, "the proof did not read the document")
 }
 
 // publicKeys is the two keys `state key generate --json` names.

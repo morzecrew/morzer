@@ -75,11 +75,13 @@ func ProveManager(
 		}
 		proof := InstallationProof{Product: product, Result: ProofOK}
 		switch {
-		case err == nil:
 		case bounded.Err() != nil:
-			// Whatever the deadline made of the call it cut short.
+			// Whatever the deadline made of the call it cut short, and
+			// one that ended well too late: reading files does not stop
+			// for it.
 			proof.Result = ProofFailed
 			proof.Message = "the proof did not finish within " + managerProofTimeout.String()
+		case err == nil:
 		case errors.Is(err, errProofUnreachable):
 			proof.Result, proof.Message = ProofUnreachable, d.redacted(errors.New(domain.AsError(err).Message))
 		default:
@@ -103,7 +105,13 @@ func (d *Deps) proveInstallation(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !current.IsZero() {
+	// Where apply looks, the current link included, and an installation that
+	// has none yet has nothing to load.
+	switch _, err := d.currentReleaseRoot(current); {
+	case errors.Is(err, domain.ErrReleaseNotFound):
+	case err != nil:
+		return err
+	default:
 		if _, err := d.resolveCurrentRelease(ctx, current); err != nil {
 			return err
 		}

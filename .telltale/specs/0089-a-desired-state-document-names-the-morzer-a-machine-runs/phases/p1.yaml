@@ -96,3 +96,40 @@ entries:
   - |-
     answered as failed: the host's own unreadable directories in /etc would refuse every update a user's morzer makes
   lean: left out
+- n: 6
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:54:59Z"
+  attempt: 1
+  claim: |-
+    a listing or a fetch may fail for a reason that is not the network, such as a rejected credential, and nothing below this layer tells them apart
+  evidence: internal/lifecycle/ops/sync.go:516-521
+  action: departed
+  proposal: |-
+    ASSUMED: In the proof, any error from listing or fetching at a resolved sync target is `unreachable`, whatever its cause, as a cycle records it, so a rejected credential leaves the update pending until the document expires.
+  options:
+  - every such error is unreachable, as in a cycle
+  - |-
+    tell a rejection from an outage: every target adapter must classify its errors first
+  lean: every such error is unreachable
+- n: 7
+  decision: 7
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T12:54:59Z"
+  attempt: 1
+  claim: |-
+    a state can load and its release verify in a binary that has no adapter for the installation's runtime on this host, and then no operation runs
+  evidence: internal/lifecycle/ops/ops.go:1563-1573
+  action: departed
+  proposal: |-
+    ASSUMED: The proof also answers `failed` for an installation whose recorded runtime the new binary cannot drive on this host.
+  options:
+  - "check the runtime: one comparison, nothing run"
+  - "leave it to the next operation: the swap is done by then"
+  lean: check the runtime
+- n: 8
+  at: "2026-12-27T12:54:59Z"
+  note: |-
+    The 5 minutes are one budget for the whole proof, spent in name order, so a slow installation fails those after it as well; one failed refuses the update either way. A document removed between the listing and the fetch is ok, as none published is. Deliberately not applied: the runtime-option check apply makes, which compares two releases, and here there is one.

@@ -3,8 +3,10 @@ package suite
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -138,6 +140,27 @@ func TestTheManagerProofOfAnInstallation(t *testing.T) {
 				save(t, r, func(i *domain.Installation) { i.Runtime = "quadlet" })
 			},
 			result: ops.ProofFailed, says: "cannot drive the quadlet runtime",
+		},
+		// apply finds the release through the link, and so must this.
+		"a release only the current link names": {
+			given: func(t *testing.T, r *syncRig) {
+				require.NoError(t, r.h.Deps.State.SetCurrentRelease(context.Background(), domain.ReleaseRecord{}))
+				require.NoError(t, os.WriteFile(filepath.Join(r.h.Release.Root, "manifest.yaml"), []byte("{"), 0o600))
+			},
+			result: ops.ProofFailed, says: "manifest",
+		},
+		// Read as it is migrated, and left as it was.
+		"a state an older manager wrote": {
+			given: func(t *testing.T, r *syncRig) {
+				path := r.h.Paths.InstallationState()
+				raw, err := os.ReadFile(path)
+				require.NoError(t, err)
+				now := fmt.Sprintf(`"schema_version": %d`, domain.InstallationSchemaVersion)
+				require.Contains(t, string(raw), now)
+				old := strings.ReplaceAll(string(raw), now, `"schema_version": 28`)
+				require.NoError(t, os.WriteFile(path, []byte(old), 0o600))
+			},
+			result: ops.ProofOK,
 		},
 		"no release installed yet": {
 			given: func(t *testing.T, r *syncRig) {
