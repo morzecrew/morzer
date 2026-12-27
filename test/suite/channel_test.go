@@ -290,6 +290,60 @@ func TestARefusedCandidateIsNotFetchedTwice(t *testing.T) {
 		"the refused bundle was downloaded a second time")
 }
 
+// A release that needs a newer manager is refused, and remembered, only by the manager
+// that cannot run it: the first poll after a self-update stages it, though the channel
+// never moved. A refusal recorded without who made it is 0.30.0's or older, and is
+// looked at again the same way.
+func TestAReleaseThatNeedsANewerManagerIsStagedAfterASelfUpdate(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// record edits the refusal as another version would have left it.
+		record func(c *domain.UpdateCandidate)
+	}{
+		{name: "refused by this version", record: func(*domain.UpdateCandidate) {}},
+		{name: "refused by 0.30.0", record: func(c *domain.UpdateCandidate) { c.RefusedBy, c.NeedsManager = "", "" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, registry, _, _ := followingHarnessWith(t, func(t *testing.T, dir string) {
+				t.Helper()
+				patchManifest(t, dir, `min_manager_version: "0.0.0"`, `min_manager_version: "0.31.0"`)
+			})
+			ctx := context.Background()
+			runsManager(t, h, "0.30.0")
+
+			_, err := ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+			require.ErrorContains(t, err, "requires morzer 0.31.0 or newer")
+			candidate, err := h.Deps.State.UpdateCandidate(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, "0.30.0", candidate.RefusedBy)
+			assert.Equal(t, "1.3.0", candidate.NeedsManager)
+
+			before := registry.blobBytes.Load()
+			_, err = ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+			require.NoError(t, err)
+			assert.Equal(t, before, registry.blobBytes.Load(), "the manager that refused it downloaded it again")
+
+			tc.record(&candidate)
+			require.NoError(t, h.Deps.State.SetUpdateCandidate(ctx, candidate))
+			runsManager(t, h, "0.31.0")
+			_, err = ops.FollowChannel(ctx, h.Deps, ops.FollowChannelOptions{Explicit: true})
+			require.NoError(t, err)
+			candidate, err = h.Deps.State.UpdateCandidate(ctx)
+			require.NoError(t, err)
+			assert.True(t, candidate.IsStaged(), "the release stayed refused after the update: %s", candidate)
+		})
+	}
+}
+
+// runsManager has the harness run as version v of the manager, for the manifests it
+// reads as for what it records.
+func runsManager(t *testing.T, h *harness, v string) {
+	t.Helper()
+	h.Deps.ManagerVersion = domain.MustParseVersion(v)
+	release.SetManagerVersion(h.Deps.ManagerVersion)
+	t.Cleanup(func() { release.SetManagerVersion(domain.Version{}) })
+}
+
 // A channel that points at the release that runs refuses nothing: the machine was
 // installed from a file, or the vendor pushed the same bundle again. The poll says
 // there is nothing to stage, remembers what the tag points at so the bundle is fetched

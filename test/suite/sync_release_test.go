@@ -266,6 +266,36 @@ func TestEachRefusalLeavesTheMachineWhereItIs(t *testing.T) {
 	}
 }
 
+// A named release this manager is too old to read is refused as upgrade-from, by a
+// second document as by the first, and another version is still not offered. Once the
+// manager is updated, the next document naming it installs it.
+func TestANamedReleaseThatNeedsANewerManager(t *testing.T) {
+	r := newReleaseRig(t, domain.AllowReleaseGated, func(t *testing.T, dir string) {
+		t.Helper()
+		patchManifest(t, dir, `min_manager_version: "0.16.0"`, `min_manager_version: "0.31.0"`)
+	})
+	runsManager(t, r.h, "0.30.0")
+	for i, tc := range []struct{ version, class string }{
+		{"1.3.0", domain.ReleaseUpgradeFrom},
+		{"1.3.0", domain.ReleaseUpgradeFrom},
+		{"1.2.5", domain.ReleaseNotOffered},
+	} {
+		r.publish(t, int64(40+i), "release:\n  version: "+tc.version+"\n")
+		report := r.syncOK(t)
+		require.NotNil(t, report.Release, report.Summary())
+		assert.Equal(t, domain.ReleaseRefused, report.Release.State, report.Summary())
+		assert.Equal(t, tc.class, report.Release.Class, "document %d, naming %s", 40+i, tc.version)
+		assert.Contains(t, report.Release.Message, "requires morzer 0.31.0 or newer")
+	}
+
+	runsManager(t, r.h, "0.31.0")
+	r.publish(t, 50, namesRelease("1.3.0"))
+	report := r.syncOK(t)
+	require.NotNil(t, report.Release, report.Summary())
+	assert.Equal(t, domain.ReleaseInstalled, report.Release.State, report.Summary())
+	assert.Equal(t, "1.3.0", currentVersion(t, r.h))
+}
+
 // The operator lifts the gate with ungated: the release the gate refuses
 // installs.
 func TestUngatedInstallsWhatTheGateRefuses(t *testing.T) {

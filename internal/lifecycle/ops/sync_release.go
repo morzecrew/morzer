@@ -107,6 +107,9 @@ func (d *Deps) judgeRelease(
 	switch {
 	case !candidate.IsStaged() && candidate.Refused != "" && candidate.IndexSequence != 0:
 		return refuse(domain.ReleaseIndexExpired, errors.New(candidate.Refused))
+	case !candidate.IsStaged() && candidate.NeedsManager == want.String():
+		// Before not-offered: the channel offers it, to a newer manager.
+		return refuse(domain.ReleaseUpgradeFrom, errors.New(candidate.Refused))
 	case !candidate.IsStaged() || !candidate.Version.Equal(want):
 		// Only the channel's current release (decision 16): one it
 		// has moved past, one older than staged, or one it never

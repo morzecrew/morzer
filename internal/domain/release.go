@@ -235,6 +235,17 @@ type UpdateCandidate struct {
 	// channel's accepted index changes, the poll looks again (decision 29).
 	// No schema bump, as for Failed: an older manager does not look again.
 	IndexSequence int64 `json:"index_sequence,omitempty"`
+
+	// RefusedBy is the version of the manager that made the refusal. Another
+	// version may accept the bundle, so the poll looks again once: a release
+	// that needs a newer manager is staged after a self-update. Absent in a
+	// record 0.30.0 or older made, which is looked at again too.
+	RefusedBy string `json:"refused_by,omitempty"`
+
+	// NeedsManager is the version of a refused release whose own
+	// min_manager_version is above the manager that read it, as its manifest
+	// writes it. Empty for any other refusal.
+	NeedsManager string `json:"needs_manager,omitempty"`
 }
 
 func (c UpdateCandidate) IsZero() bool { return c.UpstreamDigest == "" }
