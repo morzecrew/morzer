@@ -19,9 +19,9 @@
                            │                                                                               │ Hold shift to select text.
                            │                                              [q] Quit                         │
                            │                                                                               │
+                           │                                              [w] Detail width                 │
+                           │                                                                               │
                            │  Also: j k g G ctrl+d ctrl+u PgDn PgUp move, J K scroll the detail, n N next  │
                            │  and previous match, : goes somewhere by name, ? these keys.                  │
-                           │                                                                               │
-                           │                                                                               │
                            │                                                                               │
                            │  ↑↓ scroll   esc back

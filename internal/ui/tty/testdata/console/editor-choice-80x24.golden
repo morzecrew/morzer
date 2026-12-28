@@ -6,6 +6,7 @@
   ·  Runs from           /usr/local/bin/morzer
      This console
   ·  Theme               dark                   needs 256 colours
+  ·  Detail width        normal                 from 150 columns
 ▌    Editor              vim                                      from $EDITOR
 ▌                        opens values of many lines
 ▌
@@ -13,7 +14,6 @@
 ▌
 ▌                       [  Other             ]
 ▌
-
 ────────────────────────────────────────────────────────────────────────────────
   Editor
   What opens a value of many lines.

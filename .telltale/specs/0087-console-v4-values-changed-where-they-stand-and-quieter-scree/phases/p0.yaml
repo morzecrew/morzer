@@ -83,3 +83,21 @@ entries:
   - |-
     check the exact releases under the prune's own lock: a public flag for the console alone
   lean: pass --keep
+- n: 6
+  decision: 56
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-28T10:06:34Z"
+  attempt: 1
+  claim: |-
+    a long description, whole in the text because it does not fit the state's line, takes the place of Now, Default and the value under it; and a line of a value that ends in many spaces is drawn as empty rows, and one that is cut is cut inside a word
+  evidence: internal/ui/tty/view_config.go:349-404
+  action: departed
+  proposal: |-
+    ASSUMED: a value's detail has its description's start as its state, then Now, Default, Takes, Restarts and the value, and a description that does not fit its line whole after them. A long line of a value is cut after a space where it has one; blanks at the end of a line too long for its row are said, as '+120 spaces', and not drawn. 'set here' is in the secondary role there, and the rest of a long fact stands under its value's start. Supersedes row 56's order.
+  options:
+  - |-
+    Show more and Show less on the description: a key and a state for each value
+  - |-
+    the description cut at three lines: its end could not be read in the console
+  lean: the description last

@@ -266,7 +266,8 @@ func TestAReadDoesNotMoveTheLightToAnotherButton(t *testing.T) {
 	t.Run("buttons with no key", func(t *testing.T) {
 		m := overviewWith(t, acts, running)
 		m.jumpTo(viewMorzer)
-		presses(m, "G", "enter", "right", "right")
+		m.goRow(int(viewMorzer), themeKey)
+		presses(m, "enter", "right", "right")
 		require.Contains(t, litOff(m)[0].text, "Light")
 		answer(m, panelStatus, running, nil)
 		assert.Contains(t, litOff(m)[0].text, "Light")

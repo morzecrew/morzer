@@ -486,7 +486,7 @@ func TestTheVersionIsMarkedOnANarrowTerminal(t *testing.T) {
 // The theme is chosen on morzer's place too.
 func TestTheThemeIsChosenOnMorzersPlace(t *testing.T) {
 	m := managerConsole(t, nil, &fakeManager{})
-	press(m, "G")
+	m.goRow(int(viewMorzer), themeKey)
 	assert.Equal(t, []string{"Dark, in use", "Light"}, buttonsOf(m))
 	presses(m, "enter", "right", "enter")
 	assert.Equal(t, theme.ThemeLight, m.choice)

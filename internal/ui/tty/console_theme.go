@@ -79,13 +79,16 @@ func (m *consoleModel) useTheme(t theme.ConsoleTheme) tea.Cmd {
 	}
 }
 
-// flushChoices keeps the last theme and editor chosen when the console has ended
+// flushChoices keeps the last theme, detail width and editor chosen when the console has ended
 // before their save ran: Bubble Tea does not wait for a command on its way out. Called
 // once the program has returned, so the choice is no longer changing.
 func (m *consoleModel) flushChoices() {
 	// Nobody is left to tell.
 	if m.saveTheme != nil {
 		_, _ = m.keep(&m.themes, m.themes.n.Load(), func() error { return m.saveTheme(m.choice) })
+	}
+	if m.saveWidth != nil {
+		_, _ = m.keep(&m.widths, m.widths.n.Load(), func() error { return m.saveWidth(m.detailW) })
 	}
 	if m.editor.Save != nil {
 		_, _ = m.keep(&m.editor.saves, m.editor.saves.n.Load(), func() error { return m.editor.Save(m.editor.kept) })

@@ -219,6 +219,10 @@ func (m *consoleModel) helpGroups() (groups []helpGroup, more []keyHelp) {
 			keyOf(km.refresh, "Refresh"), keyOf(km.quit, "Quit"),
 		)},
 	}
+	if anywhere := &groups[3]; m.width >= threeWide {
+		// Where the detail is under the list, w changes nothing here.
+		anywhere.keys = append(anywhere.keys, rest(keyOf(km.width, "Detail width"))...)
+	}
 	more = []keyHelp{
 		{strings.Fields("j k g G ctrl+d ctrl+u PgDn PgUp"), "move", bound(km.move, km.ends, km.half, km.page) + "top bottom half a page"},
 		{strings.Fields("J K"), "scroll the detail", ""},

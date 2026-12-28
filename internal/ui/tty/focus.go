@@ -153,7 +153,7 @@ type keyMap struct {
 	move, page, half, ends, focus, open, back, scroll, tabs binding
 	filter, next, sort, views, help, quit                   binding
 	refresh, logs, doctor, palette, jump, restart           binding
-	copy                                                    binding
+	copy, width                                             binding
 
 	// One direction each: what a key is matched against. Each pair above,
 	// which the help and the hints name, is the union of two of these.
@@ -226,6 +226,7 @@ func (m *consoleModel) keys() keyMap {
 	km.help = help(newBinding("?"), "?", "these keys", "")
 	km.quit = help(newBinding("q", "ctrl+c"), "q", "quit", "")
 	km.refresh = help(newBinding("r"), "r", "read it all again", "")
+	km.width = help(newBinding("w"), "w", "the detail's width", "")
 	km.logs = help(newBinding("l"), "l", "the log", "")
 	km.doctor = help(newBinding("d"), "d", "run doctor", "")
 	km.palette = help(newBinding("ctrl+p"), "ctrl+p", "commands", "ctrl+p")
@@ -333,6 +334,8 @@ func (m *consoleModel) key(k string) tea.Cmd {
 		return m.refresh()
 	case matches(k, km.doctor):
 		return m.openDoctor()
+	case matches(k, km.width):
+		return m.nextWidth()
 	default:
 		// A button's key presses it from any column; l and R do what
 		// they do where no button names them.

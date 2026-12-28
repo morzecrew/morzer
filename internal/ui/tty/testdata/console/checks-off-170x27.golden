@@ -8,8 +8,8 @@
     Releases             ↑ │                                                                               │ Asks GitHub for a newer morzer as this console opens. It
     Backups              ! │     This console                                                              │ only tells you: installing it stays your click.
     Activity               │  ·  Theme               dark                   needs 256 colours              │
-                           │  ·  Editor              vim                    from $EDITOR                   │ Sets      manager.check  on alpha
-  ! alpha                  │                                                                               │
+                           │  ·  Detail width        normal                                                │ Sets      manager.check  on alpha
+  ! alpha                  │  ·  Editor              vim                    from $EDITOR                   │
   ✗ beta                   │                                                                               │
                            │                                                                               │
                            │                                                                               │

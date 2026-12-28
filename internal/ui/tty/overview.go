@@ -473,9 +473,21 @@ func (m *consoleModel) overviewDetail(width int) (title, right string, lines []s
 	return title, right, lines
 }
 
+// factW is where every fact's value starts, and factMark what begins a fact, so that
+// wrapped has the rest of a long value start there too: a style's reset, which draws
+// nothing.
+const (
+	factW    = 10
+	factMark = "\x1b[m"
+)
+
 // fact is a label and its value, every value starting at one cell.
 func (m *consoleModel) fact(label, value string) string {
-	return m.palette.Secondary(fmt.Sprintf("%-9s ", label)) + value
+	line := m.palette.Secondary(fmt.Sprintf("%-*s ", factW-1, label)) + value
+	if ui.Width(label) >= factW {
+		return line
+	}
+	return factMark + line
 }
 
 // releaseFacts are what runs, what is ready and what a rollback goes back to,

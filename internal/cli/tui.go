@@ -148,6 +148,8 @@ func (a *App) runConsole(ctx context.Context, roster domain.FleetRoster, resume 
 			return loadConsoleTheme(themeFile)
 		},
 		SaveTheme: func(t theme.ConsoleTheme) error { return saveConsoleTheme(themeFile, t) },
+		LoadWidth: func() (tty.DetailWidth, error) { return loadDetailWidth(themeFile) },
+		SaveWidth: func(w tty.DetailWidth) error { return saveDetailWidth(themeFile, w) },
 		Editor:    scopes.editor(themeFile),
 	})
 	return restartAt, err

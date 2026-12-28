@@ -8,8 +8,8 @@
     Releases             ↑ │
     Backups              ! │     This console
     Activity               │  ·  Theme               dark                   needs 256 colours
-                           │  ·  Editor              vim                    from $EDITOR
-  ! alpha                  │
+                           │  ·  Detail width        normal                 from 150 columns
+  ! alpha                  │  ·  Editor              vim                    from $EDITOR
   ✗ beta                   │
                            │
                            │

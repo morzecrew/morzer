@@ -22,7 +22,6 @@ const (
 	// placesWide the one from which the places are drawn beside both.
 	threeWide  = 150
 	placesWide = 110
-	detailMinW = 56
 	// stripH is the detail under the list where the places are not drawn,
 	// from shortH rows; below that the list is alone.
 	stripH = 7
@@ -64,13 +63,13 @@ func (m *consoleModel) layout() layout {
 	case scene == sceneKeys:
 		// The symbols and the mouse in the detail, where it holds them whole.
 		l.list = area
-		if dw := max(detailMinW, w*45/100); m.width >= threeWide && len(m.symbolLines(dw-4))+4 <= area.h {
+		if dw := m.beside(w); m.width >= threeWide && len(m.symbolLines(dw-4))+4 <= area.h {
 			l.list.w, l.detail = w-dw, rect{x + w - dw, y, dw, area.h}
 		} else if h := len(m.symbolLines(w-4)) + 3; m.width < threeWide && m.placesFit() && h <= area.h*45/100 {
 			l.list.h, l.detail = area.h-h, rect{x, y + area.h - h, w, h}
 		}
 	case m.width >= threeWide:
-		dw := max(detailMinW, w*45/100)
+		dw := m.beside(w)
 		l.list = rect{x, y, w - dw, area.h}
 		l.detail = rect{x + w - dw, y, dw, area.h}
 	case !m.placesFit() && focus == panePreview && !m.inRow() && (scene != sceneReview || !m.acting.plan):
