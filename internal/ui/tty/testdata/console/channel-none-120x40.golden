@@ -1,0 +1,40 @@
+                           │
+  ▬ ▬ morzer        0.26.0 │  Overview
+  web-1                    │
+                           │  ✓  Release             1.2.0
+  All installations      1 │
+                           │     Services
+  demo                   ✗ │  ●  web                 running, healthy
+▌   Overview               │  ✗  worker              exited (0)
+    Services           ✗ 2 │
+    Releases               │     Upkeep
+    Backups              2 │  ✓  Backup              today 09:31       12 MiB
+    Activity               │  ✓  Config              no drift          2 files and services
+    Fleet                  │  ·  Doctor              not run
+    Config                 │› ·  Channel             none
+                           │  ·  Sync                off
+                           │  ·  Installation
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │
+                           │────────────────────────────────────────────────────────────────────────────────────────────
+                           │  Channel
+                           │  it follows no channel
+                           │
+                           │  [  Set channel            e]  [  Turn on checks          ]  [  Check for updates      c]
+                           │
+                           │
+                           │  Checks    off
+                           │
+                           │  A channel is where newer releases come from: a tag their vendor moves, such as
+                           │  oci://registry.example/demo:stable. With one set and its checks on, this machine finds
+                           │  and downloads them by itself.
+                           │
+                           │
+                           │
+                           │
+  Settings                 │
+                           │  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    r refresh   q quit

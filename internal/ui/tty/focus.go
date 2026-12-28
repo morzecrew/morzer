@@ -846,6 +846,10 @@ func (m *consoleModel) shownReads() []panelKind {
 			}
 			return append(kinds, panelHistory)
 		}
+		if m.overviewRow() == rowChannel {
+			// Whether it checks by itself, which status says of a channel alone.
+			return []panelKind{panelConfig, panelHistory, panelSync}
+		}
 		return []panelKind{panelHistory, panelSync}
 	case viewServices:
 		kinds = []panelKind{panelStatus}

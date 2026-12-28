@@ -101,3 +101,20 @@ entries:
   - |-
     the description cut at three lines: its end could not be read in the console
   lean: the description last
+- n: 7
+  decision: 64
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-28T23:06:14Z"
+  attempt: 1
+  claim: |-
+    a channel that is set is followed by nothing while update.check is off, and the Channel row neither said so nor set either: both took finding them in Config
+  evidence: internal/ui/tty/overview.go
+  action: departed
+  proposal: |-
+    ASSUMED: Channel's detail has what it follows, or 'it follows no channel' and what a channel is; whether its checks are on, and when; and, where none is followed, where the last check looked and what it found. Its buttons are 'Set channel' or 'Change channel' on e, which opens update.channel in Config, 'Turn on checks' or 'Turn off checks', which reviews config set update.check, and 'Check for updates', first what the installation lacks. A channel whose checks are off is marked '·' with 'checks are off'. Amends row 64's words of Channel.
+  options:
+  - "Open config alone: two more steps for each setting"
+  - |-
+    typing the channel in the Overview's own row: a second place to edit a value
+  lean: buttons that open the value in Config and review the switch

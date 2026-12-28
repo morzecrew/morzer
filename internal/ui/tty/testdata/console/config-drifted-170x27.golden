@@ -1,5 +1,5 @@
                            │                                                                               │
-  ▬ ▬ morzer        0.26.0 │  Config   [All]  Set here   Parameters   Settings                   of 1.2.0  │ /etc/demo/app.yaml                         read at 12:31:08
+  ▬ ▬ morzer        0.26.0 │  Config   [All]  Set here   Parameters   Settings                   of 1.2.0  │ /etc/demo/app.yaml               read at 12:31:08, just now
   web-1                    │                                                                               │ differs from what 1.2.0 renders
                            │  ✗  Files on disk         2 drifted                                           │
   All installations      1 │› ✗  /etc/demo/app.yaml    drifted                                             │ [  Compare again      r]  [  Copy path          y]

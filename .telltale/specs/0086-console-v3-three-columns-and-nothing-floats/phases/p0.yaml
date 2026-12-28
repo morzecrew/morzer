@@ -367,3 +367,20 @@ entries:
   - |-
     normal alone at a lower share: two buttons no longer fit a row at 170 columns
   lean: three widths
+- n: 25
+  decision: 50
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-28T23:06:14Z"
+  attempt: 1
+  claim: |-
+    a read made on request again, as doctor's, changed nothing on its detail while it ran, and nothing but the time once it ended with the same result
+  evidence: internal/ui/tty/shell.go
+  action: departed
+  proposal: |-
+    ASSUMED: while a read made only on request is made again, its title's right has the spinner, 'running' for doctor and 'reading' for the others, and for how long, and doctor's button is faint; for its first ten seconds what was read says 'read at <time>, just now'. Refines row 50.
+  options:
+  - "an outcome said above the list: doctor's own detail says it already"
+  - |-
+    emptying the report while it runs: what it found before is lost if the read fails
+  lean: "the title's right"

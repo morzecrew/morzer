@@ -1,0 +1,27 @@
+                           │                                                                               │
+  ▬ ▬ morzer        0.26.0 │  Overview                                                                     │ Channel
+  web-1                    │                                                                               │ it follows no channel
+                           │  ✓  Release             1.2.0                                                 │
+  All installations      1 │                                                                               │ [  Set channel            e]  [  Turn on checks          ]
+                           │     Services                                                                  │
+  demo                   ✗ │  ●  web                 running, healthy                                      │ [  Check for updates      c]
+▌   Overview               │  ✗  worker              exited (0)                                            │
+    Services           ✗ 2 │                                                                               │
+    Releases               │     Upkeep                                                                    │ Checks    off
+    Backups              2 │  ✓  Backup              today 09:31       12 MiB                              │
+    Activity               │  ✓  Config              no drift          2 files and services                │ A channel is where newer releases come from: a tag their
+    Fleet                  │  ·  Doctor              not run                                               │ vendor moves, such as oci://registry.example/demo:stable.
+    Config                 │› ·  Channel             none                                                  │ With one set and its checks on, this machine finds and
+                           │  ·  Sync                off                                                   │ downloads them by itself.
+                           │  ·  Installation                                                              │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+                           │                                                                               │
+  Settings                 │                                                                               │
+                           │  ← → column   ↑↓ row   enter buttons   / find   ctrl+p commands   ? keys                                                 r refresh   q quit

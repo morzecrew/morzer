@@ -93,6 +93,8 @@ func (m *consoleModel) foundCell(product string) string {
 		return p.Fail("cannot check")
 	case c.available:
 		return p.Accent(clean(c.latest.String()))
+	case !c.followed:
+		return p.Secondary("nothing newer")
 	}
 	return p.Secondary("up to date")
 }

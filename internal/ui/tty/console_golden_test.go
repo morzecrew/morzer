@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/morzecrew/morzer/internal/domain"
+	"github.com/morzecrew/morzer/internal/events"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/internal/ui/theme"
@@ -122,6 +123,18 @@ func goldenBoards(t *testing.T) map[string]func(t *testing.T) *consoleModel {
 		},
 		"sync-off": func(t *testing.T) *consoleModel {
 			return goldenSync(t, ops.SyncStatusReport{Target: "s3://acme-fleet/desired", AuthorityKeyID: "A1B2C3D4", Interval: "15m0s"})
+		},
+		"channel-none": func(t *testing.T) *consoleModel { return goldenChannel(t, nil, "false") },
+		"doctor-again": func(t *testing.T) *consoleModel {
+			m := goldenChannel(t, nil, "false")
+			m.key("d")
+			d := ops.DoctorReport{Results: []events.CheckResult{{ID: "backup.freshness", Status: events.CheckWarn,
+				Message: "no backups exist", Remedy: "take one with `morzer backup`"}}}
+			d.Summary.Warn = 1
+			answer(m, panelDoctor, d, nil)
+			m.key("d")
+			m.now = func() time.Time { return consoleClock.Add(3 * time.Second) }
+			return m
 		},
 		"sync-missing": func(t *testing.T) *consoleModel { return goldenSync(t, ops.SyncStatusReport{Interval: "15m0s"}) },
 		"edit-review": func(t *testing.T) *consoleModel {
@@ -382,6 +395,24 @@ func goldenSync(t *testing.T, r ops.SyncStatusReport) *consoleModel {
 	press(m, "1")
 	answer(m, panelSync, r, nil)
 	m.goRow(overviewList, rowSync)
+	return m
+}
+
+// goldenChannel is goldenDemo's Overview on Channel: what it follows, nil for nothing,
+// and update.check, "" while Config is not read.
+func goldenChannel(t *testing.T, f *ops.Following, check string) *consoleModel {
+	t.Helper()
+	m := goldenSync(t, ops.SyncStatusReport{})
+	st, _ := m.status()
+	st.Following = f
+	answer(m, panelStatus, st, nil)
+	c := settingsOf(ops.SettingEntry{Name: updateChannel, Type: domain.ParamString},
+		ops.SettingEntry{Name: updateCheck, Type: domain.ParamBool, Value: check})
+	if check == "" {
+		c = ConsoleConfig{}
+	}
+	answer(m, panelConfig, c, nil)
+	m.goRow(overviewList, rowChannel)
 	return m
 }
 

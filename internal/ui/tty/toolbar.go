@@ -192,6 +192,7 @@ func (m *consoleModel) overviewButtons(r row) []button {
 	}
 	logs := other("Read logs", "l", func() tea.Cmd { return m.readServiceLog(m.selected, "") })
 	doctor := other("Run doctor", "d", m.openDoctor)
+	doctor[0].faint = m.peek(panelKey{m.selected, panelDoctor}).pending
 	st, _ := m.status()
 	_, of, _ := strings.Cut(r.key, "/")
 	switch overviewKind(r.key) {
@@ -239,15 +240,12 @@ func (m *consoleModel) overviewButtons(r row) []button {
 		return m.syncButtons()
 	case rowDoctor:
 		if _, ok := m.peek(panelKey{m.selected, panelDoctor}).value.(ops.DoctorReport); ok {
-			return append(other("Run again", "d", m.openDoctor),
-				button{label: "Read in full", press: func() tea.Cmd { return m.openLog(logView{kind: logDoctor, product: m.selected}) }})
+			doctor[0].label = "Run again"
+			return append(doctor, button{label: "Read in full", press: func() tea.Cmd { return m.openLog(logView{kind: logDoctor, product: m.selected}) }})
 		}
 		return doctor
 	case rowChannel:
-		if bs := m.checkButton(); len(bs) > 0 {
-			return bs
-		}
-		return m.commandsButton()
+		return m.channelButtons()
 	case rowAbout:
 		if st.InstallationID == "" {
 			return m.copyButton("Copy name", m.selected)

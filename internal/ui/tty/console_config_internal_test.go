@@ -523,11 +523,11 @@ func TestSyncsRow(t *testing.T) {
 	assert.Contains(t, previewText(m), "Refused serial 4: another key")
 
 	m.goRow(overviewList, rowChannel)
-	assert.Equal(t, "it follows no channel, so nothing newer is found by itself", previewText(m))
+	assert.Contains(t, previewText(m), "it follows no channel Checks not read")
 	st := demoStatus()
-	st.Following = &ops.Following{Channel: "ghcr.io/acme/demo:stable"}
+	st.Following = &ops.Following{Channel: "ghcr.io/acme/demo:stable", Polled: true}
 	answer(m, panelStatus, st, nil)
-	assert.Equal(t, "Follows ghcr.io/acme/demo:stable", previewText(m), "and no word of sync")
+	assert.Equal(t, "Follows ghcr.io/acme/demo:stable Checks on, daily", previewText(m), "and no word of sync")
 	delete(m.panels, panelKey{"demo", panelStatus})
 	assert.NotContains(t, previewText(m), "no channel", "not known, it is not said")
 	answer(m, panelStatus, st, nil)

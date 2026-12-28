@@ -1,0 +1,24 @@
+  ▬ ▬ morzer   demo › Overview                                          0.26.0
+
+  ✓  Release             1.2.0
+     Services
+  ●  web                 running, healthy
+  ✗  worker              exited (0)
+     Upkeep
+  ✓  Backup              today 09:31       12 MiB
+  ✓  Config              no drift          2 files and services
+› ⠴  Doctor              running           run today 12:31
+  ·  Channel             none
+  ·  Sync                off
+  ·  Installation
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Doctor   1 to look at
+
+  [  Run again         d]  [  Read in full       ]
+
+
+
+  ← → column  ↑↓ row  enter buttons  / find  ctrl+p commands  ? keys    q quit

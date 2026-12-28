@@ -37,3 +37,20 @@ entries:
   - |-
     u is the ready update's in every place: a button drawn with u then does something else than it says
   lean: the button drawn keeps its key
+- n: 3
+  decision: 12
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-28T23:06:14Z"
+  attempt: 1
+  claim: |-
+    a check of an installation that follows no channel looks where the installed release came from, and 'Up to date' said more than it knew
+  evidence: internal/ui/tty/found.go
+  action: departed
+  proposal: |-
+    ASSUMED: a check that found nothing newer says 'Up to date' where the installation follows a channel, and 'Nothing newer found' where it follows none. Refines row 12.
+  options:
+  - "Up to date for both: with no channel it is not known"
+  - |-
+    no check without a channel: it works for a release that came from a registry
+  lean: Nothing newer found

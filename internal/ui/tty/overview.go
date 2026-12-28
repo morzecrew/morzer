@@ -58,6 +58,12 @@ func (m *consoleModel) overviewRow() string {
 	return r.key
 }
 
+// The settings the Channel row changes.
+const (
+	updateChannel = "update.channel"
+	updateCheck   = "update.check"
+)
+
 // overviewRows are the rows, in groups with their names.
 func (m *consoleModel) overviewRows() []row {
 	s, ok := m.status()
@@ -167,9 +173,17 @@ func (m *consoleModel) overviewRows() []row {
 	}
 	m.driftRow(add, rowConfig, "Config")
 	m.doctorRow(add)
-	switch {
-	case s.Following != nil && s.Following.Channel != "":
-		add(rowChannel, levelOK, "Channel", p.Text(clean(domain.ChannelName(s.Following.Channel))), m.checkedNote())
+	switch f := s.Following; {
+	case f != nil && f.Channel != "":
+		lvl, note := levelOK, m.checkedNote()
+		if !f.Polled {
+			// A channel set alone is followed by nothing.
+			lvl = levelIdle
+			if note == "" {
+				note = p.Secondary("checks are off")
+			}
+		}
+		add(rowChannel, lvl, "Channel", p.Text(clean(domain.ChannelName(f.Channel))), note)
 	default:
 		add(rowChannel, levelIdle, "Channel", p.Secondary("none"), m.checkedNote())
 	}
@@ -262,18 +276,75 @@ func (m *consoleModel) syncButtons() []button {
 	}
 	var out []button
 	if target {
-		out = append(out, button{label: "Set target", key: "e", press: func() tea.Cmd {
-			cmd := m.openConfig("sync.target")
-			if v, ok := m.valueNamed("sync.target"); ok {
-				m.openValue(v)
-			}
-			return cmd
-		}})
+		out = append(out, m.typeButton("Set target", "sync.target"))
 	}
 	if v, ok := m.valueNamed("sync.authority"); ok && authority {
 		out = append(out, m.copyButton("Copy command", m.trustLine(v))...)
 	}
 	return out
+}
+
+// typeButton opens the setting called name in Config, to be typed there.
+func (m *consoleModel) typeButton(label, name string) button {
+	return button{label: label, key: "e", press: func() tea.Cmd {
+		cmd := m.openConfig(name)
+		if v, ok := m.valueNamed(name); ok {
+			m.openValue(v)
+		}
+		return cmd
+	}}
+}
+
+// checksOn says whether the installation chosen looks for a newer release by itself.
+func (m *consoleModel) checksOn() (on, known bool) {
+	if s, ok := m.status(); ok && s.Following != nil {
+		return s.Following.Polled, true
+	}
+	v, ok := m.valueNamed(updateCheck)
+	return v.value == "true", ok
+}
+
+// checksFact is whether it does, and when.
+func (m *consoleModel) checksFact() string {
+	p := m.palette
+	on, known := m.checksOn()
+	switch s, _ := m.status(); {
+	case !known:
+		return m.fact("Checks", p.Secondary("not read"))
+	case !on:
+		return m.fact("Checks", p.Text("off"))
+	case s.Following != nil && s.Following.Schedule != "":
+		return m.fact("Checks", p.Text("on, "+clean(s.Following.Schedule)))
+	case s.Following != nil:
+		return m.fact("Checks", p.Text("on, daily"))
+	}
+	return m.fact("Checks", p.Text("on"))
+}
+
+// channelButtons set what the installation follows and turn its checks on or off, first
+// what it lacks, and check for updates now.
+func (m *consoleModel) channelButtons() []button {
+	check := m.checkButton()
+	if _, ok := m.status(); !ok || m.act.Review == nil || m.act.Run == nil {
+		if len(check) == 0 {
+			return m.commandsButton()
+		}
+		return check
+	}
+	var turn []button
+	on, known := m.checksOn()
+	if known {
+		b := m.switchButton("", m.selected, updateCheck, !on)
+		b.label += " checks"
+		turn = []button{b}
+	}
+	switch {
+	case m.channelOf(m.selected) == "":
+		return slices.Concat([]button{m.typeButton("Set channel", updateChannel)}, turn, check)
+	case known && !on:
+		return slices.Concat(turn, check, []button{m.typeButton("Change channel", updateChannel)})
+	}
+	return slices.Concat(check, []button{m.typeButton("Change channel", updateChannel)}, turn)
 }
 
 // switchButton reviews `config set` of a setting of product's to on, or to off, and
@@ -456,9 +527,17 @@ func (m *consoleModel) overviewDetail(width int) (title, right string, lines []s
 		case !ok:
 			line(m.state(m.peek(panelKey{m.selected, panelStatus}), "not read")...)
 		case f != nil && f.Channel != "":
-			line(m.checkedNote(), "", m.fact("Follows", p.Text(clean(f.Channel))))
+			line(m.checkedNote(), "", m.fact("Follows", p.Text(clean(f.Channel))), m.checksFact())
+			if !f.Polled {
+				line("", p.Secondary("With its checks off nothing newer is found by itself."))
+			}
 		default:
-			line(p.Secondary("it follows no channel, so nothing newer is found by itself"))
+			line(p.Secondary("it follows no channel"), "", m.checksFact())
+			if c, ok := m.checkOf(m.selected); ok && c.err == "" {
+				line(m.fact("Checked", p.Text(clean(c.ref))), m.fact("Found", m.foundCell(m.selected)))
+			}
+			line("", p.Secondary("A channel is where newer releases come from: a tag their vendor moves, such as oci://registry.example/demo:stable. "+
+				"With one set and its checks on, this machine finds and downloads them by itself."))
 		}
 	case rowSync:
 		o := m.peek(panelKey{m.selected, panelSync})
