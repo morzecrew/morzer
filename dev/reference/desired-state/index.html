@@ -2225,6 +2225,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#naming-the-least-morzer" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Naming the least morzer
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#setting-the-intervals" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2730,6 +2741,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Naming the release
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#naming-the-least-morzer" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Naming the least morzer
       </span>
     </span>
   </a>
@@ -3471,6 +3493,117 @@ without fetching, <code>not-allowed</code>, <code>installed</code>, <code>older<
 as <code>held</code>, and otherwise that the release would be staged and installed. Since nothing is
 staged, a value only an unstaged release lists plans as <code>unmanageable</code>, though
 the real cycle stages first and applies it.</p>
+<h2 id="naming-the-least-morzer">Naming the least morzer<a class="headerlink" href="#naming-the-least-morzer" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="nt">manager</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">min_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.32.0</span><span class="w">   </span><span class="c1"># update morzer to this, unless it is newer already</span>
+</code></pre></div>
+<p>A document may name the least morzer its machine runs, on a machine whose
+operator lets it with
+<a href="../parameters/#installation-settings-are-not-parameters"><code>sync.allow_manager</code></a>,
+<code>off</code> by default. One binary serves every installation on a machine, so each of
+them must have it <code>on</code>, one that does not sync included. A machine on an older
+morzer installs exactly that version, never the newest, as
+<a href="../commands/#self-update"><code>self-update --to</code></a> does: verified with the key the
+running binary embeds, and never an older one. A document names no address, no
+digest and no key.</p>
+<p><code>manager</code> holds <code>min_version</code> alone, a release's version such as <code>0.32.0</code>. A
+prerelease, another key or an empty section makes the document invalid. A
+manager before 0.31.0 refuses a document carrying <code>manager</code> whole, so
+<code>state publish</code> refuses to write one for a machine whose row shows an older
+one: update that machine by hand once.</p>
+<p><strong>It comes before anything else in the document</strong>, in this order:</p>
+<ol>
+<li>The cycle reads <code>manager</code>, even in a document with a section this morzer
+   does not know.</li>
+<li>It downloads the release, checks its signature, and runs the new binary once
+   to prove it can carry on from this machine's state: that it reads each
+   installation, its release, and the newest document its authority published.
+   That changes nothing and takes at most 5 minutes.</li>
+<li>It takes every installation's lock, looks again that nothing changed, and
+   puts the new binary in place. The cycle ends there.</li>
+<li>The next sync runs on the new morzer and applies the whole document, a
+   release that needs that morzer included.</li>
+</ol>
+<p>So <code>manager</code> and <code>release</code> can be in one document. While the update waits,
+nothing else in the document is applied, at most until the document expires. An
+authority that cannot wait publishes one without <code>manager</code>. A refusal refuses
+<code>manager</code> alone: the rest applies on the running morzer, or is refused whole if
+that one cannot parse it.</p>
+<table>
+<thead>
+<tr>
+<th><code>state</code></th>
+<th><code>class</code> or <code>cause</code></th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>installed</code></td>
+<td></td>
+<td>the machine runs <code>min_version</code> or newer</td>
+</tr>
+<tr>
+<td><code>updated</code></td>
+<td></td>
+<td>the new binary is in place; the next sync applies the document</td>
+</tr>
+<tr>
+<td><code>pending</code></td>
+<td><code>locked</code></td>
+<td>an operation held an installation's lock, or changed one while the new binary was being downloaded or checked</td>
+</tr>
+<tr>
+<td><code>pending</code></td>
+<td><code>unreachable</code></td>
+<td>the release could not be downloaded, or a sync target did not answer the new binary</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>not-allowed</code></td>
+<td>an installation on the machine has <code>sync.allow_manager</code> off, or cannot be read</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>dev-build</code></td>
+<td>the running morzer is not a release</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>not-writable</code></td>
+<td>the user the sync runs as cannot replace the binary, as a rootless installation's cannot replace root's</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>not-published</code></td>
+<td>that version is not published, or has no archive for this platform</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>bad-signature</code></td>
+<td>the download did not verify</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>proof</code></td>
+<td>the new binary did not run, or cannot carry on from this machine's state</td>
+</tr>
+<tr>
+<td><code>refused</code></td>
+<td><code>failed</code></td>
+<td>the new binary could not be put in place</td>
+</tr>
+</tbody>
+</table>
+<p>A pending update is tried at every tick, one the hint or an unmoved git ref
+would skip included, except one whose new binary found a sync target down: each
+try downloads the release, so the timer tries it again only once <code>sync.interval</code>
+has passed, and <code>sync now</code> at once. A failed one is not tried again under its serial; a newer
+document naming it is tried. <code>sync status</code> shows the outcome and its full text,
+and <code>sync now --json</code> carries it as <code>manager</code>. Morzer never goes back to an
+older version: an older one refuses state a newer one saved.</p>
+<p>An operator's <code>sync now</code> updates morzer as the timer's does. <code>sync now
+--dry-run</code> downloads nothing, and says that it would.</p>
 <h2 id="setting-the-intervals">Setting the intervals<a class="headerlink" href="#setting-the-intervals" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="nt">sync</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">interval</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2m</span><span class="w">          </span><span class="c1"># list the target every two minutes</span>
@@ -3639,6 +3772,11 @@ hold to a bound, and changes nothing.</p>
 <td>its operation failed and was undone</td>
 <td>yes</td>
 </tr>
+<tr>
+<td><code>manager</code></td>
+<td>the cycle ended at the document's <a href="#naming-the-least-morzer"><code>manager</code></a>: morzer was updated, or its update waits. In <code>sync now --json</code> only, never in <code>last_fetch</code></td>
+<td>no</td>
+</tr>
 </tbody>
 </table>
 <p>A refusal records the <strong>step</strong> it stopped at, a <strong>class</strong> and the <strong>names</strong>
@@ -3685,7 +3823,8 @@ morzer<span class="w"> </span>sync<span class="w"> </span>status<span class="w">
 with any bound it was held to. Then the last document
 applied and when it expires, the last refused with its step, class, names and
 full text, what the last cycle found, and what became of the release the
-applied document named, with a refusal's full text. Once the applied document
+applied document named, and of the morzer a document named, with a refusal's
+full text. Once the applied document
 stated <code>fleet_schema</code>, a <code>fleet row:</code> line says which schema the row is written
 in and, when that is newer than the authority reads, a line under it names each
 field that needs it. Its <abbr title="JavaScript Object Notation">JSON</abbr> carries <code>intervals_in_force</code>, each with <code>name</code>,
@@ -3976,7 +4115,9 @@ or backup and notify targets. Its <code>release</code> section is not a setting:
 a release only on a machine whose operator set <code>sync.allow_release</code>, and only
 one that machine's own channel offers. Its <code>sync</code> and <code>fleet</code> sections are not
 settings either: they set intervals only on a machine whose operator set
-<code>sync.allow_intervals</code>, and only within its bounds. Changing <code>sync.authority</code> is a local act, and it
+<code>sync.allow_intervals</code>, and only within its bounds. Its <code>manager</code> section
+updates morzer only on a machine whose operator set <code>sync.allow_manager</code> on
+every installation, and only to a release this project signed. Changing <code>sync.authority</code> is a local act, and it
 clears the serials the machine applied and refused, so a new authority starts a
 watermark of its own.</p>
 <p>An installation imported with <code>--mode dev</code> drops <code>sync.*</code>: a sandbox keeps

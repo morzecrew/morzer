@@ -3412,6 +3412,10 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">uns
 <td>Whether the authority's document may <a href="../desired-state/#setting-the-intervals">set how often this machine syncs and reports</a>: <code>off</code>, or <code>bounded</code>, where each value is held between the bounds below. Turning it off puts this machine's own intervals back in force at once, in a journalled change. Absent means off.</td>
 </tr>
 <tr>
+<td><code>sync.allow_manager</code></td>
+<td>Whether the authority's document may <a href="../desired-state/#naming-the-least-morzer">name the least morzer</a> this machine runs, and so update it: <code>off</code> or <code>on</code>. One binary serves every installation on the machine, so each must have it <code>on</code>, one that does not sync included. Absent means off.</td>
+</tr>
+<tr>
 <td><code>sync.interval_min</code>, <code>sync.interval_max</code></td>
 <td>The shortest and longest <code>sync.interval</code> the authority's document may set. The minimum is at least <code>1m</code>, or <code>10s</code> with a git <code>sync.target</code>, and moving the target off git is refused while it is under <code>1m</code>. Absent takes <code>1m</code>, on a git target too, and <code>1h</code>.</td>
 </tr>

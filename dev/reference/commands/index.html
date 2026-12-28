@@ -5527,7 +5527,10 @@ too.</p>
 <p><code>--dry-run</code> does everything up to the locks: it downloads, verifies, unpacks
 and runs the new binary, then reports what it would replace, and leaves the
 binary as it was.</p>
-<p>No unit or timer runs <code>self-update</code>. It is an operator's command.</p>
+<p>No unit or timer runs <code>self-update</code> on its own. A sync does what it does when an
+authority's document
+<a href="../desired-state/#naming-the-least-morzer">names a newer morzer</a>, on a machine
+where every installation has <code>sync.allow_manager</code> on.</p>
 <p>Under <code>--json</code>, <code>data</code> has <code>path</code>, <code>from</code>, <code>to</code>, <code>dev_build</code>, <code>updated</code>, <code>url</code>
 and <code>installations</code>, and <code>dry_run</code> and <code>warnings</code> when they are set. <code>updated</code>
 says whether the binary was replaced. It prints its steps on stderr as it

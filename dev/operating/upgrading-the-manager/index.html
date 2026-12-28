@@ -768,6 +768,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#let-an-authority-do-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Let an authority do it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-happens-to-what-is-running" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2506,6 +2517,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#let-an-authority-do-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Let an authority do it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-happens-to-what-is-running" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2717,6 +2739,11 @@ same terminal; it converges the installation, then runs the catch-up:</p>
 <code>~/.local/bin</code>. A manager installed anywhere else would get a second copy, and
 the units would go on running the old one. <code>doctor</code>'s remedy and
 <code>version --check</code> both name the directory of the binary that ran them.</p>
+<h2 id="let-an-authority-do-it">Let an authority do it<a class="headerlink" href="#let-an-authority-do-it" title="Permanent link">&para;</a></h2>
+<p>A machine that follows an authority's documents can be updated by one:
+<code>morzer config set sync.allow_manager=on</code> on each installation lets a document
+<a href="../../reference/desired-state/#naming-the-least-morzer">name the least morzer</a>
+the machine runs. No timer updates morzer without such a document.</p>
 <h2 id="what-happens-to-what-is-running">What happens to what is running<a class="headerlink" href="#what-happens-to-what-is-running" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>The units need nothing.</strong> They name the path, which is unchanged, so the

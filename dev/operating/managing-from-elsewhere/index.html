@@ -1298,6 +1298,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#updating-morzer-in-waves" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Updating morzer in waves
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#watching-a-machine-more-closely-for-a-while" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2693,6 +2704,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#updating-morzer-in-waves" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Updating morzer in waves
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#watching-a-machine-more-closely-for-a-while" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3017,6 +3039,29 @@ now, and never an older one.</p>
 operator set <code>sync.allow_release=gated</code> installs only what its update timer's
 gate would pass; <code>ungated</code> lifts that gate. Whether it may is the operator's
 decision, made on the machine.</p>
+<h2 id="updating-morzer-in-waves">Updating morzer in waves<a class="headerlink" href="#updating-morzer-in-waves" title="Permanent link">&para;</a></h2>
+<p>On machines whose operator set <code>sync.allow_manager=on</code> for every installation,
+a document can <a href="../../reference/desired-state/#naming-the-least-morzer">name the least morzer</a>
+the machine runs, and the release that needs it beside it:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">manager</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">min_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0.32.0</span>
+<span class="nt">release</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1.4.0</span>
+</code></pre></div>
+<ol>
+<li>Update the manager you publish with, and each machine once by hand, to
+   0.31.0 or later: an older one refuses a document carrying <code>manager</code>.</li>
+<li>Publish the document to the first wave. Each machine updates morzer at its
+   next sync, and applies the rest at the one after.</li>
+<li>Read the wave's rows. <code>manager_version</code> shows which machines are through; on
+   one that is not, <code>morzer sync status</code> says whether the update waits or was
+   refused, and why.</li>
+<li>Publish it to the next wave.</li>
+</ol>
+<p>The new morzer proves it can carry on from the machine's state before it is
+swapped in, which finds one that cannot read it. It cannot find every fault, and
+morzer never goes back to an older version by itself, so send the first wave to
+machines you can reach another way.</p>
 <h2 id="watching-a-machine-more-closely-for-a-while">Watching a machine more closely for a while<a class="headerlink" href="#watching-a-machine-more-closely-for-a-while" title="Permanent link">&para;</a></h2>
 <p>On machines whose operator set <code>sync.allow_intervals=bounded</code>, a document can
 <a href="../../reference/desired-state/#setting-the-intervals">set how often</a> the
