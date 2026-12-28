@@ -8,7 +8,7 @@
     Releases             ↑ │                                                                               │
     Backups              ! │     This console                                                              │
     Activity               │  ·  Theme               dark                   needs 256 colours              │ Runs      0.26.0
-                           │                                                                               │ Services  keep running
+                           │  ·  Detail width        normal                                                │ Services  keep running
   ! alpha                  │                                                                               │ Then      this console starts again where it is
   ✗ beta                   │                                                                               │
                            │                                                                               │

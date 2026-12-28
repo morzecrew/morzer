@@ -209,7 +209,7 @@ func (m *consoleModel) managerRows() []row {
 		out = append(out, row{key: pathKey, label: "Runs from", level: levelIdle, cells: []string{p.Text("Runs from"), p.Text(clean(m.path)), ""}})
 	}
 	out = append(out, m.gap("This console")...)
-	out = append(out, row{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(held)}})
+	out = append(out, row{key: themeKey, label: "Theme", level: levelIdle, cells: []string{p.Text("Theme"), p.Text(string(m.choice)), p.Secondary(held)}}, m.widthRow())
 	if m.editor.Open != nil {
 		out = append(out, m.editorRow())
 	}
@@ -253,6 +253,8 @@ func (m *consoleModel) managerDetail(r row) (title, right string, lines []string
 			return r.label, "", append(lines, m.fact("Sets", p.Text(managerCheck)+p.Secondary("  on "+clean(on))))
 		}
 		return r.label, "", append(lines, m.fact("Set by", p.Text(managerCheck)+p.Secondary("  on any installation here")))
+	case detailKey:
+		return r.label, "", m.widthLines()
 	case editorKey:
 		return r.label, "", m.editorLines()
 	case pathKey:
@@ -304,6 +306,8 @@ func (m *consoleModel) managerButtons(r row) []button {
 	switch r.key {
 	case checksKey:
 		return append(m.checksButtons(), check)
+	case detailKey:
+		return m.widthButtons()
 	case editorKey:
 		return m.editorButtons()
 	case pathKey:

@@ -25,6 +25,9 @@ release has run on.
   schema 11, written only for an authority whose applied document was published by this
   release or a later one. An older `fleet ls` anywhere else refuses such a row as written
   by a newer manager. (#930)
+- The console's detail can be made narrower, which leaves the list room for long names and
+  releases, or wider. `w` goes through the three widths, and `Detail width` in `Settings`
+  picks one; it is kept for the next run beside the theme.
 
 ### Fixed
 

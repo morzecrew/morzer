@@ -235,7 +235,7 @@ never been read says `reading…`, never that it is empty.
 
 | Width | What is drawn |
 | --- | --- |
-| 150 columns or more | the three columns |
+| 150 columns or more | the three columns; `w` makes the detail [narrower or wider](#its-width) |
 | 110 to 149 | the places, and the list with the detail under it |
 | under 110 | the list, and under it the detail's first line and its buttons; `←` opens the places over the list, and `Enter` the whole detail in its place, but for a value in [Config](#config) and a question of the [setup](#setting-up-an-installation), which open in their rows |
 
@@ -418,6 +418,7 @@ a stray key never throws a review away.
 | Automatic checks | `on`, and for which installations, `off`, or `not read` where this user cannot read an installation's settings | `Turn on`, or `Turn off` for each that has it on; `Check for updates c` |
 | Runs from | the path of the `morzer` that runs, which also runs the console's commands | `Copy path y` |
 | Theme | [the theme](#its-theme) in use | one for each theme |
+| Detail width | [how wide the detail is](#its-width) beside the list | one for each width |
 | Editor | [the editor](#its-editor) for a value of many lines | `Change e`, `Reset to $EDITOR x` |
 
 The console asks GitHub for a newer morzer once, as it opens, and only where an
@@ -509,6 +510,7 @@ reached as `:installation <name>`.
 | `Enter` | Act on what is lit: go to a place's list, to a row's buttons, open a value in Config in its row, or press the button |
 | `Esc` | Go back: from a log to where it was opened, from the buttons to the list, to the places, to all installations |
 | `J` `K` | Scroll the detail from the list |
+| `w` | Make the detail wide, narrow, then normal again, where it is beside the list |
 | `[` `]` | The filters of Activity and Config |
 | `/` | Filter the list, or with the arrows on the buttons search the detail; `n` `N` go to the next and previous match |
 | `:` | Go to a place or an installation by name |
@@ -539,9 +541,9 @@ The console changes at once, and keeps the theme for every later run in a file
 beside the installations it lists: `/etc/morzer-console.yaml` as root,
 `$XDG_DATA_HOME/morzer/etc/morzer-console.yaml` as
 [your own user](running-as-your-own-user.md), or the same file under `--root`.
-It holds `theme: dark`, and [the editor](#its-editor) once you choose one. Where the
-console cannot write it, the choice holds until you quit, and a line above the list says
-why.
+It holds `theme: dark`, and [the detail's width](#its-width) and
+[the editor](#its-editor) once you choose them. Where the console cannot write it, the
+choice holds until you quit, and a line above the list says why.
 
 Both need 256 colours. On a 16-colour terminal, or with colour off, the console
 draws on the terminal's own background, with a line between the columns. The
@@ -583,6 +585,21 @@ variable on:
 
 `sudo` keeps the variable once it is set. If it still does not arrive,
 `sudo sshd -T | grep -i acceptenv` on the server lists what `sshd` accepts.
+
+## Its width
+
+From 150 columns on, the detail stands beside the list, and you choose how they share
+the screen. `w` goes through three widths from any place, and `Detail width` in
+`Settings` picks one:
+
+| Width | What the detail takes beside the places |
+| --- | --- |
+| `narrow` | 32%, and at least 44 columns: long names and releases fit the list |
+| `normal`, the default | 45%, and at least 56 columns |
+| `wide` | 60%: long values and text fit the detail |
+
+It is kept beside the theme, as `detail: narrow`, for every console on the machine.
+Under 150 columns the detail is under the list, whichever you chose.
 
 ## Its editor
 

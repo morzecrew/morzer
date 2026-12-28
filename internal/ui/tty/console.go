@@ -81,6 +81,9 @@ type ConsoleOptions struct {
 	// SaveTheme keeps a theme chosen in the palette for the next run; nil, or
 	// failing, and the choice holds for this session only, which is said.
 	SaveTheme func(theme.ConsoleTheme) error
+	// LoadWidth and SaveWidth are the same of the detail's width.
+	LoadWidth func() (DetailWidth, error)
+	SaveWidth func(DetailWidth) error
 	// Editor is what a value of many lines is edited in; zero, none is.
 	Editor ConsoleEditor
 	// Version is morzer's own, as the morzer row in Releases shows it.
@@ -294,6 +297,10 @@ type consoleModel struct {
 	themes    keeper
 	editor    chosenEditor
 	notice    string
+	// detailW is the detail's width beside the list, and saveWidth where it is kept.
+	detailW   DetailWidth
+	saveWidth func(DetailWidth) error
+	widths    keeper
 
 	width, height int
 	// pointer is where the mouse is, as a box asks for its motion.
@@ -407,6 +414,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		dark:      dark,
 		profile:   profile,
 		saveTheme: opts.SaveTheme,
+		saveWidth: opts.SaveWidth,
 		panels:    map[panelKey]*observation{},
 		slots:     map[int]bool{},
 		ids:       map[string]string{},
@@ -415,6 +423,7 @@ func newConsoleModel(ctx context.Context, opts ConsoleOptions) *consoleModel {
 		settingUp: newSetup(),
 	}
 	m.startTheme(opts.LoadTheme)
+	m.startWidth(opts.LoadWidth)
 	m.startEditor(opts.Editor)
 	if opts.Select != "" {
 		m.selected = opts.Select
@@ -758,6 +767,10 @@ func (m *consoleModel) take(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case themeSavedMsg:
 		m.themeSaved(msg)
+		return m, nil
+
+	case widthSavedMsg:
+		m.widthSaved(msg)
 		return m, nil
 
 	case tea.CapabilityMsg:

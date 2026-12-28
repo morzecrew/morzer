@@ -6,14 +6,16 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/goccy/go-yaml"
 
 	"github.com/morzecrew/morzer/internal/infra/atomicfs"
 	"github.com/morzecrew/morzer/internal/ui/theme"
+	"github.com/morzecrew/morzer/internal/ui/tty"
 )
 
-// consoleThemeFile is where the console's theme and its editor are kept: a file in the
+// consoleThemeFile is where the console's theme, its detail's width and its editor are kept: a file in the
 // layout's etc, beside the installations' directories, so every console on
 // the machine, or under one --root, reads the same one. Discovery lists
 // directories only, and a name with a dot is no product's, so it is never
@@ -25,6 +27,7 @@ func consoleThemeFile(root string) string {
 // consoleSettings is what the file holds.
 type consoleSettings struct {
 	Theme  string `yaml:"theme,omitempty"`
+	Detail string `yaml:"detail,omitempty"`
 	Editor string `yaml:"editor,omitempty"`
 }
 
@@ -96,4 +99,22 @@ func loadConsoleTheme(path string) (theme.ConsoleTheme, error) {
 // saveConsoleTheme keeps t at path.
 func saveConsoleTheme(path string, t theme.ConsoleTheme) error {
 	return saveConsoleSettings(path, func(s *consoleSettings) { s.Theme = string(t) })
+}
+
+// loadDetailWidth is the width of the detail kept at path: "" when none is, and when
+// what is there is not one, which is said.
+func loadDetailWidth(path string) (tty.DetailWidth, error) {
+	s, err := readConsoleSettings(path)
+	if err != nil || s.Detail == "" {
+		return "", err
+	}
+	if w := tty.DetailWidth(s.Detail); slices.Contains(tty.DetailWidths, w) {
+		return w, nil
+	}
+	return "", fmt.Errorf("%s says detail %q; it takes narrow, normal or wide", path, s.Detail)
+}
+
+// saveDetailWidth keeps w at path.
+func saveDetailWidth(path string, w tty.DetailWidth) error {
+	return saveConsoleSettings(path, func(s *consoleSettings) { s.Detail = string(w) })
 }

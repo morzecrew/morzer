@@ -348,3 +348,22 @@ entries:
   options:
   - scroll alone there
   lean: as anywhere
+- n: 24
+  decision: 1
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-28T09:58:36Z"
+  attempt: 1
+  claim: |-
+    the detail's 45% is fixed, and on a 166-column terminal it cuts the machine list's releases and checks while the detail stands mostly empty
+  evidence: internal/ui/tty/console_width.go:33-37
+  action: departed
+  proposal: |-
+    ASSUMED: from 150 columns the detail takes one of three widths of what is beside the places: narrow 32% and at least 44, normal 45% and at least 56, the default, wide 60% and at least 56. 'Detail width' under 'This console' in Settings picks one, w goes through them in that order from any place and says something only where the screen does not show it. It is kept as 'detail:' in morzer-console.yaml. The rest of row 1 stands. Extends rows 1 and spec 0087 row 28.
+  options:
+  - |-
+    a width that follows what the list needs: no setting, but the columns move between places
+  - "any width, a cell at a time: two keys, and a number to keep"
+  - |-
+    normal alone at a lower share: two buttons no longer fit a row at 170 columns
+  lean: three widths

@@ -11,6 +11,7 @@ import (
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
 	"github.com/morzecrew/morzer/internal/ui/theme"
+	"github.com/morzecrew/morzer/internal/ui/tty"
 )
 
 // The console's theme is kept in a file beside the installations'
@@ -80,4 +81,27 @@ func TestAThemeThisUserCannotWriteSaysSo(t *testing.T) {
 	err := saveConsoleTheme(path, theme.ThemeDark)
 	require.Error(t, err)
 	assert.Equal(t, "this user cannot write "+path, err.Error())
+}
+
+// The detail's width is kept beside the theme, each written with the other as it is.
+func TestTheDetailWidthIsKeptBesideTheTheme(t *testing.T) {
+	path := consoleThemeFile(t.TempDir())
+	w, err := loadDetailWidth(path)
+	require.NoError(t, err)
+	assert.Empty(t, w, "none saved")
+
+	require.NoError(t, saveConsoleTheme(path, theme.ThemeLight))
+	require.NoError(t, saveDetailWidth(path, tty.DetailNarrow))
+	require.NoError(t, saveConsoleTheme(path, theme.ThemeDark))
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "theme: dark\ndetail: narrow\n", string(data))
+	w, err = loadDetailWidth(path)
+	require.NoError(t, err)
+	assert.Equal(t, tty.DetailNarrow, w)
+
+	require.NoError(t, os.WriteFile(path, []byte("detail: huge\n"), 0o644))
+	w, err = loadDetailWidth(path)
+	assert.Empty(t, w)
+	require.EqualError(t, err, path+` says detail "huge"; it takes narrow, normal or wide`)
 }
