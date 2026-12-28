@@ -21,7 +21,7 @@
                            │
                            │
                            │────────────────────────────────────────────────────────────────────────────────────────────
-                           │  Update failed                                                                     failed
+                           │  Update failed                                                                   ✗ failed
                            │  at Start services, after <1 s
                            │
                            │  [› Read log    enter]  [  Copy error      y]  [  Close         esc]

@@ -1,11 +1,11 @@
                            │                                                                               │
-  ▬ ▬ morzer        0.26.0 │  Update to 1.3.0                                               started 12:31  │ Updated                                           succeeded
+  ▬ ▬ morzer        0.26.0 │  Update to 1.3.0                                               started 12:31  │ Updated                                         ✓ succeeded
   web-1                    │                                                                               │ in <1 s, web down for 3 s
                            │  Prepare                         services stay up                             │
   All installations      1 │  ✓  Check this host         3 s  ▄▄▄▄▄▄▄▄▄                                    │ [› Close               enter]
                            │  ✓  Stage the release       3 s  ▄▄▄▄▄▄▄▄▄                                    │
   demo                     │                                                                               │ [  Roll back to 1.1.0      z]
-    Overview               │  Switch                          services down                                │
+    Overview               │  Switch                          services were down                           │
     Services             1 │  ✓  Start services          3 s  ▄▄▄▄▄▄▄▄▄                                    │ [  Read log                l]
     Releases               │                                                                               │
     Backups                │  Check                                                                        │ [  Copy log                y]

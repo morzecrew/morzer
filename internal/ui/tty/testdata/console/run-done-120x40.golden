@@ -5,7 +5,7 @@
   All installations      1 │  ✓  Check this host         3 s  ▄▄▄▄▄▄▄▄▄
                            │  ✓  Stage the release       3 s  ▄▄▄▄▄▄▄▄▄
   demo                     │
-    Overview               │  Switch                          services down
+    Overview               │  Switch                          services were down
     Services             1 │  ✓  Start services          3 s  ▄▄▄▄▄▄▄▄▄
     Releases               │
     Backups                │  Check
@@ -21,7 +21,7 @@
                            │
                            │
                            │────────────────────────────────────────────────────────────────────────────────────────────
-                           │  Updated                                                                        succeeded
+                           │  Updated                                                                      ✓ succeeded
                            │  in <1 s, web down for 3 s
                            │
                            │  [› Close               enter]  [  Roll back to 1.1.0      z]

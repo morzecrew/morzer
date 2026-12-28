@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the logs, the fleet and the comparison of an installation's files.
 - The console no longer says `Up to date` of an installation that follows no channel. It
   says that nothing newer was found, and where it looked.
+- Once a command in the console has ended, its result is the one thing in colour. The bars
+  of its steps and `services down`, in yellow, stood out more than `succeeded`.
 
 ## [0.31.0] - 2026-12-28
 

@@ -384,3 +384,19 @@ entries:
   - |-
     emptying the report while it runs: what it found before is lost if the read fails
   lean: "the title's right"
+- n: 26
+  decision: 16
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-28T23:17:36Z"
+  attempt: 1
+  claim: |-
+    a run that had ended kept its bars and 'services down' in the warning colour, which stood out more than its result
+  evidence: internal/ui/tty/runplan.go
+  action: departed
+  proposal: |-
+    ASSUMED: once a run has ended, its bars are in the secondary role, but for the failed step's, and so is Switch's note, which is 'services were down' where the run did what it was asked. The title's right says '✓ succeeded' or '✗ failed'. Refines rows 16 and 19.
+  options:
+  - "a bolder succeeded beside the same bars: two things to look at"
+  - "no bars once it ended: where the time went is lost"
+  lean: quiet bars

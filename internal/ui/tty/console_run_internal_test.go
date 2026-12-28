@@ -987,3 +987,43 @@ func TestActivityListsARunNotYetNamedOnce(t *testing.T) {
 	}
 	assert.Equal(t, []string{runRowKey, "demo/op_1"}, keys)
 }
+
+// A run that is over has its result as the only colour that says how it went: the bars and
+// the phase its services were down in, which are a warning until then, are quiet.
+func TestAFinishedRunsBarsAreQuiet(t *testing.T) {
+	for name, tc := range map[string]struct {
+		envelope, says, note string
+		exit                 error
+	}{
+		"succeeded": {`{"ok":true}`, "✓ succeeded", "services were down", nil},
+		"failed":    {`{"ok":false,"error":{"message":"web did not start"}}`, "✗ failed", "services down", errors.New("exit status 1")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := updateReviewed(t)
+			m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+			colours := func(tone func(string) string) int {
+				start, _, _ := strings.Cut(tone("|"), "|")
+				lines, _ := m.planLines(m.runPlan(), 80, false)
+				return strings.Count(strings.Join(lines, "\n"), start)
+			}
+			press(m, "y")
+			updateTo(t, m, "start-services")
+			assert.NotZero(t, colours(m.palette.Warn), "while it goes its services are down")
+			assert.Contains(t, columnText(m, paneTable), "services down")
+
+			if tc.exit == nil {
+				updateTo(t, m, "")
+			} else {
+				emit(t, m, finished("start-services", 4*time.Second, &domain.Error{Message: "web did not start"}))
+			}
+			ended(t, m, tc.envelope, tc.exit)
+			assert.Zero(t, colours(m.palette.Warn))
+			assert.Zero(t, colours(m.palette.Accent))
+			assert.Contains(t, columnText(m, paneTable), tc.note)
+			assert.Contains(t, columnText(m, panePreview), tc.says)
+			if tc.exit != nil {
+				assert.NotZero(t, colours(m.palette.Fail), "the step that failed keeps its colour")
+			}
+		})
+	}
+}

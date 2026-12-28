@@ -1,5 +1,5 @@
                            │                                                                               │
-  ▬ ▬ morzer        0.26.0 │  Update to 1.3.0                                               started 12:31  │ Update failed                                        failed
+  ▬ ▬ morzer        0.26.0 │  Update to 1.3.0                                               started 12:31  │ Update failed                                      ✗ failed
   web-1                    │                                                                               │ at Start services, after <1 s
                            │  Prepare                                 services stay up                     │
   All installations      1 │  ✓  Check this host                 3 s  ▄▄▄▄▄▄▄▄▄                            │ [› Read log    enter]  [  Copy error      y]
