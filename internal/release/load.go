@@ -473,9 +473,9 @@ type manifestPreamble struct {
 // the release it names", which a version floor must still be allowed to refuse.
 var untaggedBuild = regexp.MustCompile(`^[0-9]+-g[0-9a-f]{7,}(-dirty)?$`)
 
-// isUntaggedBuild reports whether this manager's own version came from a commit
+// IsUntaggedBuild reports whether this manager's own version came from a commit
 // between tags, and so cannot be honestly compared against anything.
-func isUntaggedBuild(v domain.Version) bool {
+func IsUntaggedBuild(v domain.Version) bool {
 	return untaggedBuild.MatchString(v.Prerelease())
 }
 
@@ -515,7 +515,7 @@ func checkManagerVersion(data []byte, source string) error {
 	// raise the floor for a behavioural reason, in which case the manifest
 	// parses on the old manager and this check is the only thing that
 	// refuses it.
-	if isUntaggedBuild(managerVersion) {
+	if IsUntaggedBuild(managerVersion) {
 		return nil
 	}
 

@@ -170,7 +170,11 @@ import (
 // Bumped to 32 for `policy.fleet_heartbeat` (#723), for the write path, as
 // every field added to the state has been. An older manager's `config set`
 // would drop it, and the machine would write its row at every run again.
-const InstallationSchemaVersion = 32
+// Bumped to 33 for `sync.allow_manager` and `sync.manager` (spec 0089 row 11),
+// for the write path, as every field added to the state has been. An older
+// manager's `config set` would drop the switch, and the machine would refuse
+// the next morzer its authority names.
+const InstallationSchemaVersion = 33
 
 // profilesSchemaVersion is the schema `profiles` replaced `profile` at.
 const profilesSchemaVersion = 18
@@ -1624,6 +1628,11 @@ func (i Installation) Validate() error {
 	case "", AllowIntervalsOff, AllowIntervalsBounded:
 	default:
 		v.add("sync.allow_intervals", "is not off or bounded")
+	}
+	switch i.Sync.AllowManager {
+	case "", AllowManagerOff, AllowManagerOn:
+	default:
+		v.add("sync.allow_manager", "is not off or on")
 	}
 
 	if i.Update.AutoApply && !i.Policy.RequireSignature {

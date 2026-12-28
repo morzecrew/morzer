@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Installation state moves to schema 33, so a 0.30 manager refuses a machine this
+release has run on.
+
+### Added
+
+- An authority's desired-state document can name the least morzer its machine runs, with
+  `manager.min_version`. A machine on an older one updates itself to exactly that version
+  before it applies anything else in the document, and applies the document at the next
+  sync, a release that needs the new morzer included. The new binary is verified as
+  `self-update` verifies it, and first proves that it can carry on from the machine's
+  state. Off by default: each installation on the machine must have the new setting
+  `sync.allow_manager` on. `sync status` says what became of it. Update a machine to this
+  release by hand once first; an older morzer refuses a document carrying `manager`. (#930)
+- `fleet ls` reads fleet row schema 11, which will report what became of a named morzer.
+  Machines write it from a later release.
+
 ### Fixed
 
 - A release the update channel offered, refused because it needs a newer morzer, is

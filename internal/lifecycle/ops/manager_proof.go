@@ -15,33 +15,11 @@ import (
 // a test need not wait it out.
 var managerProofTimeout = 5 * time.Minute
 
-// What the proof makes of one installation.
-const (
-	// ProofOK is an installation this manager can carry on.
-	ProofOK = "ok"
-
-	// ProofUnreachable is one whose sync target did not answer, which says
-	// nothing about this manager.
-	ProofUnreachable = "unreachable"
-
-	// ProofFailed is one this manager cannot carry on.
-	ProofFailed = "failed"
-)
-
 // ManagerProof is this manager's answer to the older one that would swap it
 // in (spec 0089 §5.4). An older manager reads it, so a field is only ever
 // added.
 type ManagerProof struct {
-	Installations []InstallationProof `json:"installations"`
-}
-
-// InstallationProof is one installation's part of it.
-type InstallationProof struct {
-	Product string `json:"product"`
-	Result  string `json:"result"`
-
-	// Message says why, for any result but ok.
-	Message string `json:"message,omitempty"`
+	Installations []ports.InstallationProof `json:"installations"`
 }
 
 // errProofUnreachable marks a sync target that was asked and did not answer.
@@ -65,7 +43,7 @@ func ProveManager(
 	defer cancel()
 
 	// A list, never null, for the manager reading it.
-	out := ManagerProof{Installations: []InstallationProof{}}
+	out := ManagerProof{Installations: []ports.InstallationProof{}}
 	for _, product := range inv.Products {
 		own, err := scoped(bounded, product)
 		if err == nil {
@@ -78,19 +56,19 @@ func ProveManager(
 		if ctx.Err() != nil {
 			return ManagerProof{}, ctx.Err()
 		}
-		proof := InstallationProof{Product: product, Result: ProofOK}
+		proof := ports.InstallationProof{Product: product, Result: ports.ProofOK}
 		switch {
 		case bounded.Err() != nil:
 			// Whatever the deadline made of the call it cut short, and
 			// one that ended well too late: reading files does not stop
 			// for it.
-			proof.Result = ProofFailed
+			proof.Result = ports.ProofFailed
 			proof.Message = "the proof did not finish within " + managerProofTimeout.String()
 		case err == nil:
 		case errors.Is(err, errProofUnreachable):
-			proof.Result, proof.Message = ProofUnreachable, d.redacted(errors.New(domain.AsError(err).Message))
+			proof.Result, proof.Message = ports.ProofUnreachable, d.redacted(errors.New(domain.AsError(err).Message))
 		default:
-			proof.Result, proof.Message = ProofFailed, d.redacted(err)
+			proof.Result, proof.Message = ports.ProofFailed, d.redacted(err)
 		}
 		out.Installations = append(out.Installations, proof)
 	}

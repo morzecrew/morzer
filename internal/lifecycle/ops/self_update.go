@@ -39,6 +39,10 @@ type SelfUpdateOptions struct {
 
 	// Timeout bounds the whole command, as --timeout does elsewhere.
 	Timeout time.Duration
+
+	// document is the update a desired-state document asks for, nil for an
+	// operator's.
+	document *documentUpdate
 }
 
 // ManagerUpdate is what `self-update` did, or would have done.
@@ -88,6 +92,9 @@ type ManagerUpdate struct {
 func SelfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions) (ManagerUpdate, error) {
 	st := &selfUpdateSteps{d: d, opID: d.newOpID(), dryRun: opts.DryRun}
 	out, err := selfUpdate(ctx, d, opts, st)
+	if err != nil && opts.document != nil {
+		opts.document.stopped = st.at - 1
+	}
 	st.end(err)
 	st.close(err)
 	if err == nil && out.Updated {
@@ -140,7 +147,7 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 	}
 	// Intel Macs are not supported (RFC 0055 decision 12).
 	if platform := runtime.GOOS + "/" + runtime.GOARCH; !slices.Contains(domain.ManagerBuilds, platform) {
-		return ManagerUpdate{}, domain.ValidationError(nil,
+		return ManagerUpdate{}, domain.ValidationError(ports.ErrManagerNotPublished,
 			"no manager release is published for %s, only %s", platform, domain.JoinAnd(domain.ManagerBuilds))
 	}
 	if d.ManagerUnpacker == nil {
@@ -201,8 +208,24 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 		}
 	}
 	if err := canWriteIn(dir); err != nil {
-		return out, domain.ValidationError(err, "%s is not writable by this user", dir).
+		return out, domain.ValidationError(errors.Join(errManagerNotWritable, err), "%s is not writable by this user", dir).
 			WithHint("%s", d.elevationHint(opts, target))
+	}
+
+	if opts.document != nil {
+		// A document's update that finds a lock held is tried again at
+		// the next tick, as soon as ten seconds later: asked before the
+		// download too, so a long operation does not have each tick
+		// download the release.
+		inv, err := DiscoverProducts(d.Paths.Root())
+		if err != nil {
+			return out, err
+		}
+		release, err := d.lockForSwap(ctx, inv.Products, nil, d.now(), opts, target)
+		if err != nil {
+			return out, err
+		}
+		release()
 	}
 
 	src := opts.From
@@ -267,6 +290,12 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 		return out, nil
 	}
 
+	if opts.document != nil {
+		if err := opts.document.prove(ctx, d, staged, inv.Products); err != nil {
+			return out, err
+		}
+	}
+
 	st.begin(stepLock)
 	// Two self-updates must not both pass the check below before either
 	// renames, and with no installation on the machine no other lock
@@ -286,17 +315,16 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 		opIDs[product] = d.newOpID()
 	}
 	started := d.now()
-	release, err := d.lockEveryInstallation(ctx, inv.Products, opIDs, started)
-	if errors.Is(err, fs.ErrPermission) {
-		// An installation's locks are root's, and a user who installed
-		// a copy of their own reaches them before anything says why.
-		return out, domain.ValidationError(err, "this user cannot take the locks of the installations on this machine").
-			WithHint("%s", d.elevationHint(opts, target))
-	}
+	release, err := d.lockForSwap(ctx, inv.Products, opIDs, started, opts, target)
 	if err != nil {
 		return out, err
 	}
 	defer release()
+	if opts.document != nil {
+		if err := opts.document.unchanged(ctx, d); err != nil {
+			return out, err
+		}
+	}
 
 	st.begin(stepSwap)
 	// Another self-update may have finished since this one started.
@@ -315,7 +343,7 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 			return out, err
 		}
 		if !target.GreaterThan(now) {
-			return out, domain.ValidationError(nil,
+			return out, domain.ValidationError(errManagerMovedOn,
 				"%s is now %s, which another self-update installed since this one started", d.ManagerPath, now).
 				WithHint("run `%s version` to see what is installed now", d.ManagerPath)
 		}
@@ -341,8 +369,38 @@ func selfUpdate(ctx context.Context, d *Deps, opts SelfUpdateOptions, st *selfUp
 				product, domain.AsError(err).Message))
 		}
 	}
+	if opts.document != nil {
+		// Under the locks too: once they are free, a scheduled job of the
+		// new manager may move the state to a schema this one cannot write.
+		if err := opts.document.record(ctx); err != nil {
+			out.Warnings = append(out.Warnings, "cannot record that the document's update of morzer was made: "+
+				domain.AsError(err).Message)
+		}
+	}
 	return out, nil
 }
+
+// lockForSwap is lockEveryInstallation, saying what a user who cannot take the
+// locks may run instead.
+func (d *Deps) lockForSwap(
+	ctx context.Context, products []string, opIDs map[string]string, started time.Time, opts SelfUpdateOptions, target domain.Version,
+) (func(), error) {
+	release, err := d.lockEveryInstallation(ctx, products, opIDs, started)
+	if errors.Is(err, fs.ErrPermission) {
+		// An installation's locks are root's, and a user who installed
+		// a copy of their own reaches them before anything says why.
+		return release, domain.ValidationError(errors.Join(errManagerNotWritable, err),
+			"this user cannot take the locks of the installations on this machine").
+			WithHint("%s", d.elevationHint(opts, target))
+	}
+	return release, err
+}
+
+// errManagerNotWritable marks a self-update this user may not make.
+var errManagerNotWritable = errors.New("not this user's to replace")
+
+// errManagerMovedOn marks a manager another self-update replaced meanwhile.
+var errManagerMovedOn = errors.New("already replaced")
 
 // renameManager is the rename a swap makes: a variable so a test can make one
 // fail.
@@ -440,7 +498,8 @@ var selfUpdateStepList = [...]events.PlanStep{
 type selfUpdateSteps struct {
 	d       *Deps
 	opID    string
-	open    int // the step running, plus one; 0 for none
+	open    int // the step published as running, plus one; 0 for none
+	at      int // the step reached, plus one, published or not; 0 for none
 	started time.Time
 	// dryRun publishes a plan, not a run; desc names the run, and opened is
 	// when it was opened, at its first step: one that finds nothing newer
@@ -453,6 +512,7 @@ type selfUpdateSteps struct {
 // begin ends the step running, as succeeded, and starts step i.
 func (s *selfUpdateSteps) begin(i int) {
 	s.end(nil)
+	s.at = i + 1
 	if s.d.Bus == nil {
 		return
 	}

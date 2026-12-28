@@ -1411,7 +1411,10 @@ too.
 and runs the new binary, then reports what it would replace, and leaves the
 binary as it was.
 
-No unit or timer runs `self-update`. It is an operator's command.
+No unit or timer runs `self-update` on its own. A sync does what it does when an
+authority's document
+[names a newer morzer](desired-state.md#naming-the-least-morzer), on a machine
+where every installation has `sync.allow_manager` on.
 
 Under `--json`, `data` has `path`, `from`, `to`, `dev_build`, `updated`, `url`
 and `installations`, and `dry_run` and `warnings` when they are set. `updated`

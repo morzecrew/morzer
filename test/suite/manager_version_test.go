@@ -27,6 +27,8 @@ type fakeManagerFeed struct {
 	err    error
 	asked  int
 	dir    string
+
+	downloads int
 }
 
 func (f *fakeManagerFeed) Newest(context.Context, string, string) (newest, installable ports.ManagerRelease, err error) {
@@ -42,6 +44,7 @@ func (f *fakeManagerFeed) Newest(context.Context, string, string) (newest, insta
 }
 
 func (f *fakeManagerFeed) Download(_ context.Context, v domain.Version, dir string) error {
+	f.downloads++
 	if f.err != nil {
 		return f.err
 	}

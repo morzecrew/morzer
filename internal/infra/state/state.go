@@ -484,6 +484,11 @@ func migrateInstallation(i domain.Installation) (domain.Installation, error) {
 			// to convert: absent writes the row at every run, as
 			// before.
 			i.SchemaVersion = 32
+		case 32:
+			// 32 -> 33 added `sync.allow_manager` and `sync.manager`
+			// (spec 0089). Nothing to convert: absent refuses a morzer a
+			// document names, as it was refused before.
+			i.SchemaVersion = 33
 		// case 1: there is no 1 -> 2 path. Schema 1 predates any
 		// released manager, so nothing on disk is at it.
 		default:

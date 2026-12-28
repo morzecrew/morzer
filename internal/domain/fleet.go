@@ -66,8 +66,9 @@ const (
 	// and states in the documents it publishes (#551). It runs a release
 	// ahead of FleetSchemaVersion when a schema's writer waits for its
 	// reader to ship first (RFC 0076 decision 2), as 9 did in 0.25 and 10
-	// in 0.26.
-	FleetReadSchema = 10
+	// in 0.26. 11 adds `sync.manager` (spec 0089 row 11), read here and
+	// written a release later.
+	FleetReadSchema = 11
 
 	// FleetSetsSchema is the schema an authority's applied document must
 	// state before a machine writes a row of it, or a set beside its row or
@@ -256,6 +257,20 @@ type FleetSync struct {
 	// HintInterval and the row's FleetInterval, which are in force.
 	// Schema 7.
 	Intervals *FleetSyncIntervals `json:"intervals,omitempty"`
+
+	// Manager is what became of the morzer a document named (spec 0089
+	// §5.5). Schema 11, which this manager reads and does not write yet.
+	Manager *FleetSyncManager `json:"manager,omitempty"`
+}
+
+// FleetSyncManager is a named morzer as the row reports it.
+type FleetSyncManager struct {
+	Version string `json:"version"`
+	Serial  int64  `json:"serial"`
+	State   string `json:"state"`
+	Class   string `json:"class,omitempty"`
+	Cause   string `json:"cause,omitempty"`
+	At      Time   `json:"at"`
 }
 
 // FleetAuthorityKey is one key sync.authority pins: its suite and its id.
@@ -432,6 +447,12 @@ func (s *FleetSync) bounded() *FleetSync {
 		b.Version, b.State = boundedText(b.Version), boundedText(b.State)
 		b.Class, b.Cause = boundedText(b.Class), boundedText(b.Cause)
 		out.Release = &b
+	}
+	if m := out.Manager; m != nil {
+		b := *m
+		b.Version, b.State = boundedText(b.Version), boundedText(b.State)
+		b.Class, b.Cause = boundedText(b.Class), boundedText(b.Cause)
+		out.Manager = &b
 	}
 	doc := func(d *FleetSyncDocument) *FleetSyncDocument {
 		if d == nil {

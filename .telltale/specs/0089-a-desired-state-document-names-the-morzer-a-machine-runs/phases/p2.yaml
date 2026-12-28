@@ -1,0 +1,207 @@
+# telltale: the log of phase 2 of spec 0089: each departure, choice and close-out, in order.
+# Written only by the telltale command (telltale log plan|add|note, from the Claude Code plugin
+# github.com/morzecrew/telltale); never edit this file by hand.
+spec: 89
+phase: 2
+entries:
+- n: 1
+  at: "2026-12-27T16:55:04Z"
+  plan: |-
+    Files:
+    - internal/lifecycle/ops/change_document.go: the strict `manager` section (row 3), and a lenient read of it and the envelope's expiry before the strict parse (row 4).
+    - internal/lifecycle/ops/sync_manager.go (new): judge `manager`, run the update, class or cause of its outcome, record it (rows 5, 6, 8, 9, 10, 11, 12, 13, 15).
+    - internal/lifecycle/ops/sync.go: listCycle calls it between the fetch and judgeRelease; syncCycle and gitCycle read on while it is pending or updated (row 10); the report and `sync status` carry it.
+    - internal/lifecycle/ops/self_update.go: an unattended caller's proof between `run` and `lock`, the second look under the locks, and `updated` recorded while they are held (rows 1, 2, 7, 23). An operator's self-update is unchanged.
+    - internal/ports/manager.go, internal/adapters/managerfeed: run the staged binary's manager-proof; errors that tell not published, unreachable and a bad signature apart.
+    - internal/release/load.go: export isUntaggedBuild (row 15).
+    - internal/domain: SyncConfig.AllowManager and Manager, installation schema 33 and its migration, the fleet row's sync.manager in schema 11 (row 11).
+    - internal/lifecycle/ops/settings.go, doctor.go, state.go, the sync views and the console's sync panel: sync.allow_manager, the outcome, and state publish.
+    - pages/docs (desired-state, parameters, fleet, managing-from-elsewhere, commands), CHANGELOG.md, 0046 row 10 amended (row 14).
+    - test/suite/sync_manager_test.go and the tests of section 6.
+
+    Not settled by the spec:
+    1. LOAD-BEARING. Row 11 takes the next fleet row schema, and 0076 row 2 (LOCKED) calls a writer that lands with its reader a defect. Writing schema 11 in this release, even only to an authority that states 11, needs the owner. Put to the owner.
+    2. LOAD-BEARING. Row 14 speaks of a scheduled sync; whether an operator's own `sync now` runs the update too. Put to the owner.
+    3. What a cycle that ends at `manager` leaves in last_fetch: nothing new, only last_reached, since a new result word would reach older readers of the row; `sync now --json` says so in its own report.
+    4. `state publish` refuses `manager` for a machine whose row shows a morzer too old to read it, as it does for `sync` and `fleet`.
+    5. A dry run judges `manager` without downloading, and says it would update.
+- n: 2
+  decision: 11
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T16:57:30Z"
+  attempt: 1
+  claim: |-
+    Row 11 gives the outcome the next fleet row schema without saying when it is written, and 0076 row 2 (LOCKED) has a reader ship a release before its writer, as fleet schemas 9 and 10 did
+  evidence: internal/domain/fleet.go:65-70
+  action: departed
+  proposal: |-
+    ASSUMED: Fleet row schema 11 adds `sync.manager`, with row 11's fields but the message. The release that ships this phase reads schema 11 and states it in the documents it publishes; machines write it from the release after (0076 decision 2). Until then a row shows `manager_version` alone, and the outcome is in `sync status`.
+  options:
+  - |-
+    Write it in the same release, only to an authority that states 11: refusals are visible at once, against a LOCKED row
+  - |-
+    Read it now, write it a release later: refusals stay on the machine for one release
+  lean: "Read it now, write it a release later; the owner chose it on 2026-12-27"
+- n: 3
+  decision: 14
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T16:57:30Z"
+  attempt: 1
+  claim: |-
+    Row 14 lets a scheduled sync run the update and does not say whether an operator's own `sync now` does
+  evidence: internal/lifecycle/ops/sync.go:119-126
+  action: departed
+  proposal: |-
+    ASSUMED: Any sync cycle runs the update a document's `manager` asks for, an operator's `sync now` as the timer's. `sync now --dry-run` judges it, downloads nothing and says it would update.
+  options:
+  - |-
+    Only the timer's: `sync now` names the command to run, and applies nothing until the timer runs
+  - "Any cycle: one path for both, as a named release has"
+  lean: "Any cycle; the owner chose it on 2026-12-27"
+- n: 4
+  decision: 9
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T17:12:03Z"
+  attempt: 1
+  claim: |-
+    Row 9 ends a cycle whose morzer was updated or waits, and does not say what last_fetch then holds; a new result word there would reach older readers of the fleet row
+  evidence: internal/domain/sync.go:747-752
+  action: departed
+  proposal: |-
+    ASSUMED: A cycle that ends at `manager` leaves `last_fetch` as it was and records `last_reached`. Its own report, `sync now --json`, has the result `manager`, which is never persisted.
+  options:
+  - |-
+    Record it as last_fetch: a word older managers do not know, in a row they read
+  - Leave last_fetch alone
+  lean: Leave last_fetch alone
+- n: 5
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-27T17:12:03Z"
+  attempt: 1
+  claim: |-
+    A manager before 0.31.0 refuses a document carrying `manager` whole, and `state publish` would write one for it
+  evidence: internal/lifecycle/ops/state.go
+  action: decided
+  proposal: |-
+    ASSUMED: `state publish` refuses a document carrying `manager` for a machine whose fleet row shows a morzer older than 0.31.0, a build after 0.30.0 included, as it refuses one that machine cannot read for other sections.
+  options:
+  - "Publish it: the machine refuses the whole document"
+  - Refuse at publish
+  lean: Refuse at publish
+- n: 6
+  decision: 23
+  grade: ASSUMED
+  class: discovery
+  at: "2026-12-27T17:12:04Z"
+  attempt: 1
+  claim: |-
+    Row 23 compares each installation's state under the locks, but another installation's sync writes last_fetch, last_reached, the hint, the ref and its manager outcome at every tick, as often as every 10 s, so a proof that takes longer would never find it unchanged
+  evidence: internal/lifecycle/ops/sync_manager.go
+  action: departed
+  proposal: |-
+    ASSUMED: The second look under the locks compares each installation whole and its current release, but for `sync.last_fetch`, `last_reached`, `hint_seen`, `ref_seen` and `manager`, which a tick that applies nothing writes.
+  options:
+  - |-
+    Compare everything: a machine with two syncing installations may never update
+  - Leave out what a tick writes
+  lean: Leave out what a tick writes
+- n: 7
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T17:12:04Z"
+  attempt: 1
+  claim: |-
+    Row 10 has a pending document wait at most until it expires, and nothing in state says when that is while the document is not applied
+  evidence: internal/domain/sync.go:131-137
+  action: departed
+  proposal: |-
+    ASSUMED: State's `sync.manager` also holds the document's `expires_at` and `authority_key_id`, never sent to the fleet row. Past the expiry, or under another authority, nothing waits.
+  options:
+  - "Wait until a newer document: the hint would be ignored for ever"
+  - Record the expiry
+  lean: Record the expiry
+- n: 8
+  decision: 8
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T17:12:04Z"
+  attempt: 1
+  claim: |-
+    Rows 8 and 9 class every failure as the release's or the document's; a full temporary disk or an unreadable machine is neither
+  evidence: internal/lifecycle/ops/sync_manager.go
+  action: departed
+  proposal: |-
+    ASSUMED: A failure of the machine's own, such as a directory it cannot download or unpack into, records nothing: the cycle fails, and the next tick tries again. A newer morzer that another update put in place meanwhile is `pending` (`locked`).
+  options:
+  - "Refuse it as failed: a full disk would refuse the update for good"
+  - Record nothing and try again
+  lean: Record nothing and try again
+- n: 9
+  at: "2026-12-27T17:12:04Z"
+  note: |-
+    No doctor check for a pending or refused morzer: the plan named doctor.go, and sync status, the console's sync panel and the cycle's own line show it. Row 10 needs no condition on the git ref: a cycle that ends at manager never records the ref as seen.
+- n: 10
+  decision: 10
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T17:20:27Z"
+  attempt: 1
+  claim: |-
+    A pending update is tried at every tick, as often as every 10 s with a hint, and each try downloaded the release before it found a lock held; one that waits for an unreachable sync target still downloads it at each tick
+  evidence: internal/lifecycle/ops/self_update.go
+  action: departed
+  proposal: |-
+    ASSUMED: A document's update asks for every installation's locks before it downloads, and lets them go again, so a held one costs no download. This installation's own lock held is reported as `pending` (`locked`) and not recorded, since state is written under it. One pending as `unreachable` after the proof downloads the release again at each tick.
+  options:
+  - |-
+    Keep the downloaded release between ticks: no repeated download, one more file to verify again and clean up
+  - "Try an unreachable one at sync.interval only: slower to recover"
+  - Ask for the locks first, and download again for the rest
+  lean: Ask for the locks first, and download again for the rest
+- n: 11
+  decision: 4
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-27T17:20:28Z"
+  attempt: 1
+  claim: |-
+    Row 3 makes a document with another key in manager invalid, and row 4 reads manager leniently before the parse, so such a document still updates morzer and is judged by the new one
+  evidence: internal/lifecycle/ops/change_document.go
+  action: departed
+  proposal: |-
+    ASSUMED: The early read of `manager` ignores every other error in the document, another key in `manager` included, since a newer morzer may know it. It needs only a valid `min_version` and `expires_at`, and the product, installation and serial its signature names.
+  options:
+  - |-
+    Refuse another key in manager early: a later key would stop older machines from updating
+  - Ignore it, and let the new morzer judge
+  lean: Ignore it, and let the new morzer judge
+- n: 12
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-27T17:20:28Z"
+  attempt: 1
+  claim: |-
+    Section 6 asks for a scheduled sync that replaces the binary it runs from on each system. A build verifies a release only with its embedded key (0046 row 6, LOCKED), so no test can publish one a real morzer accepts
+  evidence: test/suite/sync_manager_test.go
+  action: decided
+  proposal: |-
+    ASSUMED: No test runs a scheduled sync that replaces the real binary: the cycle is tested over a stand-in binary on Linux, and the swap of a running binary by its own tests on Windows. The first release a machine updates to by document is checked by hand on each system.
+  options:
+  - "A build with a test key: a switch 0046 row 6 forbids"
+  - Test the cycle and the swap apart, and check the first one by hand
+  lean: Test the cycle and the swap apart, and check the first one by hand
+- n: 13
+  at: "2026-12-27T17:20:28Z"
+  note: |-
+    Settled while building, none against a row: a cycle that ends at manager also skips the retry of the older document's pending release; sync status says a pending update whose document expired is no longer tried; not-allowed and dev-build are judged afresh if the document is read again under its serial; the old binary waits 30 s past the proof's own 5 minutes; an installation the proof leaves out, or a result word it does not know, counts as failed; min_version takes a leading v and refuses build metadata. 0046's prose keeps its non-goal, as prose is not amended; its row 10 says what changed.
+- n: 14
+  at: "2026-12-27T17:23:17Z"
+  review: |-
+    25 findings: 9 fixed (own lock held, a refusal lost to a lock now costs one more try at most, own failures, self-update docs, five missing tests, expired status), 9 logged (p2#10-13), 7 already logged

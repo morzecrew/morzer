@@ -451,3 +451,24 @@ func TestARowBoundsTheSuitesItsAuthorityIsPinnedBy(t *testing.T) {
 	assert.Equal(t, "mldsa65", got[1].Suite)
 	assert.NotContains(t, got[1].KeyID, "\u001b")
 }
+
+// Schema 11's sync.manager is read, and not written until the release after
+// (RFC 0076 decision 2).
+func TestTheRowOfANamedMorzerIsReadAndNotYetWritten(t *testing.T) {
+	inst := domain.Installation{Product: "demo", ID: "inst_1", Sync: domain.SyncConfig{
+		Target:  "file:///x",
+		Applied: &domain.SyncDocument{Serial: 1, FleetSchema: domain.FleetReadSchema},
+		Manager: &domain.SyncManager{Serial: 2, Version: "0.32.0", State: domain.ManagerPending, Cause: domain.ManagerLocked},
+	}}
+	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
+	assert.Less(t, row.Schema, 11)
+	assert.Nil(t, row.Sync.Manager)
+
+	read := domain.FleetRow{Schema: 11, Product: "demo", InstallationID: "inst_1", PublishedAt: at("2026-08-13T10:00:00Z"),
+		Sync: &domain.FleetSync{Manager: &domain.FleetSyncManager{Version: "0.32.0\x1b[2J", State: "pending", Cause: "locked", Serial: 2}}}
+	require.NoError(t, read.Validate())
+	got := read.Bounded().Sync.Manager
+	assert.NotContains(t, got.Version, "\x1b")
+	assert.Equal(t, "locked", got.Cause)
+	assert.EqualValues(t, 2, got.Serial)
+}

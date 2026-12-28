@@ -104,7 +104,7 @@ func TestARowWhoseIdentityCannotBeReadIsAProblem(t *testing.T) {
 		{"missing", nil, func([]byte) []byte { return nil }},
 		{"changed", nil, func(b []byte) []byte { return append(b, ' ') }},
 		{"of a newer schema", func([]byte) []byte {
-			return []byte(`{"schema": 11, "age_recipient": "` + identityRecipient + `"}`)
+			return fmt.Appendf(nil, `{"schema": %d, "age_recipient": %q}`, domain.FleetReadSchema+1, identityRecipient)
 		}, nil},
 		{"not an identity", func([]byte) []byte { return []byte("not json") }, nil},
 	}

@@ -95,6 +95,15 @@ func syncStatus(w io.Writer, r ops.SyncStatusReport) {
 			put("", rel.Message)
 		}
 	}
+	if r.AllowManager == domain.AllowManagerOn {
+		line("morzer", "may be updated by the authority, once every installation here allows it")
+	}
+	if m := r.Manager; m != nil {
+		line("manager", fmt.Sprintf("document %d at %s: %s", m.Serial, at(m.At), m.Describe()))
+		if m.Message != "" {
+			put("", m.Message)
+		}
+	}
 	if f := r.FleetRow; f != nil {
 		lines := f.Lines()
 		line("fleet row", lines[0])

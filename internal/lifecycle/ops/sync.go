@@ -83,6 +83,13 @@ type SyncReport struct {
 	// when it names one and the cycle judged it (RFC 0068).
 	Release *domain.SyncRelease `json:"release,omitempty"`
 
+	// Manager is what became of the morzer the document names, when it
+	// names one (spec 0089 §5.5).
+	Manager *domain.SyncManager `json:"manager,omitempty"`
+
+	// managerNews is Manager unlike what state held before the cycle.
+	managerNews bool
+
 	// Intervals is what became of the document's `sync` and `fleet`
 	// sections, when it had either (RFC 0070 §5.7).
 	Intervals *domain.FleetSyncIntervals `json:"intervals,omitempty"`
@@ -111,6 +118,7 @@ type fetchedDocument struct {
 	expiresAt time.Time // as written, for the comparison; recorded to the second
 	change    ConfigChange
 	release   *DesiredRelease
+	manager   *DesiredManager
 	intervals *DesiredIntervals
 
 	// fleetSchema is the newest fleet row schema the authority reads, zero
@@ -133,16 +141,18 @@ func SyncNow(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, error)
 	report, err := syncCycle(ctx, d, opts)
 	// A release the document in force left pending is tried on every tick,
 	// one the hint skipped included, unless this cycle judged one already.
+	// Not after one that ended at the document's `manager`: this process is
+	// the morzer that was replaced, or one a newer document waits past.
 	releaseNews := false
-	if err == nil && report.Release == nil {
+	if err == nil && report.Release == nil && report.Result != domain.SyncManagerFirst {
 		report.Release, releaseNews, err = d.retryRelease(ctx, opts)
 	}
 	// A failure of the machine's own records nothing, so it changes no row.
 	recorded := report.Result != domain.SyncFailed || report.Step != ""
 	// Every `ok` applied a new serial, even one whose values were in force.
 	news := report.Result != last || report.Step != "" || report.Result == domain.SyncOK
-	news = news && recorded && report.Result != "" && report.Skipped == ""
-	if (news || releaseNews) && !opts.DryRun {
+	news = news && recorded && report.Result != "" && report.Skipped == "" && report.Result != domain.SyncManagerFirst
+	if (news || releaseNews || report.managerNews) && !opts.DryRun {
 		d.publishSyncOutcome(ctx)
 	}
 	return report, err
@@ -190,7 +200,7 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 		seen.State, seen.Since = state, domain.NewTime(now)
 	}
 	changed := state == domain.HintOK && digest != seen.Digest
-	if last := cfg.LastFetch; !changed && last != nil && now.Sub(last.At.Time) < cfg.SyncInterval() {
+	if last := cfg.LastFetch; !changed && !cfg.ManagerWaits(now) && last != nil && now.Sub(last.At.Time) < cfg.SyncInterval() {
 		word := "unchanged"
 		if state != domain.HintOK {
 			word = "unreadable"
@@ -210,8 +220,7 @@ func syncCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 	report, err := listCycle(ctx, d, opts)
 	// Taken as seen only once the target answered: a change it did not
 	// answer is listed again on the next tick.
-	reached := err == nil && report.Result != "" &&
-		report.Result != domain.SyncUnreachable && report.Result != domain.SyncFailed
+	reached := err == nil && report.concluded()
 	if changed && reached {
 		seen.Digest, seen.Changed = digest, domain.NewTime(now)
 	}
@@ -245,8 +254,7 @@ func gitCycle(ctx context.Context, d *Deps, opts SyncOptions, inst domain.Instal
 		return SyncReport{Skipped: "ref unchanged"}, nil
 	}
 	report, err := listCycle(ctx, d, opts)
-	concluded := err == nil && report.Result != "" &&
-		report.Result != domain.SyncUnreachable && report.Result != domain.SyncFailed
+	concluded := err == nil && report.concluded()
 	// A ref that was there when asked and gone when read moved meanwhile;
 	// recording the tip would skip it if it came back to the same commit.
 	vanished := report.Result == domain.SyncAbsent && tip != ""
@@ -263,10 +271,21 @@ func gitCycle(ctx context.Context, d *Deps, opts SyncOptions, inst domain.Instal
 	return report, err
 }
 
+// concluded reports a cycle that is done with what the target holds now: one
+// that did not reach it, failed here, or ended at the document's `manager`
+// reads it again.
+func (r SyncReport) concluded() bool {
+	return !slices.Contains([]domain.SyncOutcome{
+		"", domain.SyncUnreachable, domain.SyncFailed, domain.SyncManagerFirst,
+	}, r.Result)
+}
+
 // mustReadAgain says an unchanged ref is read anyway (§5.4, decision 6):
 // the last read did not conclude, as an outage leaves it; the document in
 // force left a named release pending, which RFC 0068 retries at every tick;
-// or the applied document has expired and no cycle has said so yet.
+// or the applied document has expired and no cycle has said so yet. One that
+// waits for morzer needs no word here: its cycle did not conclude, so the ref
+// it read was never recorded as seen (spec 0089 row 10).
 func mustReadAgain(cfg domain.SyncConfig, now domain.Time) bool {
 	if last := cfg.LastFetch; last == nil || last.Result == domain.SyncUnreachable || last.Result == domain.SyncFailed {
 		return true
@@ -375,14 +394,43 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 	fetchCtx, via := withSyncRoute(ctx)
 	doc, outcome, err := d.fetchDesiredState(fetchCtx, inst, checker, keyID, now)
 	var refusal *syncRefusal
+	refused := errors.As(err, &refusal)
 	switch {
-	case errors.As(err, &refusal):
-		return d.refuseDocument(ctx, inst, opts, keyID, now, doc.serial, refusal, via())
-	case err != nil:
+	case err != nil && !refused:
 		return SyncReport{}, err
 	case outcome != "":
 		report := SyncReport{Result: outcome, Serial: doc.serial}
 		return report, d.recordFetch(ctx, inst, opts, now, outcome, via())
+	}
+
+	// Before anything else of the document, one this morzer cannot parse
+	// included: a newer one may (spec 0089 rows 4 and 6).
+	named, news, err := d.managerCycle(ctx, inst, opts, doc, keyID, now)
+	switch {
+	case errors.Is(err, domain.ErrLocked):
+		return SyncReport{}, err
+	case err != nil:
+		return SyncReport{Result: domain.SyncFailed, Serial: doc.serial}, err
+	}
+	if named != nil && named.State != domain.ManagerInstalled && named.State != domain.ManagerRefused {
+		return SyncReport{
+			Result: domain.SyncManagerFirst, Serial: doc.serial, Manager: named, managerNews: news, DryRun: opts.DryRun,
+		}, nil
+	}
+	report, err := d.applyDocument(ctx, inst, opts, doc, refusal, keyID, now, via)
+	report.Manager, report.managerNews = named, news
+	return report, err
+}
+
+// applyDocument applies a document whose `manager` holds nothing up, or
+// records why it is refused.
+func (d *Deps) applyDocument(
+	ctx context.Context, inst domain.Installation, opts SyncOptions, doc fetchedDocument, refusal *syncRefusal,
+	keyID string, now domain.Time, via func() int,
+) (SyncReport, error) {
+	cfg := inst.Sync
+	if refusal != nil {
+		return d.refuseDocument(ctx, inst, opts, keyID, now, doc.serial, refusal, via())
 	}
 
 	// Judged, and staged, before the configuration, so names only the
@@ -431,6 +479,9 @@ func listCycle(ctx context.Context, d *Deps, opts SyncOptions) (SyncReport, erro
 				verdict = &v
 				recorded := v
 				after.Sync.Release = &recorded
+			}
+			if doc.manager == nil {
+				after.Sync.Manager = nil
 			}
 			// What it asks of the timers, judged against the machine's
 			// switch as it stands; one without either section hands
@@ -609,18 +660,20 @@ func (d *Deps) readDesiredState(
 			result: domain.SyncUndecryptable, step: "decrypt", class: string(domain.SyncUndecryptable), err: err,
 		}
 	}
+	doc.manager, doc.expiresAt = peekManager(plain.Bytes(), inst, serial)
 	env, change, err := ParseDesiredState(plain.Bytes())
 	if err != nil {
 		return doc, "", &syncRefusal{result: domain.SyncInvalid, step: "parse", class: "invalid", err: err}
 	}
 	if env.Product != inst.Product || env.Installation != inst.ID || env.Serial != serial {
+		doc.manager = nil
 		return doc, "", &syncRefusal{
 			result: domain.SyncInvalid, step: "parse", class: "invalid",
 			err: domain.Usage("the document names product %q, installation %q and serial %d, not its signature's",
 				env.Product, env.Installation, env.Serial),
 		}
 	}
-	doc.change, doc.expiresAt, doc.release = change, env.ExpiresAt, env.Release
+	doc.change, doc.expiresAt, doc.release, doc.manager = change, env.ExpiresAt, env.Release, env.Manager
 	doc.intervals, doc.fleetSchema = env.Intervals, env.FleetSchema
 	return doc, "", nil
 }
@@ -1006,6 +1059,11 @@ type SyncStatusReport struct {
 	AllowRelease string              `json:"allow_release"`
 	Release      *domain.SyncRelease `json:"release,omitempty"`
 
+	// AllowManager and Manager are whether a document may name the least
+	// morzer the machine runs, and what became of the one a document named.
+	AllowManager string              `json:"allow_manager"`
+	Manager      *domain.SyncManager `json:"manager,omitempty"`
+
 	// AllowIntervals is whether a document may set the intervals, InForce
 	// each a timer reads and where it came from, Intervals what became of
 	// the applied document's, as the row reports it, and UnitsPending
@@ -1038,11 +1096,22 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 		schema := inst.FleetRowSchema(d.machineRecipient(ctx))
 		fleetRow = &schema
 	}
+	manager := s.Manager
+	if manager != nil && manager.State == domain.ManagerPending && !s.ManagerWaits(d.now()) {
+		// Nothing rewrites the record once its document lapsed.
+		lapsed := *manager
+		lapsed.Message = "no longer tried: the document has expired"
+		if d.now().Before(lapsed.ExpiresAt.Time) {
+			lapsed.Message = "no longer tried: the authority published a newer document"
+		}
+		manager = &lapsed
+	}
 	return SyncStatusReport{
 		Enabled: s.Enabled, Target: s.Target, AuthorityKeyID: s.Authority.KeyID(),
 		Interval: s.SyncInterval().String(),
 		Applied:  s.Applied, Refused: s.Refused, LastFetch: s.LastFetch, LastReached: s.LastReached,
 		AllowRelease: settings["sync.allow_release"].Read(inst), Release: s.Release,
+		AllowManager: settings["sync.allow_manager"].Read(inst), Manager: manager,
 		AllowIntervals: settings["sync.allow_intervals"].Read(inst), InForce: intervalStatuses(inst),
 		Intervals: inst.IntervalsVerdict(), UnitsPending: s.UnitsPending, Rewrite: d.syncNowCommand(),
 		FleetRow: fleetRow,
@@ -1056,6 +1125,9 @@ func SyncStatus(ctx context.Context, d *Deps) (SyncStatusReport, error) {
 // `sync status` drops it, and a newline in one cannot print a second line. The
 // report `--json` prints keeps them as written.
 func (r SyncReport) Summary() string {
+	if r.Result == domain.SyncManagerFirst && r.Manager != nil {
+		return release.OneLine(r.managerSummary())
+	}
 	line := r.documentSummary()
 	if r.Step == "" && r.Skipped == "" {
 		line += intervalsSummary(r.Intervals, r.DryRun)
@@ -1066,6 +1138,9 @@ func (r SyncReport) Summary() string {
 		line += "; would stage and install release " + rel.Version
 	default:
 		line += "; " + rel.Describe()
+	}
+	if m := r.Manager; m != nil && m.State == domain.ManagerRefused {
+		line += "; " + m.Describe()
 	}
 	return release.OneLine(line)
 }

@@ -115,6 +115,109 @@ type SyncConfig struct {
 	// cleared once the units are rewritten (.telltale/specs/0070-a-desired-state-document-sets-how-often-a-machine-syncs-and-reports/logs/rfc-0070-intervals.md,
 	// U2): every cycle rewrites them while it is set, and doctor says so.
 	UnitsPending bool `yaml:"units_pending,omitempty" json:"units_pending,omitempty"`
+
+	// AllowManager is whether a document may name the least morzer this
+	// machine runs (spec 0089 §5.2): off or on. Empty is off. One binary
+	// serves every installation, so each on the machine must have it on.
+	AllowManager string `yaml:"allow_manager,omitempty" json:"allow_manager,omitempty"`
+
+	// Manager is what became of the morzer the newest document that carries
+	// `manager` named, applied or not, nil when the applied one names none.
+	Manager *SyncManager `yaml:"manager,omitempty" json:"manager,omitempty"`
+}
+
+// SyncManager is a document's `manager` and its outcome, as state records it
+// (spec 0089 §5.5).
+type SyncManager struct {
+	// Serial and AuthorityKeyID are the document that named it, and
+	// ExpiresAt when that lapses: while the update is pending the document
+	// is not applied, so nothing else in state says. Local, but the serial.
+	Serial         int64  `yaml:"serial" json:"serial"`
+	AuthorityKeyID string `yaml:"authority_key_id" json:"authority_key_id"`
+	ExpiresAt      Time   `yaml:"expires_at,omitempty" json:"expires_at,omitzero"`
+
+	// Version is the least morzer the document asks for.
+	Version string `yaml:"version" json:"version"`
+
+	// State is installed, updated, pending or refused; Class says why a
+	// refused one was, and Cause what a pending one waits for.
+	State string `yaml:"state" json:"state"`
+	Class string `yaml:"class,omitempty" json:"class,omitempty"`
+	Cause string `yaml:"cause,omitempty" json:"cause,omitempty"`
+	At    Time   `yaml:"at" json:"at"`
+
+	// RetryAt is when the timer may try a pending update again that waits
+	// for a sync target: each try downloads the release (row 10). Local.
+	RetryAt Time `yaml:"retry_at,omitempty" json:"retry_at,omitzero"`
+
+	// Message is the reason's own text, redacted, for `sync status`. Local
+	// only, as SyncRelease's is.
+	Message string `yaml:"message,omitempty" json:"message,omitempty"`
+}
+
+// sync.allow_manager's values.
+const (
+	AllowManagerOff = "off"
+	AllowManagerOn  = "on"
+)
+
+// A named morzer's states (spec 0089 §5.5).
+const (
+	ManagerInstalled = "installed"
+	ManagerUpdated   = "updated"
+	ManagerPending   = "pending"
+	ManagerRefused   = "refused"
+)
+
+// Why a named morzer was refused.
+const (
+	ManagerNotAllowed   = "not-allowed"
+	ManagerDevBuild     = "dev-build"
+	ManagerNotWritable  = "not-writable"
+	ManagerNotPublished = "not-published"
+	ManagerBadSignature = "bad-signature"
+	ManagerProofFailed  = "proof"
+	ManagerFailed       = "failed"
+)
+
+// What a pending update of morzer waits for.
+const (
+	ManagerLocked      = "locked"
+	ManagerUnreachable = "unreachable"
+)
+
+// AllowsManager reports whether a document may name the least morzer this
+// machine runs, as far as this installation says.
+func (c SyncConfig) AllowsManager() bool { return c.AllowManager == AllowManagerOn }
+
+// ManagerWaits reports whether a document waits, unapplied, for morzer: its
+// update is pending, or was swapped in and the document is the new morzer's to
+// apply. The target is then read at every tick, whatever the hint or the ref
+// says, until the document is applied, refused or expired (row 10).
+func (c SyncConfig) ManagerWaits(now time.Time) bool {
+	m, keyID := c.Manager, c.Authority.KeyID()
+	if m == nil || (m.State != ManagerPending && m.State != ManagerUpdated) || m.AuthorityKeyID != keyID ||
+		(!m.ExpiresAt.IsZero() && !now.Before(m.ExpiresAt.Time)) {
+		return false
+	}
+	for _, doc := range []*SyncDocument{c.Applied, c.Refused} {
+		if doc != nil && doc.AuthorityKeyID == keyID && doc.Serial >= m.Serial {
+			return false
+		}
+	}
+	return true
+}
+
+// Describe is the outcome in a few words, never the message.
+func (m SyncManager) Describe() string {
+	what := "morzer " + m.Version + " " + m.State
+	switch {
+	case m.Class != "":
+		return what + " (" + m.Class + ")"
+	case m.Cause != "":
+		return what + " (" + m.Cause + ")"
+	}
+	return what
 }
 
 // SyncIntervals is a document's `sync` and `fleet` sections as state records
@@ -644,6 +747,12 @@ const (
 	SyncInvalid       SyncOutcome = "invalid"
 	SyncFailed        SyncOutcome = "failed"
 	SyncCurrent       SyncOutcome = "current"
+
+	// SyncManagerFirst is a cycle that ended at the document's `manager`:
+	// morzer was updated, or its update waits, and nothing else of the
+	// document was applied (spec 0089 §5.3). In the cycle's own report only,
+	// never in LastFetch, which older managers read in the row.
+	SyncManagerFirst SyncOutcome = "manager"
 )
 
 // ManageableSettings are the only settings a document may touch, whatever a

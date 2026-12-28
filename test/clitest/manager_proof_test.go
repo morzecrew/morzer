@@ -1,11 +1,16 @@
 package clitest_test
 
 import (
+	"context"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/morzecrew/morzer/internal/adapters/managerfeed/signed"
+	infraexec "github.com/morzecrew/morzer/internal/infra/exec"
+	"github.com/morzecrew/morzer/internal/ports"
 	"github.com/morzecrew/morzer/test/clitest"
 	"github.com/morzecrew/morzer/test/fakes"
 )
@@ -31,6 +36,17 @@ func TestManagerProofAnswersForEveryInstallation(t *testing.T) {
 	assert.Equal(t, "wiki", wiki["product"])
 	assert.Equal(t, "failed", wiki["result"])
 	assert.Contains(t, wiki["message"], "is not valid JSON")
+
+	// As the older manager reads it, over the same tree.
+	t.Setenv(asMorzer, "1")
+	self, err := os.Executable()
+	require.NoError(t, err)
+	answers, err := signed.New(infraexec.New()).Prove(context.Background(), self, r.Root)
+	require.NoError(t, err)
+	require.Len(t, answers, 2)
+	assert.Equal(t, ports.InstallationProof{Product: "demo", Result: ports.ProofOK}, answers[0])
+	assert.Equal(t, ports.ProofFailed, answers[1].Result)
+	assert.Contains(t, answers[1].Message, "is not valid JSON")
 }
 
 func TestManagerProofIsNotForAnOperator(t *testing.T) {

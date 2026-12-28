@@ -45,7 +45,7 @@ func TestAManagerProofThatHangsFails(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, proof.Installations, 2)
 	for _, p := range proof.Installations {
-		assert.Equal(t, ProofFailed, p.Result)
+		assert.Equal(t, ports.ProofFailed, p.Result)
 		assert.Contains(t, p.Message, "did not finish within 20ms")
 	}
 }
@@ -81,7 +81,7 @@ func TestAManagerProofThatEndsLateFails(t *testing.T) {
 	proof, err := ProveManager(context.Background(), d, func(context.Context, string) (*Deps, error) { return d, nil })
 	require.NoError(t, err)
 	require.Len(t, proof.Installations, 1)
-	assert.Equal(t, ProofFailed, proof.Installations[0].Result)
+	assert.Equal(t, ports.ProofFailed, proof.Installations[0].Result)
 	assert.Contains(t, proof.Installations[0].Message, "did not finish")
 	assert.True(t, targets.closed, "the installation's targets were left open")
 }

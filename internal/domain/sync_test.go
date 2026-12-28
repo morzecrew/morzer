@@ -385,3 +385,35 @@ func TestIsFactsKeyNamesOnlyThePairBesideARow(t *testing.T) {
 		})
 	}
 }
+
+// A document waits for morzer from a pending update, or one swapped in, until
+// it is applied, refused or expired, or another authority is pinned (spec 0089
+// row 10).
+func TestADocumentWaitsForMorzer(t *testing.T) {
+	now := time.Date(2026, 8, 11, 12, 0, 0, 0, time.UTC)
+	const key = "RWQfakekey"
+	keyID := domain.AuthorityKeys{key}.KeyID()
+	for name, tc := range map[string]struct {
+		change func(*domain.SyncConfig)
+		waits  bool
+	}{
+		"pending":               {func(*domain.SyncConfig) {}, true},
+		"updated":               {func(c *domain.SyncConfig) { c.Manager.State = domain.ManagerUpdated }, true},
+		"installed":             {func(c *domain.SyncConfig) { c.Manager.State = domain.ManagerInstalled }, false},
+		"refused":               {func(c *domain.SyncConfig) { c.Manager.State = domain.ManagerRefused }, false},
+		"expired":               {func(c *domain.SyncConfig) { c.Manager.ExpiresAt = domain.NewTime(now) }, false},
+		"an older one applied":  {func(c *domain.SyncConfig) { c.Applied = &domain.SyncDocument{Serial: 9, AuthorityKeyID: keyID} }, true},
+		"applied":               {func(c *domain.SyncConfig) { c.Applied = &domain.SyncDocument{Serial: 10, AuthorityKeyID: keyID} }, false},
+		"refused whole":         {func(c *domain.SyncConfig) { c.Refused = &domain.SyncDocument{Serial: 10, AuthorityKeyID: keyID} }, false},
+		"another authority's":   {func(c *domain.SyncConfig) { c.Manager.AuthorityKeyID = "other" }, false},
+		"no document named one": {func(c *domain.SyncConfig) { c.Manager = nil }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := domain.SyncConfig{Authority: domain.AuthorityKeys{key}, Manager: &domain.SyncManager{
+				Serial: 10, AuthorityKeyID: keyID, State: domain.ManagerPending, ExpiresAt: domain.NewTime(now.Add(time.Hour)),
+			}}
+			tc.change(&c)
+			assert.Equal(t, tc.waits, c.ManagerWaits(now))
+		})
+	}
+}

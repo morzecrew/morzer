@@ -67,6 +67,10 @@ func RootKey() domain.PublicKey {
 // versionTimeout bounds asking a binary its version, which reads no state.
 const versionTimeout = 30 * time.Second
 
+// proofTimeout bounds a binary's proof. The proof bounds itself at 5 minutes
+// and answers then; this ends one that does not. A variable for the test.
+var proofTimeout = 5*time.Minute + 30*time.Second
+
 // Bounds on what a `--from` directory can hand this package, which reads it
 // before anything in it is verified. A release's SHA256SUMS is a few lines and
 // its archive a few tens of megabytes.
@@ -333,6 +337,27 @@ func (u *Unpacker) Version(ctx context.Context, path string) (domain.Version, er
 		return domain.Version{}, domain.ValidationError(err, "%s reports %q, which is not a release version", path, out.Data.Version)
 	}
 	return v, nil
+}
+
+// Prove implements ports.ManagerUnpacker.
+func (u *Unpacker) Prove(ctx context.Context, path, root string) ([]ports.InstallationProof, error) {
+	argv := []string{path, "manager-proof", "--json"}
+	if root != "" {
+		argv = append(argv, "--root", root)
+	}
+	res, err := u.runner.Run(ctx, exec.Command{Argv: argv, Timeout: proofTimeout, CaptureOutput: true})
+	if err != nil {
+		return nil, domain.ValidationError(err, "%s cannot prove it can carry on from this machine's state", path)
+	}
+	var out struct {
+		Data struct {
+			Installations []ports.InstallationProof `json:"installations"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(res.Stdout), &out); err != nil {
+		return nil, domain.ValidationError(err, "%s does not answer `manager-proof --json`", path)
+	}
+	return out.Data.Installations, nil
 }
 
 // sums reads dir's SumsFileName, unverified, which is enough to name a
