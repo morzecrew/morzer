@@ -5,7 +5,7 @@
 #
 # The long form this replaces is still documented, because the long form is what
 # this script does and an operator who wants to check its work needs to be able
-# to: see https://morzecrew.github.io/morzer/get-started/installation/.
+# to: see https://morzecrew.github.io/morzer/latest/get-started/installation/.
 #
 # POSIX sh, no bashisms -- the target is a freshly provisioned Linux box where
 # /bin/sh may be dash or busybox, which is exactly the machine this exists for.
