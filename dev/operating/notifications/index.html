@@ -2760,8 +2760,7 @@ party's servers.</p>
 <p>Progress, plans and step narration are not forwarded either. They are what a
 terminal is for.</p>
 <h2 id="the-scheduled-doctor">The scheduled doctor<a class="headerlink" href="#the-scheduled-doctor" title="Permanent link">&para;</a></h2>
-<p>Once a target is configured, a <code>&lt;product&gt;-doctor.timer</code> runs <code>doctor
---unattended</code> every morning, after the nightly backup and update ticks. It sends
+<p>Once a target is configured, a <code>&lt;product&gt;-doctor.timer</code> runs <code>doctor --unattended</code> every morning, after the nightly backup and update ticks. It sends
 what the <a href="#delivery">outbox</a> holds, runs every check, and sends one
 <code>doctor.finished</code> naming the checks that warn or fail, with their remedies, at
 the level of the worst. A run where every check passes sends nothing. A target

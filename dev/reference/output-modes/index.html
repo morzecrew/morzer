@@ -2806,13 +2806,11 @@ substituted into a shell:</p>
 <div class="highlight"><pre><span></span><code><span class="nv">port</span><span class="o">=</span><span class="k">$(</span>morzer<span class="w"> </span>config<span class="w"> </span>get<span class="w"> </span>http_port<span class="k">)</span>
 <span class="nv">key</span><span class="o">=</span><span class="k">$(</span>morzer<span class="w"> </span>secret<span class="w"> </span>recipients<span class="w"> </span>generate-recovery-key<span class="w"> </span>./recovery.key<span class="k">)</span>
 </code></pre></div>
-<p>Those print the value and a newline in every non-<abbr title="JavaScript Object Notation">JSON</abbr> mode. <code>morzer completion
-&lt;shell&gt;</code> is the third: it is a script being emitted through a pipe, and an
+<p>Those print the value and a newline in every non-<abbr title="JavaScript Object Notation">JSON</abbr> mode. <code>morzer completion &lt;shell&gt;</code> is the third: it is a script being emitted through a pipe, and an
 envelope around it would produce something no shell can source.</p>
 <p>Two more put bytes on stdout that the manager did not compose, and for the same
 reason: <code>morzer logs</code> relays what a container wrote, and <code>morzer exec</code> relays
-what the command inside it printed. An operator piping <code>morzer exec db --
-pg_dump</code> into a file must get the dump, not a report about it — so nothing wraps,
+what the command inside it printed. An operator piping <code>morzer exec db -- pg_dump</code> into a file must get the dump, not a report about it — so nothing wraps,
 colours or frames either one. The rule the build enforces knows both by name;
 nothing else may join them. <code>exec</code> keeps the first 256 KiB of each stream, so a
 larger dump is cut, and a warning on stderr says so.</p>

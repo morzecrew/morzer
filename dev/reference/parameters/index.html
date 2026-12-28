@@ -3524,8 +3524,7 @@ other. The order you name them in does not count. The release decides the
 order their files are layered in, and that is the order <code>config get</code> shows.
 Naming the same profiles in another order changes nothing and runs nothing.</p>
 <p>A name the installed release does not declare is refused, and so are two
-profiles it does not let run together. <code>apply --profile</code> and <code>update
---profile</code> still choose a selection for one run and leave the recorded one as
+profiles it does not let run together. <code>apply --profile</code> and <code>update --profile</code> still choose a selection for one run and leave the recorded one as
 it is; each says so when the two differ. An update or rollback to a release
 that does not declare a recorded profile, or does not let the recorded ones run
 together, is refused before it starts, even with <code>--profile</code>: change the
@@ -3597,8 +3596,7 @@ to remove a network that a container of another project, or one started with
 network and disconnected its containers. So before anything starts, Compose is
 asked which networks the change re-creates, and a change that would re-create
 one with such a container already on it is refused, naming the container and the
-network. No container is touched. Disconnect it with <code>docker network disconnect
-&lt;network&gt; &lt;container&gt;</code> and run the change again. A one-off run of the
+network. No container is touched. Disconnect it with <code>docker network disconnect &lt;network&gt; &lt;container&gt;</code> and run the change again. A one-off run of the
 installation on such a network, a migration, a task or a <code>docker compose run</code>,
 refuses the change too, named as the installation's: do not disconnect it, but
 wait for it to finish. <code>apply</code>, <code>update</code>, <code>rollback</code> and <code>task run</code> refuse the

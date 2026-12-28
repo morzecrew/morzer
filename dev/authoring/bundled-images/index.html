@@ -2830,8 +2830,7 @@ that pull alone, and it still checks every blob against its digest.</p>
 </code></pre></div>
 <p>A container runtime records the repository it <em>pulled</em> an image from, and
 nothing can add a digest reference for a repository it never contacted —
-<code>docker tag</code> refuses outright, with <code>refusing to create a tag with a digest
-reference</code>. So a bundled image cannot answer to <code>registry.example/demo/app@sha256:…</code>
+<code>docker tag</code> refuses outright, with <code>refusing to create a tag with a digest reference</code>. So a bundled image cannot answer to <code>registry.example/demo/app@sha256:…</code>
 on the customer's machine, however the bytes arrived, and Compose has to receive
 a name that resolves.</p>
 <p><code>ref</code> is unaffected as the identity: it is what your signature covers, what
@@ -2843,8 +2842,7 @@ Compose file does not change between deployments.</p>
 <li><strong><code>docker images</code> on their machine shows a tag you never published.</strong> It is
   the manager's, and the <code>morzer-</code> prefix is there so that is obvious.</li>
 <li><strong>A missing bundled image is a refusal, not a pull.</strong> If the image store is
-  pruned, <code>apply</code> stops with <code>1 of 1 bundled image(s) are not in the local image
-  store</code> and names <code>morzer release ingest</code>. It does not fall back to your
+  pruned, <code>apply</code> stops with <code>1 of 1 bundled image(s) are not in the local image store</code> and names <code>morzer release ingest</code>. It does not fall back to your
   registry: the deployed name is a tag, and a tag your registry happened to
   serve would let a digest-pinned deployment converge on bytes nobody verified.</li>
 </ul>

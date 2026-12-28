@@ -2566,8 +2566,7 @@
 
 <h1 id="sharing-a-machine-with-a-web-server">Sharing a machine with a web server<a class="headerlink" href="#sharing-a-machine-with-a-web-server" title="Permanent link">&para;</a></h1>
 <p>An operator who already runs a web server on 443 cannot install a release that
-needs 443 on every address: <code>apply</code> refuses with <code>port 443/tcp already in
-use</code>. Give them one parameter that says where your release listens, and they
+needs 443 on every address: <code>apply</code> refuses with <code>port 443/tcp already in use</code>. Give them one parameter that says where your release listens, and they
 can choose between two setups. How <code>requirements.ports</code> reads an address is in
 the <a href="../../reference/manifest/#ports">manifest reference</a>.</p>
 <h2 id="make-the-address-a-parameter">Make the address a parameter<a class="headerlink" href="#make-the-address-a-parameter" title="Permanent link">&para;</a></h2>
@@ -2604,8 +2603,7 @@ morzer<span class="w"> </span>apply
 web server bound to <code>203.0.113.10</code>. One that listens on every address holds
 both, and the check still refuses; the operator binds it to its own address
 first, as Caddy's <code>default_bind</code> or nginx's <code>listen 203.0.113.10:443</code> does. An
-address the machine does not have is refused as <code>203.0.113.11 is not an
-address of this machine</code>, naming <code>listen</code>.</p>
+address the machine does not have is refused as <code>203.0.113.11 is not an address of this machine</code>, naming <code>listen</code>.</p>
 <h2 id="behind-the-operators-tls-passthrough">Behind the operator's TLS passthrough<a class="headerlink" href="#behind-the-operators-tls-passthrough" title="Permanent link">&para;</a></h2>
 <p>On a machine with one address, the operator's web server keeps 443 and passes
 your release's connections through by the name the client asks for, without
@@ -2628,8 +2626,7 @@ release still terminates TLS itself, and nothing outside the machine reaches
 8443.</p>
 <h2 id="check-it">Check it<a class="headerlink" href="#check-it" title="Permanent link">&para;</a></h2>
 <p><code>release verify</code> refuses the manifest below the <code>0.18.0</code> floor. Install it
-twice on one machine, <code>listen</code> set to two different addresses, and run <code>morzer
-doctor</code>: <code>machine.ports</code> reports the two as colliding with nobody. With
+twice on one machine, <code>listen</code> set to two different addresses, and run <code>morzer doctor</code>: <code>machine.ports</code> reports the two as colliding with nobody. With
 <code>listen</code> empty on either, it reports 443/tcp, since every address meets every
 other.</p>
 

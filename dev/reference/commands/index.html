@@ -4017,8 +4017,7 @@ that ships a key with no signature, is refused. The other rows ignore the file.<
   refused by that key's id. If the vendor moved to a new key, trust the one
   they publish with <a href="../release-commands/#release-trust"><code>morzer release trust add</code></a>.</li>
 <li>An installation that trusts no key is told when a release ships one, and
-  stays without. <code>morzer release trust add &lt;key&gt;</code> and <code>morzer config set
-  release.require_signature=true</code> change that.</li>
+  stays without. <code>morzer release trust add &lt;key&gt;</code> and <code>morzer config set release.require_signature=true</code> change that.</li>
 <li><code>init --repair</code> of an installation that exists checks the release against
   the installation's keys, plus any <code>--signing-key</code> it is given, which it does
   not record. It requires a signature where the installation does, or with
@@ -4027,8 +4026,7 @@ that ships a key with no signature, is refused. The other rows ignore the file.<
 </ul>
 <p><code>--require-signature</code> with no <code>--release</code> and no <code>--signing-key</code> is refused
 before anything is created: there is no release to find a key in. A key that
-does not parse is refused too. The keys change afterwards with <a href="../release-commands/#release-trust"><code>morzer release
-trust</code></a>, and whether a signature is required
+does not parse is refused too. The keys change afterwards with <a href="../release-commands/#release-trust"><code>morzer release trust</code></a>, and whether a signature is required
 with <code>morzer config set release.require_signature</code>. <code>installation.yaml</code> shows
 both, but it is a report, and editing it changes nothing.</p>
 <div class="admonition warning">
@@ -4321,8 +4319,7 @@ same sentence as <code>next</code>. While an operation holds the lock there is n
 48 hours unless set, <code>status</code> says so among its problems, and <code>--json</code> carries
 <code>"backup_overdue": true</code>, left out otherwise. It is not said where scheduled
 backups are skipped, nor on a product stopped since that backup was taken.</p>
-<p>While the product is <a href="#stop">stopped</a>, <code>status</code> shows <code>stopped by the operator
-since &lt;time&gt;: &lt;reason&gt;</code> above the services, its stopped services are not drawn
+<p>While the product is <a href="#stop">stopped</a>, <code>status</code> shows <code>stopped by the operator since &lt;time&gt;: &lt;reason&gt;</code> above the services, its stopped services are not drawn
 as failures, and <code>next</code> names <code>morzer start</code>. <code>--json</code> carries the stop as a
 <code>stopped</code> object with <code>at</code>, <code>reason</code>, <code>operation_id</code> and <code>release</code>.</p>
 <p>An operation that ended in <a href="../exit-codes/">exit 12</a> keeps surfacing in <code>status</code>
@@ -5686,8 +5683,7 @@ manager wrote in <code>/etc/systemd/system</code>, or on a Mac whose boot job it
 this user. An installation created with <code>--install-units=false</code> has no unit
 and is not offered then; run the
 completion in a root shell to see it. The arguments in the table offer nothing
-under <code>sudo</code>, since they need the installation itself: <code>sudo morzer shell
-&lt;product&gt;</code> gives a root shell where they complete.</p>
+under <code>sudo</code>, since they need the installation itself: <code>sudo morzer shell &lt;product&gt;</code> gives a root shell where they complete.</p>
 
 
 

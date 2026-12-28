@@ -3203,8 +3203,7 @@ parameter change. So it gets the table above with these differences:</p>
 </ul>
 <p>The exit status is the result: <code>0</code> succeeds, <code>2</code> succeeds as nothing to do,
 and anything else fails, as does running past the step's <code>timeout</code>. Output goes
-to the journal under the step's unit, <code>journalctl -b -u
-&lt;installation&gt;.boot-&lt;step&gt;.service</code>.</p>
+to the journal under the step's unit, <code>journalctl -b -u &lt;installation&gt;.boot-&lt;step&gt;.service</code>.</p>
 <p>A step's <a href="../manifest/#undoing-a-step"><code>undo</code></a> gets the same environment, read
 from the file as it is when the <code>undo</code> starts, and systemd's
 <code>$SERVICE_RESULT</code>: <code>success</code> after a stop, or how the run failed. Its exit
@@ -3333,8 +3332,7 @@ check that stops it crossing a migration.</p>
 <p>Each artifact carries <code>name</code>, <code>path</code>, <code>size</code> and <code>sha256</code>, so a backup manifest
 can be self-describing and verifiable without re-reading the product's own
 tooling.</p>
-<p>The <code>name</code> is the component the manifest files the artifact under, as <code>backup
-inspect</code> shows it: <code>database</code> when the name contains <code>database</code> or <code>db</code>, or
+<p>The <code>name</code> is the component the manifest files the artifact under, as <code>backup inspect</code> shows it: <code>database</code> when the name contains <code>database</code> or <code>db</code>, or
 when there is no name, and <code>files</code> otherwise. A restore hands the restore hook
 every artifact either way.</p>
 <div class="admonition tip">

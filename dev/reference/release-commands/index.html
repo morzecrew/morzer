@@ -3617,8 +3617,7 @@ each set of the combinable ones, layered as a deployment layers them. A profile
 <a href="../manifest/#platforms">narrowed to some platforms</a> is read
 only on those. Two profiles that never deploy together are never read together,
 so a <code>depends_on</code> cycle they would make together is not refused. A defect that
-only one selection has is refused, with the selection named, such as <code>with
-profile embedded: …</code>. A selection whose files are the same as another's is read
+only one selection has is refused, with the selection named, such as <code>with profile embedded: …</code>. A selection whose files are the same as another's is read
 once. Past 256 selections for one runtime on one platform, verify reads each
 profile outside <code>combinable</code> with every combinable one, and warns that the
 smaller selections went unread.</p>
@@ -3969,8 +3968,7 @@ signs. <code>--json</code> carries <code>root</code>, <code>written</code>, the 
 </code></pre></div>
 <p>Writes a new ML-DSA-65 key to <code>&lt;path&gt;</code>, created <code>0400</code>, and prints its public
 half as one line, <code>mldsa65:&lt;base64&gt;</code>: the line your users give
-<a href="#release-trust"><code>release trust add</code></a> and your CI gives <code>release verify
---signing-key</code>. <code>--json</code> carries <code>public_key</code>, <code>path</code> and <code>suite</code>.</p>
+<a href="#release-trust"><code>release trust add</code></a> and your CI gives <code>release verify --signing-key</code>. <code>--json</code> carries <code>public_key</code>, <code>path</code> and <code>suite</code>.</p>
 <p>The file is one line, <code>mldsa65-seed:&lt;base64&gt;</code>, the key's 32-byte seed. A path
 that exists is refused, exit 2: a key replaced is every signature it made
 broken. Keep it where your release pipeline signs. Your minisign key is still
@@ -4741,8 +4739,7 @@ manager before 0.24 checksums like any other and never reads.
 <code>PQSUMS.sigs</code> lines set aside, <code>SHA256SUMS</code> must name exactly the files
 <code>PQSUMS</code> names, with the same digests, so neither can vouch for a file the
 other does not. A bundle with <code>PQSUMS.sigs</code> and no <code>PQSUMS</code>, or with either and
-no <code>SHA256SUMS</code>, is refused. Both lists are read up to 4 MiB, and <code>release
-build</code> refuses to write a <code>SHA256SUMS</code> longer than that.</p>
+no <code>SHA256SUMS</code>, is refused. Both lists are read up to 4 MiB, and <code>release build</code> refuses to write a <code>SHA256SUMS</code> longer than that.</p>
 <p><code>PQSUMS.sigs</code> is <abbr title="JavaScript Object Notation">JSON</abbr>, at most 64 KiB and four signatures:</p>
 <div class="highlight"><pre><span></span><code><span class="p">{</span>
 <span class="w">  </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"morzer.signatures/v1"</span><span class="p">,</span>

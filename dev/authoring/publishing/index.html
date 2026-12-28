@@ -2862,13 +2862,11 @@ and putting it somewhere your users can reach.</p>
 minisign<span class="w"> </span>-Sm<span class="w"> </span>./my-product/SHA256SUMS
 morzer<span class="w"> </span>release<span class="w"> </span>archive<span class="w"> </span>./my-product
 </code></pre></div>
-<p>If your release <a href="../bundled-images/">carries its own images</a>, <code>morzer release
-pack ./my-product</code> comes first — it copies them out of your registry into the
+<p>If your release <a href="../bundled-images/">carries its own images</a>, <code>morzer release pack ./my-product</code> comes first — it copies them out of your registry into the
 bundle, and <code>build</code> then sums the result.</p>
 <p>The order is forced rather than chosen. The signature is a file <em>inside</em> the
 bundle — a sibling would not survive being packed and unpacked — so it has to
-exist before the bundle is packed. The middle step is minisign's, or <code>morzer
-release sign</code>'s when you <a href="#with-a-post-quantum-key-too">sign with a post-quantum key
+exist before the bundle is packed. The middle step is minisign's, or <code>morzer release sign</code>'s when you <a href="#with-a-post-quantum-key-too">sign with a post-quantum key
 too</a>.</p>
 <h2 id="build-it">Build it<a class="headerlink" href="#build-it" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>release<span class="w"> </span>build<span class="w"> </span>./my-product
@@ -2988,8 +2986,7 @@ signature covers it:</p>
 </code></pre></div>
 <p>A bundle that ships its key declares that it is signed. <code>release verify</code>,
 <code>release archive</code> and <code>release push</code> refuse one whose signature does not verify
-against the key it ships, and one that ships a key with no signature. <code>release
-build</code> runs before you sign, so it accepts both.</p>
+against the key it ships, and one that ships a key with no signature. <code>release build</code> runs before you sign, so it accepts both.</p>
 <p>An <code>init</code> given no key trusts the one your bundle ships, prints it, and requires
 every later release to be signed by it. That pins your users' installations
 from the first install on; it does not verify the first install.</p>
@@ -3006,8 +3003,7 @@ morzer<span class="w"> </span>release<span class="w"> </span>trust<span class="w
 </code></pre></div>
 <p>A trusted key, given or shipped, means a signature is required, unless the user
 passed <code>--require-signature=false</code> to <code>init</code>. To rotate your key, have users
-trust the new one, ship a release signed with it, then have them run <code>morzer
-release trust remove &lt;old-public-key&gt;</code>. Replace <code>minisign.pub</code> in that same
+trust the new one, ship a release signed with it, then have them run <code>morzer release trust remove &lt;old-public-key&gt;</code>. Replace <code>minisign.pub</code> in that same
 release: a bundle signed by the new key that still ships the old one is refused.
 Skip the procedure and every installation refuses the release, naming the new
 key's id, until its operator trusts the key you publish.</p>

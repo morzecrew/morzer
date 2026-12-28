@@ -2787,8 +2787,7 @@ the machine runs. No timer updates morzer without such a document.</p>
   <a href="../../reference/parameters/"><code>retention.operations</code></a> allows, <code>1000</code> unless
   set. On a machine that refreshes its facts often, that first operation
   rewrites a file of tens or hundreds of megabytes once. The facts runs it
-  drops go to <code>operations-&lt;YYYY-MM&gt;.jsonl.zst</code> beside it, which <code>history
-  --limit 0</code> and <code>history &lt;id&gt;</code> read. The journal's format is unchanged, so an
+  drops go to <code>operations-&lt;YYYY-MM&gt;.jsonl.zst</code> beside it, which <code>history --limit 0</code> and <code>history &lt;id&gt;</code> read. The journal's format is unchanged, so an
   older manager still reads it, but not its archive: going back, its
   <code>history</code> does not list the archived runs, and its <code>installation remove</code>
   deletes the archive instead of keeping it beside the removed journal. It

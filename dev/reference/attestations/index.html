@@ -3208,8 +3208,7 @@ is safe: the next operation reads each statement once and writes it again.</p>
 <p>Some statements stay whatever the count:</p>
 <ul>
 <li><strong>One a backup target should hold and does not have yet</strong>, document or
-  signature, since it is the only copy. <code>doctor</code> reports these, and <code>morzer
-  attest push</code> sends them; the prune catches up at the next operation. A
+  signature, since it is the only copy. <code>doctor</code> reports these, and <code>morzer attest push</code> sends them; the prune catches up at the next operation. A
   target that cannot be listed keeps every statement. With a bound on the
   targets, a statement older than what a target keeps is not one it should
   hold, below.</li>
@@ -3313,8 +3312,7 @@ are removed from this machine, each signature before its statement, and the
 operation says how many. One goes wherever it is in the history, and whether a
 backup target holds it yet or not: a facts run changes no release, so
 <code>attest verify</code> reads no gap where it was. Only the newest facts run's
-statement that succeeded stays past the count, for <code>attest verify
---against-live</code>. Every other operation's statement is kept, or not, under
+statement that succeeded stays past the count, for <code>attest verify --against-live</code>. Every other operation's statement is kept, or not, under
 <code>retention.attestations</code> as above.</p>
 <p>Each backup target is then sent the same deletes, under the installation's
 prefix and by name, without listing it: once a tenth of the count (at least

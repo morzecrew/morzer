@@ -1156,6 +1156,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#its-width" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Its width
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#its-editor" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2749,6 +2760,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#its-width" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Its width
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#its-editor" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3011,16 +3033,17 @@ parameter the release no longer has is under <code>No longer declared</code>, an
 for an update is under <code>Waiting for &lt;v&gt;</code>. <code>[</code> and <code>]</code> move between
 <code>All</code>, <code>Set here</code>, <code>Parameters</code> and <code>Settings</code>.</p>
 <p>The detail says what the value is for, its default, what it takes, and which services
-restart when it changes. A value of many lines is there whole, its lines numbered; <code>J</code>
-<code>K</code> scroll it, and <code>y</code> copies the value. The values are read from files, so they are
+restart when it changes. A value of many lines is there whole, its lines numbered; a line
+that ends in more spaces than fit says how many, as <code>+120 spaces</code>. A long description
+has its start above the buttons and stands whole at the end. <code>J</code> <code>K</code> scroll the detail,
+and <code>y</code> copies the value. The values are read from files, so they are
 there while Docker is down.</p>
 <p><code>Enter</code>, or <code>e</code>, opens a value where it stands. Type the new one, or press the button of
 one where there is a fixed set, and <code>Esc</code> closes it with nothing changed. The change is
 reviewed as <a href="#running-a-command-from-it">every command is</a>: <code>config set</code> says what it
 goes from and to, how to undo it, and which services it re-creates. A value the release
 refuses stays in its row, with why, for you to mend. <code>x</code> resets a value set here,
-<code>config unset</code>. One value goes at a time; <a href="../changing-configuration/"><code>morzer config
-apply</code></a> changes several.</p>
+<code>config unset</code>. One value goes at a time; <a href="../changing-configuration/"><code>morzer config apply</code></a> changes several.</p>
 <p>A parameter of type <code>text</code> can have many lines, so <code>Edit in &lt;editor&gt;</code>, on <code>e</code>, opens it
 in your <a href="#its-editor">editor</a>, which has the terminal until you leave it. What you saved
 is reviewed as any other change, as <code>config set --set-file</code>. Leave it as it was, empty
@@ -3035,8 +3058,7 @@ while Docker is down; the services, health and backups are each installation's
 <code>morzer status</code>, read one installation after another, at most ten seconds each,
 while the Overview, Services or Backups is shown.</p>
 <p>The detail says what needs you in the installation, with the buttons that act on
-it: a held operation, a service that failed (<code>Read &lt;service&gt;'s log</code>, <code>Restart
-&lt;service&gt;</code>), a backup older than its <code>stale_backup_after</code> allows (<code>Back up now</code>),
+it: a held operation, a service that failed (<code>Read &lt;service&gt;'s log</code>, <code>Restart &lt;service&gt;</code>), a backup older than its <code>stale_backup_after</code> allows (<code>Back up now</code>),
 and a release ready to install (<code>Update to &lt;v&gt;</code>). It says too why an installation
 could not be read. <code>Open</code> (<code>o</code>) opens it. Opened with <code>--config</code>, the console
 has that installation alone.</p>
@@ -3044,8 +3066,7 @@ has that installation alone.</p>
 chosen, or for each installation with a release in turn with all of them
 chosen; one that cannot be checked does not stop the rest. What a check found
 is kept while the console runs, never written anywhere: one installation's
-list shows a newer release that is not on the machine first, as <code>newest
-found</code>, and all of them have a <code>Newest found</code> column, <code>—</code> before a check and
+list shows a newer release that is not on the machine first, as <code>newest found</code>, and all of them have a <code>Newest found</code> column, <code>—</code> before a check and
 <code>up to date</code> after one that found nothing newer. The list says at its right when
 the last check ran.</p>
 <p>Activity's filters <code>All</code>, <code>Running</code>, <code>Updates</code>, <code>Backups</code> and <code>Failed</code> choose
@@ -3108,8 +3129,7 @@ a percentage: no step records how far along it is.</p>
 <p>On an installation's Overview <code>u</code>, <code>z</code>, <code>c</code> and <code>b</code> work from any row, and <code>R</code>
 restarts the service where there is only one.</p>
 <p>A release is <code>old</code> in Releases once
-<a href="../../reference/parameters/"><code>retention.releases</code></a> keeps enough newer ones: <code>morzer
-release prune</code> removes it, and never the one that runs, the one before it, or one ready
+<a href="../../reference/parameters/"><code>retention.releases</code></a> keeps enough newer ones: <code>morzer release prune</code> removes it, and never the one that runs, the one before it, or one ready
 to install. <code>x</code> reviews that command, with <code>--keep</code> and the number kept now: the releases
 and images it removes, and what it keeps and why. Nothing stops for it, and to go back to
 a removed release you fetch it again.</p>
@@ -3144,7 +3164,7 @@ never been read says <code>reading…</code>, never that it is empty.</p>
 <tbody>
 <tr>
 <td>150 columns or more</td>
-<td>the three columns</td>
+<td>the three columns; <code>w</code> makes the detail <a href="#its-width">narrower or wider</a></td>
 </tr>
 <tr>
 <td>110 to 149</td>
@@ -3186,8 +3206,7 @@ answers now: an old row is marked stale, not offline.</p>
 <li><code>morzer</code>: checking for a newer one, updating it once one is found, setting up
   another installation, and <code>Settings</code>.</li>
 </ul>
-<p>A command with several targets is one row with their number, as <code>Restore ...  10
-backups</code>. <code>Enter</code> on it lists them in its place, and <code>Esc</code> goes back. With one target
+<p>A command with several targets is one row with their number, as <code>Restore ...  10 backups</code>. <code>Enter</code> on it lists them in its place, and <code>Esc</code> goes back. With one target
 the row names it.</p>
 <p>Type to find a command, a target inside one, a place, another installation or a name in
 Config: the last three are found by typing alone. At most three targets of one command,
@@ -3270,8 +3289,7 @@ back to it like to any place, from its row in Activity, or with <code>:run</code
   a restart, and a value in Config that re-creates one.</li>
 <li><strong>Any other command leaves you where you are</strong>: a check, a download, a backup, a verify,
   the removal of old releases, and any other value. Its row turns <code>⠹</code>, and the right of
-  the list's title says what goes and for how long, then what came of it, as <code>✓ Backed up
-  in 16 s</code>. Its place goes with it, unless it warned of something. If it fails, its place
+  the list's title says what goes and for how long, then what came of it, as <code>✓ Backed up in 16 s</code>. Its place goes with it, unless it warned of something. If it fails, its place
   opens, or, if you went elsewhere, waits for you marked <code>✗</code>.</li>
 </ul>
 <p>A check of every installation (<code>c</code> in Releases, with all of them chosen) says on each
@@ -3337,6 +3355,11 @@ a stray key never throws a review away.</p>
 <td>one for each theme</td>
 </tr>
 <tr>
+<td>Detail width</td>
+<td><a href="#its-width">how wide the detail is</a> beside the list</td>
+<td>one for each width</td>
+</tr>
+<tr>
 <td>Editor</td>
 <td><a href="#its-editor">the editor</a> for a value of many lines</td>
 <td><code>Change e</code>, <code>Reset to $EDITOR x</code></td>
@@ -3345,15 +3368,13 @@ a stray key never throws a review away.</p>
 </table>
 <p>The console asks GitHub for a newer morzer once, as it opens, and only where an
 installation on the machine has <code>manager.check</code> on, as <code>doctor</code> does (see
-<a href="../upgrading-the-manager/">upgrading the manager</a>). <code>Turn on</code> reviews <code>config set
-manager.check=true</code> for the installation the row's detail names, and once that has run
+<a href="../upgrading-the-manager/">upgrading the manager</a>). <code>Turn on</code> reviews <code>config set manager.check=true</code> for the installation the row's detail names, and once that has run
 the console asks at once. It only tells you: a newer morzer is installed when you ask.
 With the check on nowhere, Version says "not checked", and <code>c</code>, or <code>Check for updates</code>
 under <code>morzer</code> among the commands, asks once.
 A check that fails at start shows nothing; one you asked for says why. A newer
 morzer marks the version on top of the places, and <code>Settings</code>, with <code>↑</code>.</p>
-<p><code>Update morzer</code> on the row, or among the commands, reviews <code>self-update
---to=&lt;version&gt;</code>, naming the release the check found, and runs it in place like
+<p><code>Update morzer</code> on the row, or among the commands, reviews <code>self-update --to=&lt;version&gt;</code>, naming the release the check found, and runs it in place like
 any other command: its steps are downloading it, checking the signed checksums,
 running it once, holding every installation's lock, putting it in place and
 recording it on each installation. It runs under <code>sudo</code> where the console is
@@ -3472,6 +3493,10 @@ reached as <code>:installation &lt;name&gt;</code>.</p>
 <td>Scroll the detail from the list</td>
 </tr>
 <tr>
+<td><code>w</code></td>
+<td>Make the detail wide, narrow, then normal again, where it is beside the list</td>
+</tr>
+<tr>
 <td><code>[</code> <code>]</code></td>
 <td>The filters of Activity and Config</td>
 </tr>
@@ -3547,9 +3572,9 @@ default, or <code>light</code>. Pick one in <code>Settings</code>.</p>
 beside the installations it lists: <code>/etc/morzer-console.yaml</code> as root,
 <code>$XDG_DATA_HOME/morzer/etc/morzer-console.yaml</code> as
 <a href="../running-as-your-own-user/">your own user</a>, or the same file under <code>--root</code>.
-It holds <code>theme: dark</code>, and <a href="#its-editor">the editor</a> once you choose one. Where the
-console cannot write it, the choice holds until you quit, and a line above the list says
-why.</p>
+It holds <code>theme: dark</code>, and <a href="#its-width">the detail's width</a> and
+<a href="#its-editor">the editor</a> once you choose them. Where the console cannot write it, the
+choice holds until you quit, and a line above the list says why.</p>
 <p>Both need 256 colours. On a 16-colour terminal, or with colour off, the console
 draws on the terminal's own background, with a line between the columns. The
 theme's row says so, and a line above the list does when you picked the theme.</p>
@@ -3584,6 +3609,34 @@ sudo<span class="w"> </span>systemctl<span class="w"> </span>reload<span class="
 </ol>
 <p><code>sudo</code> keeps the variable once it is set. If it still does not arrive,
 <code>sudo sshd -T | grep -i acceptenv</code> on the server lists what <code>sshd</code> accepts.</p>
+<h2 id="its-width">Its width<a class="headerlink" href="#its-width" title="Permanent link">&para;</a></h2>
+<p>From 150 columns on, the detail stands beside the list, and you choose how they share
+the screen. <code>w</code> goes through three widths from any place, and <code>Detail width</code> in
+<code>Settings</code> picks one:</p>
+<table>
+<thead>
+<tr>
+<th>Width</th>
+<th>What the detail takes beside the places</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>narrow</code></td>
+<td>32%, and at least 44 columns: long names and releases fit the list</td>
+</tr>
+<tr>
+<td><code>normal</code>, the default</td>
+<td>45%, and at least 56 columns</td>
+</tr>
+<tr>
+<td><code>wide</code></td>
+<td>60%: long values and text fit the detail</td>
+</tr>
+</tbody>
+</table>
+<p>It is kept beside the theme, as <code>detail: narrow</code>, for every console on the machine.
+Under 150 columns the detail is under the list, whichever you chose.</p>
 <h2 id="its-editor">Its editor<a class="headerlink" href="#its-editor" title="Permanent link">&para;</a></h2>
 <p>A value of many lines opens in <code>$VISUAL</code>, or <code>$EDITOR</code>, or <code>vi</code>, as <code>morzer config edit</code>
 opens it. <code>Editor</code> in <code>Settings</code> chooses another for the console: one of <code>nano</code>, <code>vim</code>,

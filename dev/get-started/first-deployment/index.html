@@ -2743,8 +2743,7 @@ diff of any configuration file that would change. Nothing is written.</p>
 <p>Eleven steps: preflight, decrypt, render secrets, render configuration, validate
 the Compose project, pull images, migrate, start, wait for health, smoke test,
 record the release.</p>
-<p>It is <strong>idempotent</strong>. Run it again and every step reports <code>skipped (already
-satisfied)</code> — each one answers a question about the world before doing anything,
+<p>It is <strong>idempotent</strong>. Run it again and every step reports <code>skipped (already satisfied)</code> — each one answers a question about the world before doing anything,
 so a converged system converges to itself in milliseconds.</p>
 <h2 id="5-check-on-it">5. Check on it<a class="headerlink" href="#5-check-on-it" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>--root<span class="w"> </span>./demo<span class="w"> </span>status

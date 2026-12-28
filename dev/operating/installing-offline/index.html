@@ -2683,8 +2683,7 @@ is about to lose it, a warning is the difference between a planned preload and a
 failed boot at 3am.</p>
 <p><code>images the bundle carries are loaded</code> is not a warning. It is fatal, and it is
 the only one of the four that <code>apply</code> refuses on: an image that travels in the
-bundle is either loaded or the deployment does not start. <code>morzer release
-ingest</code> loads it, out of the bundle, with no network.</p>
+bundle is either loaded or the deployment does not start. <code>morzer release ingest</code> loads it, out of the bundle, with no network.</p>
 <p>The helper image is the manager's own, not the release's: volumes are read
 through a container, so a backup on a disconnected machine that never pulled it
 captures nothing. It is the one image that is not in the release manifest, which

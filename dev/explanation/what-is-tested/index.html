@@ -3700,8 +3700,7 @@ and pins nothing.</p>
   is a test that proves nothing — so the property is stated here and carried by
   the code, and every <em>visible</em> form (a symlink or a device node the walk can
   see) is refused by the tests above.</li>
-<li><strong>The registry probe's success path is not covered.</strong> <code>docker manifest
-  inspect</code> speaks HTTPS unless given <code>--insecure</code>, which the adapter never
+<li><strong>The registry probe's success path is not covered.</strong> <code>docker manifest inspect</code> speaks HTTPS unless given <code>--insecure</code>, which the adapter never
   passes — a reachability probe that accepted plaintext could be answered by
   anyone on the path. A plain-HTTP registry is the only kind a test can stand
   up without reconfiguring the daemon, so only the three failure

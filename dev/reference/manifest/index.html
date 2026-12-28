@@ -4636,8 +4636,7 @@ older manager refuses it as unknown.</p>
   state arrived another way, such as a Linux backup restored on a Mac.</li>
 <li><strong><code>runtimes.&lt;runtime&gt;.platforms</code> narrows single profiles.</strong> A profile listed
   there is refused on a platform it does not name, wherever a selection is
-  deployed or recorded: <code>init --profile</code>, <code>--profile</code>, <code>config set
-  installation.profile</code>, and a recorded selection at <code>update</code> and <code>rollback</code>.
+  deployed or recorded: <code>init --profile</code>, <code>--profile</code>, <code>config set installation.profile</code>, and a recorded selection at <code>update</code> and <code>rollback</code>.
   Reading, stopping and removing what runs still work, and so does
   <code>config set installation.profile</code> to a selection this platform runs. A
   profile not listed runs wherever the release does.</li>
@@ -4681,8 +4680,7 @@ runs on.</p>
   the order written. <code>apply</code> removes the containers a left-out file defined,
   as it removes any orphan.</li>
 <li><strong>An entry is rendered only on the platforms it names.</strong> On a Mac, the
-  target of a <code>[linux]</code> entry is not the release's. It is not written, <code>config
-  diff</code> does not compare it, the attestation does not digest it, and a file the
+  target of a <code>[linux]</code> entry is not the release's. It is not written, <code>config diff</code> does not compare it, the attestation does not digest it, and a file the
   operator keeps there stays theirs.</li>
 <li><strong>Two entries may name one target when no platform renders both.</strong> Load
   refuses two that one platform would both render, when either names its
@@ -4786,10 +4784,8 @@ container side:</p>
 each entry on its own address and protocol, and closes it at once. It fails, and
 <code>apply</code> starts nothing, when:</p>
 <ul>
-<li><strong>the port is in use:</strong> <code>port 203.0.113.11:443/tcp already in use</code>. <code>ss
-  -tulnp</code> shows what holds it;</li>
-<li><strong>the address is not this machine's:</strong> <code>203.0.113.11 is not an address of
-  this machine</code>, naming the parameter the entry reads, if any. Compose would
+<li><strong>the port is in use:</strong> <code>port 203.0.113.11:443/tcp already in use</code>. <code>ss -tulnp</code> shows what holds it;</li>
+<li><strong>the address is not this machine's:</strong> <code>203.0.113.11 is not an address of this machine</code>, naming the parameter the entry reads, if any. Compose would
   fail the same way, after the old containers had stopped;</li>
 <li><strong>the bind fails another way,</strong> such as a port below 1024 for a manager that
   is not root, which is reported as itself and never as "in use".</li>

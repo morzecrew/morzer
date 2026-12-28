@@ -2899,8 +2899,7 @@ so the manager refuses a <code>sops</code> it finds only there, and names it.</p
 </ol>
 <p>A binary that carries a browser's quarantine attribute is killed when it runs,
 exit 137. Download with <code>curl</code>, as the script does, or take the attribute off
-the installed binary with <code>sudo xattr -d com.apple.quarantine
-/usr/local/bin/morzer</code>.</p>
+the installed binary with <code>sudo xattr -d com.apple.quarantine /usr/local/bin/morzer</code>.</p>
 <h2 id="on-windows">On Windows<a class="headerlink" href="#on-windows" title="Permanent link">&para;</a></h2>
 <p>morzer is built for Windows 10 1809 and later, on amd64. It keeps everything under <code>%ProgramData%\morzer</code>, which only SYSTEM and
 Administrators can read or write, so every command that opens it runs from a
@@ -2924,8 +2923,7 @@ adds the folder. <code>-RequireSignature</code> needs
 <code>minisign</code> on <code>PATH</code>. Without the flag, a machine without <code>minisign</code> gets
 the checksum checked and a warning that the signature was not.
 <code>-NoModifyPath</code> leaves <code>PATH</code> alone, <code>-Dir</code> installs elsewhere, and
-<code>-PrintOnly</code> says what it would do and changes nothing. <code>Get-Help
-.\install.ps1 -Detailed</code> lists every parameter. A folder that anyone but
+<code>-PrintOnly</code> says what it would do and changes nothing. <code>Get-Help .\install.ps1 -Detailed</code> lists every parameter. A folder that anyone but
 SYSTEM, Administrators and TrustedInstaller can write, that holds a file or
 folder directly inside it they can write, or that sits in a folder they
 could replace, is refused for <code>-Dir</code>: it goes on the machine's <code>PATH</code>, and

@@ -2791,8 +2791,7 @@ recovered. The tick says which:</p>
 <div class="highlight"><pre><span></span><code>1 configuration file differs from what the installed release renders, so the
 release is staged and not installed; `morzer config diff` shows them
 </code></pre></div>
-<p><code>morzer apply</code> replaces the file and the next tick installs; <code>morzer update
---to &lt;version&gt;</code> installs now. A file that cannot be read does not hold the
+<p><code>morzer apply</code> replaces the file and the next tick installs; <code>morzer update --to &lt;version&gt;</code> installs now. A file that cannot be read does not hold the
 release, and nor does one that is absent, which loses nothing when written. A
 tick that cannot render the installed release's configuration to compare holds,
 and says why.</p>
@@ -2908,8 +2907,7 @@ saying the release did not install until something changes:</p>
 </ul>
 <p>While an operation is flagged for manual intervention, a tick does nothing at
 all: it fetches nothing, installs nothing, and fails with the same refusal
-<code>update</code> gives, naming the operation. Clear the flag with <code>morzer status
---clear-intervention=&lt;id&gt;</code> once the machine is repaired.</p>
+<code>update</code> gives, naming the operation. Clear the flag with <code>morzer status --clear-intervention=&lt;id&gt;</code> once the machine is repaired.</p>
 <h2 id="dev-mode-a-machine-that-is-a-sandbox-from-birth">Dev mode: a machine that is a sandbox from birth<a class="headerlink" href="#dev-mode-a-machine-that-is-a-sandbox-from-birth" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>init<span class="w"> </span>--mode<span class="w"> </span>dev<span class="w"> </span>--product<span class="w"> </span>demo<span class="w"> </span>--release<span class="w"> </span>./bundle
 </code></pre></div>

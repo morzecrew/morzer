@@ -2886,8 +2886,7 @@ profile of a selection:</p>
 <span class="nt">dns_tunnel</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">enabled</span>
 <span class="p p-Indicator">{{</span><span class="nv">- end</span><span class="w"> </span><span class="p p-Indicator">}}</span>
 </code></pre></div>
-<p><code>.Profile</code> stops the render when several profiles are selected, because <code>eq
-.Profile "xdns"</code> would otherwise be false under a selection that holds <code>xdns</code>.
+<p><code>.Profile</code> stops the render when several profiles are selected, because <code>eq .Profile "xdns"</code> would otherwise be false under a selection that holds <code>xdns</code>.
 Only a release that declares <a href="../manifest/#combinable-profiles"><code>combinable</code></a> can
 have several selected, so its templates use <code>.Profiles</code>. <code>.Profiles</code> and <code>has</code>
 need <code>compatibility.min_manager_version</code> of at least <code>0.15.0</code>.</p>

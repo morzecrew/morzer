@@ -2998,8 +2998,7 @@ flag, or <code>MORZER_PRODUCT</code>.</p>
 <p><code>backup list --remote</code> and <code>backup verify --remote</code> cover every installation
 they find. <code>backup fetch</code> and <code>installation import --from-backup</code> take the only
 one. With several, they refuse and name each, unless <code>--installation</code>, or a
-backup id that only one installation holds, says which. <code>installation import
---from-backup</code> reads this way on any machine, <code>--force</code> included, and of the
+backup id that only one installation holds, says which. <code>installation import --from-backup</code> reads this way on any machine, <code>--force</code> included, and of the
 backup it chooses it reads only <code>backup.json</code> and the <code>export</code> component.</p>
 <h3 id="the-authoritys-commands">The authority's commands<a class="headerlink" href="#the-authoritys-commands" title="Permanent link">&para;</a></h3>
 <table>
@@ -3161,8 +3160,7 @@ morzer<span class="w"> </span>config<span class="w"> </span><span class="nb">set
 <li><strong><code>Fleet</code></strong>: <code>s3:GetObject</code> is the check that a newer row is not already
   there. Without it, the row is published anyway, and the report says the
   check did not happen.</li>
-<li><strong><code>Attestations</code></strong> is the statement each operation files, and <code>attest
-  push</code>. Without the attestations prefix in <code>List</code>, the statements still go,
+<li><strong><code>Attestations</code></strong> is the statement each operation files, and <code>attest push</code>. Without the attestations prefix in <code>List</code>, the statements still go,
   <code>attest push</code> and <code>doctor</code> cannot tell what the target holds, <code>doctor</code> names
   the line to add, and <code>retention.attestations</code> keeps every statement.
   <code>s3:DeleteObject</code> is the prune <code>retention.attestations_remote</code> asks for,

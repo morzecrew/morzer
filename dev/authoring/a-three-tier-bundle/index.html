@@ -2844,8 +2844,7 @@ this:</p>
 <span class="w">      </span><span class="nt">metrics</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">compose/compose.metrics.yaml</span><span class="p p-Indicator">]</span>
 <span class="w">    </span><span class="nt">combinable</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">metrics</span><span class="p p-Indicator">]</span>
 </code></pre></div>
-<p>An operator then runs <code>--profile embedded,metrics</code>, and templates ask <code>has
-"metrics" .Profiles</code>. <code>combinable</code> needs <code>compatibility.min_manager_version</code> of
+<p>An operator then runs <code>--profile embedded,metrics</code>, and templates ask <code>has "metrics" .Profiles</code>. <code>combinable</code> needs <code>compatibility.min_manager_version</code> of
 at least <code>0.15.0</code>. A bundle that already ships a combined profile, such as
 <code>embedded-metrics</code>, drops it over two releases, not one. The first declares
 <code>combinable</code> and keeps the combined profile, so installations recording it can
