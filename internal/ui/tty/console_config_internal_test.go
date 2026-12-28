@@ -210,6 +210,75 @@ func TestAValueOfManyLinesIsDrawnWhole(t *testing.T) {
 	assert.Contains(t, text[1], strings.TrimSuffix(m.palette.Text("value"), "\x1b[m"))
 }
 
+// A long line is cut between words where it has any, and blanks at a line's end, as a
+// copy out of a terminal has them, are counted and not drawn as empty rows.
+func TestAValueOfManyLinesBreaksWhereItReads(t *testing.T) {
+	m := configConsole(t, ConsoleConfig{})
+	rows := func(value string) []string { return trimmed(stripped(strings.Join(m.numbered(value, 44), "\n"))) }
+	pad := strings.Repeat(" ", 120)
+	assert.Equal(t, []string{
+		" 1  # One rule per line, without its",
+		"    target, such as",
+		"    DOMAIN-SUFFIX,ads.example",
+		" 2  GEOSITE,win-spy  +120 spaces",
+		" 3  GEOSITE,torrent",
+		" 4  +120 spaces",
+		" 5",
+		" 6  GEOSITE,category-ads",
+	}, rows("# One rule per line, without its target, such as DOMAIN-SUFFIX,ads.example\nGEOSITE,win-spy"+pad+
+		"\nGEOSITE,torrent  \n"+pad+"\n\nGEOSITE,category-ads"))
+
+	full := strings.Repeat("q", 39)
+	assert.Equal(t, []string{" 1  " + full, "    +120 spaces", " 2  x"}, rows(full+pad+"\nx"), "on a row of its own where it does not fit")
+	assert.Equal(t, []string{" 1    " + full[:37], "    qq", " 2  x"}, rows("  "+full+"\nx"), "an indent is no place to cut")
+	assert.Equal(t, []string{"世"}, cutLine("世", 1), "narrower than one character")
+}
+
+// The rest of a long fact stands under its start, and where a value is from is quiet.
+func TestALongFactStaysUnderItsStart(t *testing.T) {
+	m := configConsole(t, ConsoleConfig{Parameters: ops.ConfigReport{Parameters: []ops.ConfigEntry{
+		{Name: "rules", Type: domain.ParamText, Value: "a\nb", Source: "installation"}}}})
+	m.palette = theme.NewConsoleOn(true, true, colorprofile.TrueColor)
+	line := m.fact("Default", m.palette.Text("# One rule per line, without its target, such as IP-CIDR,192.168.0.0/16"))
+	got := wrapped([]string{line, m.fact("Takes", "text")}, 44)
+	assert.Equal(t, []string{
+		"Default   # One rule per line, without its",
+		"          target, such as IP-",
+		"          CIDR,192.168.0.0/16",
+		"Takes     text",
+	}, trimmed(stripped(strings.Join(got, "\n"))))
+	assert.False(t, strings.HasPrefix(got[3], factMark), "the mark is not drawn")
+
+	m.goRow(int(viewConfig), "rules")
+	now := strings.Join(m.detailText(60), "\n")
+	assert.Contains(t, now, m.palette.Secondary("set here"))
+}
+
+// What a value is for is one line above its buttons; longer, it stands whole after what
+// the value is and may be, so it never takes their place.
+func TestALongDescriptionStandsLast(t *testing.T) {
+	long := strings.TrimSpace(strings.Repeat("traffic that goes around it ", 30)) + " the last words"
+	config := func(description string) *consoleModel {
+		m := configConsole(t, ConsoleConfig{Parameters: ops.ConfigReport{Parameters: []ops.ConfigEntry{
+			{Name: "bypass", Type: domain.ParamText, Value: "tailscale\nuid:1000", Source: "installation", Description: description}}}})
+		m.Update(tea.WindowSizeMsg{Width: 170, Height: 40})
+		m.goRow(int(viewConfig), "bypass")
+		return m
+	}
+	m := config(long)
+	_, _, state, text := m.detailParts(m.textWidth())
+	assert.Regexp(t, `^Traffic that goes around it .*…$`, stripped(state))
+	assert.LessOrEqual(t, ui.Width(state), m.textWidth())
+	assert.Regexp(t, `^Now +2 lines  set here$`, strings.TrimSpace(stripped(text[0])), "first under the buttons")
+	drawn := strings.Join(strings.Fields(stripped(strings.Join(text, " "))), " ")
+	assert.Contains(t, drawn, "2 uid:1000 Traffic that goes", "after the value")
+	assert.True(t, strings.HasSuffix(drawn, "the last words"), "and whole")
+
+	_, _, state, text = config("What goes around it").detailParts(m.textWidth())
+	assert.Equal(t, "What goes around it", stripped(state))
+	assert.NotContains(t, stripped(strings.Join(text, " ")), "What goes", "one that fits is not said twice")
+}
+
 // Row 19: the values are read every ten seconds while Config is shown; the comparison,
 // which asks the runtime, as it opens and with r.
 func TestTheComparisonIsMadeAsConfigOpensAndWithR(t *testing.T) {

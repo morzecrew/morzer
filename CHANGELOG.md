@@ -38,6 +38,9 @@ release has run on.
   looked at again too.
 - A release an authority's document names, which needs a newer morzer than the machine
   runs, is reported as `upgrade-from`, as documented, not as `not-offered`.
+- In the console, a long description of a parameter stands after its value and no longer
+  pushes the value out of sight. A value of many lines breaks between words, and spaces at
+  the end of a line are counted, not drawn as empty rows.
 
 ## [0.30.0] - 2026-12-25
 

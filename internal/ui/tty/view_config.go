@@ -346,7 +346,8 @@ func (m *consoleModel) configDetail(r row, width int) (right string, lines []str
 	return "", nil
 }
 
-// valueLines are what a value is for, what it is, and what it may be (row 18).
+// valueLines are what a value is for, what it is, and what it may be (row 18). What it is
+// for stands whole at the end where it is longer than its line, out of the way of the rest.
 func (m *consoleModel) valueLines(v configValue, width int) []string {
 	p := m.palette
 	many := domain.LineCount(v.value) > 1
@@ -361,7 +362,7 @@ func (m *consoleModel) valueLines(v configValue, width int) []string {
 	case v.waits():
 		says = p.Secondary("an update to a release that declares it takes this")
 	}
-	lines := []string{says, "", m.fact("Now", now+"  "+m.setHere(v))}
+	lines := []string{ui.Truncate(says, width, m.g().more), "", m.fact("Now", now+"  "+p.Secondary(stripped(m.setHere(v))))}
 	if v.def != nil {
 		lines = append(lines, m.fact("Default", m.shortValue(*v.def, v.typ)))
 	}
@@ -389,6 +390,9 @@ func (m *consoleModel) valueLines(v configValue, width int) []string {
 	}
 	if many {
 		lines = append(append(lines, ""), m.numbered(v.value, width)...)
+	}
+	if ui.Width(says) > width {
+		lines = append(lines, "", says)
 	}
 	return lines
 }
@@ -448,7 +452,7 @@ func (m *consoleModel) resetButton(v configValue) []button {
 // its own.
 func (m *consoleModel) numbered(value string, width int) []string {
 	p := m.palette
-	all := strings.Split(clean(value), "\n")
+	all := strings.Split(stripped(value), "\n")
 	wide := len(strconv.Itoa(len(all)))
 	var out []string
 	for i, l := range all {
@@ -457,14 +461,51 @@ func (m *consoleModel) numbered(value string, width int) []string {
 			tone = p.Secondary
 		}
 		number := strconv.Itoa(i + 1)
-		// Cut, not wrapped: its spaces are its own. A tab is drawn four wide, which
-		// is counted before the cut.
-		for _, part := range strings.Split(ansi.Hardwrap(strings.ReplaceAll(l, "\t", "    "), max(1, width-wide-4), true), "\n") {
-			out = append(out, m.on(p.Places(), p.Secondary(fmt.Sprintf(" %*s  ", wide, number))+tone(part), width))
+		add := func(text string) {
+			out = append(out, m.on(p.Places(), p.Secondary(fmt.Sprintf(" %*s  ", wide, number))+text, width))
 			number = ""
+		}
+		room, end := max(1, width-wide-4), ""
+		// A tab is drawn four wide, which is counted before the cut.
+		drawn := strings.ReplaceAll(l, "\t", "    ")
+		if text := strings.TrimRight(l, " \t"); text != l && ui.Width(drawn) > room {
+			// Blanks at its end would take empty rows: how many there are instead.
+			drawn, end = strings.ReplaceAll(text, "\t", "    "), p.Secondary(fmt.Sprintf("+%d spaces", len(l)-len(text)))
+		}
+		parts := cutLine(drawn, room)
+		for i, part := range parts {
+			if i == len(parts)-1 && end != "" && ui.Width(part)+2+ui.Width(end) <= room {
+				if part != "" {
+					part = tone(part) + "  "
+				}
+				add(part + end)
+				end = ""
+				continue
+			}
+			add(tone(part))
+		}
+		if end != "" {
+			add(end)
 		}
 	}
 	return out
+}
+
+// cutLine is plain text in rows of width, cut after a space where there is one and
+// anywhere where there is none. Every space is kept: they are the value's own.
+func cutLine(l string, width int) []string {
+	var out []string
+	for ui.Width(l) > width {
+		row := ansi.Truncate(l, width, "")
+		if row == "" {
+			break // narrower than one character
+		}
+		if at := strings.LastIndexByte(row, ' '); l[len(row)] != ' ' && at > 0 && strings.TrimSpace(row[:at]) != "" {
+			row = row[:at+1]
+		}
+		out, l = append(out, row), l[len(row):]
+	}
+	return append(out, l)
 }
 
 // driftLines are what the comparison found: how it ended, then its report's own

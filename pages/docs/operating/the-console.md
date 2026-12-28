@@ -131,8 +131,10 @@ for an update is under `Waiting for <v>`. `[` and `]` move between
 `All`, `Set here`, `Parameters` and `Settings`.
 
 The detail says what the value is for, its default, what it takes, and which services
-restart when it changes. A value of many lines is there whole, its lines numbered; `J`
-`K` scroll it, and `y` copies the value. The values are read from files, so they are
+restart when it changes. A value of many lines is there whole, its lines numbered; a line
+that ends in more spaces than fit says how many, as `+120 spaces`. A long description
+has its start above the buttons and stands whole at the end. `J` `K` scroll the detail,
+and `y` copies the value. The values are read from files, so they are
 there while Docker is down.
 
 `Enter`, or `e`, opens a value where it stands. Type the new one, or press the button of

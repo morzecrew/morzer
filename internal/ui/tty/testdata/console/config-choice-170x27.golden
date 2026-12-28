@@ -6,7 +6,7 @@
                            │     Release parameters                                                        │ Default   de
                            │▌    exit_country          de                                         default  │ Takes     one of de, nl, se
                            │▌                          where traffic leaves                                │ Restarts  nothing: a change waits for the next `morzer
-                           │▌                                                                              │ apply`
+                           │▌                                                                              │           apply`
                            │▌                         [  de, in use       ]  [› nl          enter]         │
                            │▌                                                                              │ Nothing changes until you have seen the plan.
                            │▌                         [  se               ]                                │

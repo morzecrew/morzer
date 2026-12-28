@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -156,12 +157,23 @@ func (m *consoleModel) logLines(width int) []string {
 }
 
 // wrapped is lines, each on as many rows as it needs: one cut off would hide the
-// end of an error or a hint.
+// end of an error or a hint. The rest of a fact's value stands under its start.
 func wrapped(lines []string, width int) []string {
 	var out []string
 	for _, l := range lines {
+		l, fact := strings.CutPrefix(l, factMark)
 		if ui.Width(l) <= width {
 			out = append(out, l)
+			continue
+		}
+		if value := ansi.Cut(l, factW, ui.Width(l)); fact && width >= 3*factW {
+			for i, part := range strings.Split(lipgloss.Wrap(value, width-factW, ""), "\n") {
+				label := strings.Repeat(" ", factW)
+				if i == 0 {
+					label = ansi.Cut(l, 0, factW)
+				}
+				out = append(out, label+part)
+			}
 			continue
 		}
 		out = append(out, strings.Split(lipgloss.Wrap(l, max(1, width), ""), "\n")...)
