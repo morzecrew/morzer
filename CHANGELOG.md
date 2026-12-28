@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Channel` in the console sets the channel an installation follows and turns its checks
   on or off, and says when they are off. That took finding `update.channel` and
   `update.check` in `Config`.
+- In the console's Config, `installation.profile` is chosen from the profiles the release
+  has, with every selection it lets run together. It was a field to type in, and nothing
+  said what it takes.
 
 ### Fixed
 

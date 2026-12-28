@@ -138,7 +138,9 @@ and `y` copies the value. The values are read from files, so they are
 there while Docker is down.
 
 `Enter`, or `e`, opens a value where it stands. Type the new one, or press the button of
-one where there is a fixed set, and `Esc` closes it with nothing changed. The change is
+one where there is a fixed set, and `Esc` closes it with nothing changed.
+`installation.profile` has a button for each selection of profiles the release accepts,
+or, past a dozen, their names to type with commas between them. The change is
 reviewed as [every command is](#running-a-command-from-it): `config set` says what it
 goes from and to, how to undo it, and which services it re-creates. A value the release
 refuses stays in its row, with why, for you to mend. `x` resets a value set here,

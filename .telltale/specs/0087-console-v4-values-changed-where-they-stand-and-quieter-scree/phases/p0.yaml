@@ -118,3 +118,20 @@ entries:
   - |-
     typing the channel in the Overview's own row: a second place to edit a value
   lean: buttons that open the value in Config and review the switch
+- n: 8
+  decision: 21
+  grade: ASSUMED
+  class: spec-gap
+  at: "2026-12-28T23:22:08Z"
+  attempt: 1
+  claim: |-
+    installation.profile was typed, and nothing in the console said which profiles the release has
+  evidence: internal/lifecycle/ops/settings.go
+  action: departed
+  proposal: |-
+    ASSUMED: installation.profile opens as a button for each selection of profiles the installed release accepts for this installation's runtime on this machine, 'none' first, up to 12 of them. Past 12 it is typed, and Takes says 'any of <names>, with commas between them'; with no release that can be read it is typed as any text. Refines row 21.
+  options:
+  - |-
+    a box to tick for each profile: a control the console has nowhere else, and it can make a selection the release refuses
+  - "the field with the names under it: they are still to be typed"
+  lean: a button for each selection

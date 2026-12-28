@@ -260,3 +260,46 @@ func TestInitChecksTheSelectionAgainstTheRelease(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"embedded", "xdns", "xhttp-reality"}, inst.Profiles)
 }
+
+// What installation.profile takes is read from the release installed: every selection it
+// accepts, or past a dozen the names one is made of. Where that cannot be read it is a text.
+func TestTheProfileSettingSaysWhatItTakes(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.install()
+	takes := func() ops.SettingEntry {
+		t.Helper()
+		report, err := ops.ListSettings(ctx, h.Deps)
+		require.NoError(t, err)
+		got, err := ops.GetSetting(ctx, h.Deps, "installation.profile")
+		require.NoError(t, err)
+		assert.Contains(t, report.Settings, got, "both say the same")
+		return got
+	}
+	h.setHookEnv()
+	applyBaseline(t, h)
+	assert.Equal(t, domain.ParamEnum, takes().Type)
+	assert.Equal(t, []string{"", "embedded", "external-db"}, takes().Values)
+
+	_, err := ops.Update(ctx, h.Deps, ops.UpdateOptions{Ref: withCombinableProfiles(t, stageUpgradeSource(t, h), true)})
+	require.NoError(t, err)
+	assert.Equal(t, domain.ParamEnum, takes().Type)
+	assert.Equal(t, []string{"", "xdns", "xhttp-reality", "xdns,xhttp-reality",
+		"embedded", "embedded,xdns", "embedded,xhttp-reality", "embedded,xdns,xhttp-reality",
+		"external-db", "external-db,xdns", "external-db,xhttp-reality", "external-db,xdns,xhttp-reality"}, takes().Values)
+	for _, value := range takes().Values {
+		_, err := setSetting(t, h, true, map[string]string{"installation.profile": value})
+		require.NoError(t, err, "%q is offered and refused", value)
+	}
+
+	current, err := h.Deps.State.CurrentRelease(ctx)
+	require.NoError(t, err)
+	more := "      third: [compose/compose.embedded.yaml]\n"
+	patchManifest(t, current.Root, twoProfiles, twoProfiles+more)
+	assert.Equal(t, domain.ParamString, takes().Type, "sixteen are too many to choose from")
+	assert.Equal(t, []string{"embedded", "external-db", "third", "xdns", "xhttp-reality"}, takes().Values)
+
+	require.NoError(t, os.WriteFile(filepath.Join(current.Root, "manifest.yaml"), []byte("{"), 0o644))
+	assert.Equal(t, domain.ParamString, takes().Type, "the settings are read without their release")
+	assert.Empty(t, takes().Values)
+}
