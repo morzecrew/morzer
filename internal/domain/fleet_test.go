@@ -452,17 +452,30 @@ func TestARowBoundsTheSuitesItsAuthorityIsPinnedBy(t *testing.T) {
 	assert.NotContains(t, got[1].KeyID, "\u001b")
 }
 
-// Schema 11's sync.manager is read, and not written until the release after
-// (RFC 0076 decision 2).
-func TestTheRowOfANamedMorzerIsReadAndNotYetWritten(t *testing.T) {
-	inst := domain.Installation{Product: "demo", ID: "inst_1", Sync: domain.SyncConfig{
-		Target:  "file:///x",
-		Applied: &domain.SyncDocument{Serial: 1, FleetSchema: domain.FleetReadSchema},
-		Manager: &domain.SyncManager{Serial: 2, Version: "0.32.0", State: domain.ManagerPending, Cause: domain.ManagerLocked},
-	}}
+// Schema 11's sync.manager is written only for an authority that states 11, and
+// left out of an older row without holding it back (spec 0089 row 24).
+func TestTheRowSaysWhatBecameOfANamedMorzer(t *testing.T) {
+	inst := statedInstallation(11)
+	inst.Sync.Manager = &domain.SyncManager{
+		Serial: 41, Version: "0.32.0", State: domain.ManagerRefused, Class: domain.ManagerProofFailed,
+		Cause: "a cause", Message: "the installation other cannot be read", At: at("2026-08-13T10:00:00Z"),
+	}
 	row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
-	assert.Less(t, row.Schema, 11)
-	assert.Nil(t, row.Sync.Manager)
+	assert.Equal(t, 11, row.Schema)
+	assert.Equal(t, &domain.FleetSyncManager{
+		Serial: 41, Version: "0.32.0", State: "refused", Class: "proof", Cause: "a cause", At: at("2026-08-13T10:00:00Z"),
+	}, row.Sync.Manager)
+	body, err := json.Marshal(row)
+	require.NoError(t, err)
+	assert.NotContains(t, string(body), "cannot be read", "the message stays on the machine")
+
+	for stated, want := range map[int]int{0: 8, 9: 9, 10: 10} {
+		inst.Sync.Applied.FleetSchema = stated
+		row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
+		assert.Equal(t, want, row.Schema, "stated %d", stated)
+		assert.Nil(t, row.Sync.Manager, "stated %d", stated)
+		assert.Empty(t, inst.FleetRowSchema("").Needs, "stated %d", stated)
+	}
 
 	read := domain.FleetRow{Schema: 11, Product: "demo", InstallationID: "inst_1", PublishedAt: at("2026-08-13T10:00:00Z"),
 		Sync: &domain.FleetSync{Manager: &domain.FleetSyncManager{Version: "0.32.0\x1b[2J", State: "pending", Cause: "locked", Serial: 2}}}

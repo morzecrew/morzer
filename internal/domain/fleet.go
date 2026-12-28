@@ -55,19 +55,20 @@ const (
 	// an identity object beside it, which the row names by
 	// `identity_digest` (#722), and added `heartbeat` (#723): written only
 	// for an authority that states 10, whose manager reads both and leaves
-	// the object out of its rows.
+	// the object out of its rows. 11 added `sync.manager` (spec 0089 row 11),
+	// written only for an authority that states 11.
 	//
 	// From 7 on, each bump also adds its fields to fleetSchemaFields,
 	// saying which need it, so a machine writes the schema before it for
 	// an authority that reads no newer (#551).
-	FleetSchemaVersion = 10
+	FleetSchemaVersion = 11
 
 	// FleetReadSchema is the newest fleet row schema this manager reads,
 	// and states in the documents it publishes (#551). It runs a release
 	// ahead of FleetSchemaVersion when a schema's writer waits for its
 	// reader to ship first (RFC 0076 decision 2), as 9 did in 0.25 and 10
-	// in 0.26. 11 adds `sync.manager` (spec 0089 row 11), read here and
-	// written a release later.
+	// in 0.26. 11 is that rule's one exception, read and written from 0.31
+	// (spec 0089 row 24).
 	FleetReadSchema = 11
 
 	// FleetSetsSchema is the schema an authority's applied document must
@@ -259,7 +260,7 @@ type FleetSync struct {
 	Intervals *FleetSyncIntervals `json:"intervals,omitempty"`
 
 	// Manager is what became of the morzer a document named (spec 0089
-	// §5.5). Schema 11, which this manager reads and does not write yet.
+	// §5.5), never a refusal's text. Schema 11.
 	Manager *FleetSyncManager `json:"manager,omitempty"`
 }
 
@@ -413,6 +414,11 @@ func fleetSync(inst Installation) *FleetSync {
 	if r := c.Release; r != nil {
 		out.Release = &FleetSyncRelease{
 			Version: r.Version, Hold: r.Hold, State: r.State, Class: r.Class, Cause: r.Cause, At: r.At,
+		}
+	}
+	if m := c.Manager; m != nil {
+		out.Manager = &FleetSyncManager{
+			Version: m.Version, Serial: m.Serial, State: m.State, Class: m.Class, Cause: m.Cause, At: m.At,
 		}
 	}
 	out.Intervals = inst.IntervalsVerdict()
@@ -779,11 +785,22 @@ var fleetSchemaFields = map[int][]fleetSchemaField{
 	10: {
 		// A row of 9 or older is written at every run, as its readers
 		// judge it by the interval. Its keys stay in it: the identity
-		// object is a schema 10 row's alone (FleetRow.WithIdentity).
+		// object is there from schema 10 on (FleetRow.WithIdentity).
 		{name: "heartbeat", clear: func(r *FleetRow) bool {
 			had := r.Heartbeat != ""
 			r.Heartbeat = ""
 			return had
+		}},
+	},
+	11: {
+		// Reported, never relied on: manager_version still says which
+		// morzer the machine runs.
+		{name: "sync.manager", clear: func(r *FleetRow) bool {
+			if r.Sync == nil || r.Sync.Manager == nil {
+				return false
+			}
+			r.Sync.Manager = nil
+			return true
 		}},
 	},
 }
@@ -978,8 +995,8 @@ func ParseFleetKey(key string) (product, installationID string, err error) {
 // IdentityFileName is the identity object's name, beside the fleet row.
 const IdentityFileName = "identity.json"
 
-// FleetIdentity is the identity object beside a schema 10 row: the keys a row
-// carried inline before, which change only when the machine's keys do, so a
+// FleetIdentity is the identity object beside a row from schema 10 on: the keys
+// a row carried inline before, which change only when the machine's keys do, so a
 // row re-sent unchanged no longer re-sends them (#722). Trusted as far as the
 // row that names it by digest is, and no further.
 type FleetIdentity struct {

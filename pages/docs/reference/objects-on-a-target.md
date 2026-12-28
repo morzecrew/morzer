@@ -27,7 +27,7 @@ grant; for the URL grammar and the credential document, see
   fleet/<product>/<installation-id>/facts.age
   fleet/<product>/<installation-id>/facts.age.minisig
   fleet/<product>/<installation-id>/facts.age.sigs
-  fleet/<product>/<installation-id>/identity.json a schema 10 row's keys
+  fleet/<product>/<installation-id>/identity.json the row's keys, from schema 10 on
   attestations/<product>/<installation-id>/<operation-id>.json
   attestations/<product>/<installation-id>/<operation-id>.json.minisig
   attestations/<product>/<installation-id>/<operation-id>.json.sigs
@@ -139,10 +139,10 @@ backup it chooses it reads only `backup.json` and the `export` component.
 
 | Command | Lists | Reads | Writes | Deletes |
 | --- | --- | --- | --- | --- |
-| `fleet ls` | `fleet/` | every `status.json`, its `.minisig` when the roster names the installation's key, its `.sigs` when that key verified it, and the `identity.json` a schema 10 row names | nothing | nothing |
-| `state ls` | `fleet/`, and `state/<product>/<installation-id>/` for each row | every `status.json`, its `.minisig` when the roster names the installation's key, its `.sigs` when that key verified it, and the `identity.json` a schema 10 row names | nothing | nothing |
-| `state publish` | `fleet/<product>/<installation-id>/`, `state/<product>/<installation-id>/` | the row, its `.minisig`, its `.sigs` and the `identity.json` a schema 10 row names; each complete pair, to find the newest its key signed | `<serial>.age`, then `<serial>.age.minisig` | the pairs [its prune](desired-state.md#state-publish) removes, signature first |
-| `state facts` | `fleet/<product>/<installation-id>/` | the row, its `.minisig`, its `.sigs` and the `identity.json` a schema 10 row names, then `facts.age.minisig`, `facts.age` and `facts.age.sigs`, up to three times while they disagree | nothing | nothing |
+| `fleet ls` | `fleet/` | every `status.json`, its `.minisig` when the roster names the installation's key, its `.sigs` when that key verified it, and the `identity.json` a row names from schema 10 on | nothing | nothing |
+| `state ls` | `fleet/`, and `state/<product>/<installation-id>/` for each row | every `status.json`, its `.minisig` when the roster names the installation's key, its `.sigs` when that key verified it, and the `identity.json` a row names from schema 10 on | nothing | nothing |
+| `state publish` | `fleet/<product>/<installation-id>/`, `state/<product>/<installation-id>/` | the row, its `.minisig`, its `.sigs` and the `identity.json` a row names from schema 10 on; each complete pair, to find the newest its key signed | `<serial>.age`, then `<serial>.age.minisig` | the pairs [its prune](desired-state.md#state-publish) removes, signature first |
+| `state facts` | `fleet/<product>/<installation-id>/` | the row, its `.minisig`, its `.sigs` and the `identity.json` a row names from schema 10 on, then `facts.age.minisig`, `facts.age` and `facts.age.sigs`, up to three times while they disagree | nothing | nothing |
 | `fleet forget` | nothing | `status.json`, to tell whether its machine still publishes | nothing | `status.json`, then its `.sigs` and `.minisig`, `facts.age` with its `.sigs` and `.minisig`, and `identity.json` |
 
 ## What prefix-only changes

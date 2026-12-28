@@ -164,7 +164,7 @@ func TestALongAgeRecipientKeepsTheRowAtTheSchemaThatReadsItWhole(t *testing.T) {
 // 48).
 func TestSchema9IsWrittenOnlyForAnAuthorityThatReadsIt(t *testing.T) {
 	const minisign = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
-	for stated, want := range map[int]int{0: 8, 6: 6, 8: 8, 9: 9, 10: 10, 11: 10} {
+	for stated, want := range map[int]int{0: 8, 6: 6, 8: 8, 9: 9, 10: 10, 11: 11, 12: 11} {
 		inst := statedInstallation(stated)
 		inst.Signing = domain.Signing{PublicKey: minisign, PQKey: testPQKey(1)}
 		row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})

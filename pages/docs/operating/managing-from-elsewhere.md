@@ -248,9 +248,17 @@ release:
    0.31.0 or later: an older one refuses a document carrying `manager`.
 2. Publish the document to the first wave. Each machine updates morzer at its
    next sync, and applies the rest at the one after.
-3. Read the wave's rows. `manager_version` shows which machines are through; on
-   one that is not, `morzer sync status` says whether the update waits or was
-   refused, and why.
+3. Read the wave's rows. `manager_version` shows which machines are through,
+   and `sync.manager` says what became of the update: `installed`, `updated`
+   until the next sync, `pending` with its cause, or `refused` with its class.
+
+   ```sh
+   morzer fleet ls s3://acme-state/demo --expect ./roster.yaml --json | jq '.data.rows[].row.sync.manager'
+   ```
+
+   A row carries it once its machine has applied a document published with
+   0.31.0 or later. Until then, and for a refusal's full text, run
+   `morzer sync status` on the machine.
 4. Publish it to the next wave.
 
 The new morzer proves it can carry on from the machine's state before it is

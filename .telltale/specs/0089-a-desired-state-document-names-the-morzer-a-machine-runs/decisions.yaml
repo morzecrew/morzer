@@ -156,8 +156,15 @@ decisions:
 - id: 24
   grade: ASSUMED
   text: |-
-    Fleet row schema 11 adds `sync.manager`, with row 11's fields but the message. The release that ships this phase reads schema 11 and states it in the documents it publishes; machines write it from the release after (0076 decision 2). Until then a row shows `manager_version` alone, and the outcome is in `sync status`.
+    Fleet row schema 11 adds `sync.manager`, with row 11's fields but the message. 0.31 both reads and writes it, the one exception to 0076 decision 2: a machine writes schema 11 only for an authority whose applied document states 11, and otherwise leaves `sync.manager` out of the older row, which nothing in schema 11 keeps newer. Such a row shows `manager_version` alone, and the outcome is in `sync status`.
   from: p2#2
+  history:
+  - at: "2026-12-28T06:04:28Z"
+    field: text
+    was: |-
+      Fleet row schema 11 adds `sync.manager`, with row 11's fields but the message. The release that ships this phase reads schema 11 and states it in the documents it publishes; machines write it from the release after (0076 decision 2). Until then a row shows `manager_version` alone, and the outcome is in `sync status`.
+    why: |-
+      the owner, 2026-12-28, amending 0076 decision 2: a refusal on 0.31 is what an authority needs to see in the first round of updates, and a writer a release later could not report it
 - id: 25
   grade: ASSUMED
   text: |-

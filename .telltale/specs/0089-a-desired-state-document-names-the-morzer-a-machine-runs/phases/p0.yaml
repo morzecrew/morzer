@@ -41,3 +41,14 @@ entries:
     run the proof under the locks: every operation waits up to 5 minutes for it
   - "accept the gap: a later sync finds out, once the binary is replaced"
   lean: read them again under the locks
+- n: 3
+  decision: 24
+  grade: ASSUMED
+  kind: resolved
+  at: "2026-12-28T06:07:38Z"
+  attempt: 1
+  claim: |-
+    Machines write fleet row schema 11 in the release that first reads it, only for an authority whose applied document states 11; 10 and older leave sync.manager out and hold nothing back
+  evidence: |-
+    `go test ./internal/domain ./test/suite -run "WhatBecameOf|OlderAuthorityStill|Schema9IsWritten"` ok
+  action: decided

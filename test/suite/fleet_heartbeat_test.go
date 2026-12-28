@@ -25,10 +25,11 @@ import (
 // changed, until its heartbeat.
 
 // schema10Rig is an authority rig whose machine applied a document stating
-// schema 10, the newest this manager reads, so it writes its row in it.
+// schema 10, so it writes its row in it.
 func schema10Rig(t *testing.T) *authorityRig {
 	t.Helper()
 	a := newAuthorityRig(t)
+	a.h.Deps.FleetSchema = domain.FleetIdentitySchema
 	_, err := a.publishSerial(t, 100, "parameters:\n  log_level: debug\n")
 	require.NoError(t, err)
 	require.Equal(t, domain.SyncOK, a.syncOK(t).Result)

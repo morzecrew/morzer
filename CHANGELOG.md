@@ -20,8 +20,11 @@ release has run on.
   state. Off by default: each installation on the machine must have the new setting
   `sync.allow_manager` on. `sync status` says what became of it. Update a machine to this
   release by hand once first; an older morzer refuses a document carrying `manager`. (#930)
-- `fleet ls` reads fleet row schema 11, which will report what became of a named morzer.
-  Machines write it from a later release.
+- A machine's fleet row says what became of the morzer a document named, as
+  `sync.manager`: installed, waiting and for what, or refused and why. That is fleet row
+  schema 11, written only for an authority whose applied document was published by this
+  release or a later one. An older `fleet ls` anywhere else refuses such a row as written
+  by a newer manager. (#930)
 
 ### Fixed
 

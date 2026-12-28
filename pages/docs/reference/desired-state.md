@@ -448,8 +448,10 @@ would skip included, except one whose new binary found a sync target down: each
 try downloads the release, so the timer tries it again only once `sync.interval`
 has passed, and `sync now` at once. A failed one is not tried again under its serial; a newer
 document naming it is tried. `sync status` shows the outcome and its full text,
-and `sync now --json` carries it as `manager`. Morzer never goes back to an
-older version: an older one refuses state a newer one saved.
+`sync now --json` carries it as `manager`, and the machine's
+[fleet row](fleet.md#what-the-row-carries) as `sync.manager`, without the text.
+Morzer never goes back to an older version: an older one refuses state a newer
+one saved.
 
 An operator's `sync now` updates morzer as the timer's does. `sync now
 --dry-run` downloads nothing, and says that it would.
@@ -645,8 +647,8 @@ In order:
 3. Refuses a serial not newer than the newest document the authority's key
    signed on the target, since a pair is written once. A pair it did not sign
    does not count, so one planted at a high serial cannot stop it.
-4. Reads the installation's fleet row, with the identity object a schema 10
-   row names, and refuses one that does not verify against the roster's key,
+4. Reads the installation's fleet row, with the identity object it
+   names from schema 10 on, and refuses one that does not verify against the roster's key,
    whose identity does not match it, or that carries no `age_recipient`. A row of a
    manager that reads desired state carries none when its secret store could
    not read the key, or when a 0.24 manager left a hybrid one off the row;

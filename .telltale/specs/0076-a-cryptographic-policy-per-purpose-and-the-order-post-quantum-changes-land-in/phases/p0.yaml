@@ -42,3 +42,13 @@ entries:
     touched what writes a fleet row: the schema 10 writers of #885 ship in the release after v0.26.0, which reads schema 10 (#734), and a machine writes 10 only for an authority that states it
   evidence: "`git tag --contains 1407eaaf` v0.26.0"
   action: decided
+- n: 5
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-28T06:07:38Z"
+  attempt: 1
+  claim: |-
+    Fleet row schema 11 uses the one exception the owner added to this row: written by 0.31, which also first reads it, and only for an authority whose applied document states 11
+  evidence: "`go test ./internal/domain -run \"WhatBecameOf|Schema9IsWritten\"` ok"
+  action: decided
