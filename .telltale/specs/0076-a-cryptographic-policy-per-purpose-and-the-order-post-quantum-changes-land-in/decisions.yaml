@@ -11,7 +11,14 @@ decisions:
 - id: 2
   grade: LOCKED
   text: |-
-    **Readers ship before writers, in an earlier release.** A manager, an authority or a vendor tool that may receive a new-form artifact (a hybrid recipient, a hybrid stanza, an ML-DSA signature, a new section in state, an export or a row) can read it, or refuses it by version, before any writer emits it. This is the fleet rule (`fleet.go:34-36`) applied to every artifact. Consequence: every change is at least two releases, and a writer that lands with its reader is a defect.
+    **Readers ship before writers, in an earlier release.** A manager, an authority or a vendor tool that may receive a new-form artifact (a hybrid recipient, a hybrid stanza, an ML-DSA signature, a new section in state, an export or a row) can read it, or refuses it by version, before any writer emits it. This is the fleet rule (`fleet.go:34-36`) applied to every artifact. Consequence: every change is at least two releases, and a writer that lands with its reader is a defect. One exception, for fleet row schema 11 alone (0089 row 24): 0.31 both reads and writes it, and a machine writes it only for an authority whose applied document states that it reads 11.
+  history:
+  - at: "2026-12-28T06:04:15Z"
+    field: text
+    was: |-
+      **Readers ship before writers, in an earlier release.** A manager, an authority or a vendor tool that may receive a new-form artifact (a hybrid recipient, a hybrid stanza, an ML-DSA signature, a new section in state, an export or a row) can read it, or refuses it by version, before any writer emits it. This is the fleet rule (`fleet.go:34-36`) applied to every artifact. Consequence: every change is at least two releases, and a writer that lands with its reader is a defect.
+    why: |-
+      the owner, 2026-12-28: a machine on 0.31 that refuses the update a document names stays on 0.31, so with the writer a release later the authority would see no reason for any refusal in the first round of updates; what remains is somebody else reading the same rows with an older morzer, who sees them as too new
 - id: 3
   grade: LOCKED
   text: |-

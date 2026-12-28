@@ -23,10 +23,16 @@ import (
 func newProofRig(t *testing.T) *syncRig {
 	t.Helper()
 	r := newSyncRig(t)
+	r.discoverable(t)
+	return r
+}
+
+// discoverable leaves the file an installation is found on the machine by.
+func (r *syncRig) discoverable(t *testing.T) {
+	t.Helper()
 	marker := filepath.Join(r.h.Paths.EtcDir, domain.InstallationFileName)
 	require.NoError(t, os.MkdirAll(filepath.Dir(marker), 0o755))
 	require.NoError(t, os.WriteFile(marker, nil, 0o600))
-	return r
 }
 
 // prove is the rig's one installation's part of the proof, which must write

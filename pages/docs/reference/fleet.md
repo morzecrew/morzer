@@ -39,7 +39,7 @@ fleet/<product>/<installation-id>/status.json.minisig
 fleet/<product>/<installation-id>/identity.json
 ```
 
-`identity.json` is beside a row of [schema 10](#the-authoritys-schema) alone,
+`identity.json` is beside a row of [schema 10](#the-authoritys-schema) or later,
 which keeps the machine's keys in it: see [the identity object](#the-identity-object).
 
 The signature is detached and covers the bytes as published, so checking one is
@@ -215,7 +215,7 @@ is recovered with.
 | `signing_key` | the public half, for comparing a fingerprint by eye |
 | `signing_keys` | the public half of each key the machine signs with, one per suite, typed, beside `signing_key`'s minisign line; display only, like it. A reader keeps each that parses as a key, the first of its suite, and drops the rest. Schema 9 |
 | `age_recipient` | this machine's age public key, which an authority encrypts [desired-state documents](desired-state.md) to; trusted only from a row that verifies against the [roster](#the-roster). Read whole up to 1,959 bytes, a hybrid post-quantum key's length, which needs [schema 8](#the-authoritys-schema); 0.24 left a hybrid machine key out rather than cut it |
-| `sync` | whether sync is enabled, the authority's key id, `authority_keys`, each suite [`sync.authority`](desired-state.md) pins with its `suite` and `key_id`, never the key (schema 9), the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), `interval`, how often it fetches a document as a duration such as `15m0s`, in the whole seconds its timer runs, `last_hint`, when the strings of the [hint](desired-state.md#a-hint) it reads before listing last changed, and `hint_state`, `ok`, `unreadable` or `off` (never the hint's name or its strings), `pending`, the parameters a document left for the staged release, by name and never by value, `release`, what became of the release the applied document [named](desired-state.md#naming-the-release): `version` or `hold`, `state`, `class` when refused, `cause` when pending, and `at`, never a refusal's text, `hint_interval`, how often the hint is read, while one is set, and `intervals`, what became of the applied document's [`sync` and `fleet` sections](desired-state.md#setting-the-intervals): `state`, `class` when refused, `names`, the fields it set, `clamped`, each field held to a bound with `name` and `bound`, and `at`, never a value the authority sent; `interval` and `hint_interval` are the ones in force, a document's included; absent when no sync target or authority is configured |
+| `sync` | whether sync is enabled, the authority's key id, `authority_keys`, each suite [`sync.authority`](desired-state.md) pins with its `suite` and `key_id`, never the key (schema 9), the serials it applied and refused with the step, class and names, its last fetch with `proxy`, the position in `sync.proxy` of the proxy that carried it (never its address), `interval`, how often it fetches a document as a duration such as `15m0s`, in the whole seconds its timer runs, `last_hint`, when the strings of the [hint](desired-state.md#a-hint) it reads before listing last changed, and `hint_state`, `ok`, `unreadable` or `off` (never the hint's name or its strings), `pending`, the parameters a document left for the staged release, by name and never by value, `release`, what became of the release the applied document [named](desired-state.md#naming-the-release): `version` or `hold`, `state`, `class` when refused, `cause` when pending, and `at`, never a refusal's text, `hint_interval`, how often the hint is read, while one is set, and `intervals`, what became of the applied document's [`sync` and `fleet` sections](desired-state.md#setting-the-intervals): `state`, `class` when refused, `names`, the fields it set, `clamped`, each field held to a bound with `name` and `bound`, and `at`, never a value the authority sent; `interval` and `hint_interval` are the ones in force, a document's included; and `manager`, what became of the morzer a document [named](desired-state.md#naming-the-least-morzer): `version`, `serial`, `state`, `class` when refused, `cause` when pending, and `at`, never a refusal's text (schema 11); absent when no sync target or authority is configured |
 | `facts_digest` | the sha256 of the [facts](desired-state.md#facts) published beside this row, which an authority uses only when they are these |
 | `facts_problem` | why the latest facts run did not replace them, as a class: the task's exit status, too much output, an unfinished operation that held the run back, or a run that did not start for another reason |
 | `backup` | where this installation's backups are: see [the backup block](#the-backup-block) |
@@ -225,10 +225,11 @@ is recovered with.
 | `heartbeat` | the longest the machine leaves an unchanged row on a target, as a duration such as `15m0s`: its [`fleet.heartbeat`](#a-heartbeat), stated only while it is in force; a reader calls the row stale only once it is older than this too. Schema 10 |
 | `published_at` | when this row was written |
 
-Rows are schema 10, which moved `signing_key`, `signing_keys` and
-`age_recipient` into the [identity object](#the-identity-object) beside the
-row, named by `identity_digest`, and added `heartbeat`, written only for an
-authority that [states it](#the-authoritys-schema). Schema 9 added
+Rows are schema 11, which added the `sync` block's `manager`, written only for
+an authority that [states it](#the-authoritys-schema). Schema 10 moved
+`signing_key`, `signing_keys` and `age_recipient` into the
+[identity object](#the-identity-object) beside the row, named by
+`identity_digest`, and added `heartbeat`, under the same rule. Schema 9 added
 `signing_keys` and the `sync` block's `authority_keys`. Schema 8 added the `backup` block's
 `attestations` and widened `age_recipient` from 300 bytes to 1,959, a hybrid
 key's length. Schema 7
@@ -258,16 +259,18 @@ as a machine whose authority says nothing always does, and `sync status` and
 | 8 | an `age_recipient` longer than 300 bytes, a hybrid key | `backup.attestations` |
 | 9 | nothing; written only for an authority that states 9 | `signing_keys`, `sync.authority_keys` |
 | 10 | nothing; written only for an authority that states 10 | `heartbeat`; the keys stay in the row, with no `identity.json` |
-| 11 | read, and not written yet | `sync.manager`, what became of the morzer a document [named](desired-state.md#naming-the-least-morzer) |
+| 11 | nothing; written only for an authority that states 11 | `sync.manager` |
 
 Schema 9 goes further: a machine writes it, and the `.sigs` beside its row and
 its facts, only for an authority whose document states 9 or later. One that
 states less, or nothing, may run a manager that lists a `.sigs` as a row of
 its own, broken, so it gets schema 8 and no set, whatever keys the machine
 holds. Schema 10 is written only for an authority that states 10, since a
-manager before 0.26 lists `identity.json` as a broken row. This manager states
-schema 11, the newest it reads, and writes 10. A machine writes no
-schema older than 6. Each later schema adds its row here.
+manager before 0.26 lists `identity.json` as a broken row, and schema 11 only
+for one that states 11: a manager before 0.31 refuses a row of it, so read a
+fleet with 0.31.0 or later wherever you read it once its documents come from
+one. An authority that goes back to an older manager can neither read such a row
+nor publish to its machine. A machine writes no schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
 that does not is left out of an older row, as the manager that wrote that
 schema left it out.
@@ -282,7 +285,7 @@ it.
 
 ### The identity object
 
-A schema 10 row carries its keys in an object of its own beside it,
+From schema 10, a row carries its keys in an object of its own beside it,
 `identity.json`, and names it by `identity_digest`: `signing_key`,
 `signing_keys` and `age_recipient`, which change only when the machine's keys
 do, so a row re-sent each minute no longer re-sends them.
@@ -615,7 +618,7 @@ The heartbeat is a duration of at least `1m` and of at least the fleet
 interval, a document's included when it is set; unset, as by default, every run
 writes the row. It is in force only while the timer runs on an interval shorter
 than it, never on `fleet.schedule`, and only in a row of
-[schema 10](#the-authoritys-schema), which states it as `heartbeat`. A reader
+[schema 10](#the-authoritys-schema) or later, which states it as `heartbeat`. A reader
 calls such a row stale only once it is older than both its own threshold and
 the heartbeat, and `doctor`'s check of a git `sync.target` allows a row that
 states a heartbeat to be that and a period old, and any other two periods. A row of an older schema is written at every run,

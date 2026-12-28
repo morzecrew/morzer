@@ -871,3 +871,58 @@ func TestAnAuthorityReplacedWhileMorzerDownloadsStopsTheSwap(t *testing.T) {
 		})
 	}
 }
+
+// The authority reads in the machine's row what became of the morzer it named:
+// why one is refused or waits, and that one went through (spec 0089 row 24).
+func TestTheAuthorityReadsWhatBecameOfTheMorzerItNamed(t *testing.T) {
+	a := newAuthorityRig(t)
+	a.discoverable(t)
+	r := managerRigOn(t, a.syncRig)
+	_, err := ops.FleetPublish(context.Background(), r.h.Deps, ops.FleetPublishOptions{})
+	require.NoError(t, err, "the row says this morzer reads manager")
+	reported := func(serial int64) domain.FleetSyncManager {
+		t.Helper()
+		_, err := a.publishSerial(t, serial, named32)
+		require.NoError(t, err)
+		r.syncOK(t)
+		status := a.fleetRowStatus(t)
+		require.Empty(t, status.Problem)
+		assert.Equal(t, 11, status.Row.Schema)
+		require.NotNil(t, status.Row.Sync.Manager)
+		got := *status.Row.Sync.Manager
+		assert.False(t, got.At.IsZero())
+		got.At = domain.Time{}
+		return got
+	}
+
+	r.release(t, proofOf("demo failed no-room"))
+	assert.Equal(t, domain.FleetSyncManager{Version: "0.32.0", Serial: 100,
+		State: domain.ManagerRefused, Class: domain.ManagerProofFailed}, reported(100))
+
+	r.release(t, proofOf("demo unreachable"))
+	assert.Equal(t, domain.FleetSyncManager{Version: "0.32.0", Serial: 101,
+		State: domain.ManagerPending, Cause: domain.ManagerUnreachable}, reported(101))
+
+	r.release(t, proofOf("demo ok"))
+	assert.Equal(t, domain.FleetSyncManager{Version: "0.32.0", Serial: 102, State: domain.ManagerUpdated}, reported(102))
+	r.restarted(t)
+	r.syncOK(t)
+	row := a.fleetRowStatus(t).Row
+	assert.Equal(t, domain.ManagerInstalled, row.Sync.Manager.State)
+	assert.EqualValues(t, 102, row.Sync.Applied.Serial)
+	assert.Equal(t, "0.32.0", row.ManagerVersion)
+}
+
+// An authority whose morzer reads no schema 11 still reads the row.
+func TestAnOlderAuthorityStillReadsTheRowOfANamedMorzer(t *testing.T) {
+	a := olderAuthority(t, 10)
+	a.discoverable(t)
+	r := managerRigOn(t, a.syncRig)
+	r.release(t, proofOf("demo failed no-room"))
+	r.publish(t, 100, "fleet_schema: 10\n"+named32)
+	assert.Equal(t, domain.ManagerRefused, r.syncOK(t).Manager.State)
+	status := a.fleetRowStatus(t)
+	require.Empty(t, status.Problem)
+	assert.Equal(t, 10, status.Row.Schema)
+	assert.Nil(t, status.Row.Sync.Manager)
+}
