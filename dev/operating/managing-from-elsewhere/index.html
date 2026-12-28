@@ -3061,6 +3061,8 @@ the machine runs, and the release that needs it beside it:</p>
 </ol>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>fleet<span class="w"> </span>ls<span class="w"> </span>s3://acme-state/demo<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml<span class="w"> </span>--json<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="s1">'.data.rows[].row.sync.manager'</span>
 </code></pre></div>
+<p>A <code>pending</code> one whose <code>serial</code> is no higher than <code>sync.refused.serial</code> is no
+   longer tried: its document expired, or a newer one was refused.</p>
 <p>For a refusal's full text, or a row without <code>sync.manager</code>, run
    <code>morzer sync status</code> on the machine.
 4. Publish it to the next wave.</p>
