@@ -268,7 +268,7 @@ func TestEachRefusalOfAMorzerLeavesItAndAppliesTheRest(t *testing.T) {
 		},
 		"a binary with no proof to run": {
 			given: func(t *testing.T, r *managerRig) { r.release(t, "exit 2") },
-			class: domain.ManagerProofFailed,
+			class: domain.ManagerProofFailed, says: "the new morzer did not prove",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -925,4 +925,38 @@ func TestAnOlderAuthorityStillReadsTheRowOfANamedMorzer(t *testing.T) {
 	require.Empty(t, status.Problem)
 	assert.Equal(t, 10, status.Row.Schema)
 	assert.Nil(t, status.Row.Sync.Manager)
+}
+
+// A row still says pending once the wait has ended, and its refused serial
+// tells the authority so.
+func TestTheRowTellsAWaitThatEndedByItsRefusedSerial(t *testing.T) {
+	for name, end := range map[string]func(*testing.T, *managerRig){
+		"its document expired": func(_ *testing.T, r *managerRig) {
+			before := r.h.Deps.Now
+			r.h.Deps.Now = func() time.Time { return before().AddDate(1, 0, 0) }
+		},
+		"a newer document was refused": func(t *testing.T, r *managerRig) {
+			t.Helper()
+			r.publish(t, 11, "from_a_newer_morzer: {}\n")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newManagerRig(t)
+			authorityStates(t, r.h, r.key, domain.FleetReadSchema)
+			r.release(t, proofOf("demo unreachable"))
+			r.publish(t, 10, named32)
+			row := func() domain.FleetSync {
+				return *domain.NewFleetRow(domain.FleetRowInputs{Installation: installation(t, r.h)}).Sync
+			}
+			require.Equal(t, domain.ManagerPending, r.syncOK(t).Manager.State)
+			assert.Nil(t, row().Refused, "it still waits")
+
+			end(t, r)
+			r.syncOK(t)
+			require.NotNil(t, row().Manager)
+			assert.Equal(t, domain.ManagerPending, row().Manager.State)
+			require.NotNil(t, row().Refused)
+			assert.GreaterOrEqual(t, row().Refused.Serial, row().Manager.Serial)
+		})
+	}
 }
