@@ -245,7 +245,9 @@ release:
 ```
 
 1. Update the manager you publish with, and each machine once by hand, to
-   0.31.0 or later: an older one refuses a document carrying `manager`.
+   0.31.0 or later: an older one refuses a document carrying `manager`. Then
+   publish each machine one document without `manager`. Once it is applied, the
+   machine's row can say what becomes of an update, one that waits included.
 2. Publish the document to the first wave. Each machine updates morzer at its
    next sync, and applies the rest at the one after.
 3. Read the wave's rows. `manager_version` shows which machines are through,
@@ -256,8 +258,7 @@ release:
    morzer fleet ls s3://acme-state/demo --expect ./roster.yaml --json | jq '.data.rows[].row.sync.manager'
    ```
 
-   A row carries it once its machine has applied a document published with
-   0.31.0 or later. Until then, and for a refusal's full text, run
+   For a refusal's full text, or a row without `sync.manager`, run
    `morzer sync status` on the machine.
 4. Publish it to the next wave.
 

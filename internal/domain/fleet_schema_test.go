@@ -3,6 +3,7 @@ package domain_test
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -165,16 +166,18 @@ func TestALongAgeRecipientKeepsTheRowAtTheSchemaThatReadsItWhole(t *testing.T) {
 func TestSchema9IsWrittenOnlyForAnAuthorityThatReadsIt(t *testing.T) {
 	const minisign = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
 	for stated, want := range map[int]int{0: 8, 6: 6, 8: 8, 9: 9, 10: 10, 11: 11, 12: 11} {
-		inst := statedInstallation(stated)
-		inst.Signing = domain.Signing{PublicKey: minisign, PQKey: testPQKey(1)}
-		row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
-		assert.Equal(t, want, row.Schema, "stated %d", stated)
-		assert.Equal(t, minisign, row.SigningKey, "stated %d", stated)
-		if want >= 9 {
-			assert.Equal(t, []string{minisign, testPQKey(1)}, row.SigningKeys)
-		} else {
-			assert.Empty(t, row.SigningKeys, "stated %d", stated)
-		}
+		t.Run(fmt.Sprintf("the authority states %d", stated), func(t *testing.T) {
+			inst := statedInstallation(stated)
+			inst.Signing = domain.Signing{PublicKey: minisign, PQKey: testPQKey(1)}
+			row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
+			assert.Equal(t, want, row.Schema)
+			assert.Equal(t, minisign, row.SigningKey)
+			if want >= 9 {
+				assert.Equal(t, []string{minisign, testPQKey(1)}, row.SigningKeys)
+			} else {
+				assert.Empty(t, row.SigningKeys)
+			}
+		})
 	}
 
 	// A row an authority reading 6 cannot take is kept at 8, never 9.

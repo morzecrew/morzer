@@ -269,7 +269,8 @@ holds. Schema 10 is written only for an authority that states 10, since a
 manager before 0.26 lists `identity.json` as a broken row, and schema 11 only
 for one that states 11: a manager before 0.31 refuses a row of it, so read a
 fleet with 0.31.0 or later wherever you read it once its documents come from
-one. A machine writes no schema older than 6. Each later schema adds its row here.
+one. An authority that goes back to an older manager can neither read such a row
+nor publish to its machine. A machine writes no schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
 that does not is left out of an older row, as the manager that wrote that
 schema left it out.

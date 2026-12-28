@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -470,11 +471,14 @@ func TestTheRowSaysWhatBecameOfANamedMorzer(t *testing.T) {
 	assert.NotContains(t, string(body), "cannot be read", "the message stays on the machine")
 
 	for stated, want := range map[int]int{0: 8, 9: 9, 10: 10} {
-		inst.Sync.Applied.FleetSchema = stated
-		row = domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
-		assert.Equal(t, want, row.Schema, "stated %d", stated)
-		assert.Nil(t, row.Sync.Manager, "stated %d", stated)
-		assert.Empty(t, inst.FleetRowSchema("").Needs, "stated %d", stated)
+		t.Run(fmt.Sprintf("the authority states %d", stated), func(t *testing.T) {
+			inst := statedInstallation(stated)
+			inst.Sync.Manager = &domain.SyncManager{Serial: 41, Version: "0.32.0", State: domain.ManagerUpdated}
+			row := domain.NewFleetRow(domain.FleetRowInputs{Installation: inst})
+			assert.Equal(t, want, row.Schema)
+			assert.Nil(t, row.Sync.Manager)
+			assert.Empty(t, inst.FleetRowSchema("").Needs)
+		})
 	}
 
 	read := domain.FleetRow{Schema: 11, Product: "demo", InstallationID: "inst_1", PublishedAt: at("2026-08-13T10:00:00Z"),
