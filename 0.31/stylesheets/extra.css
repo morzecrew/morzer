@@ -1,0 +1,46 @@
+/* Ink, as the console is. The brand's periwinkle is an accent only: link
+   underlines, hover and focus. */
+[data-md-color-primary="custom"] {
+  --md-primary-fg-color: #1e1d33;
+  --md-primary-fg-color--light: #54588f;
+  --md-primary-fg-color--dark: #12111f;
+  --md-primary-bg-color: #ffffff;
+  --md-primary-bg-color--light: #ffffffb3;
+  --md-typeset-a-color: #1e1d33;
+}
+
+/* #5b57d6, not the mark's #a6a3ff: on a light page the lighter one is under
+   4.5:1. */
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: #5b57d6;
+  --md-accent-fg-color--transparent: #5b57d61a;
+  --md-accent-bg-color: #ffffff;
+  --md-accent-bg-color--light: #ffffffb3;
+}
+
+[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
+  --md-primary-fg-color: #e2e1ed;
+  --md-primary-fg-color--light: #efedf7;
+  --md-primary-fg-color--dark: #cfcbe0;
+  --md-primary-bg-color: #0c0b12;
+  --md-primary-bg-color--light: #0c0b12b3;
+  --md-typeset-a-color: #e2e1ed;
+}
+
+[data-md-color-scheme="slate"][data-md-color-accent="custom"] {
+  --md-accent-fg-color: #a6a3ff;
+  --md-accent-fg-color--transparent: #a6a3ff1a;
+}
+
+/* Links in running text: the text's own colour, a faint periwinkle underline. */
+.md-typeset :is(p, li, td, dd) a:not(.md-button) {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--md-accent-fg-color) 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.md-typeset :is(p, li, td, dd) a:not(.md-button):is(:hover, :focus-visible) {
+  color: var(--md-accent-fg-color);
+  text-decoration-color: currentColor;
+}
