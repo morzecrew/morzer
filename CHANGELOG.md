@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the console's Config, `installation.profile` is chosen from the profiles the release
   has, with every selection it lets run together. It was a field to type in, and nothing
   said what it takes.
+- `morzer update --check --json` says whether the installation follows a channel, as
+  `follows_channel`.
 
 ### Fixed
 

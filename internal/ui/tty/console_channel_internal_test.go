@@ -1,6 +1,7 @@
 package tty
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -78,6 +79,29 @@ func TestACheckWithNoChannelIsNotUpToDate(t *testing.T) {
 	assert.NotContains(t, shown(m), "p to date")
 }
 
+// Whether a check's installation follows a channel is the check's to say: another one may
+// be chosen by the time it ends.
+func TestACheckIsOfItsOwnInstallation(t *testing.T) {
+	st := demoStatus()
+	st.Following = &ops.Following{Channel: "oci://registry.example/demo:stable", Polled: true}
+	m := overviewWith(t, &fakeAct{actions: []ConsoleAction{checkAct}}, st)
+	m.goRow(overviewList, rowChannel)
+	landRun(m, m.key("c"))
+	require.NotNil(t, m.run)
+	m.selectProduct("wiki")
+	ended(t, m, `{"ok":true,"data":{"follows_channel":true,"installed":"1.2.0","available":false}}`, nil)
+	assert.Equal(t, "up to date", m.checks["demo"].said())
+}
+
+// A channel whose checks are off says so after one made by hand too.
+func TestAManualCheckHidesNoChecksOff(t *testing.T) {
+	m := goldenChannel(t, &ops.Following{Channel: "oci://registry.example/demo:stable"}, "false")
+	m.checks = map[string]checked{"demo": {at: consoleClock.Add(-5 * time.Minute), followed: true}}
+	assert.Regexp(t, `·  Channel +stable +checks are off . checked 5 min ago`, tableLine(t, m, "Channel"))
+	m.checks = map[string]checked{"demo": {at: consoleClock, err: "no route"}}
+	assert.Regexp(t, `·  Channel +stable +checks are off . cannot check`, tableLine(t, m, "Channel"))
+}
+
 // A read made on request says that it is being made again, for how long, and then that it
 // just was: what it finds may be word for word what it found before.
 func TestDoctorRunAgainIsSeen(t *testing.T) {
@@ -98,9 +122,16 @@ func TestDoctorRunAgainIsSeen(t *testing.T) {
 	assert.Equal(t, "Run again", m.buttons()[0].label)
 	assert.True(t, m.buttons()[0].faint)
 
+	// So does one after a run that failed, with no report to show, until it fails again.
+	o := m.observation(panelKey{"demo", panelDoctor})
+	o.value, o.err = nil, nil
+	assert.Regexp(t, `Doctor .*running  3 s`, right())
+	o.pending, o.err = false, errors.New("no")
+	assert.Regexp(t, `Doctor .*not read`, right())
+
 	// The status is read every two seconds, which nobody asked for: it says nothing.
 	answer(m, panelStatus, ops.Status{Product: "demo", InstallationID: "inst_demo", Services: []ports.ServiceState{svcUp}}, nil)
-	o := m.observation(panelKey{"demo", panelStatus})
+	o = m.observation(panelKey{"demo", panelStatus})
 	o.pending = true
 	assert.Empty(t, m.freshness(o, ""))
 }

@@ -178,10 +178,7 @@ func (m *consoleModel) overviewRows() []row {
 		lvl, note := levelOK, m.checkedNote()
 		if !f.Polled {
 			// A channel set alone is followed by nothing.
-			lvl = levelIdle
-			if note == "" {
-				note = p.Secondary("checks are off")
-			}
+			lvl, note = levelIdle, join(p.Secondary("checks are off"), note, p.Faint(m.g().dot))
 		}
 		add(rowChannel, lvl, "Channel", p.Text(clean(domain.ChannelName(f.Channel))), note)
 	default:

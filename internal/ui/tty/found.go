@@ -70,7 +70,7 @@ func isStage(a ConsoleAction) bool {
 func (m *consoleModel) found(r *running, data json.RawMessage) {
 	switch {
 	case isCheck(r.action):
-		c := checked{at: m.now(), followed: m.channelOf(r.product) != ""}
+		c := checked{at: m.now()}
 		var res ops.UpdateCheckResult
 		switch {
 		case !r.ok && r.failure != nil:
@@ -80,7 +80,8 @@ func (m *consoleModel) found(r *running, data json.RawMessage) {
 		case json.Unmarshal(data, &res) != nil:
 			c.err = "its result could not be read"
 		default:
-			c.latest, c.available, c.ref = res.Latest, res.Available, ports.RedactRefCredentials(res.Ref)
+			c.latest, c.available, c.followed = res.Latest, res.Available, res.FollowsChannel
+			c.ref = ports.RedactRefCredentials(res.Ref)
 		}
 		if m.checks == nil {
 			m.checks = map[string]checked{}

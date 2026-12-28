@@ -29,6 +29,10 @@ type UpdateCheckResult struct {
 	// Ref is where it looked.
 	Ref string `json:"ref,omitempty"`
 
+	// FollowsChannel says the installation has an update channel, wherever this
+	// looked: with none, nothing newer found is not being up to date.
+	FollowsChannel bool `json:"follows_channel"`
+
 	// Installed is what is running now.
 	Installed domain.Version `json:"installed"`
 
@@ -147,6 +151,8 @@ func CheckForUpdate(ctx context.Context, d *Deps, opts UpdateCheckOptions) (Upda
 	}
 
 	result := UpdateCheckResult{
+		FollowsChannel: inst.Update.Channel != "",
+
 		Ref:        ref,
 		Installed:  current.Version,
 		Considered: len(versions),

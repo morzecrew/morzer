@@ -458,16 +458,16 @@ func (m *consoleModel) freshness(o *observation, keys string) string {
 	switch {
 	case o.value == nil && o.err != nil:
 		s = p.Warn("not read")
-	case o.value == nil && o.pending:
-		s = p.Secondary("reading" + g.more)
-	case o.value == nil:
-		s = p.Secondary("not read")
 	case o.pending && m.cadence(o) == 0:
 		what := "reading"
 		if kind, _ := m.kindOf(o); kind == panelDoctor {
 			what = "running"
 		}
 		s = p.Accent(m.spinner()) + " " + p.Text(what) + "  " + p.Secondary(clock(m.now().Sub(o.tried)))
+	case o.value == nil && o.pending:
+		s = p.Secondary("reading" + g.more)
+	case o.value == nil:
+		s = p.Secondary("not read")
 	case o.err != nil:
 		s = p.Warn("as of " + o.ok.Format("15:04:05") + " " + g.dot + " not current")
 	case m.cadence(o) == 0:
