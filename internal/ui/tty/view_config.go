@@ -452,7 +452,7 @@ func (m *consoleModel) resetButton(v configValue) []button {
 // its own.
 func (m *consoleModel) numbered(value string, width int) []string {
 	p := m.palette
-	all := strings.Split(stripped(value), "\n")
+	all := strings.Split(stripped(clean(value)), "\n")
 	wide := len(strconv.Itoa(len(all)))
 	var out []string
 	for i, l := range all {
@@ -470,7 +470,7 @@ func (m *consoleModel) numbered(value string, width int) []string {
 		drawn := strings.ReplaceAll(l, "\t", "    ")
 		if text := strings.TrimRight(l, " \t"); text != l && ui.Width(drawn) > room {
 			// Blanks at its end would take empty rows: how many there are instead.
-			drawn, end = strings.ReplaceAll(text, "\t", "    "), p.Secondary(fmt.Sprintf("+%d spaces", len(l)-len(text)))
+			drawn, end = strings.ReplaceAll(text, "\t", "    "), p.Secondary(blanks(l[len(text):]))
 		}
 		parts := cutLine(drawn, room)
 		for i, part := range parts {
@@ -491,21 +491,44 @@ func (m *consoleModel) numbered(value string, width int) []string {
 	return out
 }
 
+// blanks says how many spaces and tabs s is.
+func blanks(s string) string {
+	what := "spaces and tabs"
+	switch tabs := strings.Count(s, "\t"); tabs {
+	case 0:
+		what = "spaces"
+	case len(s):
+		what = "tabs"
+	}
+	return fmt.Sprintf("+%d %s", len(s), what)
+}
+
 // cutLine is plain text in rows of width, cut after a space where there is one and
 // anywhere where there is none. Every space is kept: they are the value's own.
 func cutLine(l string, width int) []string {
 	var out []string
-	for ui.Width(l) > width {
-		row := ansi.Truncate(l, width, "")
-		if row == "" {
-			break // narrower than one character
+	// The row there is starts at start and is cells wide; after is what follows its last
+	// space, once it has anything but spaces.
+	start, cells, after, ink := 0, 0, 0, false
+	for i := 0; i < len(l); {
+		one, wide := ansi.FirstGraphemeCluster(l[i:], ansi.GraphemeWidth)
+		if cells+wide > width && i > start {
+			if one != " " && after > start {
+				i = after
+			}
+			out = append(out, l[start:i])
+			start, cells, after, ink = i, 0, i, false
+			continue
 		}
-		if at := strings.LastIndexByte(row, ' '); l[len(row)] != ' ' && at > 0 && strings.TrimSpace(row[:at]) != "" {
-			row = row[:at+1]
+		i += max(1, len(one))
+		cells += wide
+		if one != " " {
+			ink = true
+		} else if ink {
+			after = i
 		}
-		out, l = append(out, row), l[len(row):]
 	}
-	return append(out, l)
+	return append(out, l[start:])
 }
 
 // driftLines are what the comparison found: how it ended, then its report's own

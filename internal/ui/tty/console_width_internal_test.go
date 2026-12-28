@@ -28,19 +28,23 @@ func keptWidth(w DetailWidth) func() (DetailWidth, error) {
 // Normal is spec 0086 row 1's 45%, at least 56, and the least of each leaves a list.
 func TestTheDetailIsAsWideAsChosen(t *testing.T) {
 	for _, tc := range []struct {
+		name  string
 		kept  DetailWidth
 		width int
 		want  int
 	}{
-		{"", 170, 63}, {DetailNormal, 170, 63}, {DetailNormal, 150, 56},
-		{DetailNarrow, 170, 45}, {DetailNarrow, 150, 44},
-		{DetailWide, 170, 85}, {DetailWide, 150, 73},
+		{"none kept", "", 170, 63},
+		{"normal", DetailNormal, 170, 63}, {"normal at its least", DetailNormal, 150, 56},
+		{"narrow", DetailNarrow, 170, 45}, {"narrow at its least", DetailNarrow, 150, 44},
+		{"wide", DetailWide, 170, 85}, {"wide on a small terminal", DetailWide, 150, 73},
 	} {
-		m := wideConsole(t, tc.width, keptWidth(tc.kept), nil)
-		lay := m.layout()
-		assert.Equal(t, tc.want, lay.detail.w, "%q at %d", tc.kept, tc.width)
-		assert.Equal(t, tc.width-placesW, lay.list.w+lay.detail.w, "%q at %d", tc.kept, tc.width)
-		assert.Empty(t, m.notice)
+		t.Run(tc.name, func(t *testing.T) {
+			m := wideConsole(t, tc.width, keptWidth(tc.kept), nil)
+			lay := m.layout()
+			assert.Equal(t, tc.want, lay.detail.w)
+			assert.Equal(t, tc.width-placesW, lay.list.w+lay.detail.w)
+			assert.Empty(t, m.notice)
+		})
 	}
 }
 
@@ -132,6 +136,18 @@ func TestTheLastWidthIsKeptWhenTheConsoleEndsBeforeItsSave(t *testing.T) {
 	m.flushChoices()
 	assert.Nil(t, save())
 	assert.Equal(t, []DetailWidth{DetailWide}, kept)
+}
+
+// A review's detail is the one with the most to read.
+func TestWWorksInAReview(t *testing.T) {
+	m := goldenBoards(t)["review"](t)
+	m.Update(tea.WindowSizeMsg{Width: 170, Height: 40})
+	require.Equal(t, sceneReview, m.scene())
+	stage := m.acting.stage
+	hit(m, "w")
+	assert.Equal(t, DetailWide, m.detailW)
+	assert.Equal(t, sceneReview, m.scene(), "the review stays")
+	assert.Equal(t, stage, m.acting.stage)
 }
 
 // w is a letter wherever one is typed.

@@ -232,6 +232,23 @@ func TestAValueOfManyLinesBreaksWhereItReads(t *testing.T) {
 	assert.Equal(t, []string{" 1  " + full, "    +120 spaces", " 2  x"}, rows(full+pad+"\nx"), "on a row of its own where it does not fit")
 	assert.Equal(t, []string{" 1    " + full[:37], "    qq", " 2  x"}, rows("  "+full+"\nx"), "an indent is no place to cut")
 	assert.Equal(t, []string{"世"}, cutLine("世", 1), "narrower than one character")
+	assert.Equal(t, []string{"a世", "界b"}, cutLine("a世界b", 4), "a wide character is not halved")
+
+	tabs := strings.Repeat("\t", 12)
+	assert.Equal(t, []string{" 1  x  +12 tabs", " 2  x  +13 spaces and tabs"}, rows("x"+tabs+"\nx "+tabs))
+
+	// No control character of a value's reaches the terminal, spelt in seven bits or eight.
+	assert.Equal(t, []string{" 1  ok", " 2  next"}, rows("ok\u009b2J\x1b[2J\nnext"))
+
+	var long strings.Builder
+	for i := range 9000 {
+		fmt.Fprintf(&long, "%d ", i)
+	}
+	cut := cutLine(long.String(), 39)
+	assert.Equal(t, long.String(), strings.Join(cut, ""), "every space is kept")
+	for _, row := range cut {
+		require.LessOrEqual(t, ui.Width(row), 39)
+	}
 }
 
 // The rest of a long fact stands under its start, and where a value is from is quiet.

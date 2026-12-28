@@ -217,12 +217,14 @@ func (e *editorRun) Run() error {
 // loadConsoleEditor is the editor kept at path, "" where none is. The file is the
 // machine's: an editor someone else could have written there is not run.
 func loadConsoleEditor(path string) (string, error) {
+	// Asked before it is read, as in saveConsoleSettings.
+	others := ownSettings(path)
 	s, err := readConsoleSettings(path)
 	if err != nil || s.Editor == "" {
 		return "", err
 	}
-	if err := ownSettings(path); err != nil {
-		return "", fmt.Errorf("the editor kept in %s is not used%w", path, err)
+	if others != nil {
+		return "", fmt.Errorf("the editor kept in %s is not used%w", path, others)
 	}
 	return s.Editor, nil
 }

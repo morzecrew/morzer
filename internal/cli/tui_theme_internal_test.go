@@ -104,4 +104,16 @@ func TestTheDetailWidthIsKeptBesideTheTheme(t *testing.T) {
 	w, err = loadDetailWidth(path)
 	assert.Empty(t, w)
 	require.EqualError(t, err, path+` says detail "huge"; it takes narrow, normal or wide`)
+
+	// One that is no name at all costs the settings beside it nothing.
+	require.NoError(t, os.WriteFile(path, []byte("theme: light\ndetail: {wide: 60}\n"), 0o644))
+	_, err = loadDetailWidth(path)
+	require.ErrorContains(t, err, "it takes narrow, normal or wide")
+	th, err := loadConsoleTheme(path)
+	require.NoError(t, err)
+	assert.Equal(t, theme.ThemeLight, th)
+	require.NoError(t, saveDetailWidth(path, tty.DetailWide))
+	data, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "theme: light\ndetail: wide\n", string(data))
 }

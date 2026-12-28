@@ -492,6 +492,8 @@ func (m *consoleModel) actKey(k string) tea.Cmd {
 	case "K":
 		m.scrollPreview(-1)
 		return nil
+	case "w":
+		return m.nextWidth()
 	case "ctrl+p":
 		// The palette again, after a review that failed: anywhere else a
 		// stray key would throw away the review.
