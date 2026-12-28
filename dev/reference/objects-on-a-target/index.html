@@ -2739,7 +2739,7 @@ grant; for the URL grammar and the credential document, see
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age.minisig
   fleet/&lt;product&gt;/&lt;installation-id&gt;/facts.age.sigs
-  fleet/&lt;product&gt;/&lt;installation-id&gt;/identity.json a schema 10 row's keys
+  fleet/&lt;product&gt;/&lt;installation-id&gt;/identity.json the row's keys, from schema 10 on
   attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json
   attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json.minisig
   attestations/&lt;product&gt;/&lt;installation-id&gt;/&lt;operation-id&gt;.json.sigs
@@ -3016,28 +3016,28 @@ backup it chooses it reads only <code>backup.json</code> and the <code>export</c
 <tr>
 <td><code>fleet ls</code></td>
 <td><code>fleet/</code></td>
-<td>every <code>status.json</code>, its <code>.minisig</code> when the roster names the installation's key, its <code>.sigs</code> when that key verified it, and the <code>identity.json</code> a schema 10 row names</td>
+<td>every <code>status.json</code>, its <code>.minisig</code> when the roster names the installation's key, its <code>.sigs</code> when that key verified it, and the <code>identity.json</code> a row names from schema 10 on</td>
 <td>nothing</td>
 <td>nothing</td>
 </tr>
 <tr>
 <td><code>state ls</code></td>
 <td><code>fleet/</code>, and <code>state/&lt;product&gt;/&lt;installation-id&gt;/</code> for each row</td>
-<td>every <code>status.json</code>, its <code>.minisig</code> when the roster names the installation's key, its <code>.sigs</code> when that key verified it, and the <code>identity.json</code> a schema 10 row names</td>
+<td>every <code>status.json</code>, its <code>.minisig</code> when the roster names the installation's key, its <code>.sigs</code> when that key verified it, and the <code>identity.json</code> a row names from schema 10 on</td>
 <td>nothing</td>
 <td>nothing</td>
 </tr>
 <tr>
 <td><code>state publish</code></td>
 <td><code>fleet/&lt;product&gt;/&lt;installation-id&gt;/</code>, <code>state/&lt;product&gt;/&lt;installation-id&gt;/</code></td>
-<td>the row, its <code>.minisig</code>, its <code>.sigs</code> and the <code>identity.json</code> a schema 10 row names; each complete pair, to find the newest its key signed</td>
+<td>the row, its <code>.minisig</code>, its <code>.sigs</code> and the <code>identity.json</code> a row names from schema 10 on; each complete pair, to find the newest its key signed</td>
 <td><code>&lt;serial&gt;.age</code>, then <code>&lt;serial&gt;.age.minisig</code></td>
 <td>the pairs <a href="../desired-state/#state-publish">its prune</a> removes, signature first</td>
 </tr>
 <tr>
 <td><code>state facts</code></td>
 <td><code>fleet/&lt;product&gt;/&lt;installation-id&gt;/</code></td>
-<td>the row, its <code>.minisig</code>, its <code>.sigs</code> and the <code>identity.json</code> a schema 10 row names, then <code>facts.age.minisig</code>, <code>facts.age</code> and <code>facts.age.sigs</code>, up to three times while they disagree</td>
+<td>the row, its <code>.minisig</code>, its <code>.sigs</code> and the <code>identity.json</code> a row names from schema 10 on, then <code>facts.age.minisig</code>, <code>facts.age</code> and <code>facts.age.sigs</code>, up to three times while they disagree</td>
 <td>nothing</td>
 <td>nothing</td>
 </tr>

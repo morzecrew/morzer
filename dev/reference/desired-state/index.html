@@ -3600,8 +3600,10 @@ would skip included, except one whose new binary found a sync target down: each
 try downloads the release, so the timer tries it again only once <code>sync.interval</code>
 has passed, and <code>sync now</code> at once. A failed one is not tried again under its serial; a newer
 document naming it is tried. <code>sync status</code> shows the outcome and its full text,
-and <code>sync now --json</code> carries it as <code>manager</code>. Morzer never goes back to an
-older version: an older one refuses state a newer one saved.</p>
+<code>sync now --json</code> carries it as <code>manager</code>, and the machine's
+<a href="../fleet/#what-the-row-carries">fleet row</a> as <code>sync.manager</code>, without the text.
+Morzer never goes back to an older version: an older one refuses state a newer
+one saved.</p>
 <p>An operator's <code>sync now</code> updates morzer as the timer's does. <code>sync now
 --dry-run</code> downloads nothing, and says that it would.</p>
 <h2 id="setting-the-intervals">Setting the intervals<a class="headerlink" href="#setting-the-intervals" title="Permanent link">&para;</a></h2>
@@ -3865,8 +3867,8 @@ since <code>state publish</code> runs without a prompt.</p>
 <li>Refuses a serial not newer than the newest document the authority's key
    signed on the target, since a pair is written once. A pair it did not sign
    does not count, so one planted at a high serial cannot stop it.</li>
-<li>Reads the installation's fleet row, with the identity object a schema 10
-   row names, and refuses one that does not verify against the roster's key,
+<li>Reads the installation's fleet row, with the identity object it
+   names from schema 10 on, and refuses one that does not verify against the roster's key,
    whose identity does not match it, or that carries no <code>age_recipient</code>. A row of a
    manager that reads desired state carries none when its secret store could
    not read the key, or when a 0.24 manager left a hybrid one off the row;

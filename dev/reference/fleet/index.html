@@ -3066,7 +3066,7 @@ key derived from the product and the installation id:</p>
 fleet/&lt;product&gt;/&lt;installation-id&gt;/status.json.minisig
 fleet/&lt;product&gt;/&lt;installation-id&gt;/identity.json
 </code></pre></div>
-<p><code>identity.json</code> is beside a row of <a href="#the-authoritys-schema">schema 10</a> alone,
+<p><code>identity.json</code> is beside a row of <a href="#the-authoritys-schema">schema 10</a> or later,
 which keeps the machine's keys in it: see <a href="#the-identity-object">the identity object</a>.</p>
 <p>The signature is detached and covers the bytes as published, so checking one is
 <code>minisign -Vm status.json -P &lt;key&gt;</code> — the same gesture as an
@@ -3330,7 +3330,7 @@ is recovered with.</p>
 </tr>
 <tr>
 <td><code>sync</code></td>
-<td>whether sync is enabled, the authority's key id, <code>authority_keys</code>, each suite <a href="../desired-state/"><code>sync.authority</code></a> pins with its <code>suite</code> and <code>key_id</code>, never the key (schema 9), the serials it applied and refused with the step, class and names, its last fetch with <code>proxy</code>, the position in <code>sync.proxy</code> of the proxy that carried it (never its address), <code>interval</code>, how often it fetches a document as a duration such as <code>15m0s</code>, in the whole seconds its timer runs, <code>last_hint</code>, when the strings of the <a href="../desired-state/#a-hint">hint</a> it reads before listing last changed, and <code>hint_state</code>, <code>ok</code>, <code>unreadable</code> or <code>off</code> (never the hint's name or its strings), <code>pending</code>, the parameters a document left for the staged release, by name and never by value, <code>release</code>, what became of the release the applied document <a href="../desired-state/#naming-the-release">named</a>: <code>version</code> or <code>hold</code>, <code>state</code>, <code>class</code> when refused, <code>cause</code> when pending, and <code>at</code>, never a refusal's text, <code>hint_interval</code>, how often the hint is read, while one is set, and <code>intervals</code>, what became of the applied document's <a href="../desired-state/#setting-the-intervals"><code>sync</code> and <code>fleet</code> sections</a>: <code>state</code>, <code>class</code> when refused, <code>names</code>, the fields it set, <code>clamped</code>, each field held to a bound with <code>name</code> and <code>bound</code>, and <code>at</code>, never a value the authority sent; <code>interval</code> and <code>hint_interval</code> are the ones in force, a document's included; absent when no sync target or authority is configured</td>
+<td>whether sync is enabled, the authority's key id, <code>authority_keys</code>, each suite <a href="../desired-state/"><code>sync.authority</code></a> pins with its <code>suite</code> and <code>key_id</code>, never the key (schema 9), the serials it applied and refused with the step, class and names, its last fetch with <code>proxy</code>, the position in <code>sync.proxy</code> of the proxy that carried it (never its address), <code>interval</code>, how often it fetches a document as a duration such as <code>15m0s</code>, in the whole seconds its timer runs, <code>last_hint</code>, when the strings of the <a href="../desired-state/#a-hint">hint</a> it reads before listing last changed, and <code>hint_state</code>, <code>ok</code>, <code>unreadable</code> or <code>off</code> (never the hint's name or its strings), <code>pending</code>, the parameters a document left for the staged release, by name and never by value, <code>release</code>, what became of the release the applied document <a href="../desired-state/#naming-the-release">named</a>: <code>version</code> or <code>hold</code>, <code>state</code>, <code>class</code> when refused, <code>cause</code> when pending, and <code>at</code>, never a refusal's text, <code>hint_interval</code>, how often the hint is read, while one is set, and <code>intervals</code>, what became of the applied document's <a href="../desired-state/#setting-the-intervals"><code>sync</code> and <code>fleet</code> sections</a>: <code>state</code>, <code>class</code> when refused, <code>names</code>, the fields it set, <code>clamped</code>, each field held to a bound with <code>name</code> and <code>bound</code>, and <code>at</code>, never a value the authority sent; <code>interval</code> and <code>hint_interval</code> are the ones in force, a document's included; and <code>manager</code>, what became of the morzer a document <a href="../desired-state/#naming-the-least-morzer">named</a>: <code>version</code>, <code>serial</code>, <code>state</code>, <code>class</code> when refused, <code>cause</code> when pending, and <code>at</code>, never a refusal's text (schema 11); absent when no sync target or authority is configured</td>
 </tr>
 <tr>
 <td><code>facts_digest</code></td>
@@ -3366,10 +3366,11 @@ is recovered with.</p>
 </tr>
 </tbody>
 </table>
-<p>Rows are schema 10, which moved <code>signing_key</code>, <code>signing_keys</code> and
-<code>age_recipient</code> into the <a href="#the-identity-object">identity object</a> beside the
-row, named by <code>identity_digest</code>, and added <code>heartbeat</code>, written only for an
-authority that <a href="#the-authoritys-schema">states it</a>. Schema 9 added
+<p>Rows are schema 11, which added the <code>sync</code> block's <code>manager</code>, written only for
+an authority that <a href="#the-authoritys-schema">states it</a>. Schema 10 moved
+<code>signing_key</code>, <code>signing_keys</code> and <code>age_recipient</code> into the
+<a href="#the-identity-object">identity object</a> beside the row, named by
+<code>identity_digest</code>, and added <code>heartbeat</code>, under the same rule. Schema 9 added
 <code>signing_keys</code> and the <code>sync</code> block's <code>authority_keys</code>. Schema 8 added the <code>backup</code> block's
 <code>attestations</code> and widened <code>age_recipient</code> from 300 bytes to 1,959, a hybrid
 key's length. Schema 7
@@ -3421,8 +3422,8 @@ as a machine whose authority says nothing always does, and <code>sync status</co
 </tr>
 <tr>
 <td>11</td>
-<td>read, and not written yet</td>
-<td><code>sync.manager</code>, what became of the morzer a document <a href="../desired-state/#naming-the-least-morzer">named</a></td>
+<td>nothing; written only for an authority that states 11</td>
+<td><code>sync.manager</code></td>
 </tr>
 </tbody>
 </table>
@@ -3431,9 +3432,11 @@ its facts, only for an authority whose document states 9 or later. One that
 states less, or nothing, may run a manager that lists a <code>.sigs</code> as a row of
 its own, broken, so it gets schema 8 and no set, whatever keys the machine
 holds. Schema 10 is written only for an authority that states 10, since a
-manager before 0.26 lists <code>identity.json</code> as a broken row. This manager states
-schema 11, the newest it reads, and writes 10. A machine writes no
-schema older than 6. Each later schema adds its row here.
+manager before 0.26 lists <code>identity.json</code> as a broken row, and schema 11 only
+for one that states 11: a manager before 0.31 refuses a row of it, so read a
+fleet with 0.31.0 or later wherever you read it once its documents come from
+one. An authority that goes back to an older manager can neither read such a row
+nor publish to its machine. A machine writes no schema older than 6. Each later schema adds its row here.
 A field that needs its schema keeps the row at it while it holds a value; one
 that does not is left out of an older row, as the manager that wrote that
 schema left it out.</p>
@@ -3444,7 +3447,7 @@ document. So update the manager you publish and read the fleet with first, and
 let it publish to each machine once, before that machine's manager moves past
 it.</p>
 <h3 id="the-identity-object">The identity object<a class="headerlink" href="#the-identity-object" title="Permanent link">&para;</a></h3>
-<p>A schema 10 row carries its keys in an object of its own beside it,
+<p>From schema 10, a row carries its keys in an object of its own beside it,
 <code>identity.json</code>, and names it by <code>identity_digest</code>: <code>signing_key</code>,
 <code>signing_keys</code> and <code>age_recipient</code>, which change only when the machine's keys
 do, so a row re-sent each minute no longer re-sends them.</p>
@@ -3806,7 +3809,7 @@ neither read nor removed, no target is written.</p>
 interval, a document's included when it is set; unset, as by default, every run
 writes the row. It is in force only while the timer runs on an interval shorter
 than it, never on <code>fleet.schedule</code>, and only in a row of
-<a href="#the-authoritys-schema">schema 10</a>, which states it as <code>heartbeat</code>. A reader
+<a href="#the-authoritys-schema">schema 10</a> or later, which states it as <code>heartbeat</code>. A reader
 calls such a row stale only once it is older than both its own threshold and
 the heartbeat, and <code>doctor</code>'s check of a git <code>sync.target</code> allows a row that
 states a heartbeat to be that and a period old, and any other two periods. A row of an older schema is written at every run,

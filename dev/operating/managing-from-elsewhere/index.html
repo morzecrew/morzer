@@ -3050,14 +3050,20 @@ the machine runs, and the release that needs it beside it:</p>
 </code></pre></div>
 <ol>
 <li>Update the manager you publish with, and each machine once by hand, to
-   0.31.0 or later: an older one refuses a document carrying <code>manager</code>.</li>
+   0.31.0 or later: an older one refuses a document carrying <code>manager</code>. Then
+   publish each machine one document without <code>manager</code>. Once it is applied, the
+   machine's row can say what becomes of an update, one that waits included.</li>
 <li>Publish the document to the first wave. Each machine updates morzer at its
    next sync, and applies the rest at the one after.</li>
-<li>Read the wave's rows. <code>manager_version</code> shows which machines are through; on
-   one that is not, <code>morzer sync status</code> says whether the update waits or was
-   refused, and why.</li>
-<li>Publish it to the next wave.</li>
+<li>Read the wave's rows. <code>manager_version</code> shows which machines are through,
+   and <code>sync.manager</code> says what became of the update: <code>installed</code>, <code>updated</code>
+   until the next sync, <code>pending</code> with its cause, or <code>refused</code> with its class.</li>
 </ol>
+<div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>fleet<span class="w"> </span>ls<span class="w"> </span>s3://acme-state/demo<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml<span class="w"> </span>--json<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span><span class="s1">'.data.rows[].row.sync.manager'</span>
+</code></pre></div>
+<p>For a refusal's full text, or a row without <code>sync.manager</code>, run
+   <code>morzer sync status</code> on the machine.
+4. Publish it to the next wave.</p>
 <p>The new morzer proves it can carry on from the machine's state before it is
 swapped in, which finds one that cannot read it. It cannot find every fault, and
 morzer never goes back to an older version by itself, so send the first wave to
