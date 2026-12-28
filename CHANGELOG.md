@@ -7,8 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-28
+
+A document an authority publishes can keep morzer itself up to date on its machines.
+It names the least version a machine runs, and a machine that allows it updates itself
+before it applies the rest, so a release that needs a newer morzer no longer waits for
+somebody to log in.
+
 Installation state moves to schema 33, so a 0.30 manager refuses a machine this
-release has run on.
+release has run on. Operators may notice:
+
+- No machine updates its morzer from a document until `sync.allow_manager` is on in each
+  of its installations. Until then a document that asks for a newer one is reported in
+  `sync status`.
+- Read a fleet with this release or a later one before an authority publishes with it. An
+  older `fleet ls` refuses the rows its machines then write.
+- A release that was refused because it needs a newer morzer is staged after this update,
+  at the first check of the update channel.
 
 ### Added
 
@@ -4381,7 +4396,8 @@ bundle in the field are in place.
 
 - An installation export is refused when the only key that can open it belongs to the machine being exported. Such a file looks like an insurance policy and is not one, and the moment to discover that is not during a recovery.
 
-[unreleased]: https://github.com/morzecrew/morzer/compare/v0.30.0...HEAD
+[unreleased]: https://github.com/morzecrew/morzer/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/morzecrew/morzer/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/morzecrew/morzer/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/morzecrew/morzer/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/morzecrew/morzer/compare/v0.27.0...v0.28.0
