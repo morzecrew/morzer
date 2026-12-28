@@ -52,3 +52,7 @@ entries:
   evidence: |-
     `go test ./internal/domain ./test/suite -run "WhatBecameOf|OlderAuthorityStill|Schema9IsWritten"` ok
   action: decided
+- n: 4
+  at: "2026-12-28T08:27:22Z"
+  note: |-
+    A scheduled sync replaced a real morzer on Linux on 2026-12-28 (row 32): a systemd timer in a container, two builds of 6511782b's tree signed with a test key, and a local copy of the release page. It covered the swap, the document applied at the next sync, a release needing the new morzer in the same document, a wait, and refusals as not-allowed, not-published, bad-signature and proof. macOS, Windows and the project's own key are still to be checked by hand.

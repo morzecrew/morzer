@@ -347,7 +347,8 @@ func (u *Unpacker) Prove(ctx context.Context, path, root string) ([]ports.Instal
 	}
 	res, err := u.runner.Run(ctx, exec.Command{Argv: argv, Timeout: proofTimeout, CaptureOutput: true})
 	if err != nil {
-		return nil, domain.ValidationError(err, "%s cannot prove it can carry on from this machine's state", path)
+		// Never path: it is a temporary name, gone before anyone reads this.
+		return nil, domain.ValidationError(err, "the new morzer did not prove that it can carry on from this machine's state")
 	}
 	var out struct {
 		Data struct {
@@ -355,7 +356,7 @@ func (u *Unpacker) Prove(ctx context.Context, path, root string) ([]ports.Instal
 		} `json:"data"`
 	}
 	if err := json.Unmarshal([]byte(res.Stdout), &out); err != nil {
-		return nil, domain.ValidationError(err, "%s does not answer `manager-proof --json`", path)
+		return nil, domain.ValidationError(err, "the new morzer does not answer `manager-proof --json`")
 	}
 	return out.Data.Installations, nil
 }

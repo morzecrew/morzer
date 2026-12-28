@@ -258,6 +258,9 @@ release:
    morzer fleet ls s3://acme-state/demo --expect ./roster.yaml --json | jq '.data.rows[].row.sync.manager'
    ```
 
+   A `pending` one whose `serial` is no higher than `sync.refused.serial` is no
+   longer tried: its document expired, or a newer one was refused.
+
    For a refusal's full text, or a row without `sync.manager`, run
    `morzer sync status` on the machine.
 4. Publish it to the next wave.
