@@ -2787,6 +2787,7 @@ grammar and the options.</p>
 is refused rather than quietly interpreted: it is legal URL syntax that means
 something under SMB, and accepting it here would write somewhere other than the
 path you read in your own configuration.</p>
+<p>On Windows the path starts with its drive: <code>file:///D:/backups</code>.</p>
 <p>A URL that carries a password is refused. It is stored in <code>installation.yaml</code>,
 printed by <code>morzer doctor</code>, and quoted in error messages — so a password in one
 is a password in your support tickets. Credentials go in a secret.</p>
