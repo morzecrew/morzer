@@ -113,6 +113,8 @@ func TestInitRefusesAnUnencryptedDiskBeforeItWritesAnything(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "FileVault is off")
 	assert.Equal(t, domain.ExitSecrets, domain.ExitCode(err))
+	assert.Contains(t, domain.AsError(err).Hint, "--allow-unencrypted-disk")
+	assert.NotContains(t, domain.AsError(err).Hint, "config set", "there is no installation to set it in")
 	assert.NoFileExists(t, refused.Paths.AgeIdentityFile())
 	exists, err := refused.Deps.State.InstallationExists(ctx)
 	require.NoError(t, err)
