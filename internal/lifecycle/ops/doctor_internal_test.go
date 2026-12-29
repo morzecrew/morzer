@@ -18,3 +18,15 @@ func TestABindSourceNotYetExpandedIsNotMorzers(t *testing.T) {
 	t.Chdir(d.Paths.ReleasesDir())
 	assert.False(t, d.ownBindSource(domain.Release{})("%h/conf"))
 }
+
+// A link of that very name in the folder doctor runs in changes nothing: the
+// source is still systemd's to expand.
+func TestABindSourceNotYetExpandedIgnoresALinkOfThatName(t *testing.T) {
+	d := &Deps{Platform: "linux", Paths: domain.PathsUnder(t.TempDir(), "demo")}
+	require.NoError(t, os.MkdirAll(d.Paths.ReleasesDir(), 0o700))
+	t.Chdir(t.TempDir())
+	if err := os.Symlink(d.Paths.ReleasesDir(), "%h"); err != nil {
+		t.Skip("this account cannot make a link: ", err)
+	}
+	assert.False(t, d.ownBindSource(domain.Release{})("%h/conf"))
+}

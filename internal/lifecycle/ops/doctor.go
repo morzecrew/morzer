@@ -3118,6 +3118,10 @@ func (d *Deps) ownBindSource(rel domain.Release) func(string) bool {
 		roots = append(roots, resolvedPath(d.configTarget(cfg.Target)))
 	}
 	return func(source string) bool {
+		// Not a path yet, such as Quadlet's %h/conf, which systemd expands.
+		if !filepath.IsAbs(source) {
+			return false
+		}
 		at := resolvedPath(source)
 		for _, root := range roots {
 			if pathWithin(root, at) {
