@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -392,12 +391,18 @@ func (d *Deps) refuseRemovalBackup(
 
 // insideInstallation says whether a file:// target resolves inside a directory
 // the removal deletes, and which; other schemes are elsewhere by construction.
+// The folder is the one the target writes to, so it is read by the same parser.
 func (d *Deps) insideInstallation(rawURL string) (string, bool) {
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "file" {
+	ref, err := ports.TargetURL(rawURL)
+	if err != nil || ref.Scheme != "file" {
 		return "", false
 	}
-	target := resolvedPath(ports.FilePath(u.Path))
+	target := ports.FilePath(ref.Path)
+	// On Windows a path with no drive is on the current one.
+	if abs, err := filepath.Abs(target); err == nil {
+		target = abs
+	}
+	target = resolvedPath(target)
 	for _, dir := range []string{d.Paths.VarDir, d.Paths.EtcDir, d.Paths.RunDir, d.Paths.OptDir} {
 		if dir == "" {
 			continue
@@ -417,12 +422,8 @@ func pathWithin(base, path string) bool {
 }
 
 // resolvedPath follows symlinks through the longest part of p that exists, so
-// a target reached through a link is compared where it really is. Absolute
-// first: on Windows a path with no drive is on the current one.
+// a target reached through a link is compared where it really is.
 func resolvedPath(p string) string {
-	if abs, err := filepath.Abs(p); err == nil {
-		p = abs
-	}
 	p = filepath.Clean(p)
 	rest := ""
 	for cur := p; ; cur = filepath.Dir(cur) {
