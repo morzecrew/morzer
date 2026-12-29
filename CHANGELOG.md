@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The console's setup refuses a release, fleet repository or backup target address with a
+  password or a token in it, and says where that goes instead. It was taken, and shown in
+  the command.
 - In the console, running `doctor` again shows that it runs, for how long, and that it
   just did. Where it found the same as before nothing seemed to happen. The same goes for
   the logs, the fleet and the comparison of an installation's files.

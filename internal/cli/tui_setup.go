@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
@@ -78,6 +80,9 @@ func setupAction(a tty.SetupAnswers, scope []string, machine domain.Paths) (tty.
 		args            []string
 		label, does, to string
 	)
+	if err := setupLogins(a); err != nil {
+		return tty.ConsoleAction{}, err
+	}
 	switch a.Kind {
 	case tty.SetupNew, tty.SetupJoin:
 		if a.Init.Product != "" {
@@ -117,6 +122,40 @@ func setupAction(a tty.SetupAnswers, scope []string, machine domain.Paths) (tty.
 		action.Sudo, action.Line = true, "sudo "+action.Line
 	}
 	return action, nil
+}
+
+// setupLogins refuses an address with a login in it: nothing secret is typed into the
+// console (spec 0085 decision 2), and the command it builds would show it. Each says
+// where the login goes instead.
+func setupLogins(a tty.SetupAnswers) error {
+	instead := "give it to `morzer init` with --source-secret-file"
+	if !strings.HasPrefix(strings.ToLower(a.Init.ReleasePath), "https:") {
+		instead = "a registry takes it from `docker login`"
+	}
+	return cmp.Or(
+		refuseLogin("the release's address", a.Init.ReleasePath, instead),
+		refuseLogin("the repository's address", a.Init.SyncTarget, "set sync.credentials once the installation exists"),
+		refuseLogin("the target's address", a.Target, "put it in the credentials file"),
+	)
+}
+
+// refuseLogin refuses a password in address, and any login over HTTPS, where a token
+// can stand as the user: over ssh a user alone is only a name.
+func refuseLogin(what, address, instead string) error {
+	if !strings.Contains(address, "://") {
+		return nil // a path, or what the command refuses itself
+	}
+	if ports.RedactRefCredentials(address) == ports.UnparseableRef {
+		return domain.Usage("%s cannot be read, and may carry a login", what)
+	}
+	u, err := url.Parse(strings.TrimSpace(address))
+	if err != nil || u.User == nil {
+		return nil
+	}
+	if _, password := u.User.Password(); !password && !strings.HasSuffix(u.Scheme, "https") {
+		return nil
+	}
+	return domain.Usage("%s carries a login, which the command would show: leave it out, and %s", what, instead)
 }
 
 // setupNeedsSudo is decision 12 for an installation not made yet (p4#9): root

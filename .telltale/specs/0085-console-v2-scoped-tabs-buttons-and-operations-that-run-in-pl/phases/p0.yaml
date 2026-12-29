@@ -448,3 +448,14 @@ entries:
 - n: 44
   at: "2026-12-29T01:38:54Z"
   audit: "2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict"
+- n: 45
+  decision: 2
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-29T02:01:43Z"
+  attempt: 1
+  claim: |-
+    the console's setup took an address with a password or a token in it and showed it in its command; setup now refuses one for the release, the fleet's repository and a backup's target, and says where the login goes
+  evidence: |-
+    `go test ./internal/cli -count=1 -run TestSetupTakesNoLoginInAnAddress` ok
+  action: decided

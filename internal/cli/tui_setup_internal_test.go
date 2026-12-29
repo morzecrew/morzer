@@ -90,6 +90,50 @@ func TestSetupRefusesAProductNameInitWould(t *testing.T) {
 	require.Error(t, err)
 }
 
+// Spec 0085 decision 2: an address with a login in it makes no command, the refusal
+// quotes no part of it, and says where the login goes instead.
+func TestSetupTakesNoLoginInAnAddress(t *testing.T) {
+	asRoot(t)
+	made := func(kind tty.SetupKind, release, repository, target string) (tty.ConsoleAction, error) {
+		return setupAction(tty.SetupAnswers{Kind: kind, Target: target, Identity: "/root/recovery.key",
+			Init: ops.InitOptions{Product: "demo", ReleasePath: release, SyncTarget: repository, NoRecoveryKey: true}},
+			nil, domain.PathsUnder("/srv/m", ""))
+	}
+	for _, tc := range []struct {
+		kind                        tty.SetupKind
+		release, repository, target string
+		says                        string
+	}{
+		{tty.SetupNew, "https://u:pw@downloads.example/demo.tar.zst", "", "", "--source-secret-file"},
+		{tty.SetupNew, "HTTPS://pw@downloads.example/demo.tar.zst", "", "", "--source-secret-file"},
+		{tty.SetupNew, "oci://u:pw@registry.example/demo:1", "", "", "`docker login`"},
+		{tty.SetupNew, "https://u:pw%@downloads.example/demo", "", "", "may carry a login"},
+		{tty.SetupNew, "https:///u:pw@downloads.example/demo", "", "", "may carry a login"},
+		{tty.SetupJoin, "./bundle", "git+https://pw@git.example/fleet.git", "", "sync.credentials"},
+		{tty.SetupJoin, "./bundle", "git+ssh://git:pw@git.example/fleet.git", "", "sync.credentials"},
+		{tty.SetupBackup, "", "", "ssh://backup:pw@store.example/srv", "the credentials file"},
+	} {
+		action, err := made(tc.kind, tc.release, tc.repository, tc.target)
+		require.ErrorContains(t, err, tc.says, "%+v", tc)
+		assert.NotContains(t, err.Error(), "pw")
+		assert.Empty(t, action.Line)
+	}
+	for _, tc := range []struct {
+		kind                        tty.SetupKind
+		release, repository, target string
+	}{
+		{tty.SetupNew, "https://downloads.example/demo@1.2.tar.zst", "", ""},
+		{tty.SetupNew, "oci://registry.example/demo@sha256:0a", "", ""},
+		{tty.SetupNew, "bundles/demo@1.2", "", ""},
+		{tty.SetupNew, "demo:1@2.tar.zst", "", ""},
+		{tty.SetupJoin, "./bundle", "git+ssh://git@git.example/fleet.git", ""},
+		{tty.SetupBackup, "", "", "ssh://backup@store.example/srv"},
+	} {
+		_, err := made(tc.kind, tc.release, tc.repository, tc.target)
+		assert.NoError(t, err, "%+v", tc)
+	}
+}
+
 // Decision 12 for setup (p4#9): sudo where the console is not root and cannot
 // write the nearest directory on the way to the new installation's var
 // directory; never in the user's own tree.
