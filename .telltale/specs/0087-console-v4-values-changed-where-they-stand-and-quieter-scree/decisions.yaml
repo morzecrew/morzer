@@ -577,3 +577,18 @@ decisions:
   text: |-
     the removal runs 'release prune --keep=<n>', n being how many are kept beyond the ones that run, ran before or wait, as of the review; it does not run where its dry run would have removed other releases than it was offered for; and the retention a release declares is read from its manifest alone, by the console and by release prune
   from: p0#5
+- id: 98
+  grade: ASSUMED
+  text: |-
+    a value's detail has its description's start as its state, then Now, Default, Takes, Restarts and the value, and a description that does not fit its line whole after them. A long line of a value is cut after a space where it has one; blanks at the end of a line too long for its row are said, as '+120 spaces', and not drawn. 'set here' is in the secondary role there, and the rest of a long fact stands under its value's start. Supersedes row 56's order.
+  from: p0#6
+- id: 99
+  grade: ASSUMED
+  text: |-
+    Channel's detail has what it follows, or 'it follows no channel' and what a channel is; whether its checks are on, and when; and, where none is followed, where the last check looked and what it found. Its buttons are 'Set channel' or 'Change channel' on e, which opens update.channel in Config, 'Turn on checks' or 'Turn off checks', which reviews config set update.check, and 'Check for updates', first what the installation lacks. A channel whose checks are off is marked '·' with 'checks are off'. Amends row 64's words of Channel.
+  from: p0#7
+- id: 100
+  grade: ASSUMED
+  text: |-
+    installation.profile opens as a button for each selection of profiles the installed release accepts for this installation's runtime on this machine, 'none' first, up to 12 of them. Past 12 it is typed, and Takes says 'any of <names>, with commas between them'; with no release that can be read it is typed as any text. Refines row 21.
+  from: p0#8
