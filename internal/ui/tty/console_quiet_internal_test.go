@@ -28,7 +28,7 @@ func updatableConsole(t *testing.T) (*consoleModel, *updatable) {
 	t.Helper()
 	u := &updatable{fakeAct: &fakeAct{review: ConsoleReview{Plan: "would run", Passed: true}}}
 	st := demoStatus()
-	st.Following = &ops.Following{Channel: "oci://registry.example/demo/bundle:stable"}
+	st.Following = &ops.Following{Channel: "oci://registry.example/demo/bundle:stable", Polled: true}
 	st.LastBackup = &ops.BackupSummary{ID: "bkp_1", At: at(0)}
 	st.Services = []ports.ServiceState{svcUp}
 	m := overviewWith(t, u.fakeAct, st)

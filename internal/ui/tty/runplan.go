@@ -46,6 +46,8 @@ type planList struct {
 	// at is the step chosen, "" in a review: the one running, the one that
 	// failed, or the last.
 	at string
+	// over says its run ended, and ok that it did what it was asked.
+	over, ok bool
 }
 
 // planGroups are the phases as groups; a plan phases cannot place is one, with no
@@ -99,7 +101,7 @@ func (m *consoleModel) reviewPlan() planList {
 func (m *consoleModel) runPlan() planList {
 	r := m.run
 	place, ok := phases(r.plan)
-	pl := planList{groups: planGroups(ok)}
+	pl := planList{groups: planGroups(ok), over: r.ended, ok: r.ok}
 	now := m.now()
 	if r.ended {
 		// One its stream never ended took no longer than the run.
@@ -263,12 +265,16 @@ func (m *consoleModel) planMark(s planStep) string {
 
 // planBarOf is a step's time as a bar, cells a second long: what is spent of it,
 // then what is left, which the lit row's one role cannot tell apart, so there it
-// is not drawn.
-func (m *consoleModel) planBarOf(s planStep, down bool, cells float64, lit bool) string {
+// is not drawn. Once the run is over a bar is only what was, and how it ended is what
+// there is to see.
+func (m *consoleModel) planBarOf(s planStep, down, over bool, cells float64, lit bool) string {
 	p, g := m.palette, m.barGlyph()
 	size := func(d time.Duration) int { return int(d.Seconds()*cells + 0.5) }
 	tone := p.Accent
-	if down {
+	switch {
+	case over:
+		tone = p.Secondary
+	case down:
 		tone = p.Warn
 	}
 	switch s.state {
@@ -337,17 +343,20 @@ func (m *consoleModel) planLines(pl planList, width int, lit bool) (lines []stri
 			if len(lines) > 0 && m.roomy() {
 				lines = append(lines, "")
 			}
-			note := p.Secondary(gr.note)
-			if gr.down {
-				note = p.Warn(gr.note)
+			says, tone := gr.note, p.Secondary
+			switch {
+			case gr.down && pl.over && pl.ok:
+				says = "services were down"
+			case gr.down && !pl.over:
+				tone = p.Warn
 			}
 			head := "  " + p.Secondary(gr.name)
-			if gr.note != "" {
+			if says != "" {
 				at := 5 + name + 2 + clockW + 2
-				if at+ui.Width(gr.note) > width-2 {
+				if at+ui.Width(says) > width-2 {
 					at = 0
 				}
-				head += strings.Repeat(" ", max(3, at-ui.Width(head))) + note
+				head += strings.Repeat(" ", max(3, at-ui.Width(head))) + tone(says)
 			}
 			lines = append(lines, head)
 		}
@@ -362,7 +371,7 @@ func (m *consoleModel) planLines(pl planList, width int, lit bool) (lines []stri
 			line := "  " + m.planMark(s) + "  " + tone(label) + "  " + strings.Repeat(" ", clockW-ui.Width(took)) + took
 			tail, chosen := "", s.id == pl.at && pl.at != ""
 			if cells > 0 {
-				tail = "  " + m.planBarOf(s, gr.down, cells, chosen && lit)
+				tail = "  " + m.planBarOf(s, gr.down, pl.over, cells, chosen && lit)
 			}
 			if chosen {
 				on = len(lines)

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Channel` in the console sets the channel an installation follows and turns its checks
+  on or off, and says when they are off. That took finding `update.channel` and
+  `update.check` in `Config`.
+- In the console's Config, `installation.profile` is chosen from the profiles the release
+  has, with every selection it lets run together. It was a field to type in, and nothing
+  said what it takes.
+- `morzer update --check --json` says whether the installation follows a channel, as
+  `follows_channel`.
+
+### Fixed
+
+- In the console, running `doctor` again shows that it runs, for how long, and that it
+  just did. Where it found the same as before nothing seemed to happen. The same goes for
+  the logs, the fleet and the comparison of an installation's files.
+- The console no longer says `Up to date` of an installation that follows no channel. It
+  says that nothing newer was found, and where it looked.
+- Once a command in the console has ended, its result is the one thing in colour. The bars
+  of its steps and `services down`, in yellow, stood out more than `succeeded`.
+
 ## [0.31.0] - 2026-12-28
 
 A document an authority publishes can keep morzer itself up to date on its machines.

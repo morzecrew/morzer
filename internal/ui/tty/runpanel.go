@@ -891,7 +891,7 @@ func (m *consoleModel) runDetail(width int) (title, right string, lines []string
 		}
 		add(p.Secondary("Go anywhere meanwhile. Quitting does not stop it."))
 	case r.ok:
-		right = p.OK("succeeded")
+		right = p.OK(p.Symbols.OK + " succeeded")
 		took := "in " + clock(r.took)
 		if down, ok := r.down(); ok {
 			took += ", " + m.downWho() + " down for " + clock(down)
@@ -912,7 +912,7 @@ func (m *consoleModel) runDetail(width int) (title, right string, lines []string
 		}
 		add(m.nowHolds()...)
 	default:
-		right = p.Fail("failed")
+		right = p.Fail(p.Symbols.Fail + " failed")
 		after := "after " + clock(r.took)
 		if s := m.runPlan().step(); r.at > 0 && s.state == stateFailed {
 			after = "at " + clean(s.name) + ", " + after

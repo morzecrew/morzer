@@ -8,6 +8,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/lifecycle/ops"
+	"github.com/morzecrew/morzer/internal/ports"
 )
 
 // What the console's update checks found (spec 0085 §5.7), kept by this
@@ -22,6 +23,10 @@ type checked struct {
 	err string
 	// id is the installation it checked, where one was known.
 	id string
+	// ref is where it looked, and followed says the installation follows a channel:
+	// one that follows none is up to date with nothing.
+	ref      string
+	followed bool
 }
 
 // checkOf is product's last check, while the installation it checked is
@@ -45,6 +50,8 @@ func (c checked) said() string {
 		return "cannot check: " + c.err
 	case c.available:
 		return newestIs + c.latest.String()
+	case !c.followed:
+		return "nothing newer found"
 	}
 	return "up to date"
 }
@@ -73,7 +80,8 @@ func (m *consoleModel) found(r *running, data json.RawMessage) {
 		case json.Unmarshal(data, &res) != nil:
 			c.err = "its result could not be read"
 		default:
-			c.latest, c.available = res.Latest, res.Available
+			c.latest, c.available, c.followed = res.Latest, res.Available, res.FollowsChannel
+			c.ref = ports.RedactRefCredentials(res.Ref)
 		}
 		if m.checks == nil {
 			m.checks = map[string]checked{}

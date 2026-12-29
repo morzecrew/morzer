@@ -151,18 +151,23 @@ func (m *consoleModel) failedRead() (*observation, string) {
 // cadence is how often a read is made on its own: the selected status every
 // tick, one made only on request never (0), and the rest every slow interval.
 func (m *consoleModel) cadence(o *observation) time.Duration {
-	for k, p := range m.panels {
-		if p != o {
-			continue
-		}
-		switch {
-		case onRequest(k.panel):
-			return 0
-		case k.panel == panelStatus:
-			return consoleTick
-		}
+	switch kind, ok := m.kindOf(o); {
+	case ok && onRequest(kind):
+		return 0
+	case ok && kind == panelStatus:
+		return consoleTick
 	}
 	return consoleSlow
+}
+
+// kindOf is what o is a read of, where it is of an installation.
+func (m *consoleModel) kindOf(o *observation) (panelKind, bool) {
+	for k, p := range m.panels {
+		if p == o {
+			return k.panel, true
+		}
+	}
+	return 0, false
 }
 
 // late says a polled read is older than twice its interval with none out
@@ -440,15 +445,25 @@ func paint(line string, bg color.Color) string {
 	return seq + line + "\x1b[m"
 }
 
+// justRead is how long a read made on request is said to be just made.
+const justRead = 10 * time.Second
+
 // freshness is what a read says at its title's right, then keys: nothing of when a
 // polled read on schedule was read, as of when one late or failed was, and
-// when a read made only on request was (§5.3).
+// when a read made only on request was (§5.3), which also says that it is being
+// made again, and for a moment that it just was: what it found may be the same.
 func (m *consoleModel) freshness(o *observation, keys string) string {
 	p, g := m.palette, m.g()
 	var s string
 	switch {
 	case o.value == nil && o.err != nil:
 		s = p.Warn("not read")
+	case o.pending && m.cadence(o) == 0:
+		what := "reading"
+		if kind, _ := m.kindOf(o); kind == panelDoctor {
+			what = "running"
+		}
+		s = p.Accent(m.spinner()) + " " + p.Text(what) + "  " + p.Secondary(clock(m.now().Sub(o.tried)))
 	case o.value == nil && o.pending:
 		s = p.Secondary("reading" + g.more)
 	case o.value == nil:
@@ -457,6 +472,9 @@ func (m *consoleModel) freshness(o *observation, keys string) string {
 		s = p.Warn("as of " + o.ok.Format("15:04:05") + " " + g.dot + " not current")
 	case m.cadence(o) == 0:
 		s = p.Secondary("read at " + o.ok.Format("15:04:05"))
+		if m.now().Sub(o.ok) < justRead {
+			s = p.Text("read at "+o.ok.Format("15:04:05")) + p.Secondary(", just now")
+		}
 	case m.late(o):
 		s = p.Warn("as of " + o.ok.Format("15:04:05"))
 	}

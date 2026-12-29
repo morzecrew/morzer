@@ -731,6 +731,7 @@ func TestInitFromARegistryRecordsWhereTheReleaseCameFrom(t *testing.T) {
 	require.NoError(t, err, "the bare check refused on a machine installed from a ref")
 	assert.Equal(t, ref, res.Ref)
 	assert.Equal(t, "1.3.0", res.Latest.String())
+	assert.False(t, res.FollowsChannel, "none is set")
 }
 
 // TestAnUpdateCheckFallsBackToTheChannel.
@@ -768,6 +769,7 @@ func TestAnUpdateCheckAsksTheChannelWhenTheRecordedSourceCannotList(t *testing.T
 
 	res, err := ops.CheckForUpdate(ctx, h.Deps, ops.UpdateCheckOptions{Explicit: true})
 	require.NoError(t, err, "a local path was asked for versions with a channel configured")
+	assert.True(t, res.FollowsChannel)
 	assert.Equal(t, ociRef(srv, "demo/bundle", "stable").String(), res.Ref)
 	assert.Equal(t, "1.3.0", res.Latest.String())
 

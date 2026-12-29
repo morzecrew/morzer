@@ -21,7 +21,7 @@
                            │     update.check          on                                                     set here
                            │     6 more
                            │────────────────────────────────────────────────────────────────────────────────────────────
-                           │  /etc/demo/app.yaml                                                      read at 12:31:08
+                           │  /etc/demo/app.yaml                                            read at 12:31:08, just now
                            │  differs from what 1.2.0 renders
                            │
                            │  [  Compare again      r]  [  Copy path          y]

@@ -216,13 +216,25 @@ func (v configValue) takes() string {
 	case domain.ParamBool:
 		return "on or off"
 	case domain.ParamEnum:
-		return "one of " + strings.Join(v.values, ", ")
+		said, between := slices.Clone(v.values), ", "
+		for i, one := range said {
+			if one == "" {
+				said[i] = noChoice
+			}
+			if strings.Contains(one, ",") {
+				between = "; " // a selection of several has commas of its own
+			}
+		}
+		return "one of " + strings.Join(said, between)
 	case domain.ParamInt:
 		return "a whole number"
 	case domain.ParamDuration:
 		return "a duration, as 30m"
 	case domain.ParamBytes:
 		return "a size, as 512MB"
+	}
+	if len(v.values) > 0 {
+		return "any of " + strings.Join(v.values, ", ") + ", with commas between them"
 	}
 	return "text"
 }

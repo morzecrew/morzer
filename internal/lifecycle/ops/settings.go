@@ -1256,6 +1256,45 @@ func (s setting) entry(name string, inst domain.Installation) SettingEntry {
 	}
 }
 
+// profileChoices is how many selections of profiles are listed one by one.
+const profileChoices = 12
+
+// withProfiles is installation.profile's entry with what the release installed takes on
+// this machine: every selection it accepts, the empty one among them, or past
+// profileChoices the names a selection is made of, its type a string's still. Where the
+// release cannot be read, the entry is as it was: there are the settings without one.
+func (d *Deps) withProfiles(ctx context.Context, inst domain.Installation, e SettingEntry) SettingEntry {
+	if e.Name != "installation.profile" {
+		return e
+	}
+	current, err := d.State.CurrentRelease(ctx)
+	if err != nil || current.IsZero() {
+		return e
+	}
+	manifest, err := release.ManifestAt(current.Root)
+	if err != nil {
+		return e
+	}
+	decl, ok := manifest.DeclaredRuntimes()[inst.RuntimeName()]
+	if !ok {
+		return e
+	}
+	selections, _, all := decl.Selections(d.platform(), profileChoices)
+	if !all {
+		for _, name := range slices.Sorted(maps.Keys(decl.Profiles)) {
+			if runs, _ := decl.ProfileRunsOn(name, d.platform()); runs {
+				e.Values = append(e.Values, name)
+			}
+		}
+		return e
+	}
+	e.Type = domain.ParamEnum
+	for _, s := range selections {
+		e.Values = append(e.Values, strings.Join(s, ","))
+	}
+	return e
+}
+
 // ListSettings reads them all. Read-only: no lock, no journal.
 func ListSettings(ctx context.Context, d *Deps) (SettingsReport, error) {
 	inst, err := d.loadInstallation(ctx)
@@ -1265,7 +1304,7 @@ func ListSettings(ctx context.Context, d *Deps) (SettingsReport, error) {
 
 	out := SettingsReport{}
 	for _, name := range SettingNames() {
-		out.Settings = append(out.Settings, settings[name].entry(name, inst))
+		out.Settings = append(out.Settings, d.withProfiles(ctx, inst, settings[name].entry(name, inst)))
 	}
 	return out, nil
 }
@@ -1280,7 +1319,7 @@ func GetSetting(ctx context.Context, d *Deps, name string) (SettingEntry, error)
 	if err != nil {
 		return SettingEntry{}, err
 	}
-	return s.entry(name, inst), nil
+	return d.withProfiles(ctx, inst, s.entry(name, inst)), nil
 }
 
 // SetSettingsOptions is a change to the installation's own knobs.

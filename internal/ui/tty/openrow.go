@@ -206,6 +206,9 @@ func (m *consoleModel) canChange(v configValue) bool {
 		v.typ != domain.ParamText && domain.LineCount(v.value) < 2
 }
 
+// noChoice is the empty value where it is one of a fixed set.
+const noChoice = "none"
+
 // choices are the values of a fixed set, and none where the value is typed (row 21).
 func (v configValue) choices() []string {
 	switch v.typ {
@@ -259,6 +262,9 @@ func (m *consoleModel) valueButtons() []button {
 	var out []button
 	for _, c := range v.choices() {
 		b := button{label: stripped(m.shortValue(c, v.typ)), press: change(c)}
+		if c == "" {
+			b.label = noChoice
+		}
 		if v.typ == domain.ParamBool {
 			b.label = capital(b.label)
 		}

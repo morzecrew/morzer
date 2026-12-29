@@ -49,7 +49,7 @@ func landRun(m *consoleModel, cmd tea.Cmd) {
 func demoReleases(t *testing.T, f *fakeAct) *consoleModel {
 	t.Helper()
 	st := demoStatus()
-	st.Following = &ops.Following{Channel: "oci://registry.example/demo/bundle:stable"}
+	st.Following = &ops.Following{Channel: "oci://registry.example/demo/bundle:stable", Polled: true}
 	m := overviewWith(t, f, st)
 	press(m, "3")
 	machine(m, panelAllReleases, map[string][]ops.ReleaseEntry{"demo": {
@@ -106,7 +106,7 @@ func TestACheckThatFoundNothingOrFailedListsNoNewestFound(t *testing.T) {
 		name, envelope, says, cell string
 		exit                       error
 	}{
-		{"up to date", `{"ok":true,"data":{"installed":"1.2.0","available":false}}`, "Up to date", "up to date", nil},
+		{"up to date", `{"ok":true,"data":{"follows_channel":true,"installed":"1.2.0","available":false}}`, "Up to date", "up to date", nil},
 		{"failed", `{"ok":false,"error":{"message":"no release source recorded"}}`, "no release source recorded",
 			"cannot check: no release source recorded", errors.New("exit status 1")},
 		{"unreadable", `{"ok":true,"data":"not an object"}`, "", "cannot check: its result could not be read", nil},

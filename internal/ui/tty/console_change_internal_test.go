@@ -336,6 +336,39 @@ func TestAnUnchangedValueIsNotReviewed(t *testing.T) {
 	assert.Equal(t, "3", (*asked)[0].Value, "its default, set here so that it stays")
 }
 
+// The profile is chosen of the selections the release accepts, none among them, and where
+// they are too many it is typed, with the names said.
+func TestTheProfileIsChosen(t *testing.T) {
+	open := func(e ops.SettingEntry) *consoleModel {
+		e.Name = "installation.profile"
+		m := configConsole(t, ConsoleConfig{Settings: ops.SettingsReport{Settings: []ops.SettingEntry{e}}})
+		m.act = changing(t)
+		m.goRow(int(viewConfig), e.Name)
+		return m
+	}
+	m := open(ops.SettingEntry{Type: domain.ParamEnum, Values: []string{"", "tun", "xdns", "tun,xdns"}})
+	assert.Contains(t, previewText(m), "Takes one of none; tun; xdns; tun,xdns")
+	m.key("enter")
+	asked := reviewedChanges(m)
+	assert.Equal(t, []string{"none, in use", "tun", "xdns", "tun,xdns"}, buttonsOf(m))
+	presses(m, "right", "right")
+	land(m, m.key("enter"))
+	assert.Equal(t, []ConfigChange{{Name: "installation.profile", Value: "tun,xdns", Type: domain.ParamEnum}}, *asked)
+
+	m = open(ops.SettingEntry{Type: domain.ParamEnum, Value: "tun", Set: true, Values: []string{"", "tun"}})
+	m.key("enter")
+	asked = reviewedChanges(m)
+	assert.Equal(t, []string{"none", "tun, in use"}, buttonsOf(m))
+	land(m, m.key("enter"))
+	assert.Equal(t, []ConfigChange{{Name: "installation.profile", Old: "tun", Type: domain.ParamEnum}}, *asked)
+
+	m = open(ops.SettingEntry{Type: domain.ParamString, Values: []string{"a", "b"}})
+	assert.Contains(t, previewText(m), "Takes any of a, b, with commas between them")
+	m.key("enter")
+	assert.Equal(t, []string{"Review  enter", "Cancel  esc"}, buttonsOf(m))
+	assert.Contains(t, columnText(m, paneTable), "any of a, b, with commas between them")
+}
+
 // A block longer than the list shows the line its light is on, and what does not fit
 // beside it is scrolled with PgDn and the wheel.
 func TestAnOpenRowFollowsItsLight(t *testing.T) {

@@ -107,7 +107,7 @@ a command prints:
 | Release, a service, a health check, Backup, Installation | `morzer status` |
 | Config | `morzer config diff`, once you open [Config](#config) or press `r` on the row |
 | Doctor | `morzer doctor`, less what reaches off the machine, when you press `d`: what failed or needs a look, and how many passed. `Read in full` lists every check |
-| Channel | the channel it follows, and when a check last ran |
+| Channel | the [channel](unattended-updates.md) it follows, whether it checks it by itself, and when this console last checked. `Set channel` or `Change channel` (`e`) opens `update.channel` in [Config](#config), and `Turn on checks` and `Turn off checks` review `config set update.check`. While it follows none, a check looks where the installed release came from, and the row says where that is |
 | Sync | `morzer sync status`: off, or when it last fetched, marked `!` where that fetch found something wrong. `Turn on` and `Turn off` review `config set sync.enabled`; while the target or the authority is missing, it says which |
 
 While the status cannot be read, as when Docker is down, the rows that do not
@@ -138,7 +138,9 @@ and `y` copies the value. The values are read from files, so they are
 there while Docker is down.
 
 `Enter`, or `e`, opens a value where it stands. Type the new one, or press the button of
-one where there is a fixed set, and `Esc` closes it with nothing changed. The change is
+one where there is a fixed set, and `Esc` closes it with nothing changed.
+`installation.profile` has a button for each selection of profiles the release accepts,
+or, past a dozen, their names to type with commas between them. The change is
 reviewed as [every command is](#running-a-command-from-it): `config set` says what it
 goes from and to, how to undo it, and which services it re-creates. A value the release
 refuses stays in its row, with why, for you to mend. `x` resets a value set here,
@@ -226,7 +228,8 @@ The status is read every two seconds; the lists every ten, and only those on
 screen; Config compares its files once, as you open it. A read older than twice its interval says `as of 14:55:02` at its list's
 right. The logs, `doctor` and the fleet are read only when you ask: `l`, `d` and
 `f`. Opening them, the clock and choosing another installation never run them, and
-each says `read at` the time of the run you asked for. `doctor` is
+each says `read at` the time of the run you asked for, `just now` for its first ten
+seconds, and while it runs again, for how long. `doctor` is
 given seven minutes, since a release's own checks may take five, the fleet
 two, and the other reads ten seconds. A read that fails leaves the previous
 one on screen, with the error and when it was read above the list, so a daemon
