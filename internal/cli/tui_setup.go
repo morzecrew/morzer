@@ -126,16 +126,27 @@ func setupAction(a tty.SetupAnswers, scope []string, machine domain.Paths) (tty.
 
 // setupLogins refuses an address with a login in it: nothing secret is typed into the
 // console (spec 0085 decision 2), and the command it builds would show it. Each says
-// where the login goes instead.
+// where the login goes instead, for ssh its key: no target logs in there by password.
 func setupLogins(a tty.SetupAnswers) error {
-	instead := "give it to `morzer init` with --source-secret-file"
-	if !strings.HasPrefix(strings.ToLower(a.Init.ReleasePath), "https:") {
-		instead = "a registry takes it from `docker login`"
+	scheme := func(address string) string {
+		s, _, _ := strings.Cut(strings.ToLower(address), "://")
+		return s
+	}
+	login := func(address string) string {
+		if strings.HasSuffix(scheme(address), "ssh") {
+			return "the SSH private key and known_hosts"
+		}
+		return "it"
+	}
+	release := "a registry takes it from `docker login`"
+	if scheme(a.Init.ReleasePath) == "https" {
+		release = "give it to `morzer init` with --source-secret-file"
 	}
 	return cmp.Or(
-		refuseLogin("the release's address", a.Init.ReleasePath, instead),
-		refuseLogin("the repository's address", a.Init.SyncTarget, "set sync.credentials once the installation exists"),
-		refuseLogin("the target's address", a.Target, "put it in the credentials file"),
+		refuseLogin("the release's address", a.Init.ReleasePath, release),
+		refuseLogin("the repository's address", a.Init.SyncTarget,
+			"put "+login(a.Init.SyncTarget)+" in the secret sync.credentials names, once the installation exists"),
+		refuseLogin("the target's address", a.Target, "put "+login(a.Target)+" in the credentials file"),
 	)
 }
 
@@ -146,7 +157,7 @@ func refuseLogin(what, address, instead string) error {
 		return nil // a path, or what the command refuses itself
 	}
 	if ports.RedactRefCredentials(address) == ports.UnparseableRef {
-		return domain.Usage("%s cannot be read, and may carry a login", what)
+		return domain.Usage("%s cannot be read, and may carry a login: write it without one, and %s", what, instead)
 	}
 	u, err := url.Parse(strings.TrimSpace(address))
 	if err != nil || u.User == nil {

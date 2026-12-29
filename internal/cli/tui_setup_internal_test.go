@@ -100,37 +100,44 @@ func TestSetupTakesNoLoginInAnAddress(t *testing.T) {
 			nil, domain.PathsUnder("/srv/m", ""))
 	}
 	for _, tc := range []struct {
+		name                        string
 		kind                        tty.SetupKind
 		release, repository, target string
 		says                        string
 	}{
-		{tty.SetupNew, "https://u:pw@downloads.example/demo.tar.zst", "", "", "--source-secret-file"},
-		{tty.SetupNew, "HTTPS://pw@downloads.example/demo.tar.zst", "", "", "--source-secret-file"},
-		{tty.SetupNew, "oci://u:pw@registry.example/demo:1", "", "", "`docker login`"},
-		{tty.SetupNew, "https://u:pw%@downloads.example/demo", "", "", "may carry a login"},
-		{tty.SetupNew, "https:///u:pw@downloads.example/demo", "", "", "may carry a login"},
-		{tty.SetupJoin, "./bundle", "git+https://pw@git.example/fleet.git", "", "sync.credentials"},
-		{tty.SetupJoin, "./bundle", "git+ssh://git:pw@git.example/fleet.git", "", "sync.credentials"},
-		{tty.SetupBackup, "", "", "ssh://backup:pw@store.example/srv", "the credentials file"},
+		{"a release's password", tty.SetupNew, "https://u:pw@downloads.example/demo.tar.zst", "", "", "carries a login, which the command would show: leave it out, and give it to `morzer init` with --source-secret-file"},
+		{"a release's token", tty.SetupNew, "HTTPS://pw@downloads.example/demo.tar.zst", "", "", "with --source-secret-file"},
+		{"a registry's password", tty.SetupNew, "oci://u:pw@registry.example/demo:1", "", "", "`docker login`"},
+		{"a release that does not parse", tty.SetupNew, "https://u:pw%@downloads.example/demo", "", "", "may carry a login: write it without one, and give it to `morzer init` with --source-secret-file"},
+		{"a release with no host", tty.SetupNew, "https:///u:pw@downloads.example/demo", "", "", "may carry a login"},
+		{"a repository's token", tty.SetupJoin, "./bundle", "git+https://pw@git.example/fleet.git", "", "put it in the secret sync.credentials names"},
+		{"a repository's password over ssh", tty.SetupJoin, "./bundle", "git+ssh://git:pw@git.example/fleet.git", "", "put the SSH private key and known_hosts in the secret sync.credentials names"},
+		{"a target's keys", tty.SetupBackup, "", "", "s3://u:pw@backups.example/demo", "put it in the credentials file"},
+		{"a target's password over ssh", tty.SetupBackup, "", "", "ssh://backup:pw@store.example/srv", "put the SSH private key and known_hosts in the credentials file"},
 	} {
-		action, err := made(tc.kind, tc.release, tc.repository, tc.target)
-		require.ErrorContains(t, err, tc.says, "%+v", tc)
-		assert.NotContains(t, err.Error(), "pw")
-		assert.Empty(t, action.Line)
+		t.Run(tc.name, func(t *testing.T) {
+			action, err := made(tc.kind, tc.release, tc.repository, tc.target)
+			require.ErrorContains(t, err, tc.says)
+			assert.NotContains(t, err.Error(), "pw")
+			assert.Empty(t, action.Line)
+		})
 	}
 	for _, tc := range []struct {
+		name                        string
 		kind                        tty.SetupKind
 		release, repository, target string
 	}{
-		{tty.SetupNew, "https://downloads.example/demo@1.2.tar.zst", "", ""},
-		{tty.SetupNew, "oci://registry.example/demo@sha256:0a", "", ""},
-		{tty.SetupNew, "bundles/demo@1.2", "", ""},
-		{tty.SetupNew, "demo:1@2.tar.zst", "", ""},
-		{tty.SetupJoin, "./bundle", "git+ssh://git@git.example/fleet.git", ""},
-		{tty.SetupBackup, "", "", "ssh://backup@store.example/srv"},
+		{"a version in a file's name", tty.SetupNew, "https://downloads.example/demo@1.2.tar.zst", "", ""},
+		{"a digest", tty.SetupNew, "oci://registry.example/demo@sha256:0a", "", ""},
+		{"a path", tty.SetupNew, "bundles/demo@1.2", "", ""},
+		{"a path like a login", tty.SetupNew, "demo:1@2.tar.zst", "", ""},
+		{"a repository's user", tty.SetupJoin, "./bundle", "git+ssh://git@git.example/fleet.git", ""},
+		{"a target's user", tty.SetupBackup, "", "", "ssh://backup@store.example/srv"},
 	} {
-		_, err := made(tc.kind, tc.release, tc.repository, tc.target)
-		assert.NoError(t, err, "%+v", tc)
+		t.Run(tc.name+" is taken", func(t *testing.T) {
+			_, err := made(tc.kind, tc.release, tc.repository, tc.target)
+			assert.NoError(t, err)
+		})
 	}
 }
 
