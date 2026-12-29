@@ -129,7 +129,7 @@ func setupAction(a tty.SetupAnswers, scope []string, machine domain.Paths) (tty.
 // where the login goes instead, for ssh its key: no target logs in there by password.
 func setupLogins(a tty.SetupAnswers) error {
 	scheme := func(address string) string {
-		s, _, _ := strings.Cut(strings.ToLower(address), "://")
+		s, _, _ := strings.Cut(strings.ToLower(address), ":")
 		return s
 	}
 	login := func(address string) string {
@@ -150,12 +150,11 @@ func setupLogins(a tty.SetupAnswers) error {
 	)
 }
 
-// refuseLogin refuses a password in address, and any login over HTTPS, where a token
-// can stand as the user: over ssh a user alone is only a name.
+// refuseLogin refuses a login in address. A user alone is one too, where a token can
+// stand, but over ssh it is only a name. What may be a login in an address that does not
+// parse is refused with it, `https:user:pass@host` and `user:pass@host` among them; a
+// path like those is taken with ./ before it.
 func refuseLogin(what, address, instead string) error {
-	if !strings.Contains(address, "://") {
-		return nil // a path, or what the command refuses itself
-	}
 	if ports.RedactRefCredentials(address) == ports.UnparseableRef {
 		return domain.Usage("%s cannot be read, and may carry a login: write it without one, and %s", what, instead)
 	}
@@ -163,7 +162,7 @@ func refuseLogin(what, address, instead string) error {
 	if err != nil || u.User == nil {
 		return nil
 	}
-	if _, password := u.User.Password(); !password && !strings.HasSuffix(u.Scheme, "https") {
+	if _, password := u.User.Password(); !password && strings.HasSuffix(u.Scheme, "ssh") {
 		return nil
 	}
 	return domain.Usage("%s carries a login, which the command would show: leave it out, and %s", what, instead)
