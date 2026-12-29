@@ -478,11 +478,12 @@ marked found or not here. Under the command, `init`'s checks of the tools the ru
 needs run again as the answers change, and only read; what failed is first. Your answers
 stay while the console runs, wherever else you go in it, and are never written.
 
-Nothing secret is asked. The recovery key is a public key you already have, or none: to
-make one, run `morzer secret recipients generate-recovery-key <path>` in another
-terminal, ideally on another machine. A rebuild asks for the path of the recovery
-identity's file and never reads it. Whether to trust the signing key a release ships is
-`init`'s own question, asked when it runs.
+Nothing secret is asked. An address with a password or a token in it is refused, as the
+command would show it, and the question says where that goes instead. The recovery key
+is a public key you already have, or none: to make one, run `morzer secret recipients
+generate-recovery-key <path>` in another terminal, ideally on another machine. A rebuild
+asks for the path of the recovery identity's file and never reads it. Whether to trust
+the signing key a release ships is `init`'s own question, asked when it runs.
 
 At the last answer the command's own `--dry-run` is reviewed, as any other command's is.
 `Esc` goes back to the question. Its first button, or `y`, hands the command the

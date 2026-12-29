@@ -90,6 +90,61 @@ func TestSetupRefusesAProductNameInitWould(t *testing.T) {
 	require.Error(t, err)
 }
 
+// Spec 0085 decision 2: an address with a login in it makes no command, the refusal
+// quotes no part of it, and says where the login goes instead.
+func TestSetupTakesNoLoginInAnAddress(t *testing.T) {
+	asRoot(t)
+	made := func(kind tty.SetupKind, release, repository, target string) (tty.ConsoleAction, error) {
+		return setupAction(tty.SetupAnswers{Kind: kind, Target: target, Identity: "/root/recovery.key",
+			Init: ops.InitOptions{Product: "demo", ReleasePath: release, SyncTarget: repository, NoRecoveryKey: true}},
+			nil, domain.PathsUnder("/srv/m", ""))
+	}
+	for _, tc := range []struct {
+		name                        string
+		kind                        tty.SetupKind
+		release, repository, target string
+		says                        string
+	}{
+		{"a release's password", tty.SetupNew, "https://u:pw@downloads.example/demo.tar.zst", "", "", "carries a login, which the command would show: leave it out, and give it to `morzer init` with --source-secret-file"},
+		{"a release's token", tty.SetupNew, "HTTPS://pw@downloads.example/demo.tar.zst", "", "", "with --source-secret-file"},
+		{"a registry's password", tty.SetupNew, "oci://u:pw@registry.example/demo:1", "", "", "`docker login`"},
+		{"a release that does not parse", tty.SetupNew, "https://u:pw%@downloads.example/demo", "", "", "may carry a login: write it without one, and give it to `morzer init` with --source-secret-file"},
+		{"a release with no host", tty.SetupNew, "https:///u:pw@downloads.example/demo", "", "", "may carry a login"},
+		{"a registry's token", tty.SetupNew, "oci://pw@registry.example/demo:1", "", "", "`docker login`"},
+		{"a release with no slashes", tty.SetupNew, "https:u:pw@downloads.example/demo", "", "", "may carry a login: write it without one, and give it to `morzer init` with --source-secret-file"},
+		{"a release with one slash", tty.SetupNew, "https:/u:pw@downloads.example/demo", "", "", "may carry a login"},
+		{"a release with no scheme", tty.SetupNew, "u:pw@downloads.example/demo", "", "", "may carry a login"},
+		{"a repository's token", tty.SetupJoin, "./bundle", "git+https://pw@git.example/fleet.git", "", "put it in the secret sync.credentials names"},
+		{"a repository's password over ssh", tty.SetupJoin, "./bundle", "git+ssh://git:pw@git.example/fleet.git", "", "put the SSH private key and known_hosts in the secret sync.credentials names"},
+		{"a target's keys", tty.SetupBackup, "", "", "s3://u:pw@backups.example/demo", "put it in the credentials file"},
+		{"a target's password over ssh", tty.SetupBackup, "", "", "ssh://backup:pw@store.example/srv", "put the SSH private key and known_hosts in the credentials file"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			action, err := made(tc.kind, tc.release, tc.repository, tc.target)
+			require.ErrorContains(t, err, tc.says)
+			assert.NotContains(t, err.Error(), "pw")
+			assert.Empty(t, action.Line)
+		})
+	}
+	for _, tc := range []struct {
+		name                        string
+		kind                        tty.SetupKind
+		release, repository, target string
+	}{
+		{"a version in a file's name", tty.SetupNew, "https://downloads.example/demo@1.2.tar.zst", "", ""},
+		{"a digest", tty.SetupNew, "oci://registry.example/demo@sha256:0a", "", ""},
+		{"a path", tty.SetupNew, "bundles/demo@1.2", "", ""},
+		{"a path like a login", tty.SetupNew, "./demo:1@2.tar.zst", "", ""},
+		{"a repository's user", tty.SetupJoin, "./bundle", "git+ssh://git@git.example/fleet.git", ""},
+		{"a target's user", tty.SetupBackup, "", "", "ssh://backup@store.example/srv"},
+	} {
+		t.Run(tc.name+" is taken", func(t *testing.T) {
+			_, err := made(tc.kind, tc.release, tc.repository, tc.target)
+			assert.NoError(t, err)
+		})
+	}
+}
+
 // Decision 12 for setup (p4#9): sudo where the console is not root and cannot
 // write the nearest directory on the way to the new installation's var
 // directory; never in the user's own tree.
