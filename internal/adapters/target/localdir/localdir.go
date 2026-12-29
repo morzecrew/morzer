@@ -123,7 +123,7 @@ func rootPath(ref ports.TargetRef) (string, error) {
 		return "", domain.Usage("the file:// backup target has no path").
 			WithHint("write file:///mnt/usb/backups")
 	}
-	return filepath.Clean(ref.Path), nil
+	return filepath.Clean(ports.FilePath(ref.Path)), nil
 }
 
 // unreachable turns a filesystem failure into the diagnosis an operator needs,

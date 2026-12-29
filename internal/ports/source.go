@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/morzecrew/morzer/internal/domain"
@@ -83,11 +85,32 @@ func (r Ref) String() string {
 	return r.Scheme + "://" + strings.TrimPrefix(r.Location, "//")
 }
 
+// FilePath is the path on this machine that a file:// URL's path names.
+//
+// They differ only on Windows, where the slash before a drive letter belongs
+// to the URL: file:///C:/backups has the path /C:/backups and names
+// C:/backups. A drive with nothing after it is its root, not the directory
+// this process is in on that drive, which is what a bare `C:` means.
+func FilePath(urlPath string) string {
+	p, ok := strings.CutPrefix(urlPath, "/")
+	if !ok || len(filepath.VolumeName(p)) != len("C:") {
+		return urlPath
+	}
+	switch rest := p[len("C:"):]; {
+	case rest == "":
+		return p + "/"
+	case os.IsPathSeparator(rest[0]):
+		return p
+	}
+	return urlPath
+}
+
 // ParseRef normalizes the reference forms the CLI accepts:
 //
 //	./path            file
 //	/abs/path         file
 //	file:///abs/path  file
+//	file:///C:/path   file, on Windows
 //	https://host/x    https
 //	oci://registry/x  oci
 //
@@ -136,7 +159,7 @@ func ParseRef(s string) (Ref, error) {
 				"file references are local paths, but %q names the host %q", shown, u.Host).
 				WithHint("write file:///absolute/path -- three slashes")
 		}
-		return Ref{Scheme: "file", Location: u.Path}, nil
+		return Ref{Scheme: "file", Location: FilePath(u.Path)}, nil
 	case "oci":
 		// A registry takes its credentials from `docker login`. The
 		// source reads userinfo as part of the repository, so a password

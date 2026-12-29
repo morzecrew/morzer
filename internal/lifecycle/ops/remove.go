@@ -397,22 +397,32 @@ func (d *Deps) insideInstallation(rawURL string) (string, bool) {
 	if err != nil || u.Scheme != "file" {
 		return "", false
 	}
-	target := resolvedPath(u.Path)
+	target := resolvedPath(ports.FilePath(u.Path))
 	for _, dir := range []string{d.Paths.VarDir, d.Paths.EtcDir, d.Paths.RunDir, d.Paths.OptDir} {
 		if dir == "" {
 			continue
 		}
-		base := resolvedPath(dir)
-		if rel, err := filepath.Rel(base, target); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+		if pathWithin(resolvedPath(dir), target) {
 			return dir, true
 		}
 	}
 	return "", false
 }
 
+// pathWithin reports whether path is base or under it, both as resolvedPath gives
+// them.
+func pathWithin(base, path string) bool {
+	rel, err := filepath.Rel(base, path)
+	return err == nil && filepath.IsLocal(rel)
+}
+
 // resolvedPath follows symlinks through the longest part of p that exists, so
-// a target reached through a link is compared where it really is.
+// a target reached through a link is compared where it really is. Absolute
+// first: on Windows a path with no drive is on the current one.
 func resolvedPath(p string) string {
+	if abs, err := filepath.Abs(p); err == nil {
+		p = abs
+	}
 	p = filepath.Clean(p)
 	rest := ""
 	for cur := p; ; cur = filepath.Dir(cur) {

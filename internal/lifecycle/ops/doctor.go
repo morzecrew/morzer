@@ -3120,7 +3120,7 @@ func (d *Deps) ownBindSource(rel domain.Release) func(string) bool {
 	return func(source string) bool {
 		at := resolvedPath(source)
 		for _, root := range roots {
-			if r, err := filepath.Rel(root, at); err == nil && r != ".." && !strings.HasPrefix(r, "../") {
+			if pathWithin(root, at) {
 				return true
 			}
 		}
