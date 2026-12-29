@@ -23,6 +23,8 @@ is refused rather than quietly interpreted: it is legal URL syntax that means
 something under SMB, and accepting it here would write somewhere other than the
 path you read in your own configuration.
 
+On Windows the path starts with its drive: `file:///D:/backups`.
+
 A URL that carries a password is refused. It is stored in `installation.yaml`,
 printed by `morzer doctor`, and quoted in error messages — so a password in one
 is a password in your support tickets. Credentials go in a secret.

@@ -20,6 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On Windows, a `file://` address takes a drive letter: `file:///C:/backups` as a backup
+  or sync target, and `file:///C:/bundle` as a release. It was read as a path that names
+  nothing, and a target like that was refused as one that does not answer.
+- On Windows, `installation remove --backup --purge` refuses a folder target inside what it
+  deletes. It took one, and would have deleted the only backup.
+- On Windows, `doctor` warns about a bind mount that no backup holds. It took any folder on
+  the same drive for morzer's own.
 - The console's setup refuses a release, fleet repository or backup target address with a
   password or a token in it, and says where that goes instead. It was taken, and shown in
   the command.

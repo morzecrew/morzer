@@ -807,7 +807,7 @@ A reference's scheme selects the source that handles it. This build supports:
 | --- | --- |
 | `./bundle`, `/opt/x/releases/1.2.0` | An unpacked bundle directory. |
 | `./demo-1.3.0.tar.zst`, `.tzst` | A zstd-compressed tar archive. |
-| `file:///abs/path` | Either of the above, spelled explicitly. |
+| `file:///abs/path` | Either of the above, spelled explicitly. On Windows, `file:///C:/path`. |
 | `https://host/demo-1.3.0.tar.zst` | An archive published over TLS. |
 | `oci://registry.example/demo/bundle:1.3.0` | An OCI artifact in a registry. |
 
