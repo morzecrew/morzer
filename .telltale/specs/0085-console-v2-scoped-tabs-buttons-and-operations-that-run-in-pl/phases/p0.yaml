@@ -445,3 +445,6 @@ entries:
   evidence: |-
     `go test ./internal/ui/tty ./internal/cli -count=1 -v -run "TestARootCommandHasSudosCredentialsFirst|TestASetupThatNeedsRootHasSudosCredentialsFirst|TestSudoAsksOnItsOwnTerminalThenRunsWithoutAsking|TestTheSetupFormAsksForNoSecret|TestWhatDecidesTrustIsOnlyCopied"` 5 passed
   action: decided
+- n: 44
+  at: "2026-12-29T01:38:54Z"
+  audit: "2 LOCKED rows: 2 hold, 0 not built, 0 superseded, 0 contradict"

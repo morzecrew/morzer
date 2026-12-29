@@ -152,3 +152,8 @@ decisions:
   grade: ASSUMED
   text: |-
     **A dry run against an unstaged release.** A dry run stages nothing, so it sorts a document's values against what is staged now: a value only an unstaged named release reads plans as `unmanageable`, though the real cycle stages first and applies it. Found in execution, see .telltale/specs/0068-a-desired-state-document-names-the-release-a-machine-installs/logs/rfc-0068-release.md (unlisted, 2026-12-02T12:17:08Z, discovery, a dry run); accepted by the author 2026-12-02.
+- id: 38
+  grade: ASSUMED
+  text: |-
+    a named release refused at staging for its own min_manager_version reports upgrade-from, before not-offered; a refusal of another version than the one named stays not-offered
+  from: p0#2

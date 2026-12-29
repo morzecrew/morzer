@@ -138,3 +138,8 @@ decisions:
   text: |-
     a self-update's place stays until it is closed, for its restart; and a command with a place that ended while another place was shown keeps it, marked ✓, until it has been looked at
   from: p1#12
+- id: 22
+  grade: ASSUMED
+  text: |-
+    a check that found nothing newer says 'Up to date' where the installation follows a channel, and 'Nothing newer found' where it follows none. Refines row 12.
+  from: p0#3

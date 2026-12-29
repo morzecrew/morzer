@@ -9,3 +9,8 @@ decisions:
   text: |-
     a poll that finds the channel at the very release that runs refuses nothing and exits 0: it records the channel's digest on that release, so the next poll fetches nothing, drops a release staged before, and says '<channel> points at <version>, which is installed; nothing to stage'; a refusal 0.29.0 and older recorded for it is no problem of status's
   from: p0#1
+- id: 2
+  grade: ASSUMED
+  text: |-
+    a refusal recorded on the update candidate names the version of the manager that made it, and a poll by another version, or one that finds no version named, looks at the channel again once
+  from: p0#2
