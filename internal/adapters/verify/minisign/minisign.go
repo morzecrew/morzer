@@ -321,6 +321,9 @@ func readKeyFile(path string) (string, gominisign.PublicKey, error) {
 	if err != nil {
 		return "", gominisign.PublicKey{}, invalidKeyFile(err)
 	}
+	if _, err := minisignKey(line); err != nil {
+		return "", gominisign.PublicKey{}, err
+	}
 	return line, key, nil
 }
 
@@ -339,7 +342,7 @@ func (v *Verifier) CheckKey(key string) error {
 	if _, err := minisignKey(key); err != nil {
 		return domain.ValidationError(err, "%q is not a valid minisign public key", key).
 			WithHint("a minisign public key is a single base64 line, " +
-				"as printed by `minisign -G`")
+				"as printed by `minisign -G`, or by `minisign -G -E` with minisign 2")
 	}
 	return nil
 }
@@ -392,7 +395,7 @@ func parseKeys(raw []string) ([]gominisign.PublicKey, error) {
 			return nil, domain.ValidationError(err,
 				"policy.signing_keys[%d] is not a valid minisign public key", i).
 				WithHint("a minisign public key is a single base64 line, " +
-					"as printed by `minisign -G`")
+					"as printed by `minisign -G`, or by `minisign -G -E` with minisign 2")
 		}
 		out = append(out, key)
 	}

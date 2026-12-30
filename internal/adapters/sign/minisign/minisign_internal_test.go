@@ -76,6 +76,22 @@ func TestAnEncryptedKeyIsRefusedRatherThanPrompted(t *testing.T) {
 	assert.Contains(t, domain.AsError(err).Message, "passphrase-encrypted")
 }
 
+// The library signs with minisign 2's SLH-DSA keys, and morzer does not: its
+// records call every signature it makes here minisign-ed25519.
+func TestAnSLHDSAKeyDoesNotSign(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "identity.key")
+	// go-minisign's own test key, made by minisign 2.0 with `minisign -G -W`.
+	const secret = "untrusted comment: minisign2 encrypted secret key\n" +
+		"U0wAAEIyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+		"0N1fJoj/wjehpro8UPGCc4OlSbjhWFiZzRQYQIpQ1Z/EKs3L+STpxLuKLDCa2cJ1ScxTakhH4tqC" +
+		"VPvaGZUOyGi0c90LvDNkX7RR533sjolauZPtX1G5Rpw0LEqk1bmePi9hQIzWNpA=\n"
+	require.NoError(t, os.WriteFile(path, []byte(secret), 0o400))
+
+	_, err := New(path, "demo").Sign(context.Background(), []byte("x"), "morzer demo")
+	require.Error(t, err)
+	assert.Contains(t, domain.AsError(err).Message, "SLH-DSA")
+}
+
 // sanitiseComment has an empty case and two replacement rules, and all three
 // have to be decided rather than inherited: a comment minisign cannot read back
 // makes a signature file that fails to parse, which looks like a corrupt

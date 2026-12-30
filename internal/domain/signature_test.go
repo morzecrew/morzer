@@ -85,6 +85,19 @@ func TestAKeyThatIsNotOneIsRefusedAndNeverGuessed(t *testing.T) {
 	assert.Contains(t, domain.AsError(err).Message, "no verifier")
 }
 
+// minisign 2 makes SLH-DSA keys by default, as long as its Ed25519 ones, and
+// morzer has no reviewed provider for them (RFC 0078 decisions 3 and 7).
+func TestAMinisignSLHDSAKeyIsRefusedAndSaysWhichToMake(t *testing.T) {
+	// The key minisign 2.0.0 is signed with, from its release notes.
+	const key = "U0ydTozIP3s57PgrY/1q9ZDA1h28+6Yg2Omth5KCXI18cSA/YcLZe3ks"
+	for _, text := range []string{key, string(domain.SuiteMinisign) + ":" + key} {
+		_, err := domain.ParsePublicKey(text)
+		require.Error(t, err, text)
+		assert.Contains(t, domain.AsError(err).Message, "no verifier")
+		assert.Contains(t, domain.AsError(err).Hint, "minisign -G -E")
+	}
+}
+
 // ID is SHA-256(suite || 0x00 || bytes), the first 16 hex digits. The value is
 // `printf 'mldsa65\0' ; head -c 1952 /dev/zero | tr '\0' '\7'` through
 // sha256sum, so the separator byte is part of what is pinned.

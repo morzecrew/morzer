@@ -41,9 +41,9 @@ func newStateCommand(app *App) *cobra.Command {
 		Short: "Make the authority's signing keys",
 		Long: "The authority signs every document with a minisign key, and with an\n" +
 			"ML-DSA-65 key beside it, and each machine pins their public halves as\n" +
-			"sync.authority. A minisign key made with `minisign -G -W` works too;\n" +
-			"one with a password does not, since `state publish` runs without a\n" +
-			"prompt.",
+			"sync.authority. A minisign key made with `minisign -G -W`, or with\n" +
+			"`minisign -G -E -W` by minisign 2, works too; one with a password does\n" +
+			"not, since `state publish` runs without a prompt.",
 	}
 	key.AddCommand(newStateKeyGenerateCommand(app))
 	cmd.AddCommand(key, newStatePublishCommand(app), newStateListCommand(app), newStateFactsCommand(app))

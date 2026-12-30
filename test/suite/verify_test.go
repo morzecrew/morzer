@@ -364,6 +364,35 @@ func padSignature(t *testing.T, path string, size int) {
 	require.NoError(t, os.WriteFile(path, append(sig, strings.Repeat("\n", size-len(sig))...), 0o644))
 }
 
+// minisign 2 makes SLH-DSA keys unless told `-E`, and the library verifies with
+// them. morzer has no reviewed provider for them (RFC 0078 decisions 3 and 7),
+// so no door that reads a key takes one.
+func TestAMinisignSLHDSAKeyIsRefusedAtEveryDoor(t *testing.T) {
+	// The key minisign 2.0.0 is signed with, from its release notes.
+	const key = "U0ydTozIP3s57PgrY/1q9ZDA1h28+6Yg2Omth5KCXI18cSA/YcLZe3ks"
+	dir, _ := signedBundle(t)
+	v := minisign.New()
+
+	for name, read := range map[string]func() error{
+		"a trusted key": func() error {
+			return v.Verify(context.Background(), ports.BundlePath(dir), ports.Expectation{PublicKeys: []string{key}})
+		},
+		"a key about to be trusted": func() error { return v.CheckKey(key) },
+		"a shipped key": func() error {
+			shipKey(t, dir, key)
+			_, err := v.ShippedKey(ports.BundlePath(dir))
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := read()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "no verifier in this manager")
+			assert.Contains(t, domain.AsError(err).Hint, "minisign -G -E")
+		})
+	}
+}
+
 // A bundle's signature is read before anything vouches for it, and an archive
 // is extracted before that with only the extraction limits in front of it:
 // up to a gigabyte for one file. It is read to 64 KiB and refused past that,

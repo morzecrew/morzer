@@ -628,8 +628,9 @@ a new minisign key starts a new one.
 
 With one of the two files there, it makes only the other, so an authority made
 before 0.25 gets its ML-DSA key from the same command; it refuses when both
-exist. A key from `minisign -G -W` serves too; one with a password does not,
-since `state publish` runs without a prompt.
+exist. A key from `minisign -G -W` serves too, or from `minisign -G -E -W`
+with minisign 2; one with a password does not, since `state publish` runs
+without a prompt.
 
 ### state publish
 

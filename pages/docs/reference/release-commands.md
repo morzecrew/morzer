@@ -478,7 +478,7 @@ half as one line, `mldsa65:<base64>`: the line your users give
 The file is one line, `mldsa65-seed:<base64>`, the key's 32-byte seed. A path
 that exists is refused, exit 2: a key replaced is every signature it made
 broken. Keep it where your release pipeline signs. Your minisign key is still
-`minisign -G`'s to make.
+`minisign -G`'s to make, or `minisign -G -E`'s with minisign 2.
 
 The list is written in the archive's entry order, and the checksums are bare
 hex, so `sha256sum -c SHA256SUMS` reads it without this tool.

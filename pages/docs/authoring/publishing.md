@@ -174,6 +174,9 @@ install.
 minisign -G -p morzer-bundles.pub -s morzer-bundles.key
 ```
 
+With minisign 2, add `-E`: `minisign -G -E` makes an Ed25519 key. Without it
+minisign 2 makes an SLH-DSA key, which morzer refuses.
+
 The private half belongs in your release pipeline and nowhere else.
 `release sign` and `release index` sign with it on the machine they run on, so
 run them there and never on a deployment host, which is the one machine the key
