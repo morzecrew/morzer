@@ -12,6 +12,7 @@ import (
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/events"
+	"github.com/morzecrew/morzer/internal/ui"
 	"github.com/morzecrew/morzer/internal/ui/plain"
 	"github.com/morzecrew/morzer/internal/ui/theme"
 	"github.com/morzecrew/morzer/internal/ui/tty"
@@ -247,6 +248,29 @@ func TestLongLinesAreTruncatedNotWrapped(t *testing.T) {
 	for _, line := range strings.Split(model.View().Content, "\n") {
 		if len(line) > 60 {
 			t.Errorf("a %d-cell line escaped a 60-column terminal: %q", len(line), line)
+		}
+	}
+}
+
+// A warning is wrapped instead: it may carry what a service wrote, and its end
+// is where an error says what went wrong.
+func TestALongWarningIsWrapped(t *testing.T) {
+	var model tea.Model = tty.New(theme.New(false, false), nil)
+	model, _ = model.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
+	for _, e := range []events.Event{
+		ev(events.Event{Kind: events.KindOperationStarted, OpID: "x", StepCount: 1}, 0),
+		events.Message(events.LevelWarn, "the last lines:\n  app-1 | %s the end", strings.Repeat("x", 100)),
+	} {
+		model, _ = model.Update(tty.EventMsg(e))
+	}
+
+	content := model.View().Content
+	if !strings.Contains(content, "the end") {
+		t.Errorf("the warning lost its end:\n%s", content)
+	}
+	for line := range strings.Lines(content) {
+		if n := ui.Width(strings.TrimRight(line, " \n")); n > 60 {
+			t.Errorf("a %d-cell line escaped a 60-column terminal: %q", n, line)
 		}
 	}
 }

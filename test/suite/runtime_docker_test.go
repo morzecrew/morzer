@@ -265,7 +265,7 @@ func TestComposeUpReportsAServiceThatWillNotStart(t *testing.T) {
 services:
   broken:
     image: %s
-    command: ["sh", "-c", "exit 1"]
+    command: ["sh", "-c", "echo no route to db; exit 1"]
     restart: "no"
     healthcheck:
       test: ["CMD", "false"]
@@ -281,6 +281,18 @@ services:
 	require.Error(t, err, "a service that cannot start must fail Up, or a broken "+
 		"release would be reported as deployed")
 	assert.Contains(t, err.Error(), "start")
+
+	// What a failed first start shows before it takes the containers down.
+	states, err := rt.Status(context.Background(), cfg)
+	require.NoError(t, err)
+	require.Len(t, states, 1)
+	assert.False(t, states[0].Running())
+	stream, err := rt.Logs(context.Background(), cfg, ports.LogOptions{Services: []string{states[0].Name}, Tail: 10})
+	require.NoError(t, err)
+	defer func() { _ = stream.Close() }()
+	said, err := io.ReadAll(stream)
+	require.NoError(t, err)
+	assert.Contains(t, string(said), "no route to db")
 }
 
 // TestComposeUpRecreatesAStoppedServiceWithAnImageMount: a reboot takes an

@@ -155,7 +155,11 @@ func StreamLogs(ctx context.Context, d *Deps, opts LogsOptions) (*LogStream, err
 	if err != nil {
 		return nil, err
 	}
+	return d.streamLogs(ctx, dep.Config, opts)
+}
 
+// streamLogs is StreamLogs for a deployment already resolved.
+func (d *Deps) streamLogs(ctx context.Context, cfg ports.RuntimeConfig, opts LogsOptions) (*LogStream, error) {
 	stream := &LogStream{}
 	if opts.Structured {
 		// One listing, so a line's container can be attributed to its
@@ -169,7 +173,7 @@ func StreamLogs(ctx context.Context, d *Deps, opts LogsOptions) (*LogStream, err
 		// when the daemon is struggling" into "logs hang before they
 		// start", which is the promise this command exists to keep.
 		listCtx, cancel := context.WithTimeout(ctx, attributionTimeout)
-		states, err := d.Runtime.Status(listCtx, dep.Config)
+		states, err := d.Runtime.Status(listCtx, cfg)
 		cancel()
 		if err != nil {
 			logging.FromContext(ctx).Warn(
@@ -187,7 +191,7 @@ func StreamLogs(ctx context.Context, d *Deps, opts LogsOptions) (*LogStream, err
 		stream.RedactionArmed = d.armRedaction(ctx)
 	}
 
-	reader, err := d.Runtime.Logs(ctx, dep.Config, ports.LogOptions{
+	reader, err := d.Runtime.Logs(ctx, cfg, ports.LogOptions{
 		Services: opts.Services,
 		Follow:   opts.Follow,
 		Tail:     opts.Tail,

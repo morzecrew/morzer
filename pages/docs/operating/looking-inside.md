@@ -56,6 +56,11 @@ Nothing is stored, rotated, shipped or indexed. The Docker daemon's logging
 driver owns that, and a manager keeping a second copy would be the thing filling
 the disk it monitors.
 
+A first start that fails is taken down again, and its containers' logs go with
+it. So the failed `init` or `update` shows the last 10 lines of each service
+that was not running, or of every service where all were, with secret values
+scrubbed.
+
 ### Redaction, and what it cannot do
 
 This installation's secret values are scrubbed from the stream before it reaches
