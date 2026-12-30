@@ -425,6 +425,24 @@ func (s *Supervisor) newsyslog(units []ports.Unit) []byte {
 	return []byte(b.String())
 }
 
+// createLogs creates each job's log at 0600, as newsyslog does when it rotates
+// one: launchd would create it for every user to read.
+func (s *Supervisor) createLogs(units []ports.Unit) error {
+	root, err := os.OpenRoot(s.logDir)
+	if err != nil {
+		return domain.Internal(err, "cannot open %s", s.logDir)
+	}
+	defer func() { _ = root.Close() }()
+	for _, u := range units {
+		f, err := root.OpenFile(u.Name+".log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err != nil {
+			return domain.Internal(err, "cannot create the log of job %s", u.Name)
+		}
+		_ = f.Close()
+	}
+	return nil
+}
+
 // InstallUnits writes the jobs, loads each scheduled one it enables, and
 // reloads a loaded one whose plist changed, so a schedule set by `config set`
 // holds at once, as a reloaded systemd timer does.
@@ -441,10 +459,13 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 	for _, dir := range []struct {
 		path string
 		mode os.FileMode
-	}{{s.daemonDir, 0o755}, {s.newsyslogDir, 0o755}, {s.logDir, 0o700}} {
+	}{{s.daemonDir, 0o755}, {s.newsyslogDir, 0o755}} {
 		if err := atomicfs.MkdirAll(dir.path, dir.mode); err != nil {
 			return err
 		}
+	}
+	if err := launchctl.LogDir(s.logDir); err != nil {
+		return err
 	}
 
 	// Decided before anything is written, as systemd's adapter decides which
@@ -468,6 +489,9 @@ func (s *Supervisor) InstallUnits(ctx context.Context, units []ports.Unit, scope
 			changed[u.Name] = true
 			previous[u.Name] = old
 		}
+	}
+	if err := s.createLogs(units); err != nil {
+		return err
 	}
 	oldConf, confErr := os.ReadFile(s.newsyslogConf())
 

@@ -57,6 +57,33 @@ func TestLogsFramesEachServicesLines(t *testing.T) {
 	assert.Equal(t, "app | "+long+"\n", readAll(t, rc), "a long line is framed whole")
 }
 
+// A failed first start is taken down, and its logs are what says why: they are
+// read by name and all together. Beside services that are installed, one that
+// is not is read only by name, and one that never logged is refused.
+func TestLogsReadsWhatAFailedFirstStartLeft(t *testing.T) {
+	h := newHost(t)
+	h.up(t)
+	writeLog(t, h, "killswitch", "k1\n")
+	writeLog(t, h, "app", "a1\n")
+	require.NoError(t, h.r.Down(ctx, h.cfg, ports.DownOptions{}))
+
+	rc, err := h.r.Logs(ctx, h.cfg, ports.LogOptions{Services: []string{"app"}})
+	require.NoError(t, err)
+	assert.Equal(t, "app | a1\n", readAll(t, rc))
+	rc, err = h.r.Logs(ctx, h.cfg, ports.LogOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, "killswitch | k1\napp        | a1\n", readAll(t, rc))
+
+	require.NoError(t, h.r.Up(ctx, h.cfg, ports.UpOptions{Services: []string{"killswitch"}}))
+	rc, err = h.r.Logs(ctx, h.cfg, ports.LogOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, "killswitch | k1\n", readAll(t, rc))
+
+	require.NoError(t, os.Remove(filepath.Join(h.paths.LogsDir(), Label("demo", "app")+".log")))
+	_, err = h.r.Logs(ctx, h.cfg, ports.LogOptions{Services: []string{"app"}})
+	require.ErrorContains(t, err, `no launchd service "app"`)
+}
+
 // A secret anywhere in a long line is scrubbed by the stream filter, which
 // matches whole lines: a line split into frames would put a newline and a
 // frame inside it, and neither half would match.

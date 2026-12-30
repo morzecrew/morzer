@@ -2328,13 +2328,13 @@ func (d *Deps) checkServices(inst domain.Installation, rel domain.Release) prefl
 					message += "; not running: " + strings.Join(down, ", ")
 				}
 				return preflight.Fail(
-					"its healthcheck fails while it runs; inspect with `docker compose logs`, "+
+					"its healthcheck fails while it runs; inspect with `morzer logs <service>`, "+
 						"then `morzer restart <service>`",
 					"%s", message)
 			}
 			if len(down) > 0 {
 				return preflight.Warn(
-					"inspect with `docker compose logs`, then `morzer apply` to reconverge",
+					"inspect with `morzer logs <service>`, then `morzer apply` to reconverge",
 					"service(s) not running: %s", strings.Join(down, ", "))
 			}
 			return preflight.OK("%d service(s) running", len(services))
