@@ -235,7 +235,7 @@ func TestAFailedFirstStartShowsWhatItsServicesWrote(t *testing.T) {
 	h.install()
 	h.setHookEnv()
 	failingFirstUp(h)
-	h.Runtime.LogOutput = "app-1  | \x1b[31mpanic\x1b[0m: no route to db\a\n\napp-1  | tried " + secret + "\n"
+	h.Runtime.LogOutput = "app-1  | \x1b[31mpanic\x1b[0m: no \u202eroute to db\a\n\napp-1  | tried " + secret + "\n"
 
 	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
 
@@ -271,6 +271,22 @@ func TestAFailedFirstUpdateShowsWhatItsServicesWrote(t *testing.T) {
 	_, err = ops.StreamLogs(context.Background(), h.Deps, ops.LogsOptions{})
 	require.Error(t, err)
 	assert.ErrorIs(t, err, domain.ErrReleaseNotFound, "a release is installed, so this is not a first update")
+}
+
+// One service's long lines leave room for the next one's, and are cut.
+func TestAFailedFirstStartShowsEveryServiceWhateverOneWrote(t *testing.T) {
+	h := newHarness(t)
+	h.install()
+	h.setHookEnv()
+	failingFirstUp(h)
+	h.Runtime.LogOutput = strings.Repeat("app-1  | "+strings.Repeat("x", 20<<10)+"\n", 10) + "db-1   | disk full\n"
+
+	_, err := ops.Apply(context.Background(), h.Deps, ops.Options{})
+
+	require.Error(t, err)
+	require.Len(t, said(h), 1)
+	assert.Contains(t, said(h)[0], "  db-1   | disk full")
+	assert.Less(t, len(said(h)[0]), 10<<10)
 }
 
 // A check that never passed over services that all run: any of them may say why.

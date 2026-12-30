@@ -4,15 +4,14 @@ import (
 	"context"
 	"errors"
 	"io"
-	"regexp"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/morzecrew/morzer/internal/domain"
 	"github.com/morzecrew/morzer/internal/infra/logging"
 	"github.com/morzecrew/morzer/internal/lifecycle/engine"
 	"github.com/morzecrew/morzer/internal/ports"
+	"github.com/morzecrew/morzer/internal/release"
 )
 
 const (
@@ -20,10 +19,10 @@ const (
 	// of a failed task.
 	firstStartTail = 10
 
-	// firstStartBytes and firstStartLine bound what the services wrote: it
-	// is a glance at the end of a log, whatever a service puts on a line.
-	firstStartBytes = 64 << 10
-	firstStartLine  = 400
+	// firstStartLine is how much of a line is shown: it is a glance at the
+	// end of a log, whatever a service puts on a line. What is read is
+	// bounded by the tail, and by the redactor's bound on a line.
+	firstStartLine = 400
 
 	// firstStartTimeout bounds the read, which the rollback waits for.
 	firstStartTimeout = 15 * time.Second
@@ -86,30 +85,21 @@ func (d *Deps) lastSaid(ctx context.Context, st *engine.State) (string, error) {
 	if !stream.RedactionArmed {
 		return "", nil
 	}
-	text, err := io.ReadAll(io.LimitReader(stream, firstStartBytes))
+	// A runtime that reads its logs itself need not look at ctx while it does.
+	defer context.AfterFunc(ctx, func() { _ = stream.Close() })()
+	text, err := io.ReadAll(stream)
 	if err != nil {
 		return "", err
 	}
 	return printable(string(text)), nil
 }
 
-// colour is a terminal's escape sequence, which a service may write.
-var colour = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
-
-// printable is text indented, without what would act on a terminal, blank
-// lines, or the rest of a line past firstStartLine.
+// printable is text indented, without what a terminal acts on, blank lines, or
+// the rest of a line past firstStartLine.
 func printable(text string) string {
 	var out []string
-	for line := range strings.Lines(colour.ReplaceAllString(text, "")) {
-		line = strings.TrimSpace(strings.Map(func(r rune) rune {
-			switch {
-			case r == '\t':
-				return ' '
-			case unicode.IsControl(r):
-				return -1
-			}
-			return r
-		}, line))
+	for line := range strings.Lines(release.StripTerminalControls(text)) {
+		line = strings.TrimSpace(strings.ReplaceAll(line, "\t", " "))
 		if line == "" {
 			continue
 		}
