@@ -2893,7 +2893,8 @@ managed. Nothing listens on the machine, and nothing outside it acts on it.</p>
 post-quantum ML-DSA-65 key, and prints the minisign public key. A notice on
 stderr prints the ML-DSA public key. <code>state publish</code> signs with both. Keep both
 files off the machines: a key a managed machine holds lets that machine manage
-the rest. A key from <code>minisign -G -W</code> works too; one with a password does not.</p>
+the rest. A key from <code>minisign -G -W</code> works too, or from <code>minisign -G -E -W</code> with
+minisign 2; one with a password does not.</p>
 <h2 id="2-point-the-machine-at-it">2. Point the machine at it<a class="headerlink" href="#2-point-the-machine-at-it" title="Permanent link">&para;</a></h2>
 <p>On the machine, store the target's <a href="../../reference/backup-targets/#the-credential-document">credential document</a>
 as a secret, then name the target, the credential and the key:</p>

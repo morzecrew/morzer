@@ -3972,7 +3972,7 @@ half as one line, <code>mldsa65:&lt;base64&gt;</code>: the line your users give
 <p>The file is one line, <code>mldsa65-seed:&lt;base64&gt;</code>, the key's 32-byte seed. A path
 that exists is refused, exit 2: a key replaced is every signature it made
 broken. Keep it where your release pipeline signs. Your minisign key is still
-<code>minisign -G</code>'s to make.</p>
+<code>minisign -G</code>'s to make, or <code>minisign -G -E</code>'s with minisign 2.</p>
 <p>The list is written in the archive's entry order, and the checksums are bare
 hex, so <code>sha256sum -c SHA256SUMS</code> reads it without this tool.</p>
 <h2 id="release-archive">release archive<a class="headerlink" href="#release-archive" title="Permanent link">&para;</a></h2>

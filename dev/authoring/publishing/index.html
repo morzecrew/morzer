@@ -2975,6 +2975,8 @@ install.</p>
 <h3 id="the-key">The key<a class="headerlink" href="#the-key" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code>minisign<span class="w"> </span>-G<span class="w"> </span>-p<span class="w"> </span>morzer-bundles.pub<span class="w"> </span>-s<span class="w"> </span>morzer-bundles.key
 </code></pre></div>
+<p>With minisign 2, add <code>-E</code>: <code>minisign -G -E</code> makes an Ed25519 key. Without it
+minisign 2 makes an SLH-DSA key, which morzer refuses.</p>
 <p>The private half belongs in your release pipeline and nowhere else.
 <code>release sign</code> and <code>release index</code> sign with it on the machine they run on, so
 run them there and never on a deployment host, which is the one machine the key

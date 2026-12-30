@@ -3850,8 +3850,9 @@ the ML-DSA key added keeps the watermark, since the minisign key is the same;
 a new minisign key starts a new one.</p>
 <p>With one of the two files there, it makes only the other, so an authority made
 before 0.25 gets its ML-DSA key from the same command; it refuses when both
-exist. A key from <code>minisign -G -W</code> serves too; one with a password does not,
-since <code>state publish</code> runs without a prompt.</p>
+exist. A key from <code>minisign -G -W</code> serves too, or from <code>minisign -G -E -W</code>
+with minisign 2; one with a password does not, since <code>state publish</code> runs
+without a prompt.</p>
 <h3 id="state-publish">state publish<a class="headerlink" href="#state-publish" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code>morzer<span class="w"> </span>state<span class="w"> </span>publish<span class="w"> </span>--target<span class="w"> </span>s3://acme-state/demo<span class="w"> </span>--expect<span class="w"> </span>./roster.yaml<span class="w"> </span><span class="se">\</span>
 <span class="w">    </span>--product<span class="w"> </span>demo<span class="w"> </span>--installation<span class="w"> </span>inst_01M72B61SSWFT54B6KTJC26YD0<span class="w"> </span><span class="se">\</span>
