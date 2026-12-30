@@ -32,7 +32,9 @@ func (m *Model) content() string {
 	}
 
 	for _, msg := range m.messages {
-		b.WriteString("\n  " + msg + "\n")
+		// Wrapped, as the terminal cuts a line at its edge, and a warning may
+		// carry what a service wrote.
+		b.WriteString("\n  " + strings.Join(ui.Wrap(msg, m.width-2), "\n  ") + "\n")
 	}
 	if tail := m.renderOutput(); tail != "" {
 		b.WriteString("\n" + tail)
