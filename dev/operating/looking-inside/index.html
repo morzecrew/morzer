@@ -2790,6 +2790,10 @@ operator debugging wants is what is there.</p>
 <p>Nothing is stored, rotated, shipped or indexed. The Docker daemon's logging
 driver owns that, and a manager keeping a second copy would be the thing filling
 the disk it monitors.</p>
+<p>A first start that fails is taken down again, and its containers' logs go with
+it. So the failed <code>init</code> or <code>update</code> shows the last 10 lines of each service
+that was not running, or of every service where all were, with secret values
+scrubbed.</p>
 <h3 id="redaction-and-what-it-cannot-do">Redaction, and what it cannot do<a class="headerlink" href="#redaction-and-what-it-cannot-do" title="Permanent link">&para;</a></h3>
 <p>This installation's secret values are scrubbed from the stream before it reaches
 your terminal. A product that logs its own connection string — with a password
