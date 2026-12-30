@@ -1,8 +1,10 @@
 # Spec 0089 — A desired-state document names the morzer a machine runs
 
-- **Status:** 🚧 In progress. Proposed 2026-12-27 from #930, and agreed by the
+- **Status:** ✅ Implemented. Proposed 2026-12-27 from #930, and agreed by the
   author the same day in #932. P1, the proof, was built in #933,
-  P2 in #934, and the writer of fleet row schema 11 after it (row 24).
+  P2 in #934, and the writer of fleet row schema 11 after it (row 24), all in
+  0.31.0. The update by document was then checked with the published 0.31.0 on
+  Linux, Windows 11 and macOS (row 32).
 - **Scope:** Lets an authority's desired-state document carry a `manager`
   section naming the least morzer its machine runs. A machine on an older one,
   whose operator allowed it, updates itself to exactly that version through

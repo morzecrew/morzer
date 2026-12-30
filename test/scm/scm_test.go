@@ -552,6 +552,7 @@ func TestSCMRemoveLeavesNothingOnTheHost(t *testing.T) {
 	l.up(t)
 	ctx := context.Background()
 	require.NoError(t, l.rt.Down(ctx, l.cfg, ports.DownOptions{}))
+	assert.Contains(t, l.log(t, "app", ports.LogOptions{}), "started", "a service taken down leaves its log to read")
 	require.NoError(t, l.rt.ReleaseHost(ctx, l.product))
 	assert.Empty(t, l.registered(t))
 	left, err := filepath.Glob(filepath.Join(l.paths.VarDir, "scm", "*.json"))

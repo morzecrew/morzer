@@ -489,7 +489,7 @@ func startPeriodError(specs []ports.CheckSpec, passed []bool, results []ports.He
 		"the product did not become healthy within the start period the release declares: %s",
 		strings.Join(failed, ", ")).
 		WithHint("this is longer than the vendor said startup takes, so it is a failure " +
-			"rather than a slow boot; check service logs with `docker compose logs`")
+			"rather than a slow boot; check service logs with `morzer logs`")
 }
 
 func allTrue(bs []bool) bool { return !slices.Contains(bs, false) }
@@ -512,6 +512,6 @@ func timeoutError(specs []ports.CheckSpec, passed []bool, results []ports.Health
 
 	return domain.HealthError(nil,
 		"the product did not become healthy: %s", strings.Join(failed, ", ")).
-		WithHint("check service logs with `docker compose logs`, " +
+		WithHint("check service logs with `morzer logs`, " +
 			"or raise the check timeout in the release manifest")
 }

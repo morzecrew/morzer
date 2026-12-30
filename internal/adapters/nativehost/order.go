@@ -1,6 +1,7 @@
 package nativehost
 
 import (
+	"os"
 	"slices"
 
 	"github.com/morzecrew/morzer/internal/adapters/nativeplan"
@@ -43,4 +44,23 @@ func Select(installed []nativeplan.Installed, named []string, runtime string) ([
 		}
 	}
 	return named, nil
+}
+
+// SelectLogs is Select for reading logs, whose files outlive a service: one of
+// p's that is not installed counts while its log at path is there, when named
+// or when no service is installed. A first start that failed is taken down, and
+// its logs say why.
+func SelectLogs(installed []nativeplan.Installed, named []string, runtime string, p nativeplan.Plan,
+	path func(service string) string) ([]string, error) {
+	none := len(installed) == 0
+	for _, name := range p.Start() {
+		if !none && !slices.Contains(named, name) ||
+			slices.ContainsFunc(installed, func(i nativeplan.Installed) bool { return i.Service == name }) {
+			continue
+		}
+		if _, err := os.Stat(path(name)); err == nil {
+			installed = append(installed, nativeplan.Installed{Service: name, DependsOn: p.Services[name].DependsOn})
+		}
+	}
+	return Select(installed, named, runtime)
 }

@@ -1343,7 +1343,7 @@ func stepStartServices(d *Deps, inst domain.Installation, rel domain.Release, op
 			if len(down) > 0 {
 				return domain.RuntimeError(nil,
 					"service(s) not running after start: %s", strings.Join(down, ", ")).
-					WithHint("run `docker compose logs` for the failing service")
+					WithHint("`morzer logs <service>` says why")
 			}
 			return nil
 		},

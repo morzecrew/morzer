@@ -375,7 +375,7 @@ func (m *manager) logFile(ctx context.Context, user, group, name string, fresh b
 	if err != nil {
 		return err
 	}
-	if err := atomicfs.MkdirAll(m.logDir, 0o755); err != nil {
+	if err := launchctl.LogDir(m.logDir); err != nil {
 		return err
 	}
 	root, err := os.OpenRoot(m.logDir)
