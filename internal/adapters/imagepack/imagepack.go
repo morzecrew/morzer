@@ -227,17 +227,18 @@ func (p *Packer) copyOne(ctx context.Context, store oras.Target, name, ref strin
 			"the reference for image %s is not pinned by digest: %q", name, ref)
 	}
 
-	opts := oras.DefaultCopyOptions
-	if p.platform != nil {
-		opts.WithTargetPlatform(p.platform)
-	}
-
-	desc, err := oras.Copy(ctx, repo, wanted, store, wanted, opts)
-	if err != nil {
+	cannotCopy := func(err error) error {
 		return domain.ValidationError(err,
 			"cannot copy the image %s (%s) into the bundle", name, ref).
 			WithHint("credentials come from the ambient Docker configuration; " +
 				"check `docker login` for that registry")
+	}
+
+	// Resolved before the copy: a store refuses to name one image by the
+	// digest of another, and that refusal cannot say what to do about it.
+	desc, err := oras.Resolve(ctx, repo, wanted, oras.ResolveOptions{TargetPlatform: p.platform})
+	if err != nil {
+		return cannotCopy(err)
 	}
 
 	// The check that gives the bundle its provenance. Without it, `pack`
@@ -245,15 +246,19 @@ func (p *Packer) copyOne(ctx context.Context, store oras.Target, name, ref strin
 	// would decide nothing -- which is the property an acceptance run once
 	// found missing for the images map as a whole.
 	//
-	// Reachable in practice through a platform selection: copying a
-	// multi-platform index with --platform resolves to a per-platform
-	// manifest whose digest is not the index digest the manifest pins.
+	// Reachable in practice through a platform selection: a multi-platform
+	// index with --platform resolves to a per-platform manifest whose digest
+	// is not the index digest the manifest pins.
 	if got := desc.Digest.String(); got != wanted {
 		return domain.ValidationError(domain.ErrDigestMismatch,
 			"the registry served %s for image %s, and the manifest pins %s",
 			got, name, wanted).
 			WithHint("pin the digest the registry actually serves, or drop " +
 				"--platform if you pinned a multi-platform index")
+	}
+
+	if _, err := oras.Copy(ctx, repo, wanted, store, wanted, oras.DefaultCopyOptions); err != nil {
+		return cannotCopy(err)
 	}
 	return nil
 }

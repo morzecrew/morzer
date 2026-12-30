@@ -211,6 +211,13 @@ linters:
           - gosec
         text: "G304"
 
+      # age 1.4 marks its X25519 functions deprecated because they are not
+      # post-quantum. X25519 stays a suite morzer supports beside the hybrid
+      # one, chosen with --suite (RFC 0077), so the calls are deliberate.
+      - linters:
+          - staticcheck
+        text: "SA1019: filippo.io/age.*X25519 keys are not post-quantum"
+
 formatters:
   enable:
     - gofmt
