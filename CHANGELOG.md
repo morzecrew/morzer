@@ -51,6 +51,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `morzer logs` shows what native services wrote in a first start that failed, on a Mac
   and on Windows. They are taken down then, and it refused them though their logs were
   kept.
+- morzer refuses minisign's SLH-DSA keys, which minisign 2 makes unless told otherwise,
+  and names the command for one it takes: `minisign -G -E`. It took such a key as
+  trusted, and then no signature by it verified.
 - A first start that fails shows the last lines its services wrote, with secret values
   scrubbed. The services are taken down then, and the error named `morzer logs`, which had
   nothing to show, or said that no release is installed.

@@ -76,9 +76,7 @@ func ParsePublicKey(text string) (PublicKey, error) {
 	want, ok := publicKeySize[suite]
 	if !ok {
 		if suite == SuiteSLHDSA {
-			return PublicKey{}, ValidationError(nil,
-				"%s keys have no verifier in this manager", suite).
-				WithHint("trust an mldsa65 or a minisign key")
+			return PublicKey{}, noVerifier(string(suite))
 		}
 		return PublicKey{}, ValidationError(nil, "%q is not a signature suite this manager knows", string(suite)).
 			WithHint("a key is minisign's base64 line, or %s:<base64> or %s:<base64>",
@@ -92,8 +90,24 @@ func ParsePublicKey(text string) (PublicKey, error) {
 		return PublicKey{}, ValidationError(nil,
 			"the key decodes to %d bytes and a %s public key is %d", len(raw), suite.label(), want)
 	}
+	if suite == SuiteMinisign && MinisignSLHDSA([2]byte(raw)) {
+		return PublicKey{}, noVerifier("minisign's SLH-DSA")
+	}
 	return PublicKey{Suite: suite, Bytes: raw}, nil
 }
+
+func noVerifier(kind string) *Error {
+	return ValidationError(nil, "%s keys have no verifier in this manager", kind).
+		WithHint("trust an mldsa65 key, or minisign's Ed25519 key, which minisign 2 makes with `minisign -G -E`")
+}
+
+// MinisignSLHDSA reports whether a minisign key's algorithm bytes name SLH-DSA.
+// minisign 2 makes such keys unless told `-E`. One has the length of an Ed25519
+// key, and the minisign library checks
+// and makes signatures by it with an SLH-DSA of its own, which is not the
+// reviewed provider RFC 0078 decisions 3 and 7 ask for. Refused wherever a
+// minisign key is read, so that none is taken for minisign-ed25519.
+func MinisignSLHDSA(algorithm [2]byte) bool { return algorithm == [2]byte{'S', 'L'} }
 
 var publicKeySize = map[SignatureSuite]int{
 	SuiteMinisign: MinisignPublicKeySize,

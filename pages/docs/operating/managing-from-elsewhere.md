@@ -42,7 +42,8 @@ It writes `authority.key`, a minisign key, and `authority.key.mldsa65`, a
 post-quantum ML-DSA-65 key, and prints the minisign public key. A notice on
 stderr prints the ML-DSA public key. `state publish` signs with both. Keep both
 files off the machines: a key a managed machine holds lets that machine manage
-the rest. A key from `minisign -G -W` works too; one with a password does not.
+the rest. A key from `minisign -G -W` works too, or from `minisign -G -E -W` with
+minisign 2; one with a password does not.
 
 ## 2. Point the machine at it
 

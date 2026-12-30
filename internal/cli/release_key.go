@@ -16,7 +16,8 @@ func newReleaseKeyCommand(app *App) *cobra.Command {
 		Short: "Make the post-quantum key your bundles are signed with",
 		Long: "Your bundles carry ML-DSA signatures beside minisign's, made by\n" +
 			"`release sign` and `release index`. The minisign key is still the\n" +
-			"minisign CLI's to make, with `minisign -G`.",
+			"minisign CLI's to make, with `minisign -G`, or `minisign -G -E` with\n" +
+			"minisign 2.",
 	}
 	cmd.AddCommand(newReleaseKeyGenerateCommand(app))
 	return cmd

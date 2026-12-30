@@ -298,3 +298,32 @@ entries:
   - |-
     take an unreadable record as empty, as before: a transient read failure lets a stale note outlive the write it stood for
   lean: remove it first, refuse every target when that fails
+- n: 20
+  decision: 3
+  grade: LOCKED
+  class: discovery
+  at: "2026-12-30T10:09:01Z"
+  attempt: 1
+  claim: |-
+    go-minisign 0.3 verifies and signs with minisign 2's SLH-DSA keys through an implementation of its own, which row 7 does not name, and such a key has the length of an Ed25519 one, so morzer would have taken it as minisign-ed25519
+  evidence: internal/domain/signature.go:86-108
+  action: halted
+  proposal: |-
+    ASSUMED: a minisign key whose algorithm bytes are SL (SLH-DSA-SHA2-128s, what minisign 2 makes without -E) is refused wherever a key is read, trusted, shipped, in a roster or for signing, with '... keys have no verifier in this manager' and a hint naming `minisign -G -E`, until row 7's review names a provider for it
+  options:
+  - |-
+    verify with go-minisign's implementation: minisign 2's default keys work at once, on an SLH-DSA nobody here reviewed
+  - |-
+    refuse them until a provider is reviewed: a vendor on minisign 2 has to pass -E
+  lean: refuse them until a provider is reviewed
+- n: 21
+  decision: 3
+  grade: LOCKED
+  kind: resolved
+  at: "2026-12-30T10:11:04Z"
+  attempt: 1
+  claim: |-
+    morzer refuses minisign's SLH-DSA keys at every door that reads one, so no SLH-DSA implementation is in use, and none is morzer's own
+  evidence: |-
+    `go test ./test/suite ./internal/domain ./internal/adapters/sign/minisign -run SLHDSA` ok
+  action: decided

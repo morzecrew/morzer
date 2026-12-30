@@ -212,6 +212,11 @@ func loadKey(path string) (gominisign.PrivateKey, error) {
 		return gominisign.PrivateKey{}, domain.SecretsError(err,
 			"cannot read the signing key at %s", path)
 	}
+	if domain.MinisignSLHDSA(sk.SignatureAlgorithm) {
+		return gominisign.PrivateKey{}, domain.SecretsError(nil,
+			"the signing key at %s is an SLH-DSA key, which this manager does not sign with", path).
+			WithHint("use an Ed25519 key, which minisign 2 makes with `minisign -G -E`")
+	}
 	if sk.IsEncrypted() {
 		// This manager writes unencrypted keys (decision 3), so an
 		// encrypted one was put here by hand. Refusing beats prompting
