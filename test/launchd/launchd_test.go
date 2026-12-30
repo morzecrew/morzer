@@ -460,6 +460,7 @@ func TestLaunchdRemoveLeavesNothingOnTheHost(t *testing.T) {
 	require.NotEmpty(t, logs, "the services wrote no log under the installation's own directory")
 
 	require.NoError(t, l.rt.Down(ctx, l.cfg, ports.DownOptions{}))
+	assert.Contains(t, l.log(t, "app"), "started", "a service taken down leaves its log to read")
 	require.NoError(t, l.rt.ReleaseHost(ctx, l.product))
 
 	for _, service := range []string{"app", "worker", "migrate"} {

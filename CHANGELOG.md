@@ -48,6 +48,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their directory.
 - Where a service does not start or is not healthy, the hint names `morzer logs`, which
   works with every runtime. It named `docker compose logs`, also where no Docker runs.
+- `morzer logs` shows what native services wrote in a first start that failed, on a Mac
+  and on Windows. They are taken down then, and it refused them though their logs were
+  kept.
 
 ## [0.31.0] - 2026-12-28
 

@@ -503,10 +503,19 @@ func (r *Runtime) Stats(context.Context, ports.RuntimeConfig) ([]ports.ServiceSt
 // Logs streams each service's log, every line framed with the service's name
 // where the port puts a container. The runner stamps each line as it writes
 // it, so the instant is given for Timestamps and Since drops the lines before
-// it (p6#8). Closing the reader ends a followed stream.
+// it (p6#8). Closing the reader ends a followed stream. A failed first start's
+// logs are read though its services are gone (nativehost.SelectLogs).
 func (r *Runtime) Logs(ctx context.Context, cfg ports.RuntimeConfig, opts ports.LogOptions) (io.ReadCloser, error) {
 	m := r.manager(cfg)
-	names, err := r.services(ctx, m, opts.Services)
+	if err := r.onWindows(); err != nil {
+		return nil, err
+	}
+	installed, err := m.Installed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, _ := r.plan(cfg) // a release that does not read adds no service
+	names, err := nativehost.SelectLogs(installed, opts.Services, Name, p, m.logPath)
 	if err != nil {
 		return nil, err
 	}
