@@ -289,6 +289,25 @@ func TestLaunchdRestartsACrashedServiceAlone(t *testing.T) {
 	assert.Equal(t, worker, l.pid(t, "worker"), "worker was restarted with app")
 }
 
+// A service starts though the logs' directory was root's alone, as the
+// scheduled jobs that init installs first made it up to 0.31.0: launchd opens
+// the service's log as the service's user, and ends it with EX_CONFIG when it
+// cannot reach it.
+func TestLaunchdStartsAServiceWhoseLogDirectoryWasClosed(t *testing.T) {
+	l := newLane(t)
+	require.NoError(t, os.MkdirAll(l.paths.VarDir, 0o755)) //nolint:gosec // every service user walks through it
+	require.NoError(t, os.Mkdir(l.paths.LogsDir(), 0o700))
+	job := filepath.Join(l.paths.LogsDir(), "job.log")
+	require.NoError(t, os.WriteFile(job, nil, 0o644)) //nolint:gosec // as launchd creates a job's log
+
+	l.up(t)
+
+	assert.Contains(t, l.log(t, "app"), "started")
+	info, err := os.Stat(job)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), "a job's log was opened to everyone")
+}
+
 // Status runs a running service's tcp check against the port it listens on
 // and reads it healthy, and a stopped one's not at all (#737).
 func TestLaunchdStatusRunsAServicesChecks(t *testing.T) {

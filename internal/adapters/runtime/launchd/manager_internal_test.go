@@ -220,10 +220,14 @@ func TestTheLogFileIsTheServicesBeforeItLoads(t *testing.T) {
 		asked = append(asked, user+":"+group)
 		return os.Getuid(), os.Getgid(), nil
 	}
-	require.NoError(t, os.MkdirAll(m.logDir, 0o755))
+	// As the scheduled jobs, which init installs first, made it up to 0.31.0.
+	require.NoError(t, os.MkdirAll(m.logDir, 0o700))
 	require.NoError(t, os.WriteFile(m.logPath("xray"), []byte("kept\n"), 0o644))
 	require.NoError(t, m.Write(ctx, xray))
-	info, err := os.Stat(m.logPath("xray"))
+	info, err := os.Stat(m.logDir)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o711), info.Mode().Perm(), "launchd opens the log as the service's user")
+	info, err = os.Stat(m.logPath("xray"))
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 	data, err := os.ReadFile(m.logPath("xray"))

@@ -327,3 +327,21 @@ entries:
   - |-
     keep counting the boot plist: another installation's manager keeps identities its services may not use, such as one on compose
   lean: service plists only
+- n: 33
+  decision: unlisted
+  grade: UNLISTED
+  class: spec-gap
+  at: "2026-12-30T02:21:14Z"
+  attempt: 1
+  claim: |-
+    the logs directory is shared by morzer's own jobs, which created it at 0700, and the services, whose logs launchd opens as each service's user, so after an init that installs the jobs no service but root's could start (EX_CONFIG)
+  evidence: internal/adapters/launchctl/logs.go:13-33
+  action: decided
+  proposal: |-
+    ASSUMED: under launchd VarDir/logs is 0711 and root's, set by the jobs' install and before each service loads, and every file in it is 0600: a service's log its user's, a job's log root's, created with the job
+  options:
+  - |-
+    0755: also lets a service through, but lists every log's name to every user
+  - |-
+    a directory of its own for the jobs' logs: leaves the services' as it was, but moves logs operators and newsyslog know
+  lean: "0711, as the secrets directory is under row 62"

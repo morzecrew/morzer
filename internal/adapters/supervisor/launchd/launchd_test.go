@@ -209,11 +209,14 @@ func TestInstallLoadsTheSchedulesAndLeavesTheBootJobToTheNextBoot(t *testing.T) 
 
 	info, err := os.Stat(f.logs)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+	assert.Equal(t, os.FileMode(0o711), info.Mode().Perm(), "a service's user has to reach its own log in it")
 	conf, err := os.ReadFile(filepath.Join(f.newsyslog, "dev.morzer.demo.conf"))
 	require.NoError(t, err)
 	for _, label := range []string{"dev.morzer.demo", "dev.morzer.demo-backup"} {
 		assert.Contains(t, string(conf), filepath.Join(f.logs, label+".log")+"\troot:wheel\t600\t5\t10240\t*\tNZ\n")
+		info, err := os.Stat(filepath.Join(f.logs, label+".log"))
+		require.NoError(t, err, "launchd would create it, at 0644")
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 	}
 }
 

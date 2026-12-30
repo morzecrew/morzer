@@ -40,6 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Where FileVault or BitLocker is off, `init` says to run it again with
   `--allow-unencrypted-disk`. It named `morzer config set`, which has no installation to
   change before the first `init`.
+- On a Mac, a release's native services start after an `init` that installs the scheduled
+  jobs, as it does by default. A service that runs as any user but root could not reach its
+  log, and `apply` ended with `service(s) not running after start`. The next `apply` puts
+  right an installation this happened to.
+- On a Mac, the logs of morzer's own scheduled jobs are root's alone to read, whatever made
+  their directory.
+- Where a service does not start or is not healthy, the hint names `morzer logs`, which
+  works with every runtime. It named `docker compose logs`, also where no Docker runs.
 
 ## [0.31.0] - 2026-12-28
 
