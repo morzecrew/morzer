@@ -1312,12 +1312,12 @@ func stepStartServices(d *Deps, inst domain.Installation, rel domain.Release, op
 			// Before Up, not after: a failed Up may still have
 			// replaced some of the containers.
 			st.Set(keyServicesTouched, true)
-			return d.up(ctx, cfg, ports.UpOptions{
+			return d.saidOnFirstStart(ctx, st, d.up(ctx, cfg, ports.UpOptions{
 				Wait:          true,
 				WaitTimeout:   10 * time.Minute,
 				RemoveOrphans: true,
 				ForceRecreate: opts.ForceRecreate,
-			})
+			}))
 		},
 		Verify: func(ctx context.Context, st *engine.State) error {
 			cfg, err := engine.GetTyped[ports.RuntimeConfig](st, engine.KeyRuntimeConfig)
@@ -1341,9 +1341,9 @@ func stepStartServices(d *Deps, inst domain.Installation, rel domain.Release, op
 				}
 			}
 			if len(down) > 0 {
-				return domain.RuntimeError(nil,
+				return d.saidOnFirstStart(ctx, st, domain.RuntimeError(nil,
 					"service(s) not running after start: %s", strings.Join(down, ", ")).
-					WithHint("`morzer logs <service>` says why")
+					WithHint("`morzer logs <service>` says why"))
 			}
 			return nil
 		},
@@ -1429,7 +1429,7 @@ func stepHealthChecks(d *Deps, inst domain.Installation, rel domain.Release, pro
 			results, err := d.Health.WaitReady(ctx, specs)
 			st.Set(engine.KeyHealthResults, results)
 			if err != nil {
-				return err
+				return d.saidOnFirstStart(ctx, st, err)
 			}
 			st.Detail("%d check(s) passing", len(results))
 			return nil
