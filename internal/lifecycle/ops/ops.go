@@ -376,12 +376,19 @@ func (d *Deps) RefuseUnencryptedDisk(ctx context.Context) error {
 	if inst, err := d.State.LoadInstallation(ctx); err == nil {
 		allowed = inst.Policy.AllowUnencryptedDisk
 	}
-	return d.refuseUnencryptedDisk(ctx, allowed)
+	return d.refuseUnencryptedDisk(ctx, allowed, allowDiskBySetting)
 }
 
+// How the refusal says to go on with an unencrypted disk. `init` names its
+// flag: before a first one there is no installation to set anything in.
+const (
+	allowDiskBySetting = "run `morzer config set secrets.allow_unencrypted_disk=true`"
+	allowDiskByFlag    = "run it again with `--allow-unencrypted-disk`"
+)
+
 // refuseUnencryptedDisk is RefuseUnencryptedDisk with the override given, for
-// `init`, which has no installation yet to hold it.
-func (d *Deps) refuseUnencryptedDisk(ctx context.Context, allowed bool) error {
+// `init`, which has no installation yet to hold it, and with how to give it.
+func (d *Deps) refuseUnencryptedDisk(ctx context.Context, allowed bool, how string) error {
 	if d.DiskEncrypted == nil || allowed {
 		return nil
 	}
@@ -396,8 +403,8 @@ func (d *Deps) refuseUnencryptedDisk(ctx context.Context, allowed bool) error {
 	}
 	return domain.SecretsError(nil,
 		"%s is off, and decrypted secrets would be written to an unencrypted disk", enc.name).
-		WithHint("%s; or, accepting that anyone with this disk can read every secret, run "+
-			"`morzer config set secrets.allow_unencrypted_disk=true`", enc.remedy)
+		WithHint("%s; or, accepting that anyone with this disk can read every secret, %s",
+			enc.remedy, how)
 }
 
 // encryption is what encrypts the disk under the rendered secrets on this

@@ -935,7 +935,7 @@ func (d *Deps) refuseInitOnUnencryptedDisk(ctx context.Context, st ports.StateSt
 			allowed = inst.Policy.AllowUnencryptedDisk
 		}
 	}
-	return d.refuseUnencryptedDisk(ctx, allowed)
+	return d.refuseUnencryptedDisk(ctx, allowed, allowDiskByFlag)
 }
 
 // keyInstallationExisted is whether write-installation found an installation

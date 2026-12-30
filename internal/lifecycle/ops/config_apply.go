@@ -215,7 +215,7 @@ func (d *Deps) runChange(ctx context.Context, opts Options, change ConfigChange,
 	// for a value that changes, which is what is stored: one that repeats
 	// what is stored writes nothing.
 	if len(planned.names.secrets) > 0 {
-		if err := d.refuseUnencryptedDisk(ctx, planned.after.Policy.AllowUnencryptedDisk); err != nil {
+		if err := d.refuseUnencryptedDisk(ctx, planned.after.Policy.AllowUnencryptedDisk, allowDiskBySetting); err != nil {
 			return run, err
 		}
 	}
@@ -248,7 +248,7 @@ func (d *Deps) runChange(ctx context.Context, opts Options, change ConfigChange,
 			return err
 		}
 		if len(planned.names.secrets) > 0 {
-			if err := d.refuseUnencryptedDisk(ctx, planned.after.Policy.AllowUnencryptedDisk); err != nil {
+			if err := d.refuseUnencryptedDisk(ctx, planned.after.Policy.AllowUnencryptedDisk, allowDiskBySetting); err != nil {
 				return err
 			}
 		}

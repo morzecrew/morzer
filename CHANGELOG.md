@@ -37,6 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says that nothing newer was found, and where it looked.
 - Once a command in the console has ended, its result is the one thing in colour. The bars
   of its steps and `services down`, in yellow, stood out more than `succeeded`.
+- Where FileVault or BitLocker is off, `init` says to run it again with
+  `--allow-unencrypted-disk`. It named `morzer config set`, which has no installation to
+  change before the first `init`.
 
 ## [0.31.0] - 2026-12-28
 
