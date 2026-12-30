@@ -700,6 +700,11 @@ decisions:
   text: |-
     a registration whose definition is a file in another installation's tree is that tree's; Up and task runs refuse it (exit 3, naming the tree), and the listings that Down, Stop, Restart, Status, logs and doctor read omit it; a definition in no installation's tree counts as this one's.
   from: p0#29
+- id: 147
+  grade: ASSUMED
+  text: |-
+    under launchd VarDir/logs is 0711 and root's, set by the jobs' install and before each service loads, and every file in it is 0600: a service's log its user's, a job's log root's, created with the job
+  from: p0#33
 declined:
 - from: p5#10
   at: "2026-12-19T03:07:15Z"
